@@ -86,14 +86,15 @@ type PurchaseSelectionProps={initialPackageId?:string;initialPackagePage?:number
 export function AccountCsaPackageSelection(props:PurchaseSelectionProps={}){
  const auth=useAuth(),{accountSessionKey,ui}=useNFV();
  const subject=auth.session?.subject??auth.lastConfirmedSubject??"";
+ const rechecking=auth.status==="checking"&&!!subject&&accountSessionKey===subject;
  const waiting=auth.status==="checking"||auth.status==="authenticated"&&accountSessionKey!==subject;
  const feedback=waiting?<DataState kind="loading" title={copyText(ui.locale,"state.loadingTitle")}/>
   :auth.status==="error"?<DataState kind="error" title={copyText(ui.locale,"state.failedTitle")} action={{label:copyText(ui.locale,"common.retry"),onClick:()=>void auth.refresh()}}/>:null;
  if(!subject&&feedback)return feedback;
- return <CsaPurchaseSession key={subject?`member:${subject}`:auth.status} {...props} subject={subject} feedback={feedback}/>;
+ return <CsaPurchaseSession key={subject?`member:${subject}`:auth.status} {...props} subject={subject} feedback={feedback} rechecking={rechecking}/>;
 }
 
-export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,trackerHref,csaHref,subject,feedback}:PurchaseSelectionProps & {subject:string;feedback:ReactNode}){
+export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,trackerHref,csaHref,subject,feedback,rechecking}:PurchaseSelectionProps & {subject:string;feedback:ReactNode;rechecking:boolean}){
   const {ui,data,refreshResource}=useNFV();
   const guestMode=!subject;
   const address=data.shippingAddress??undefined;
@@ -114,7 +115,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
   const [dismissedRequestCode,setDismissedRequestCode]=useState("");
   const [guest,setGuest]=useState<CsaGuestBuyer>(EMPTY_CSA_GUEST_BUYER);
   const [guestSubmitted,setGuestSubmitted]=useState(false);
-  const terms=useCsaTerms(ui.locale,!feedback&&step==="terms");
+  const terms=useCsaTerms(ui.locale,step==="terms"&&(!feedback||rechecking));
   const termsDocumentKey=terms.document?csaTermsAcceptanceKey(terms.document):"";
   const acceptedTerms=termsAcceptance.documentKey===termsDocumentKey?termsAcceptance.keys:[];
   const termsSubmitted=termsAcceptance.documentKey===termsDocumentKey&&termsAcceptance.submitted;
@@ -162,7 +163,9 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
     setDismissedRequestCode(persistedRequestCode);
   };
 
-  if(feedback)return feedback;
+  // Keep the public package picker visible while verification blocks member data and checkout actions.
+  const showPackagesWhileChecking=rechecking&&step==="choose"&&!confirmation&&!persistedRaw;
+  if(feedback&&!showPackagesWhileChecking)return feedback;
   if(hasPersistedRequest&&syncedRequest?.key!==statusKey&&!confirmation)return <Section title={L("csa.pendingRequestTitle")} className="benefit-section csa-account-package-selection"><DataState kind="loading" title={L("state.loadingTitle")} description={L("state.loadingDesc")}/></Section>;
   if(hasPersistedRequest&&syncedRequest?.key===statusKey&&syncedRequest.error&&!confirmation)return <AccountCsaPendingSyncError locale={ui.locale} onRetry={()=>setStatusAttempt(value=>value+1)} onDiscard={discardPersistedRequest}/>;
   if(visibleRequest)return <AccountCsaPendingStep locale={ui.locale} confirmation={visibleRequest} trackerHref={trackerHref} csaHref={csaHref} onDismiss={visibleRequest.status==="approved"||visibleRequest.status==="rejected"||visibleRequest.status==="expired"?()=>{clearStoredRequest(visibleRequest.requestCode);setDismissedRequestCode(visibleRequest.requestCode);}:undefined}/>;
@@ -255,10 +258,10 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
       return base?changeCsaPriceOption(packages,base,priceOptionId):null;
     })}
     onSelectPayment={paymentPlanId=>setSelected(value=>{const active=value??current;return active?changeCsaPaymentPlan(packages,active,paymentPlanId):value;})}
-    canContinue={voucher.ready&&!voucher.loading}
-    voucher={voucher.applied}
-    discounts={<DiscountCodeField id="csaDiscountCode" locale={ui.locale} value={guestMode?"":voucher.code} disabled={guestMode} loading={voucher.loading} applyDisabled={!current} error={voucher.error} signInHref={guestMode?siteAuthHref("login",ui.locale,`/csa/purchase/${ui.locale}`):undefined} onChange={voucher.change} onClear={voucher.clear} onApply={()=>void voucher.apply()}/>}
-    onContinue={()=>{if(voucher.ready&&!voucher.loading)setStep("account");}}
+    canContinue={!feedback&&voucher.ready&&!voucher.loading}
+    voucher={feedback?undefined:voucher.applied}
+    discounts={<DiscountCodeField id="csaDiscountCode" locale={ui.locale} value={guestMode||feedback?"":voucher.code} disabled={guestMode||!!feedback} loading={!feedback&&voucher.loading} applyDisabled={!current} error={feedback?undefined:voucher.error} signInHref={guestMode?siteAuthHref("login",ui.locale,`/csa/purchase/${ui.locale}`):undefined} onChange={voucher.change} onClear={voucher.clear} onApply={()=>void voucher.apply()}/>}
+    onContinue={feedback?undefined:()=>{if(voucher.ready&&!voucher.loading)setStep("account");}}
   /></>;
 }
 

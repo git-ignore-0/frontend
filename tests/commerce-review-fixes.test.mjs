@@ -9,9 +9,12 @@ const compile=path=>ts.transpileModule(read(path),{compilerOptions:{module:ts.Mo
 function module(path,stub=()=>({}),globals={}){
  const exports={};
  vm.runInNewContext(compile(path),{exports,require:name=>{
+  if(name==="@/data/checkout-continuation-copy")return module("src/data/checkout-continuation-copy.ts");
+  if(name==="@/account/checkout-continuation")return module("src/account/checkout-continuation.ts",undefined,{URL,URLSearchParams});
+  if(name==="@/components/auth/AuthEntry")return {AuthEntry:"AuthEntry"};
   if(name==="@/lib/phone-number"||name.endsWith("/phone-number.ts"))return module("src/lib/phone-number.ts");
-  if(name==="./store-delivery.ts")return module("src/store/store-delivery.ts");
-  if(name==="./store-limits")return module("src/store/store-limits.ts");
+  if(name==="./store-delivery.ts"||name==="../store/store-delivery.ts")return module("src/store/store-delivery.ts");
+  if(name==="./store-limits"||name==="../store/store-limits.ts")return module("src/store/store-limits.ts");
   return stub(name);
  },...globals});
  return exports;
@@ -28,13 +31,14 @@ const csaAccountReview=module("src/screens/account-csa/csa-account-review.ts");
 const csaNavigation=module("src/lib/csa-navigation.ts",undefined,{URLSearchParams});
 const pendingStorage=module("src/screens/account-csa/csa-pending-storage.ts");
 
-function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map()){
+function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map(),options={}){
  const quoteInputs=[],lookups=[],termsEnabled=[];
  const storage=values=>({getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)});
- const window={localStorage:storage(localValues),sessionStorage:storage(new Map())};
+ const sessionValues=options.sessionValues??new Map(),navigations=[];
+ const window={addEventListener(){},removeEventListener(){},location:{pathname:"/csa/purchase/vi",search:options.search??"",assign:href=>navigations.push(href)},history:{state:null,replaceState(_state,_unused,href){const url=new URL(href,"https://site.test");window.location.pathname=url.pathname;window.location.search=url.search;}},localStorage:storage(localValues),sessionStorage:storage(sessionValues)};
  let cursor=0,states=[],deps=[],layoutEffects=[],effects=[],layoutCleanups=[],cleanups=[],tree,mountedKey=null;
- const quoteRequest=deferred(),nextQuoteRequest=deferred(),confirmRequest=deferred(),auth={status:"authenticated",session:{subject:"A"},lastConfirmedSubject:"A"};
- const context={accountSessionKey:"A",ui:{locale:"vi",accountFetchState:{address:"ready"}},data:{profile:{name:"A",phone:"0911111111",email:"a@example.test"},shippingAddress},refreshResource(){}};
+ const quoteRequest=deferred(),nextQuoteRequest=deferred(),confirmRequest=deferred(),auth={status:"authenticated",session:{subject:options.subject??"A"},lastConfirmedSubject:options.subject??"A"};
+ const context={accountSessionKey:options.subject??"A",ui:{locale:"vi",accountFetchState:{address:"ready"}},data:{profile:{name:"A",phone:"0911111111",email:"a@example.test"},shippingAddress},refreshResource(){}};
  const queueEffect=(queue,fn,next)=>{const i=cursor++;if(!deps[i]||next.some((v,j)=>v!==deps[i][j])){deps[i]=next;queue.push({i,fn})}};
  const react={
   useState(initial){const i=cursor++,slots=states;if(!(i in slots))slots[i]=typeof initial==="function"?initial():initial;return [slots[i],value=>{slots[i]=typeof value==="function"?value(slots[i]):value}]},
@@ -48,12 +52,14 @@ function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map()){
   if(name==="react")return react;
   if(name==="react/jsx-runtime")return jsx;
   if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
+  if(name==="@/auth/public-session-context")return {capturePageSession:()=>options.pageSession??null,GUEST_SESSION_BINDING:"guest"};
   if(name==="@/state/NFVContext")return {useNFV:()=>context};
   if(name==="@/components/UI")return {DataState:"DataState"};
   if(name==="@/lib/voucher-copy")return {VOUCHER_COPY:{vi:{changed:"changed"}},couponErrorMessage:code=>code};
   if(name==="@/lib/csa-navigation")return csaNavigation;
+  if(name==="@/auth/site-auth")return module("src/auth/site-auth.ts",undefined,{URLSearchParams});
   if(name==="@/data/account-copy")return {copyText:(_locale,key)=>key};
-  if(name==="@/screens/csa/useCsaPackages")return {useCsaPackages:()=>({status:"ready",page:{data:[{id:"p"},{id:"second"}]}})};
+  if(name==="@/screens/csa/useCsaPackages")return {useCsaPackages:()=>({status:"ready",retry:()=>{},page:{data:options.packages??[{id:"p"},{id:"second"}]}})};
   if(name==="@/hooks/useSupportedShippingAreas")return {useSupportedShippingAreas:()=>({areas:[],loading:false,error:false})};
   if(name==="./useCsaVoucher")return {useCsaVoucher:()=>voucher};
   if(name==="./useCsaTerms")return {useCsaTerms:(_locale,enabled)=>{termsEnabled.push(enabled);return {document:doc,status:"ready"}}};
@@ -61,11 +67,11 @@ function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map()){
   if(name==="./csa-guest-buyer")return {EMPTY_CSA_GUEST_BUYER:{},csaGuestBuyerReview:()=>({complete:false})};
   if(name==="./csa-account-review")return csaAccountReview;
   if(name==="./csa-pending-storage")return pendingStorage;
-  if(name==="./csa-selection-model")return {csaSelectionSummary:(_packages,selected)=>selected,createCsaSelection:()=>selection,changeCsaPackage:(_packages,current,packageId)=>({...current,packageId})};
+  if(name==="./csa-selection-model")return options.selectionModel??{csaSelectionSummary:(_packages,selected)=>selected,createCsaSelection:()=>selection,changeCsaPackage:(_packages,current,packageId)=>({...current,packageId})};
   if(name==="@/account/csa-service")return {createCsaPaymentQuote:input=>{quoteInputs.push(input);return (quoteInputs.length===1?quoteRequest:nextQuoteRequest).promise;},confirmCsaTransfer:()=>confirmRequest.promise,getCsaPurchaseStatus:input=>{lookups.push(input);return Promise.resolve({...input,status:"payment_confirmed"});}};
   return {};
- },{window});
- const selectionElement=()=>exports.AccountCsaPackageSelection();
+ },{window,queueMicrotask,URL,URLSearchParams,crypto});
+ const selectionElement=()=>exports.AccountCsaPackageSelection(options.props);
  const dispose=()=>{layoutCleanups.forEach(fn=>fn?.());cleanups.forEach(fn=>fn?.())};
  const render=()=>{
   const element=selectionElement();
@@ -80,7 +86,7 @@ function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map()){
  };
  const runEffects=(queue,callbacks)=>{for(const {i,fn} of queue.splice(0)){callbacks[i]?.();callbacks[i]=fn()}};
  const flush=()=>{runEffects(layoutEffects,layoutCleanups);runEffects(effects,cleanups)};
- return {auth,context,quoteInputs,quoteRequest,nextQuoteRequest,confirmRequest,lookups,termsEnabled,localValues,get tree(){return tree},selectionElement,render,flush,dispose,async toTerms(){render();flush();nodes(tree).find(n=>n.props?.onContinue)?.props.onContinue();render();tree.props.onContinue();render()}};
+ return {auth,context,window,sessionValues,navigations,quoteInputs,quoteRequest,nextQuoteRequest,confirmRequest,lookups,termsEnabled,localValues,get tree(){return tree},selectionElement,render,flush,dispose,async toTerms(){render();flush();nodes(tree).find(n=>n.props?.onContinue)?.props.onContinue();render();tree.props.onContinue();render()}};
 }
 
 test("public CSA keeps the selected package visible while the same session is rechecked",()=>{
@@ -396,4 +402,125 @@ test("invalidated CSA preview at terms returns to selection instead of silently 
  const voucher={ready:true,loading:false,code:"SAVE",change(){},clear(){},apply(){}};
  const r=csaRuntime(voucher);await r.toTerms();voucher.ready=false;r.context.ui.locale="en";r.render();r.tree.props.onCreatePayment();await tick();const next=r.render();
  assert.equal(r.quoteInputs.length,0);assert.ok(nodes(next).some(node=>node.props?.discounts));r.dispose();
+});
+
+const continuationModel=module('src/account/checkout-continuation.ts',undefined,{URL,URLSearchParams});
+const continuationSelectionModel=module('src/screens/account-csa/csa-selection-model.ts');
+const cOwner='11111111-1111-4111-8111-111111111111',cOther='22222222-2222-4222-8222-222222222222';
+const cPackage='33333333-3333-4333-8333-333333333333',cOption='44444444-4444-4444-8444-444444444444',cPlan='55555555-5555-4555-8555-555555555555';
+const cSecond='66666666-6666-4666-8666-666666666666',cSecondOption='77777777-7777-4777-8777-777777777777',cSecondPlan='88888888-8888-4888-8888-888888888888';
+const cIntent='99999999-9999-4999-8999-999999999999';
+const cPackages=[
+ {id:cPackage,name:'First',items:[],price_options:[{id:cSecondOption,total_price_vnd:'600000',payment_plans:[{id:cSecondPlan,payment_type:'full',total_amount:'600000',initial_payment_amount:'600000',installment_count:1}]},{id:cOption,total_price_vnd:'3600000',payment_plans:[{id:cSecondPlan,payment_type:'full',total_amount:'3600000',initial_payment_amount:'3600000',installment_count:1},{id:cPlan,payment_type:'installment',total_amount:'3600000',initial_payment_amount:'600000',installment_count:6}]}]},
+ {id:cSecond,name:'Second',items:[],price_options:[{id:cSecondOption,total_price_vnd:'900000',payment_plans:[{id:cSecondPlan,payment_type:'full',total_amount:'900000',initial_payment_amount:'900000',installment_count:1}]}]},
+];
+const cStorage=values=>({getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)});
+function continuedCsa({voucher='',selection={packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan},subject=cOwner,localValues=new Map()}={}){
+ const sessionValues=new Map(),saved=continuationModel.saveCheckoutContinuation(cStorage(sessionValues),{owner:cOwner,returnTo:`/csa/purchase/vi?package=${cPackage}&page=3`,draft:{kind:'csa',selection,voucher,stage:'account'}},cIntent);
+ const voucherState={...defaultCsaVoucher,change(code){voucherState.code=code;voucherState.ready=!code.trim()},clear(){voucherState.code='';voucherState.ready=true},async apply(){voucherState.ready=true}};
+ const r=csaRuntime(voucherState,localValues,{subject,sessionValues,search:new URL(continuationModel.checkoutResumeHref(saved),'https://site.test').search,props:{initialPackageId:cPackage,initialPackagePage:3},packages:cPackages,selectionModel:continuationSelectionModel});
+ return Object.assign(r,{voucherState,saved});
+}
+async function settleCsa(r){r.render();for(let index=0;index<5;index++){r.flush();await tick();r.render();}}
+
+test('CSA resume restores exact option/plan to Account review and requires fresh voucher/terms/quote',async()=>{
+ const r=continuedCsa({voucher:'SAVE'});r.context.data.profile.email=null;
+ try{
+  await settleCsa(r);
+  assert.equal(typeof r.tree.props.onRetryAddress,'function');
+  assert.equal(r.tree.props.canContinue,false);assert.equal(r.voucherState.code,'SAVE');
+  assert.equal(r.quoteInputs.length,0);assert.equal(r.tree.props.quote,undefined);
+  const stored=JSON.parse(r.sessionValues.get(continuationModel.CHECKOUT_CONTINUATION_KEY));
+  assert.deepEqual(stored.draft.selection,{packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan});
+  assert.equal(stored.draft.stage,'account');assert.equal('quoteToken' in stored.draft,false);assert.equal('terms' in stored.draft,false);
+  await r.tree.props.discounts.props.onApply();r.render();assert.equal(r.tree.props.canContinue,true);
+  r.tree.props.onContinue();r.render();assert.equal(typeof r.tree.props.onCreatePayment,'function');
+  assert.deepEqual(Array.from(r.tree.props.acceptedTerms),[]);assert.equal(r.quoteInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('removed CSA payment plan returns to Choose with feedback rather than silently substituting a default',async()=>{
+ const r=continuedCsa({selection:{packageId:cPackage,priceOptionId:cOption,paymentPlanId:cIntent}});
+ try{
+  await settleCsa(r);const view=nodes(r.tree).find(node=>node.props?.packages);
+  assert.equal(view.props.canContinue,false);assert.match(view.props.notice.props.children,/Lựa chọn trước đó không còn hợp lệ/);
+  assert.equal(r.sessionValues.has(continuationModel.CHECKOUT_CONTINUATION_KEY),false);
+  assert.equal(r.quoteInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('changing a resumed CSA package updates stored selection and destination together before reload',async()=>{
+ const r=continuedCsa();
+ try{
+  await settleCsa(r);r.tree.props.onBack();r.render();
+  nodes(r.tree).find(node=>node.props?.packages).props.onSelectPackage(cSecond);await settleCsa(r);
+  const saved=continuationModel.readCheckoutContinuation(cStorage(r.sessionValues),cOwner);
+  assert.equal(saved.draft.selection.packageId,cSecond);assert.equal(saved.draft.selection.priceOptionId,cSecondOption);assert.equal(saved.draft.selection.paymentPlanId,cSecondPlan);
+  assert.equal(new URL(saved.returnTo,'https://site.test').searchParams.get('package'),cSecond);
+  assert.equal(new URL(saved.returnTo,'https://site.test').searchParams.get('page'),'3');
+  assert.equal(continuationModel.checkoutContinuationForRoute(cStorage(r.sessionValues),cOwner,r.window.location.pathname+r.window.location.search).id,cIntent);
+ }finally{r.dispose()}
+});
+
+test('different confirmed owner does not restore the previous CSA option or voucher',async()=>{
+ const r=continuedCsa({voucher:'PRIVATE-CODE',subject:cOther});
+ try{
+  await settleCsa(r);const view=nodes(r.tree).find(node=>node.props?.packages);
+  assert.ok(view);assert.equal(view.props.selected.priceOptionId,cSecondOption);assert.equal(r.voucherState.code,'');
+  assert.equal(r.quoteInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('official pending CSA reference takes priority over editable selection',async()=>{
+ const localValues=new Map();pendingStorage.saveCsaPending(cStorage(localValues),cOwner,{...csaConfirmation,recipientPhone:confirmedRecipientPhone});
+ const r=continuedCsa({localValues});
+ try{
+  await settleCsa(r);assert.equal(r.tree.props.confirmation.requestCode,'CSA-A');
+  assert.equal(r.sessionValues.has(continuationModel.CHECKOUT_CONTINUATION_KEY),false);assert.equal(r.quoteInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('same-owner session checking during confirmation retains the successful official request',async()=>{
+ const r=csaRuntime();
+ try{
+  await r.toTerms();r.tree.props.onCreatePayment();r.quoteRequest.resolve(memberQuote);await tick();
+  const confirming=r.render().props.onConfirm();
+  Object.assign(r.auth,{status:'checking',session:null});r.render();r.flush();
+  r.confirmRequest.resolve({...csaConfirmation,recipientPhone:confirmedRecipientPhone});await confirming;
+  Object.assign(r.auth,{status:'authenticated',session:{subject:'A'}});
+  assert.equal(r.render().props.confirmation.requestCode,'CSA-A');
+  assert.ok(r.localValues.has(pendingStorage.csaPendingStorageKey('A')));assert.equal(r.quoteInputs.length,1);
+ }finally{r.dispose()}
+});
+
+test('CSA expired session keeps the validated continuation URL and does not become a guest purchase',async()=>{
+ const r=continuedCsa();
+ try{
+  await settleCsa(r);Object.assign(r.auth,{status:'expired',session:null,lastConfirmedSubject:null});
+  const tree=r.render();assert.equal(tree.type,'AuthEntry');assert.equal(tree.props.expired,true);
+  const target=new URL(tree.props.returnTo,'https://site.test');assert.equal(target.pathname,'/csa/purchase/vi');assert.equal(target.searchParams.get('resume'),cIntent);
+  r.auth.status='guest';assert.equal(r.render().type,'AuthEntry','a member continuation must not become a guest mutation after the cookie is cleared');
+  assert.equal(r.quoteInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('a retired member page stays behind sign-in while a fresh guest can still choose a CSA package',()=>{
+ const retired=csaRuntime(defaultCsaVoucher,new Map(),{pageSession:{binding:'previous-member-family'}});
+ Object.assign(retired.auth,{status:'guest',session:null,lastConfirmedSubject:null});
+ assert.equal(retired.render().type,'AuthEntry');assert.equal(retired.quoteInputs.length,0);retired.dispose();
+ const fresh=csaRuntime(defaultCsaVoucher,new Map(),{pageSession:{binding:'guest'}});
+ Object.assign(fresh.auth,{status:'guest',session:null,lastConfirmedSubject:null});
+ const view=nodes(fresh.render()).find(node=>node.props?.packages);assert.ok(view);view.props.onContinue();
+ assert.ok(fresh.render().props.buyer);assert.equal(fresh.quoteInputs.length,0);fresh.dispose();
+});
+
+test('CSA Core profile action retains exact selection/page and storage failure does not navigate',async()=>{
+ const r=continuedCsa();r.context.data.shippingAddress={...shippingAddress,phone:''};
+ try{
+  await settleCsa(r);r.tree.props.onEditProfile();
+  const authUrl=new URL(r.navigations.at(-1),'https://site.test');assert.equal(authUrl.pathname,'/api/auth/account');
+  const target=new URL(authUrl.searchParams.get('returnTo'),'https://site.test');assert.equal(target.searchParams.get('package'),cPackage);assert.equal(target.searchParams.get('page'),'3');assert.ok(target.searchParams.get('resume'));
+  const before=r.navigations.length;r.window.sessionStorage.setItem=()=>{throw Error('blocked storage')};
+  r.tree.props.onEditAddress();r.render();assert.equal(r.navigations.length,before);assert.match(r.tree.props.error,/Không thể giữ các lựa chọn/);
+ }finally{r.dispose()}
 });

@@ -29,8 +29,8 @@ test("v1 delegates identity to the Core OAuth BFF and never renders local login/
   assert.match(gate,/auth.status==="guest"\|\|auth.status==="expired"/);
   assert.match(gate,/<AuthEntry locale=\{ui.locale\}/);
   assert.match(guest,/<GuestAuthActions locale=\{locale\}/);
-  assert.match(buttons,/href=\{siteAuthHref\("login",locale\)\}/);
-  assert.match(buttons,/href=\{siteAuthHref\("register",locale\)\}/);
+  assert.match(buttons,/href=\{siteAuthHref\("login",locale,returnTo\)\}/);
+  assert.match(buttons,/href=\{siteAuthHref\("register",locale,returnTo\)\}/);
   assert.match(buttons,/className="btn btn-outline"/);
   assert.doesNotMatch(context,/authReturnTo|auth.pending|const signOut|login\(|register\(/);
 });

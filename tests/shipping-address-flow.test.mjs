@@ -82,7 +82,7 @@ test("Account and guest CSA use the same supported-area address fields without s
   assert.match(csa,/useSupportedShippingAreas/);
   assert.doesNotMatch(csa,/getAdministrativeProvinces|getAdministrativeWards/);
   assert.doesNotMatch(csa,/shippingFeeVnd/);
-  assert.match(csa,/tab=address/);
+  assert.match(csa,/checkoutAddressHref\(saved\)/);
   assert.match(context,/shippingService\.getShippingAddress/);
   assert.match(context,/shippingService\.saveShippingAddress/);
   assert.match(context,/safe<Address\|null>\("getAddress"/);
@@ -100,5 +100,85 @@ test("service-backed Account resources are loaded without requiring the legacy b
   import assert from 'node:assert/strict';
   const state=await import(${JSON.stringify(new URL("../src/state/initial-state.ts",import.meta.url).href)});
   assert.deepEqual(state.ACCOUNT_SERVICE_RESOURCES,["csa","rewards","referrals"]);
+`));
+
+const continuationUrl=new URL("../src/account/checkout-continuation.ts",import.meta.url).href;
+function runContinuation(script){run(`
+ import assert from 'node:assert/strict';
+ const c=await import(${JSON.stringify(continuationUrl)});
+ const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',id='33333333-3333-4333-8333-333333333333',nextId='44444444-4444-4444-8444-444444444444';
+ const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ const draft={kind:'store',mode:'cart',buyAgainSessionId:null,deliveryDate:'2026-12-01',quota:{[other]:true},voucher:'SAVE'};
+ const input={owner,returnTo:'/store/checkout/vi',draft};
+ ${script}
+`);}
+
+test('checkout return allowlist rejects unsafe, duplicate and nested destinations',()=>runContinuation(`
+ for(const path of ['/store/checkout/vi','/store/checkout/en?source=buy-again','/csa/purchase/en?package='+id+'&page=3'])assert.equal(c.checkoutDestination(path),path);
+ for(const path of ['https://evil.test/store/checkout/vi','//evil.test/store/checkout/vi','/store/checkout/vi\\\\evil','/store/checkout/vi?source=buy-again&source=buy-again','/csa/purchase/vi?page=1&page=2','/csa/purchase/vi?package='+id+'&package='+id,'/store/checkout/fr','/account/vi','/api/auth/login','/store/checkout/vi?returnTo=//evil.test','/store/checkout/vi?next=/account/vi','/store/checkout/vi#account','/store/checkout/vi?source=%5cfoo','/store/checkout/vi?source=%0a','/store/checkout/vi/../vi','/csa/purchase/vi?page=10001','/store/checkout/vi?resume='+id+'&resume='+nextId,'/store/checkout/vi?%72esume='+id+'&resume='+nextId,'/store/checkout/vi?%','/store/checkout/vi/'])assert.equal(c.checkoutDestination(path),null,path);
+`));
+
+test('owned continuation survives reload/back and cancel with exact choices and no payment snapshot',()=>runContinuation(`
+ const saved=c.saveCheckoutContinuation(storage,input,id);
+ assert.deepEqual(c.readCheckoutContinuation(storage,owner),saved);
+ assert.equal(c.readCheckoutContinuation(storage,other),null);
+ assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,saved.returnTo),saved);
+ assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,c.checkoutResumeHref(saved)),saved);
+ const account=c.checkoutAddressHref(saved),query=new URL(account,'https://site.test').search;
+ assert.equal(c.accountCheckoutReturnTo('vi',query),account);
+ assert.equal(c.accountCheckoutReturnTo('vi',query+'&checkout='+id),null);
+ assert.deepEqual(c.accountCheckoutContinuation(storage,owner,'vi',query),saved);
+ assert.equal(c.accountCheckoutContinuation(storage,owner,'en',query),null);
+ assert.equal(c.accountCheckoutContinuation(storage,owner,'vi',query+'&checkout='+id),null);
+ assert.equal(c.accountCheckoutContinuation(storage,owner,'vi','?tab=address'),null);
+ assert.equal(c.accountCheckoutContinuation(storage,owner,'vi',query+'&returnTo=//evil.test'),null);
+ assert.equal(c.checkoutContinuationForRoute(storage,owner,'/store/checkout/vi?resume='+nextId),null);
+ assert.equal(c.checkoutContinuationForRoute(storage,owner,'/store/checkout/en'),null);
+ assert.deepEqual(Object.keys(saved.draft).sort(),['buyAgainSessionId','deliveryDate','kind','mode','quota','voucher']);
+ assert.equal(c.readCheckoutContinuation(storage,owner).draft.voucher,'SAVE');
+`));
+
+test('expired, malformed, future and unsupported drafts are discarded',()=>runContinuation(`
+ const now=Date.now(),saved=c.saveCheckoutContinuation(storage,input,id,now);
+ assert.equal(c.readCheckoutContinuation(storage,owner,now+c.CHECKOUT_CONTINUATION_TTL),null);
+ for(const value of [{...saved,createdAt:now+1},{...saved,version:2},{...saved,owner:'guest'},{...saved,draft:{...draft,quoteToken:'secret'}},{...saved,draft:{...draft,address:'private'}},{...saved,draft:{...draft,quota:{[other]:'yes'}}},{...saved,draft:{...draft,deliveryDate:'2026-02-31'}},{...saved,returnTo:'/api/auth/login'},{...saved,returnTo:'/store/checkout/vi?resume='+id}]){
+  values.set(c.CHECKOUT_CONTINUATION_KEY,JSON.stringify(value));assert.equal(c.readCheckoutContinuation(storage,owner,now),null);
+ }
+ for(const raw of ['{','null','[]','x'.repeat(16001)]){values.set(c.CHECKOUT_CONTINUATION_KEY,raw);assert.equal(c.readCheckoutContinuation(storage,owner),null);}
+`));
+
+test('stale save/cleanup cannot overwrite a newer intent or another owner',()=>runContinuation(`
+ const old=c.saveCheckoutContinuation(storage,input,id);
+ const next=c.saveCheckoutContinuation(storage,{...input,draft:{...draft,voucher:'NEW'}},nextId);
+ assert.equal(c.updateCheckoutContinuation(storage,old,{...draft,voucher:'OLD'}),false);
+ c.clearCheckoutContinuation(storage,old);assert.deepEqual(c.readCheckoutContinuation(storage,owner),next);
+ const replacement=c.saveCheckoutContinuation(storage,{...input,owner:other},id);
+ c.clearCheckoutContinuation(storage,next);assert.deepEqual(c.readCheckoutContinuation(storage,other),replacement);
+ assert.equal(c.updateCheckoutContinuation(storage,old,draft),false);
+ assert.equal(c.updateCheckoutContinuation(storage,replacement,{...draft,voucher:'FRESH'}),true);
+ assert.equal(c.readCheckoutContinuation(storage,other).draft.voucher,'FRESH');
+ c.clearCheckoutContinuation(storage,replacement);assert.equal(values.size,0);
+`));
+
+test('CSA preserves exact IDs and page while Store buy-again remains separate from the cart',()=>runContinuation(`
+ const csa={owner,returnTo:'/csa/purchase/en?package='+id+'&page=3',draft:{kind:'csa',selection:{packageId:id,priceOptionId:other,paymentPlanId:nextId},voucher:'CSA',stage:'account'}};
+ const saved=c.saveCheckoutContinuation(storage,csa,id);
+ assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,c.checkoutResumeHref(saved)).draft,csa.draft);
+ assert.equal(c.checkoutContinuationForRoute(storage,owner,'/store/checkout/en'),null);
+ assert.throws(()=>c.saveCheckoutContinuation(storage,{...csa,draft:{...csa.draft,stage:'payment'}},id));
+ const buyAgain={...draft,mode:'buy-again',buyAgainSessionId:nextId};
+ assert.throws(()=>c.saveCheckoutContinuation(storage,{...input,draft:buyAgain},id));
+ c.saveCheckoutContinuation(storage,{...input,returnTo:'/store/checkout/vi?source=buy-again',draft:buyAgain},id);
+ assert.equal(values.has('nfv-cart-v1'),false);
+ assert.equal(values.has('nfv_store_checkout_intent_v1:'+owner),false);
+`));
+
+test('storage errors remain explicit so callers can keep the draft and avoid navigation',()=>runContinuation(`
+ const fail=()=>{throw Error('storage unavailable')};
+ assert.throws(()=>c.saveCheckoutContinuation({...storage,setItem:fail},input,id),/storage unavailable/);
+ assert.throws(()=>c.readCheckoutContinuation({...storage,getItem:fail},owner),/storage unavailable/);
+ c.saveCheckoutContinuation(storage,input,id);
+ assert.throws(()=>c.updateCheckoutContinuation({...storage,setItem:fail},c.readCheckoutContinuation(storage,owner),draft),/storage unavailable/);
+ assert.equal(c.readCheckoutContinuation(storage,owner).draft.voucher,'SAVE');
 `));
 

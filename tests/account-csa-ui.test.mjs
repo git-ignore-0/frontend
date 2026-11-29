@@ -19,7 +19,7 @@ function runModule(path,requireStub,globals={}){
  const exp={};
  vm.runInNewContext(compile(path,path.endsWith(".tsx")),{exports:exp,require:id=>
   id==="@/lib/phone-number"||id.endsWith("/phone-number.ts")?runModule("src/lib/phone-number.ts",()=>({})):requireStub(id),
- React,console,URLSearchParams,...globals});
+ React,console,URL,URLSearchParams,queueMicrotask,...globals});
  return exp;
 }
 
@@ -90,8 +90,11 @@ const voucherCopy=runModule("src/lib/voucher-copy.ts",()=>{throw Error("Unexpect
 const siteAuth=runModule("src/auth/site-auth.ts",()=>{throw Error("Unexpected site auth import");});
 const csaNavigation=runModule("src/lib/csa-navigation.ts",()=>{throw Error("Unexpected CSA navigation import");});
 const discountField=runModule("src/components/DiscountCodeField.tsx",id=>id==="react/jsx-runtime"?jsxRuntime:id==="@/components/UI"?UI:voucherCopy);
-function loadComponent({hooks=React,auth={status:"authenticated",session:{subject:"A"}},csaService,context}={}){
+function loadComponent({hooks=React,auth={status:"authenticated",session:{subject:"A"}},csaService,context,browser}={}){
  return runModule("src/screens/account-csa/AccountCsaPackageSelection.tsx",id=>{
+  if(id==="@/data/checkout-continuation-copy")return runModule("src/data/checkout-continuation-copy.ts",()=>({}));
+  if(id==="@/account/checkout-continuation")return {checkoutContinuationForRoute:()=>null,checkoutDestination:()=>null};
+  if(id==="@/components/auth/AuthEntry")return {AuthEntry:()=>null};
   if(id==="./useCsaVoucher")return {useCsaVoucher:()=>({code:"",ready:true,loading:false,change:()=>{},clear:()=>{},apply:async()=>{}})};
   if(id==="@/components/DiscountCodeField")return discountField;
   if(id==="@/lib/voucher-copy")return voucherCopy;
@@ -109,6 +112,7 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
   if(id==="@/auth/site-auth")return siteAuth;
   if(id==="@/lib/csa-navigation")return csaNavigation;
   if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};
+  if(id==="@/auth/public-session-context")return {capturePageSession:()=>null,GUEST_SESSION_BINDING:"guest"};
   if(id==="@/account/csa-service")return csaService??{confirmCsaTransfer:async()=>({}),createCsaPaymentQuote:async()=>({}),getCsaPurchaseStatus:async()=>({})};
   if(id==="@/hooks/useSupportedShippingAreas")return {useSupportedShippingAreas:()=>({areas:[],loading:false,error:false,retry:()=>{}})};
   if(id==="@/account/referral-share")return {copyTextToClipboard:async()=>{}};
@@ -122,7 +126,7 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
 	  if(id==="./csa-pending-storage")return pendingStorage;
   if(id==="./csa-guest-buyer")return guestBuyer;
   throw new Error(`Unexpected component import ${id}`);
- });
+ },{window:browser??{addEventListener(){},removeEventListener(){},location:{pathname:"/account/vi",search:""}}});
 }
 
 function paymentPlan(id,type,initial,count=1){
@@ -149,7 +153,7 @@ function purchaseHarness({context,pendingRaw=null,csaService}={}){
  return {render,flushEffects(){for(const effect of effects.splice(0))effect();}};
 }
 
-test("missing-phone link returns to the package selected on the current CSA page",t=>{
+test("missing-phone review retains the selected package when returning to Choose",t=>{
  const previousPackages=hookState;
  t.after(()=>{hookState=previousPackages;});
  hookState={status:"ready",page:{data:[packageRow("first"),packageRow("second")]},retry:()=>{}};
@@ -159,8 +163,10 @@ test("missing-phone link returns to the package selected on the current CSA page
  const render=()=>purchase.render({initialPackageId:"first",initialPackagePage:3});
  render().props.children[1].props.onSelectPackage("second");
  render().props.children[1].props.onContinue();
- const markup=renderToStaticMarkup(render());
- assert.match(markup,/href="\/api\/auth\/account\?returnTo=%2Fcsa%2Fpurchase%2Fvi%3Fpackage%3Dsecond%26page%3D3"/);
+ const step=render();
+ assert.equal(typeof step.props.onEditProfile,"function");
+ step.props.onBack();
+ assert.equal(render().props.children[1].props.selected.packageId,"second");
 });
 
 test("legacy CSA recovery loads a Core-owned request after the delivery phone changes",async t=>{
@@ -370,16 +376,19 @@ test("Account step requires a known complete address and blocks missing data",()
  assert.match(unverified,/csa\.continue/);
  assert.match(unverified,/unverified@example\.test/);
  assert.doesNotMatch(unverified,/csa\.accountIncomplete/);
- const unknownAddress=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:undefined,onBack:()=>{},onContinue:()=>{}}));
+ const unknownAddress=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:undefined,onEditAddress:()=>{},onBack:()=>{},onContinue:()=>{}}));
  assert.match(unknownAddress,/csa\.accountIncomplete/);
  assert.match(unknownAddress,/csa\.editAccount/);
- assert.match(unknownAddress,/href="\/account\/vi\?tab=address"/);
+ assert.ok(renderedButtons.some(button=>button.children==="csa.editAccount"&&typeof button.props.onClick==="function"));
  assert.doesNotMatch(unknownAddress,/csa\.continue|disabled=""/);
- const incomplete=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:{...address,phone:""},onBack:()=>{},onContinue:()=>{}}));
- const missingName=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:{...address,name:""},onBack:()=>{},onContinue:()=>{}}));
- assert.match(missingName,/api\/auth\/account\?returnTo=.*profile\.addName/);
+ const edits=[];
+ const incomplete=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:{...address,phone:""},onEditProfile:()=>edits.push("phone"),onBack:()=>{},onContinue:()=>{}}));
+ const missingName=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:{...address,name:""},onEditProfile:()=>edits.push("name"),onBack:()=>{},onContinue:()=>{}}));
+ assert.match(missingName,/profile\.addName/);
+ for(const label of ["profile.addPhone","profile.addName"])renderedButtons.find(button=>button.children===label&&typeof button.props.onClick==="function").props.onClick();
+ assert.deepEqual(edits,["phone","name"]);
  assert.match(incomplete,/profile\.phoneMissing/);
- assert.match(incomplete,/href="\/api\/auth\/account\?returnTo=%2Fcsa%2Fpurchase%2Fvi"/);
+ assert.match(incomplete,/profile\.addPhone/);
  assert.doesNotMatch(incomplete,/csa\.continue|disabled=""/);
 });
 

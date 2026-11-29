@@ -35,6 +35,7 @@ function renderAccount(auth){
     };
     if(id==="@/data/account-navigation")return loadNavigation();
     if(id==="@/lib/account-navigation")return {};
+    if(id==="@/account/checkout-continuation")return {accountCheckoutReturnTo:()=>null};
     if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};
     if(id==="@/state/NFVContext")return {useNFV:()=>({accountSessionKey:auth.status==="authenticated"?auth.session?.subject:"guest",ui:{locale:"vi",accountTab:"csa",accountHubOpen:true},patch:()=>{}})};
     if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};

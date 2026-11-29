@@ -224,12 +224,14 @@ test("an old failed action cannot place its error in the new account",async()=>{
 
 test("AddressView ignores a save response after its account owner changes",async()=>{
  const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();let context=h.render();
- const addressA={name:"Private recipient A",phone:"+84901111111",detail:"Address A"},addressB={name:"Recipient B",phone:"+84902222222",detail:"Address B"};
+ const addressA={name:"Private recipient A",phone:"+84901111111",detail:"Address A",isSupported:true,provinceCode:"66",wardCode:"22015"},addressB={name:"Recipient B",phone:"+84902222222",detail:"Address B"};
  context.setData(state=>({...state,shippingAddress:addressA}));context=h.render();
  const result=deferred(),exports={};
  const jsx=(type,props)=>({type,props});
  const phoneNumber={};vm.runInNewContext(compile("src/lib/phone-number.ts"),{exports:phoneNumber});
  vm.runInNewContext(compile("src/screens/AccountProfile.tsx"),{exports,require:name=>{
+  if(name==="react")return {useState:value=>[value,()=>{}],useEffect:()=>{}};
+  if(name==="@/data/checkout-continuation-copy")return {CHECKOUT_CONTINUATION_COPY:{vi:{},en:{}}};
   if(name==="@/lib/phone-number")return phoneNumber;
   if(name==="react/jsx-runtime")return {jsx,jsxs:jsx};
   if(name==="@/state/NFVContext")return {useNFV:()=>({...context,call:()=>result.promise})};

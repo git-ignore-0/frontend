@@ -1,5 +1,5 @@
 "use client";
-import {useState,type FormEvent} from "react";
+import {useEffect,useState,type FormEvent} from "react";
 import {ActionLink,Button,DataState,Icon,Section} from "@/components/UI";
 import {StoreRecipientSummary} from "@/components/store/StorePrimitives";
 import {ShippingAddressFields} from "@/components/account/ShippingAddressFields";
@@ -11,6 +11,8 @@ import {siteAccountHref} from "@/auth/site-auth";
 import {profileBirthDate} from "@/screens/profile-presentation";
 import {reviewShippingAddress,type ShippingAddressDraft} from "@/account/shipping-address-model";
 import {useSupportedShippingAreas} from "@/hooks/useSupportedShippingAreas";
+import {accountCheckoutContinuation,checkoutResumeHref,type CheckoutContinuation} from "@/account/checkout-continuation";
+import {CHECKOUT_CONTINUATION_COPY} from "@/data/checkout-continuation-copy";
 import type {Address,Locale} from "@/types";
 
 const ADDRESS_COPY={
@@ -28,8 +30,27 @@ export function ProfileView(){
  </Section>;
 }
 
-export function AddressView({draft,onDraftChange}:{draft:ShippingAddressDraft|null;onDraftChange:(draft:ShippingAddressDraft|null)=>void}){
- const {data,ui,patch,setData,act,call,refreshResource}=useNFV();
+export function AddressView({draft,onDraftChange,active=true}:{draft:ShippingAddressDraft|null;onDraftChange:(draft:ShippingAddressDraft|null)=>void;active?:boolean}){
+ const {data,ui,patch,setData,act,call,refreshResource,accountSessionKey}=useNFV();
+ const [continuation,setContinuation]=useState<CheckoutContinuation|null>(null);
+ const [returnError,setReturnError]=useState("");
+ useEffect(()=>{
+   if(!active||!data.authenticated||!accountSessionKey)return;
+   let current=true;
+   queueMicrotask(()=>{if(current)try{setContinuation(accountCheckoutContinuation(window.sessionStorage,accountSessionKey,ui.locale,window.location.search));}catch{setContinuation(null);}});
+   return()=>{current=false};
+ },[active,data.authenticated,accountSessionKey,ui.locale]);
+ const currentContinuation=active&&data.authenticated&&continuation?.owner===accountSessionKey?continuation:null;
+ const checkoutCopy=CHECKOUT_CONTINUATION_COPY[ui.locale];
+ const returnToCheckout=()=>{
+   if(!currentContinuation)return;
+   try{
+     if(window.location.pathname!==`/account/${ui.locale}`)return;
+     const current=accountCheckoutContinuation(window.sessionStorage,accountSessionKey,ui.locale,window.location.search);
+     if(current?.id===currentContinuation.id)window.location.assign(checkoutResumeHref(current));
+     else{setContinuation(null);setReturnError(checkoutCopy.expired);}
+   }catch{setReturnError(checkoutCopy.storageError);}
+ };
  const copy=ADDRESS_COPY[ui.locale];
  const address=data.shippingAddress;
  const status=ui.accountFetchState.address;
@@ -40,10 +61,16 @@ export function AddressView({draft,onDraftChange}:{draft:ShippingAddressDraft|nu
  };
  return <Section className="acc-single-address" title={draft?(address?copy.editTitle:copy.addTitle):copy.title}
    actions={status!=="loading"&&status!=="error"&&!draft&&<Button small variant="outline" onClick={()=>{onDraftChange(initial);patch({error:""});}}><Icon name={address?"edit":"plus"} size={14}/> {address?copy.edit:copy.add}</Button>}>
+   {currentContinuation&&<p role="status">{checkoutCopy.context} <Button small variant="plain" disabled={ui.busyKeys.includes("save:address")} onClick={returnToCheckout}>{checkoutCopy.back}</Button></p>}
+   {returnError&&<p className="help-error" role="alert">{returnError}</p>}
    {status==="loading"?<DataState kind="loading" title={copy.loadingAddress}/>:status==="error"?<DataState kind="error" title={copy.addressError} action={{label:copy.retry,onClick:()=>void refreshResource("address")}}/>:draft?<AddressEditor initial={initial} value={draft} onChange={onDraftChange}
-     isNew={!address} cancel={()=>{onDraftChange(null);patch({error:""});}} busy={ui.busyKeys.includes("save:address")} save={async value=>{
-       await act("save:address",()=>call<Address>("saveShippingAddress",value),copy.saved,result=>{
-         if(result){setData(s=>({...s,shippingAddress:{...value,...result,isDefault:true}}));onDraftChange(null);}
+     isNew={!address} cancel={()=>{onDraftChange(null);patch({error:""});returnToCheckout();}} busy={ui.busyKeys.includes("save:address")} save={async value=>{
+       await act("save:address",async()=>{
+         const result=await call<Address>("saveShippingAddress",value);
+         if(!result.isSupported||!result.provinceCode?.trim()||!result.wardCode?.trim()||!result.detail.trim())throw Error("shipping_area_unsupported");
+         return result;
+       },copy.saved,result=>{
+         if(result){setData(s=>({...s,shippingAddress:result}));onDraftChange(null);returnToCheckout();}
        });
      }} saveError={ui.error?copy.saveError:""}/>:address?<div className="acc-one-address-display"><StoreRecipientSummary name={address.name} phone={address.phone} address={formatAddress(address)}/>
 {address.isSupported===false&&<p className="help-error" role="alert">{copy.unsupported}</p>}</div>:

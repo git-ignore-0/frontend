@@ -7,6 +7,7 @@ import {copyText} from "@/data/account-copy";
 import {useNFV} from "@/state/NFVContext";
 import {useAuth} from "@/auth/AuthProvider";
 import {syncAccountRoute} from "@/lib/account-navigation";
+import {accountCheckoutReturnTo} from "@/account/checkout-continuation";
 import type {AccountTab} from "@/types";
 import type {ShippingAddressDraft} from "@/account/shipping-address-model";
 import {GuestOrderLookup,OrdersView} from "@/screens/AccountOrders";
@@ -89,12 +90,12 @@ export function Account() {
   );
   const guestNotice = (placement:"hub"|"content") => !authenticated&&<Section title={translate("guestAccount.noticeTitle")} className={`account-guest-notice account-guest-notice--${placement}`}>
     <p>{translate("guestAccount.noticeBody")}</p>
-    <GuestAuthActions locale={ui.locale}/>
+    <GuestAuthActions locale={ui.locale} returnTo={typeof window!=="undefined"?accountCheckoutReturnTo(ui.locale,window.location.search)??undefined:undefined}/>
   </Section>;
   if(!authenticated)return <main className="main-content"><div className="container"><div className="account-title"><h1>{translate("account.titleMobile")}</h1></div>{guestNotice("content")}<GuestOrderLookup/></div></main>;
   const renderTab = (tab:AccountTab) => {
     if(tab==="orders")return <OrdersView active={activeTab==="orders"}/>;
-    if(tab==="address")return <AddressView draft={addressDraft&&addressDraft.owner===addressOwner?addressDraft.value:null}
+    if(tab==="address")return <AddressView active={activeTab==="address"} draft={addressDraft&&addressDraft.owner===addressOwner?addressDraft.value:null}
       onDraftChange={value=>setAddressDraft(value&&addressOwner?{owner:addressOwner,value}:null)}/>;
     if(tab==="profile")return <ProfileView/>;
     if(tab==="csa-tracker")return null;

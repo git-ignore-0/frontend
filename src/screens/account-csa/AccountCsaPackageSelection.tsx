@@ -12,6 +12,10 @@ import {copyText} from "@/data/account-copy";
 import {formatDate,formatDateTime} from "@/lib/date-format";
 import {formatVietnamPhone} from "@/lib/phone-number";
 import {useAuth} from "@/auth/AuthProvider";
+import {capturePageSession,GUEST_SESSION_BINDING} from "@/auth/public-session-context";
+import {AuthEntry} from "@/components/auth/AuthEntry";
+import {checkoutAddressHref,checkoutContinuationForRoute,checkoutDestination,checkoutResumeHref,clearCheckoutContinuation,saveCheckoutContinuation,updateCheckoutContinuation,type CheckoutContinuation,type CsaContinuationDraft} from "@/account/checkout-continuation";
+import {CHECKOUT_CONTINUATION_COPY} from "@/data/checkout-continuation-copy";
 import type {CsaPurchaseConfirmation,CsaPurchaseStatus,CsaQuote,CsaVoucherPreview} from "@/account/csa-service";
 import {AccountApiError,confirmCsaTransfer,createCsaPaymentQuote,getCsaPurchaseStatus,getOwnedCsaPurchaseStatus} from "@/account/csa-service";
 import {useSupportedShippingAreas} from "@/hooks/useSupportedShippingAreas";
@@ -48,6 +52,7 @@ type ViewProps={
   discounts?:ReactNode;
   voucher?:CsaVoucherPreview;
   canContinue?:boolean;
+  notice?:ReactNode;
 };
 
 type PurchaseStep="choose"|"account"|"terms"|"payment"|"pending";
@@ -85,6 +90,10 @@ export function AccountCsaPendingSyncError({locale,onRetry,onDiscard}:{locale:Lo
 type PurchaseSelectionProps={initialPackageId?:string;initialPackagePage?:number;trackerHref?:string;csaHref?:string};
 export function AccountCsaPackageSelection(props:PurchaseSelectionProps={}){
  const auth=useAuth(),{accountSessionKey,ui}=useNFV();
+ const pageSession=auth.status==="guest"?capturePageSession():null;
+ const returnTo=typeof window!=="undefined"?checkoutDestination(`${window.location.pathname}${window.location.search}`):null;
+ const memberContinuation=!!returnTo&&new URLSearchParams(returnTo.split("?",2)[1]).has("resume");
+ if(auth.status==="expired"||auth.status==="guest"&&(memberContinuation||pageSession&&pageSession.binding!==GUEST_SESSION_BINDING))return <AuthEntry locale={ui.locale} expired returnTo={returnTo??csaPurchaseHref(ui.locale,props.initialPackageId,props.initialPackagePage)}/>;
  const subject=auth.session?.subject??auth.lastConfirmedSubject??"";
  const rechecking=auth.status==="checking"&&!!subject&&accountSessionKey===subject;
  const waiting=auth.status==="checking"||auth.status==="authenticated"&&accountSessionKey!==subject;
@@ -95,11 +104,15 @@ export function AccountCsaPackageSelection(props:PurchaseSelectionProps={}){
 }
 
 export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,trackerHref,csaHref,subject,feedback,rechecking}:PurchaseSelectionProps & {subject:string;feedback:ReactNode;rechecking:boolean}){
-  const {ui,data,refreshResource}=useNFV();
+  const {ui,data,refreshResource,accountSessionKey}=useNFV(),auth=useAuth();
   const guestMode=!subject;
   const address=data.shippingAddress??undefined;
   const addressState=ui.accountFetchState.address;
   const {status,page,retry}=useCsaPackages(ui.locale,initialPackagePage);
+  useEffect(()=>{
+    const returned=(event:PageTransitionEvent)=>{if(event.persisted)retry();};
+    window.addEventListener("pageshow",returned);return()=>window.removeEventListener("pageshow",returned);
+  },[retry]);
   const packages=page?.data;
   const [selected,setSelected]=useState<CsaSelection|null>(null);
   const current=csaSelectionSummary(packages??[],selected)?selected:createCsaSelection(packages??[],initialPackageId);
@@ -120,6 +133,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
   const acceptedTerms=termsAcceptance.documentKey===termsDocumentKey?termsAcceptance.keys:[];
   const termsSubmitted=termsAcceptance.documentKey===termsDocumentKey&&termsAcceptance.submitted;
   const confirmingRef=useRef(false),quoteSubmitting=useRef(false),generation=useRef(0);
+  // Official confirmations retain the existing owner lifetime across a transient session check.
   useLayoutEffect(()=>{generation.current+=1;return()=>{generation.current+=1}},[]);
   const L=(key:string)=>copyText(ui.locale,key);
   const shipping=useSupportedShippingAreas(ui.locale,guestMode&&["account","terms","payment"].includes(step));
@@ -150,6 +164,57 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
   const officialRequest=confirmation??(syncedRequest?.key===statusKey?syncedRequest.value:null);
   const visibleRequest=officialRequest?.requestCode===dismissedRequestCode?null:officialRequest;
   const hasPersistedRequest=Boolean(persistedReference&&persistedRequestCode!==dismissedRequestCode);
+  const continuation=useRef<CheckoutContinuation|null>(null),continuationRead=useRef(false);
+  const [continuationReady,setContinuationReady]=useState("");
+  const [continuationError,setContinuationError]=useState(""),[invalidSelection,setInvalidSelection]=useState(false);
+  useEffect(()=>{
+    if(guestMode||feedback||auth.status!=="authenticated"||accountSessionKey!==subject||status!=="ready"||!packages||continuationRead.current)return;
+    let active=true;
+    queueMicrotask(()=>{if(!active)return;
+    continuationRead.current=true;
+    try{
+      const saved=checkoutContinuationForRoute(window.sessionStorage,subject,`${window.location.pathname}${window.location.search}`);
+      if(!saved||saved.draft.kind!=="csa")return;
+      if(hasPersistedRequest||visibleRequest){clearCheckoutContinuation(window.sessionStorage,saved);return;}
+      if(!csaSelectionSummary(packages,saved.draft.selection)){
+        clearCheckoutContinuation(window.sessionStorage,saved);setInvalidSelection(true);setStep("choose");return;
+      }
+      continuation.current=saved;setContinuationReady(saved.id);setSelected(saved.draft.selection);
+      voucher.change(saved.draft.voucher);setQuote(null);setTermsAcceptance({documentKey:"",keys:[],submitted:false});setStep("account");
+    }catch{setContinuationError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);}
+    });return()=>{active=false};
+    // Read once after the official pending reference and current package page are known.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[guestMode,feedback,auth.status,accountSessionKey,subject,status,packages,hasPersistedRequest,visibleRequest,ui.locale]);
+  const editableDraft=current?JSON.stringify({kind:"csa",selection:current,voucher:voucher.code,stage:"account"} satisfies CsaContinuationDraft):"";
+  useEffect(()=>{
+    const saved=continuation.current;
+    if(!saved||!selected||feedback||status!=="ready"||!packages||hasPersistedRequest||visibleRequest||csaSelectionSummary(packages,selected))return;
+    let active=true;
+    queueMicrotask(()=>{if(!active)return;
+      try{clearCheckoutContinuation(window.sessionStorage,saved);}catch{/* Invalid selections remain blocked even without storage. */}
+      continuation.current=null;setContinuationReady("");setSelected(null);setQuote(null);setStep("choose");setInvalidSelection(true);
+    });return()=>{active=false};
+  },[selected,feedback,status,packages,hasPersistedRequest,visibleRequest]);
+  useEffect(()=>{
+    const saved=continuation.current;
+    if(!saved||saved.id!==continuationReady||feedback||auth.status!=="authenticated"||accountSessionKey!==subject||hasPersistedRequest||visibleRequest||!editableDraft)return;
+    let active=true;
+    queueMicrotask(()=>{if(!active)return;
+    try{
+      const draft=JSON.parse(editableDraft) as CsaContinuationDraft,returnTo=csaPurchaseHref(ui.locale,draft.selection.packageId,initialPackagePage);
+      if(updateCheckoutContinuation(window.sessionStorage,saved,draft,returnTo))window.history.replaceState(window.history.state,"",checkoutResumeHref({...saved,returnTo}));
+    }catch{setContinuationError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);}
+    });return()=>{active=false};
+  },[continuationReady,feedback,auth.status,accountSessionKey,subject,hasPersistedRequest,visibleRequest,editableDraft,ui.locale,initialPackagePage]);
+  const openAccount=(core=false)=>{
+    if(guestMode||feedback||auth.status!=="authenticated"||accountSessionKey!==subject||busy||quoteSubmitting.current||confirmingRef.current||hasPersistedRequest||visibleRequest||!current)return;
+    try{
+      const saved=saveCheckoutContinuation(window.sessionStorage,{owner:subject,returnTo:csaPurchaseHref(ui.locale,current.packageId,initialPackagePage),draft:{kind:"csa",selection:current,voucher:voucher.code,stage:"account"}},crypto.randomUUID());
+      window.history.replaceState(window.history.state,"",checkoutResumeHref(saved));
+      window.location.assign(core?siteAccountHref(ui.locale,checkoutResumeHref(saved)):checkoutAddressHref(saved));
+    }catch{setContinuationError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);}
+  };
   const clearStoredRequest=(requestCode:string)=>{
     try{
       const storage=csaPendingStorage(!guestMode,window);
@@ -174,7 +239,8 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
   if(!packages?.length)return <Section title={L("csa.selectionTitle")} className="benefit-section csa-account-package-selection"><DataState title={L("csa.noPackagesAvailable")} description={L("csa.noPackagesAvailableDesc")} icon="leaf"/></Section>;
 
   const back=()=>{setError("");setStep(step==="account"?"choose":step==="terms"?"account":"terms");};
-  if(step==="account")return guestMode?<AccountCsaGuestStep locale={ui.locale} buyer={guest} submitted={guestSubmitted} areas={shipping.areas} loading={shipping.loading} error={shipping.error} onRetry={shipping.retry} onChange={value=>{setQuote(null);setGuest(value);}} onBack={back} onContinue={()=>{setGuestSubmitted(true);if(!shipping.loading&&!shipping.error&&guestReview.complete)setStep("terms");}}/>:<AccountCsaAccountStep locale={ui.locale} profile={data.profile} address={address} returnTo={csaPurchaseHref(ui.locale,current?.packageId,initialPackagePage)} addressLoading={ui.accountFetchState.address==="loading"} addressError={ui.accountFetchState.address==="error"} onRetryAddress={()=>void refreshResource("address")} onBack={back} onContinue={()=>setStep("terms")}/>;
+  const discounts=<DiscountCodeField id="csaDiscountCode" locale={ui.locale} value={guestMode||feedback?"":voucher.code} disabled={guestMode||!!feedback} loading={!feedback&&voucher.loading} applyDisabled={!current} error={feedback?undefined:voucher.error} signInHref={guestMode?siteAuthHref("login",ui.locale,csaPurchaseHref(ui.locale,current?.packageId,initialPackagePage)):undefined} onChange={voucher.change} onClear={voucher.clear} onApply={()=>void voucher.apply()}/>;
+  if(step==="account")return guestMode?<AccountCsaGuestStep locale={ui.locale} buyer={guest} submitted={guestSubmitted} areas={shipping.areas} loading={shipping.loading} error={shipping.error} onRetry={shipping.retry} onChange={value=>{setQuote(null);setGuest(value);}} onBack={back} onContinue={()=>{setGuestSubmitted(true);if(!shipping.loading&&!shipping.error&&guestReview.complete)setStep("terms");}}/>:<AccountCsaAccountStep locale={ui.locale} profile={data.profile} address={address} addressLoading={ui.accountFetchState.address==="loading"} addressError={ui.accountFetchState.address==="error"} onRetryAddress={()=>void refreshResource("address")} onEditAddress={()=>openAccount()} onEditProfile={()=>openAccount(true)} discounts={continuationReady&&voucher.code?discounts:undefined} canContinue={voucher.ready&&!voucher.loading} error={continuationError} onBack={back} onContinue={()=>setStep("terms")}/>;
   if(step==="terms"){
     const document=terms.document;
     const updateAcceptance=(update:(keys:string[])=>string[],submitted=termsSubmitted)=>{if(!document)return;setTermsAcceptance({documentKey:csaTermsAcceptanceKey(document),keys:update(acceptedTerms),submitted});};
@@ -204,6 +270,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
         const code=value instanceof AccountApiError?value.code:value instanceof Error?value.message:"request_failed";
         if(code.startsWith("coupon_")){voucher.invalidate(couponErrorMessage(code,ui.locale,"csa"));setStep("choose");return;}
         setError(code);
+        if(code==="csa_purchase_auth_account_incomplete"){setQuote(null);setStep("account");void refreshResource("address");}
         if(code==="csa_purchase_terms_changed"){setTermsAcceptance({documentKey:"",keys:[],submitted:false});terms.retry();}
       }finally{
         if(request===generation.current){quoteSubmitting.current=false;setBusy(false);}
@@ -235,6 +302,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
         try{
           const storage=csaPendingStorage(!guestMode,window);
           if(storage)saveCsaPending(storage,subject,result);
+          if(continuation.current)clearCheckoutContinuation(window.sessionStorage,continuation.current);
         }catch{/* The Backend response still controls the current-session state. */}
         setConfirmation(result);
         setStep("pending");
@@ -251,21 +319,22 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
     locale={ui.locale}
     packages={packages}
     selected={current}
-    onSelectPackage={packageId=>setSelected(value=>{const active=value??current;return active?changeCsaPackage(packages,active,packageId):createCsaSelection(packages,packageId);})}
-    onSelectDuration={(packageId,priceOptionId)=>setSelected(value=>{
+    onSelectPackage={packageId=>{setInvalidSelection(false);setSelected(value=>{const active=value??current;return active?changeCsaPackage(packages,active,packageId):createCsaSelection(packages,packageId);});}}
+    onSelectDuration={(packageId,priceOptionId)=>{setInvalidSelection(false);setSelected(value=>{
       const active=value??current;
       const base=active?changeCsaPackage(packages,active,packageId):createCsaSelection(packages,packageId);
       return base?changeCsaPriceOption(packages,base,priceOptionId):null;
-    })}
-    onSelectPayment={paymentPlanId=>setSelected(value=>{const active=value??current;return active?changeCsaPaymentPlan(packages,active,paymentPlanId):value;})}
-    canContinue={!feedback&&voucher.ready&&!voucher.loading}
+    });}}
+    onSelectPayment={paymentPlanId=>{setInvalidSelection(false);setSelected(value=>{const active=value??current;return active?changeCsaPaymentPlan(packages,active,paymentPlanId):value;});}}
+    canContinue={!feedback&&!invalidSelection&&voucher.ready&&!voucher.loading}
     voucher={feedback?undefined:voucher.applied}
-    discounts={<DiscountCodeField id="csaDiscountCode" locale={ui.locale} value={guestMode||feedback?"":voucher.code} disabled={guestMode||!!feedback} loading={!feedback&&voucher.loading} applyDisabled={!current} error={feedback?undefined:voucher.error} signInHref={guestMode?siteAuthHref("login",ui.locale,`/csa/purchase/${ui.locale}`):undefined} onChange={voucher.change} onClear={voucher.clear} onApply={()=>void voucher.apply()}/>}
-    onContinue={feedback?undefined:()=>{if(voucher.ready&&!voucher.loading)setStep("account");}}
+    discounts={discounts}
+    notice={(invalidSelection||continuationError)&&<p className="help-error" role="alert">{invalidSelection?CHECKOUT_CONTINUATION_COPY[ui.locale].invalidSelection:continuationError}</p>}
+    onContinue={feedback?undefined:()=>{if(current&&!invalidSelection&&voucher.ready&&!voucher.loading)setStep("account");}}
   /></>;
 }
 
-export function AccountCsaAccountStep({locale,profile,address,returnTo=csaPurchaseHref(locale),addressLoading=false,addressError=false,onRetryAddress,onBack,onContinue}:{locale:Locale;profile:Pick<Profile,"email">;address?:Address;returnTo?:string;addressLoading?:boolean;addressError?:boolean;onRetryAddress?:()=>void;onBack:()=>void;onContinue:()=>void}){
+export function AccountCsaAccountStep({locale,profile,address,addressLoading=false,addressError=false,onRetryAddress,onEditAddress,onEditProfile,discounts,canContinue=true,error,onBack,onContinue}:{locale:Locale;profile:Pick<Profile,"email">;address?:Address;addressLoading?:boolean;addressError?:boolean;onRetryAddress?:()=>void;onEditAddress:()=>void;onEditProfile:()=>void;discounts?:ReactNode;canContinue?:boolean;error?:string;onBack:()=>void;onContinue:()=>void}){
   const L=(key:string)=>copyText(locale,key),review=csaAccountReview(address);
   const missingContact=address?(!address.phone.trim()?"phone":!address.name.trim()?"name":null):null;
   return <div className="benefits-page csa-account-package-selection">
@@ -279,9 +348,10 @@ export function AccountCsaAccountStep({locale,profile,address,returnTo=csaPurcha
         <div className="csa-profile-row"><span>{L("profile.email")}</span><strong>{profile.email||L("profile.noEmail")}</strong></div>
         <div className="csa-profile-row"><span>{L("csa.deliveryAddress")}</span><strong>{review.addressLabel||L("common.na")}</strong></div>
         {!review.complete&&<p className="help-error" role="alert">{L(missingContact==="phone"?"profile.phoneMissing":missingContact==="name"?"profile.nameMissing":"csa.accountIncomplete")}</p>}
+        {error&&<p className="help-error" role="alert">{error}</p>}{discounts}
         <div className="csa-purchase-actions">
           <Button variant="outline" onClick={onBack}><Icon name="back" size={16}/>{L("csa.back")}</Button>
-          {review.complete?<Button onClick={onContinue}>{L("csa.continue")}<Icon name="arrow" size={16}/></Button>:missingContact?<ActionLink href={siteAccountHref(locale,returnTo)}>{L(missingContact==="phone"?"profile.addPhone":"profile.addName")}</ActionLink>:<ActionLink href={`/account/${locale}?tab=address`}>{L("csa.editAccount")}</ActionLink>}
+          {review.complete?<Button disabled={!canContinue} onClick={onContinue}>{L("csa.continue")}<Icon name="arrow" size={16}/></Button>:missingContact?<Button onClick={onEditProfile}>{L(missingContact==="phone"?"profile.addPhone":"profile.addName")}</Button>:<Button onClick={onEditAddress}>{L("csa.editAccount")}</Button>}
         </div>
       </>}
     </Section>
@@ -330,7 +400,7 @@ function csaPurchaseErrorKey(code:string):string{
   return "csa.purchaseError";
 }
 
-export function AccountCsaPackageSelectionView({locale,packages,selected,onSelectPackage,onSelectDuration,onSelectPayment,onContinue,discounts,voucher,canContinue=true}:ViewProps){
+export function AccountCsaPackageSelectionView({locale,packages,selected,onSelectPackage,onSelectDuration,onSelectPayment,onContinue,discounts,voucher,canContinue=true,notice}:ViewProps){
   const L=(key:string,vars?:Record<string,string|number>)=>copyText(locale,key,vars);
   const summary=csaSelectionSummary(packages,selected);
   const selectedPackage=packages.find(item=>item.id===selected?.packageId);
@@ -338,6 +408,7 @@ export function AccountCsaPackageSelectionView({locale,packages,selected,onSelec
   const paymentChoices=selectedOption?.payment_plans??[];
 
   return <div className="benefits-page csa-account-package-selection">
+    {notice}
     <Section title={L("csa.selectionTitle")} className="benefit-section csa-package-selection-section">
       <div className="v2-package-toolbar"><strong>{L("csa.choosePackage")}</strong><span className="v2-scroll-hint">{L("csa.swipeHint")} →</span></div>
       <div className="v2-plan-cards" aria-label={L("csa.choosePackage")}>

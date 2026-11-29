@@ -23,6 +23,7 @@ function load(path){
   if(name==='@/state/NFVContext')return {useNFV:()=>context};
   if(name==='@/auth/AuthProvider')return {useAuth:()=>auth};
   if(name==='@/data/account-navigation')return load('src/data/account-navigation.ts');
+  if(name==='@/data/checkout-continuation-copy')return load('src/data/checkout-continuation-copy.ts');
   if(name==='@/screens/AccountProfile')return load('src/screens/AccountProfile.tsx');
   if(name==='@/data/account-copy')return load('src/data/account-copy.ts');
   if(name==='@/auth/site-auth')return load('src/auth/site-auth.ts');
@@ -86,7 +87,7 @@ function providerHooks(){
  return {react,element(component){cursor=0;return component({children:null})},render(component){return this.element(component).props.value},commit(){for(const effect of effects.splice(0))effect()}};
 }
 
-function tabHarness({getShippingAddress=async()=>null}={}){
+function tabHarness({getShippingAddress=async()=>null,saveShippingAddress=async value=>value}={}){
  const sessionRequests=[];
  const window=new EventTarget(),document=new EventTarget();
  document.visibilityState='visible';document.cookie='';
@@ -112,7 +113,7 @@ function tabHarness({getShippingAddress=async()=>null}={}){
   './initial-state':initial,
   '@/store/cart-product-refresh':{createCartProductRefreshCoordinator:()=>({})},
   './cart-persistence':{loadCart:()=>({}),loadCartProducts:()=>({}),loadBlockedStoreProducts:()=>({}),saveCart(){},saveCartProducts(){},saveBlockedStoreProducts(){}},
-  '@/account/shipping-service':{getShippingAddress},
+  '@/account/shipping-service':{getShippingAddress,saveShippingAddress},
   '@/account/csa-service':{getCSA:async()=>null},
   '@/account/rewards-service':{getRewards:async()=>null},
   '@/account/referrals-service':{getReferrals:async()=>null},
@@ -120,10 +121,11 @@ function tabHarness({getShippingAddress=async()=>null}={}){
  const commit=()=>{authHooks.commit();nfvHooks.commit()};
  const render=()=>{
   auth=authHooks.render(AuthProvider);
-  const {accountSessionKey,data,ui}=nfvHooks.render(NFVProvider);
+  const nfv=nfvHooks.render(NFVProvider);
+  const {accountSessionKey,data,ui}=nfv;
   let retry;
   const html=renderAccount(auth,accountSessionKey,{data,onRetry:action=>{retry=action}});
-  return {auth,html,retry,addressState:ui.accountFetchState.address,shippingAddress:data.shippingAddress};
+  return {auth,nfv,html,retry,addressState:ui.accountFetchState.address,shippingAddress:data.shippingAddress};
  };
  const event=(target,type,details)=>target.dispatchEvent(Object.assign(new Event(type),details));
  render();commit();
@@ -302,4 +304,51 @@ test('same-owner confirmation restores an address draft but never shows it while
  assert.match(render('B','Saved B'),/Saved B/);
  Object.assign(auth,{session:{subject:'A'},lastConfirmedSubject:'A'});
  assert.doesNotMatch(render('A','Saved A'),/Unsaved A|name="address"/);
+});
+
+test('address PUT retires an older GET and synchronizes the authoritative response and ready state',async()=>{
+ let resolveRead,resolveSave,reads=0,writes=0;
+ const saved={id:'saved',name:'Core name',phone:'+84901234567',detail:'Authoritative',provinceCode:'66',wardCode:'22015',isSupported:true};
+ const tab=tabHarness({
+  getShippingAddress:async()=>++reads===1?{detail:'Initial'}:new Promise(resolve=>{resolveRead=resolve}),
+  saveShippingAddress:()=>{writes++;return new Promise(resolve=>{resolveSave=resolve})},
+ });
+ await tick();await tab.respond(sessionResponse(userA));tab.render();tab.commit();await tick();
+ let ctx=tab.render().nfv;
+ const older=ctx.refreshResource('address');
+ const apply=result=>ctx.setData(data=>({...data,shippingAddress:result}));
+ const write=ctx.act('save:address',()=>ctx.call('saveShippingAddress',{name:'Draft name',phone:'',city:'City',ward:'Ward',detail:'Draft'}),undefined,apply);
+ const duplicate=ctx.act('save:address',()=>ctx.call('saveShippingAddress',{}),undefined,()=>assert.fail('duplicate completion'));
+ await duplicate;
+ await ctx.refreshResource('address');
+ assert.equal(reads,2,'refresh during PUT must not start a third GET');assert.equal(writes,1);
+ resolveSave(saved);await write;tab.render();
+ resolveRead({detail:'Old GET'});await older;
+ const result=tab.render();
+ assert.equal(result.addressState,'ready');assert.equal(result.shippingAddress,saved);
+ assert.equal(result.shippingAddress.name,'Core name');assert.equal(result.shippingAddress.detail,'Authoritative');
+});
+
+test('late address PUT from account A cannot update account B or run its completion callback',async()=>{
+ let resolveSave;
+ const tab=tabHarness({getShippingAddress:async()=>({detail:'Saved current owner'}),saveShippingAddress:()=>new Promise(resolve=>{resolveSave=resolve})});
+ await tick();await tab.respond(sessionResponse(userA));tab.render();tab.commit();await tick();
+ const ctx=tab.render().nfv;
+ const saving=ctx.act('save:address',()=>ctx.call('saveShippingAddress',{}),undefined,()=>assert.fail('retired owner completion'));
+ tab.restore();tab.render();tab.commit();await tab.respond(sessionResponse(userB));tab.render();tab.commit();await tick();
+ resolveSave({detail:'PRIVATE A'});await saving;
+ const result=tab.render();assert.equal(result.auth.session.subject,userB.sub);
+ assert.equal(result.shippingAddress.detail,'Saved current owner');assert.doesNotMatch(result.html,/PRIVATE A/);
+});
+
+test('address save errors preserve the current editor state and release the submit lock',async()=>{
+ const tab=tabHarness({getShippingAddress:async()=>({detail:'Existing'}),saveShippingAddress:async()=>{throw Error('shipping_address_busy')}});
+ await tick();await tab.respond(sessionResponse(userA));tab.render();tab.commit();await tick();
+ const ctx=tab.render().nfv;
+ let failure;
+ await ctx.act('save:address',()=>ctx.call('saveShippingAddress',{}),undefined,result=>{failure=result});
+ const current=tab.render().nfv;
+ assert.equal(failure,undefined);assert.equal(current.data.shippingAddress.detail,'Existing');
+ assert.equal(current.ui.accountFetchState.address,'ready');assert.equal(current.ui.busyKeys.includes('save:address'),false);
+ assert.equal(current.ui.error,'shipping_address_busy');
 });

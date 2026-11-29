@@ -181,19 +181,25 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     const resource=actionResource[key],accessRevision=resource&&resourceRetirements.current.get(resource);
     if(activeActions.current.get(key)===epoch)return undefined;
     activeActions.current.set(key,epoch);
+    // Retire address reads started before the unconditional write.
+    if(key==="save:address")beginResourceRequest("address");
     const current=()=>epoch===authEpoch.current&&activeActions.current.get(key)===epoch&&
       (!resource||resourceRetirements.current.get(resource)===accessRevision);
     setUI(s=>({...s,busyKeys:[...s.busyKeys.filter(item=>item!==key),key],error:""}));
     try {
       const result=await task();
       if(!current())return undefined;
+      if(key==="save:address"){
+        beginResourceRequest("address");
+        setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"ready"}}));
+      }
       if(success)toast(success);
       // Ignored and duplicate actions never invoke UI completion handlers.
       onCurrentResult?.(result);
       return result;
     } catch(e) {
       if(current()){
-        setUI(s=>({...s,error:e instanceof Error?e.message:(ui.locale==="en"?"Unable to complete the action. Please try again.":"Không thể thực hiện. Vui lòng thử lại.")}));
+        setUI(s=>({...s,...(key==="save:address"?{accountFetchState:{...s.accountFetchState,address:"ready" as const}}:{}),error:e instanceof Error?e.message:(ui.locale==="en"?"Unable to complete the action. Please try again.":"Không thể thực hiện. Vui lòng thử lại.")}));
         onCurrentResult?.(undefined);
       }
       return undefined;
@@ -204,7 +210,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
         if(epoch===authEpoch.current)setUI(s=>({...s,busyKeys:s.busyKeys.filter(item=>item!==key)}));
       }
     }
-  },[toast,ui.locale]);
+  },[beginResourceRequest,toast,ui.locale]);
   const navigate=useCallback((page:Screen,opts?:{tab?:AccountTab;productId?:string;hub?:boolean;replace?:boolean})=>{
     // Only locally implemented screens own their own public URLs.
     if(typeof window!=="undefined"){
@@ -357,6 +363,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   },[]);
   const refreshResource=useCallback(async(resource:Resource)=>{
     if(!data.authenticated)return;
+    if(resource==="address"&&activeActions.current.get("save:address")===authEpoch.current)return;
     const current=beginResourceRequest(resource);
     if(resource==="address"){
       setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"loading"}}));

@@ -36,6 +36,8 @@ import {isStorePurchaseQuantity,storePurchaseLimit,STORE_MAX_ORDER_LINES} from "
 import {cartAfterCheckout} from "@/store/cart-checkout";
 import {AccountApiError} from "@/account/account-api";
 import type {Address} from "@/types";
+import {checkoutAddressHref,checkoutContinuationForRoute,checkoutResumeHref,clearCheckoutContinuation,saveCheckoutContinuation,updateCheckoutContinuation,type CheckoutContinuation,type StoreContinuationDraft} from "@/account/checkout-continuation";
+import {CHECKOUT_CONTINUATION_COPY} from "@/data/checkout-continuation-copy";
 
 const COPY={
  vi:{cart:"Giỏ đi chợ",close:"Đóng giỏ hàng",empty:"Chiếc giỏ đang trống",emptyBody:"Chọn nông sản để thêm vào giỏ hàng.",explore:"Khám phá nông sản",remove:"Xóa",goods:"Tiền hàng",checkout:"Tiến hành đặt hàng",continue:"Tiếp tục mua sắm",unavailable:"Sản phẩm không còn bán",refreshing:"Đang làm mới sản phẩm…",refreshError:"Chưa thể làm mới sản phẩm",out:"Hết hàng",priceChanged:"Giá vừa được cập nhật.",stockChanged:"Số lượng có thể mua vừa thay đổi.",acknowledge:"Dùng thông tin mới",title:"Đặt nông sản",recipient:"Giao đến",editAddress:"Sửa địa chỉ",quota:"Dùng quyền lợi CSA",quotaPoints:"Dùng {points} điểm CSA",quotaPartial:"còn trả",quotaInsufficient:"Chưa đủ quyền lợi CSA, thanh toán bằng tiền",quotaUsed:"CSA thanh toán",cash:"Tiền hàng cần trả",shipping:"Phí giao",freeShipping:"Miễn phí giao kèm CSA",total:"Tổng đơn hàng",confirm:"Tiếp tục",acceptQuote:"Xác nhận thông tin mới",loading:"Đang tải thông tin đơn hàng…",unsupported:"Khu vực này chưa được hỗ trợ giao hàng.",addressRequired:"Vui lòng bổ sung địa chỉ giao hàng trong Tài khoản.",addressLoading:"Đang tải địa chỉ giao hàng…",addressError:"Chưa thể tải địa chỉ giao hàng.",retry:"Thử lại",changed:"Dữ liệu đơn hàng vừa thay đổi. Hãy kiểm tra lại và xác nhận lần nữa.",priceRequote:"Giá sản phẩm vừa thay đổi. Hãy kiểm tra và xác nhận thông tin mới.",stockRequote:"Tồn kho vừa thay đổi. Hãy kiểm tra và xác nhận số lượng mới.",quotaRequote:"Quota khả dụng vừa thay đổi. Hãy kiểm tra và xác nhận phân bổ mới.",addressRequote:"Địa chỉ giao hàng vừa thay đổi. Hãy kiểm tra và xác nhận địa chỉ mới.",totalRequote:"Phí giao hoặc tổng tiền vừa thay đổi. Hãy kiểm tra và xác nhận tổng mới.",paymentUnavailable:"Cửa hàng tạm chưa nhận chuyển khoản. Vui lòng thử lại sau.",failed:"Không thể tạo đơn. Vui lòng thử lại.",loadFailed:"Chưa thể tải dữ liệu checkout.",tooManyProducts:`Giỏ hàng tối đa ${STORE_MAX_ORDER_LINES} sản phẩm khác nhau. Vui lòng xóa bớt để tiếp tục.`},
@@ -217,6 +219,59 @@ export function Checkout(){
  const guestAddress=guestReview.value?{recipient_name:guestReview.value.name,phone_number:guestReview.value.phone,province_code:guestReview.value.provinceCode,ward_code:guestReview.value.wardCode,address:guestReview.value.address}:undefined;
  const delivery=useCheckoutDelivery({buyer:owner,session:auth.session,locale:ui.locale,enabled:authReady&&intentOwner===owner&&accountSessionKey===owner&&!recovering&&!intentError&&(pendingOwner===null||pendingOwner===owner),ready,locked:busy||recovering||pendingOwner!==null,request:{locale:ui.locale,lines:quote.lines.map(line=>({product_id:line.product.id,quantity:line.quantity,use_quota:line.useQuota})),...(authenticated?{}:{guest:guestAddress}),...(authenticated&&appliedCoupon?{coupon_code:appliedCoupon}:{})},context:JSON.stringify({address,quota,products,source:buyAgainSession,sourceKey,voucherVersion}),run:storeRequest});
  const requestDeliveryQuote=delivery.requestQuote;
+ const continuation=useRef<CheckoutContinuation|null>(null),continuationOwner=useRef("");
+ const [continuationReady,setContinuationReady]=useState("");
+ const [resumePreview,setResumePreview]=useState(false);
+ const checkoutHref=`/store/checkout/${ui.locale}${buyAgainMode||buyAgainRequested?"?source=buy-again":""}`;
+ useEffect(()=>{
+  const returned=(event:PageTransitionEvent)=>{if(event.persisted&&!buyAgainMode)for(const id of Object.keys(ui.cart))retryCartProduct(id);};
+  window.addEventListener("pageshow",returned);return()=>window.removeEventListener("pageshow",returned);
+ },[buyAgainMode,ui.cart,retryCartProduct]);
+ useEffect(()=>{
+  if(!authenticated||authPending||intentOwner!==owner||!recovering&&pendingOwner!==owner)return;
+  try{
+   const saved=checkoutContinuationForRoute(window.sessionStorage,owner,`/store/checkout/${ui.locale}?${searchParams}`);
+   if(saved)clearCheckoutContinuation(window.sessionStorage,saved);
+  }catch{/* Editable storage must never replace or block submitted-request recovery. */}
+ },[authenticated,authPending,intentOwner,owner,recovering,pendingOwner,ui.locale,searchParams]);
+ useEffect(()=>{
+  if(!authenticated||authPending||accountSessionKey!==owner||intentOwner!==owner||!sourceInitialized||buyAgainMode&&!sourceCurrent||intentError||recovering||pendingOwner!==null)return;
+  const key=JSON.stringify([owner,checkoutHref]);
+  if(continuationOwner.current===key)return;
+  let active=true;
+  queueMicrotask(()=>{if(!active)return;
+  continuationOwner.current=key;continuation.current=null;
+  try{
+   const saved=checkoutContinuationForRoute(window.sessionStorage,owner,`/store/checkout/${ui.locale}?${searchParams}`);
+   if(!saved||saved.draft.kind!=="store"||saved.draft.mode!==(buyAgainMode?"buy-again":"cart")||buyAgainMode&&saved.draft.buyAgainSessionId!==buyAgainSession?.sessionId)return;
+   continuation.current=saved;
+   setContinuationReady(saved.id);
+   if(buyAgainMode)setBuyAgainCSA(saved.draft.quota);else patch({applyCSA:saved.draft.quota});
+   setDiscountDraft({owner,code:saved.draft.voucher});setAppliedCoupon(null);
+   delivery.select(saved.draft.deliveryDate);setResumePreview(true);
+  }catch{setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);}
+  });return()=>{active=false};
+ // Restore once per verified owner/source. Existing cart, quota and calendar checks validate selections.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[authenticated,authPending,accountSessionKey,owner,intentOwner,sourceInitialized,buyAgainMode,sourceCurrent,buyAgainSession?.sessionId,intentError,recovering,pendingOwner,checkoutHref,ui.locale,patch,searchParams]);
+ const editableDraft:StoreContinuationDraft={kind:"store",mode:buyAgainMode?"buy-again":"cart",buyAgainSessionId:buyAgainMode?buyAgainSession?.sessionId??null:null,deliveryDate:delivery.date,quota:useQuota,voucher:discountCode};
+ const editableDraftKey=JSON.stringify(editableDraft);
+ useEffect(()=>{
+  const saved=continuation.current;
+  if(!authenticated||authPending||!saved||saved.id!==continuationReady||saved.owner!==owner||accountSessionKey!==owner||intentOwner!==owner||intentError||recovering||pendingOwner!==null)return;
+  let active=true;
+  queueMicrotask(()=>{if(active)try{updateCheckoutContinuation(window.sessionStorage,saved,JSON.parse(editableDraftKey) as StoreContinuationDraft);}catch{setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);}});
+  return()=>{active=false};
+ },[authenticated,authPending,owner,accountSessionKey,intentOwner,intentError,recovering,pendingOwner,editableDraftKey,continuationReady,ui.locale]);
+ const openAccount=(core=false)=>{
+  if(!authenticated||accountSessionKey!==owner||intentOwner!==owner||busy||submitting.current||recovering||intentError||pendingOwner!==null||!sourceInitialized||buyAgainMode&&!sourceCurrent)return;
+  try{
+   const saved=saveCheckoutContinuation(window.sessionStorage,{owner,returnTo:checkoutHref,draft:editableDraft},crypto.randomUUID());
+   continuation.current=saved;
+   window.history.replaceState(window.history.state,"",checkoutResumeHref(saved));
+   window.location.assign(core?siteAccountHref(ui.locale,checkoutResumeHref(saved)):checkoutAddressHref(saved));
+  }catch{setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);}
+ };
  const requestVerifiedQuote=useCallback(async()=>{
   const request=lifecycle.current;
   const fresh=await requestDeliveryQuote();
@@ -266,6 +321,17 @@ export function Checkout(){
   applyingCoupon.current={started:false};setVoucherError(null);setAppliedCoupon({code:discountCode.trim().toUpperCase(),scope:couponScopeKey});setVoucherVersion(value=>value+1);
  };
  const removeVoucher=()=>{if(busy||intent.current||checkoutCompleted.current)return;applyingCoupon.current=null;setDiscountDraft({owner,code:""});setAppliedCoupon(null);setVoucherError(null);setVoucherVersion(value=>value+1)};
+ useEffect(()=>{
+  if(!resumePreview||!authenticated||!ready||!selectedDay||delivery.invalidDate||delivery.calendarError||busy||recovering||intentError||pendingOwner!==null)return;
+  let active=true;
+  queueMicrotask(()=>{if(!active)return;
+  // Preview only; restoring a draft never calls submit or creates an order.
+  setResumePreview(false);
+  if(voucherWanted)applyVoucher();else void requestVerifiedQuote().catch(()=>{});
+  });return()=>{active=false};
+ // Consume one restored draft, using the current preview/application mechanisms.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[resumePreview,authenticated,ready,selectedDay,delivery.invalidDate,delivery.calendarError,busy,recovering,intentError,pendingOwner,voucherWanted,requestVerifiedQuote]);
  const refreshRequote=async()=>{
   const request=lifecycle.current,sequence=++requoteRequest.current;setRequoteState("loading");setShippingVersion(value=>value+1);
   const current=()=>request===lifecycle.current&&sequence===requoteRequest.current;
@@ -339,6 +405,7 @@ export function Checkout(){
     const payload=checkoutPayload({quote:fresh,locale:ui.locale,guest:authenticated?undefined:guestAddress,idempotencyKey:crypto.randomUUID()});
     attempt={owner,payload,...(buyAgainMode&&buyAgainSession?{buyAgain:{orderId:buyAgainSession.orderId,sessionId:buyAgainSession.sessionId}}:{})};
     try{saveCheckoutIntent(window.sessionStorage,attempt)}catch{setIntentError(true);return;}
+    try{if(continuation.current)clearCheckoutContinuation(window.sessionStorage,continuation.current);}catch{/* The submitted intent remains authoritative. */}
     intent.current=attempt;setPendingOwner(owner);
    }
    const submitted=attempt;
@@ -395,9 +462,9 @@ export function Checkout(){
  const addressPanel=authenticated
   ? addressState==="loading"&&!address?<DataState kind="loading" title={copy.addressLoading}/>
    : addressState==="error"||addressState==="ready"&&address&&!address.shippingAddressVersion?<DataState kind="error" title={copy.addressError} action={{label:copy.retry,onClick:()=>void refreshResource("address")}}/>
-   : address?<><StoreRecipientSummary name={address.name} phone={address.phone} address={[address.detail,address.ward,address.city].filter(Boolean).join(", ")} actions={busy||recovering?<Button small variant="outline" disabled><Icon name="edit" size={14}/>{copy.editAddress}</Button>:<a className="btn btn-outline btn-small" href={`/account/${ui.locale}?tab=address`}><Icon name="edit" size={14}/>{copy.editAddress}</a>}/>
-    {missingContact&&<div><p role="alert">{copyText(ui.locale,missingContact==="phone"?"profile.phoneMissing":"profile.nameMissing")}</p><a className="btn btn-outline btn-small" href={siteAccountHref(ui.locale,`/store/checkout/${ui.locale}${buyAgainRequested?"?source=buy-again":""}`)}>{copyText(ui.locale,missingContact==="phone"?"profile.addPhone":"profile.addName")}</a></div>}</>
-   :<DataState title={copy.addressRequired} action={{label:copy.editAddress,onClick:()=>router.push(`/account/${ui.locale}?tab=address`)}}/>
+   : address?<><StoreRecipientSummary name={address.name} phone={address.phone} address={[address.detail,address.ward,address.city].filter(Boolean).join(", ")} actions={<Button small variant="outline" disabled={busy||recovering||intentError||pendingOwner!==null} onClick={()=>openAccount()}><Icon name="edit" size={14}/>{copy.editAddress}</Button>}/>
+    {missingContact&&<div><p role="alert">{copyText(ui.locale,missingContact==="phone"?"profile.phoneMissing":"profile.nameMissing")}</p><Button small variant="outline" onClick={()=>openAccount(true)}>{copyText(ui.locale,missingContact==="phone"?"profile.addPhone":"profile.addName")}</Button></div>}</>
+   :<DataState title={copy.addressRequired} action={{label:copy.editAddress,onClick:()=>openAccount()}}/>
   :<GuestBuyerFields locale={ui.locale} value={guest} areas={areas} loading={quotePending} error={loadError} submitted={guestSubmitted} onRetry={()=>setLoadVersion(value=>value+1)} onChange={setGuest}/>;
  return <main className="main-content"><div className="container store-commerce">
   <StorePageHeading title={copy.title} locale={ui.locale}/>

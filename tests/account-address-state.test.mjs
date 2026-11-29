@@ -42,15 +42,17 @@ test('address fields are locked while saving',()=>{
  assert.equal(nodes(t).find(n=>n.type==='Button'&&n.props.type==='submit').props.disabled,true);
 });
 
-function addressViewHarness({continuation=true,fail=false,supported=true}={}){
+function addressViewHarness({continuation=true,fail=false,supported=true,locale="vi",search}={}){
  const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
  const slots=[],effects=[],deps=[],cleanups=[],values=new Map(),navigations=[],toasts=[];let at=0,writes=0;
  const saved={version:1,id,owner,createdAt:Date.now(),returnTo:'/store/checkout/vi',draft:{kind:'store',mode:'cart',buyAgainSessionId:null,deliveryDate:'',quota:{},voucher:''}};
  values.set('nfv_checkout_continuation_v1',JSON.stringify(saved));
- const browser={location:{pathname:'/account/vi',search:continuation?'?tab=address&checkout='+id:'?tab=address',assign:href=>navigations.push(href)},sessionStorage:{getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}};
+ const browser={location:{pathname:'/account/'+locale,search:search??(continuation?'?tab=address&checkout='+id:'?tab=address'),assign:href=>navigations.push(href)},sessionStorage:{getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}};
+ browser.addEventListener=()=>{};browser.removeEventListener=()=>{};
+ browser.history={state:null,replaceState(_state,_unused,href){const url=new URL(href,'https://site.test');browser.location.pathname=url.pathname;browser.location.search=url.search;}};
  let currentDraft={name:'Draft',phone:'0901234567',provinceCode:'66',wardCode:'22015',address:'Draft house'};
  const result={id:'address',name:'Authoritative Core name',phone:'+84987654321',provinceCode:'66',wardCode:'22015',detail:'Authoritative house',isSupported:supported,isDefault:true};
- const ctx={accountSessionKey:owner,data:{authenticated:true,profile:{name:'Core name',phone:'+84901234567'},shippingAddress:null},ui:{locale:'vi',accountFetchState:{address:'ready'},busyKeys:[],error:''},
+ const ctx={accountSessionKey:owner,data:{authenticated:true,profile:{name:'Core name',phone:'+84901234567'},shippingAddress:null},ui:{locale,accountFetchState:{address:'ready'},busyKeys:[],error:''},
   patch:update=>Object.assign(ctx.ui,update),setData:update=>{ctx.data=update(ctx.data)},call:async()=>{writes++;if(fail)throw Error('shipping_address_busy');return result},
   act:async(_key,task,success,onResult)=>{try{const value=await task();if(success)toasts.push(success);onResult(value);return value}catch(error){ctx.ui.error=error.message;onResult(undefined)}},refreshResource:async()=>{},
  };
@@ -71,7 +73,7 @@ function addressViewHarness({continuation=true,fail=false,supported=true}={}){
  }
  const view=load('src/screens/AccountProfile.tsx');
  const render=()=>{at=0;return view.AddressView({draft:currentDraft,onDraftChange:value=>{currentDraft=value}})};
- return {ctx,values,navigations,toasts,result,id,render,get draft(){return currentDraft},get writes(){return writes},async ready(){render();effects.splice(0).forEach(effect=>effect());await new Promise(resolve=>setImmediate(resolve));return render()},editor(tree){return nodes(tree).find(node=>node.props?.save&&node.props?.cancel)}};
+ return {ctx,browser,values,navigations,toasts,result,id,render,get draft(){return currentDraft},get writes(){return writes},async ready(){render();effects.splice(0).forEach(effect=>effect());await new Promise(resolve=>setImmediate(resolve));return render()},editor(tree){return nodes(tree).find(node=>node.props?.save&&node.props?.cancel)}};
 }
 
 test('address success adopts the authoritative response and returns only after explicit save',async()=>{
@@ -103,4 +105,44 @@ test('an old editor completion cannot navigate through a newer checkout intent',
  const key='nfv_checkout_continuation_v1',newer={...JSON.parse(h.values.get(key)),id:'33333333-3333-4333-8333-333333333333'};
  h.values.set(key,JSON.stringify(newer));await editor.props.save({});
  assert.equal(h.navigations.length,0);assert.equal(JSON.parse(h.values.get(key)).id,newer.id);
+});
+
+
+test('address revalidation preserves the editor and separates verification from write busy state',async()=>{
+ const h=addressViewHarness(),before=h.draft;await h.ready();
+ for(const status of ['loading','error']){
+  h.ctx.ui.accountFetchState.address=status;
+  const tree=h.render(),editor=h.editor(tree);
+  assert.equal(editor.props.value,before);assert.equal(editor.props.busy,false);assert.equal(editor.props.saveBlocked,true);
+  assert.ok(nodes(tree).some(node=>node.type==='DataState'&&node.props.kind===status));
+  assert.equal(h.navigations.length,0);
+ }
+ h.ctx.ui.accountFetchState.address='ready';assert.equal(h.editor(h.render()).props.saveBlocked,false);
+});
+
+test('the editor rejects submit while authoritative address verification is outstanding',()=>{
+ cursor=0;let writes=0;
+ const tree=out.AddressEditor({initial,value:{...initial,address:'New house'},onChange(){},isNew:false,busy:false,saveBlocked:true,cancel(){},save(){writes++},saveError:''});
+ assert.equal(nodes(tree).find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
+ nodes(tree).find(node=>node.type==='form').props.onSubmit({preventDefault(){}});assert.equal(writes,0);
+});
+
+test('Account address cancel returns in the active locale in both directions',async()=>{
+ for(const locale of ['vi','en']){
+  const h=addressViewHarness({locale}),key='nfv_checkout_continuation_v1',saved=JSON.parse(h.values.get(key));
+  saved.returnTo='/store/checkout/'+(locale==='vi'?'en':'vi');h.values.set(key,JSON.stringify(saved));
+  h.editor(await h.ready()).props.cancel();assert.equal(h.navigations[0],'/store/checkout/'+locale+'?resume='+h.id);
+  assert.equal(h.writes,0);
+ }
+});
+
+test('invalid Account return context is generic, removed from URL and never adopts a newer intent',async()=>{
+ for(const search of ['?tab=address&checkout=malformed','?tab=address&checkout=33333333-3333-4333-8333-333333333333']){
+  const h=addressViewHarness({search}),before=h.values.get('nfv_checkout_continuation_v1'),tree=await h.ready();
+  assert.equal(h.browser.location.search,'?tab=address');assert.equal(h.navigations.length,0);
+  assert.ok(nodes(tree).some(node=>node.props?.role==='alert'));assert.equal(h.values.get('nfv_checkout_continuation_v1'),before);
+  h.editor(tree).props.cancel();assert.equal(h.navigations.length,0);
+ }
+ const bare=addressViewHarness({continuation:false});await bare.ready();
+ assert.equal(nodes(bare.render()).filter(node=>node.props?.role==='status').length,0);
 });

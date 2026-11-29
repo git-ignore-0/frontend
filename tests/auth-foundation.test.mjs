@@ -2,9 +2,67 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync,existsSync} from "node:fs";
 import {spawnSync} from "node:child_process";
-import {stripTypeScriptTypes} from "node:module";
+import {createRequire,stripTypeScriptTypes} from "node:module";
+import vm from "node:vm";
 
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
+
+function authEntryRenderer(){
+  const require=createRequire(import.meta.url),React=require("react"),jsx=require("react/jsx-runtime"),ts=require("typescript");
+  const {renderToStaticMarkup}=require("react-dom/server");
+  const load=(path)=>{
+    const exports={};
+    const code=ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+    vm.runInNewContext(code,{exports,URLSearchParams,require:name=>{
+      if(name==="react/jsx-runtime")return jsx;
+      if(name==="@/components/UI")return {Icon:()=>null};
+      if(name==="./GuestAuthActions")return load("src/components/auth/GuestAuthActions.tsx");
+      if(name==="@/auth/site-auth")return load("src/auth/site-auth.ts");
+      throw Error(`Unexpected auth entry import: ${name}`);
+    }});
+    return exports;
+  };
+  const {AuthEntry}=load("src/components/auth/AuthEntry.tsx");
+  return (props)=>renderToStaticMarkup(props.embedded
+    ?React.createElement("main",null,React.createElement("h1",null,"CSA"),React.createElement(AuthEntry,props))
+    :React.createElement(AuthEntry,props));
+}
+
+test("standalone and embedded auth entries share the native card while keeping one main landmark",()=>{
+  const render=authEntryRenderer();
+  const resume="33333333-3333-4333-8333-333333333333";
+  for(const locale of ["vi","en"]){
+    assert.equal(render({locale}),render({locale,embedded:false}));
+    for(const embedded of [false,true]){
+      const returnTo=`/csa/purchase/${locale}?page=3&resume=${resume}`;
+      const html=render({locale,embedded,expired:true,returnTo});
+      assert.equal((html.match(/<main\b/g)??[]).length,1);
+      assert.equal((html.match(/class="nfv-auth-card"/g)??[]).length,1);
+      assert.match(html,/<section class="nfv-auth-card" aria-labelledby="nfv-auth-heading">/);
+      assert.match(html,new RegExp(`<h${embedded?2:1} id="nfv-auth-heading"`));
+      assert.match(html,locale==="vi"?/Tài khoản NFV/:/NFV account/);
+      assert.match(html,locale==="vi"?/Phiên đăng nhập đã hết hạn\./:/Your session has expired\./);
+      assert.match(html,/<p class="nfv-auth-notice" role="status">/);
+      assert.doesNotMatch(html,/<(?:form|input|button)\b/);
+      const links=Array.from(html.matchAll(/<a class="([^"]+)" href="([^"]+)"/g));
+      assert.equal(links.length,2);
+      for(const [index,action] of ["login","register"].entries()){
+        const href=new URL(links[index][2].replaceAll("&amp;","&"),"https://site.test");
+        assert.equal(href.pathname,`/api/auth/${action}`);
+        assert.equal(href.searchParams.get("locale"),locale);
+        assert.equal(href.searchParams.get("returnTo"),returnTo);
+        assert.equal(links[index][1],index===0?"btn":"btn btn-outline");
+      }
+      if(embedded)assert.doesNotMatch(html,/nfv-auth-page|class="container"/);
+      else assert.match(html,/<main class="main-content nfv-auth-page"><div class="container">/);
+      const normal=render({locale,embedded});
+      assert.doesNotMatch(normal,/nfv-auth-notice/);
+      for(const [,href] of normal.matchAll(/<a[^>]+href="([^"]+)"/g)){
+        assert.equal(new URL(href.replaceAll("&amp;","&"),"https://site.test").searchParams.get("returnTo"),`/account/${locale}`);
+      }
+    }
+  }
+});
 
 const runScript=(script,env={})=>{
   const result=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","--eval",script],

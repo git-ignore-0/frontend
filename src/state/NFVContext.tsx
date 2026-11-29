@@ -28,7 +28,7 @@ type Ctx = {
   ui: UIState; setUI: Dispatch<SetStateAction<UIState>>;
   patch: (update:Partial<UIState>)=>void; navigate:(page:Screen,opts?:{tab?:AccountTab;productId?:string;hub?:boolean;replace?:boolean})=>void;
   call: <T=unknown>(method:keyof Backend, arg?:unknown)=>Promise<T>;
-  act: <T>(key:string, task:()=>Promise<T>, success?:string,onCurrentResult?:(result:T|undefined)=>void)=>Promise<T|undefined>;
+  act: <T>(key:string, task:()=>Promise<T>, success?:string,onCurrentResult?:(result:T|undefined)=>void,expectedOwner?:string)=>Promise<T|undefined>;
   toast: (message:string,tone?:ToastTone)=>void; copyToClipboard:(value:string)=>Promise<boolean>; addCart:(product:StoreProductCard,quantity?:number,options?:{openCart?:boolean})=>void; cacheStoreProducts:(products:StoreProductCard[],source?:"catalog"|"verified")=>void;
   recheckStoreProducts:(products:StoreProductCard[])=>void;
   updateCart:(id:string,delta:number)=>void; acknowledgeCartProduct:(id:string)=>void; retryCartProduct:(id:string)=>void; markCartProductsUnavailable:(ids:readonly string[])=>void; beginCheckout:()=>void;
@@ -65,6 +65,18 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   const [addressSession,setAddressSession]=useState<typeof auth.session>(null);
   // Synchronous guards prevent double submits before React has committed the pending state.
   const activeActions=useRef(new Map<string,number>());
+  // An unconditional address PUT remains in flight across same-owner auth epochs.
+  const addressWrite=useRef<{owner:string}|null>(null);
+  const verifiedAddress=useRef<{owner:string;value:Address|null}|null>(null);
+  const currentAuth=useRef<typeof auth|null>(auth);
+  useLayoutEffect(()=>{
+    currentAuth.current=auth;
+    if(auth.status==="authenticated"){
+      if(addressWrite.current?.owner!==auth.session?.subject)addressWrite.current=null;
+      if(verifiedAddress.current?.owner!==auth.session?.subject)verifiedAddress.current=null;
+    }else if(auth.status==="guest"||auth.status==="expired")verifiedAddress.current=null;
+    return ()=>{currentAuth.current=null;};
+  },[auth.status,auth.session]);
   const wardRequests=useRef(new Map<string,Promise<void>>());
   const loadedWards=useRef(new Set<string>());
   const authEpoch=useRef(0);
@@ -142,6 +154,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   const retireResource=useCallback((resource:Resource)=>{
     resourceSequences.current.set(resource,(resourceSequences.current.get(resource)??0)+1);
     resourceRetirements.current.set(resource,(resourceRetirements.current.get(resource)??0)+1);
+    if(resource==="address")verifiedAddress.current=null;
     setData(state=>resource==="address"?{...state,shippingAddress:null,addresses:[]}:{...state,[resource]:null});
     setUI(state=>({...state,accountFetchState:{...state.accountFetchState,[resource]:"error"},
       ...(resource==="address"?{addressEditing:false}:resource==="rewards"?{giftIntent:null}:{})}));
@@ -176,21 +189,49 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       throw error;
     }
   },[expire,retireResource,ui.locale]);
-  const act=useCallback(async<T,>(key:string,task:()=>Promise<T>,success?:string,onCurrentResult?:(result:T|undefined)=>void):Promise<T|undefined>=>{
+  const fetchAddress=useCallback(async()=>{
+    const session=currentAuth.current;
+    const owner=session?.status==="authenticated"?session.session?.subject:null;
+    if(!owner||addressWrite.current?.owner===owner)return;
+    const current=beginResourceRequest("address");
+    setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"loading"}}));
+    try{
+      const value=await call<Address|null>("getShippingAddress");
+      if(!current()||currentAuth.current?.status!=="authenticated"||currentAuth.current.session?.subject!==owner)return;
+      verifiedAddress.current={owner,value};
+      setData(s=>({...s,shippingAddress:value}));
+      setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"ready"}}));
+    }catch{
+      if(current())setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"error"}}));
+    }
+  },[beginResourceRequest,call]);
+  // A save may settle after its closure's locale/session has been replaced.
+  const latestAddressFetch=useRef(fetchAddress);
+  useLayoutEffect(()=>{latestAddressFetch.current=fetchAddress;},[fetchAddress]);
+  const act=useCallback(async<T,>(key:string,task:()=>Promise<T>,success?:string,onCurrentResult?:(result:T|undefined)=>void,expectedOwner?:string):Promise<T|undefined>=>{
     const epoch=authEpoch.current;
     const resource=actionResource[key],accessRevision=resource&&resourceRetirements.current.get(resource);
-    if(activeActions.current.get(key)===epoch)return undefined;
+    const owner=currentAuth.current?.status==="authenticated"?currentAuth.current.session?.subject:null;
+    const isAddress=key==="save:address";
+    if(expectedOwner!==undefined&&expectedOwner!==owner||activeActions.current.get(key)===epoch||isAddress&&(!owner||addressWrite.current?.owner===owner))return undefined;
+    const write=isAddress?{owner:owner!}:null;
+    if(write)addressWrite.current=write;
     activeActions.current.set(key,epoch);
     // Retire address reads started before the unconditional write.
-    if(key==="save:address")beginResourceRequest("address");
+    if(write)beginResourceRequest("address");
     const current=()=>epoch===authEpoch.current&&activeActions.current.get(key)===epoch&&
       (!resource||resourceRetirements.current.get(resource)===accessRevision);
+    const currentAddressOwner=()=>!!write&&addressWrite.current===write&&currentAuth.current?.status==="authenticated"&&
+      currentAuth.current.session?.subject===write.owner&&resourceRetirements.current.get("address")===accessRevision;
+    let addressAccepted=false;
     setUI(s=>({...s,busyKeys:[...s.busyKeys.filter(item=>item!==key),key],error:""}));
     try {
       const result=await task();
       if(!current())return undefined;
-      if(key==="save:address"){
+      if(write){
         beginResourceRequest("address");
+        verifiedAddress.current={owner:write.owner,value:result as Address};
+        addressAccepted=true;
         setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"ready"}}));
       }
       if(success)toast(success);
@@ -198,17 +239,24 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       onCurrentResult?.(result);
       return result;
     } catch(e) {
-      if(current()){
-        setUI(s=>({...s,...(key==="save:address"?{accountFetchState:{...s.accountFetchState,address:"ready" as const}}:{}),error:e instanceof Error?e.message:(ui.locale==="en"?"Unable to complete the action. Please try again.":"Không thể thực hiện. Vui lòng thử lại.")}));
-        onCurrentResult?.(undefined);
+      if(current()||currentAddressOwner()){
+        // A failure says nothing about a cancelled GET or an ambiguous PUT outcome.
+        setUI(s=>({...s,error:e instanceof Error?e.message:(ui.locale==="en"?"Unable to complete the action. Please try again.":"Không thể thực hiện. Vui lòng thử lại.")}));
+        if(current())onCurrentResult?.(undefined);
       }
       return undefined;
     } finally {
+      const revalidate=currentAddressOwner()&&!addressAccepted;
+      const releaseAddress=!!write&&addressWrite.current===write;
+      if(releaseAddress)addressWrite.current=null;
       // A late completion must not release a newer owner's action with the same key.
       if(activeActions.current.get(key)===epoch){
         activeActions.current.delete(key);
-        if(epoch===authEpoch.current)setUI(s=>({...s,busyKeys:s.busyKeys.filter(item=>item!==key)}));
+        if(epoch===authEpoch.current||releaseAddress&&currentAuth.current?.session?.subject===write?.owner)setUI(s=>({...s,busyKeys:s.busyKeys.filter(item=>item!==key)}));
       }
+      // Never replay the PUT. A fresh GET resolves both uncertain failures and
+      // successful writes whose editor/session epoch was retired while saving.
+      if(revalidate)await latestAddressFetch.current();
     }
   },[beginResourceRequest,toast,ui.locale]);
   const navigate=useCallback((page:Screen,opts?:{tab?:AccountTab;productId?:string;hub?:boolean;replace?:boolean})=>{
@@ -363,20 +411,8 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   },[]);
   const refreshResource=useCallback(async(resource:Resource)=>{
     if(!data.authenticated)return;
-    if(resource==="address"&&activeActions.current.get("save:address")===authEpoch.current)return;
+    if(resource==="address"){await fetchAddress();return;}
     const current=beginResourceRequest(resource);
-    if(resource==="address"){
-      setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"loading"}}));
-      try{
-        const value=await call<Address|null>("getShippingAddress");
-        if(!current())return;
-        setData(s=>({...s,shippingAddress:value}));
-        setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"ready"}}));
-      }catch{
-        if(current())setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"error"}}));
-      }
-      return;
-    }
     const name=({csa:"getCSA",rewards:"getRewards",referrals:"getReferrals"} as const)[resource];
     if(!["csa","rewards","referrals"].includes(resource)&&!window.NFV_BACKEND?.[name])return;
     setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"loading"}}));
@@ -388,7 +424,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     } catch {
       if(current())setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"error"}}));
     }
-  },[beginResourceRequest,call,data.authenticated]);
+  },[beginResourceRequest,call,data.authenticated,fetchAddress]);
   // Address lookup data is public and does not depend on the customer's session.
   useEffect(()=>{
     let active=true;
@@ -416,7 +452,8 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
         setUI(s=>({...s,giftIntent:null,...(previousOwner?{referrerDraft:"",referrerError:"",addressEditing:false,visible:{}}:{})}));
       }
     }
-    setUI(s=>({...s,busyKeys:[],error:""}));
+    const pendingAddress=addressWrite.current;
+    setUI(s=>({...s,busyKeys:pendingAddress&&auth.status==="authenticated"&&pendingAddress.owner===auth.session?.subject?["save:address"]:[],error:""}));
     let active=true;
     const stillCurrent=()=>active&&epoch===authEpoch.current;
     if(auth.status!=="authenticated"){
@@ -434,7 +471,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     setAddressSession(auth.session);
     setData(s=>({...s,authenticated:true,hasCSA:!!auth.session?.hasCSA,
       profile:{name:"",phone:"",email:"",dateOfBirth:null,...auth.session?.profile},
-      addresses:[],shippingAddress:null,orders:[],csa:null,rewards:null,referrals:null}));
+      addresses:[],shippingAddress:verifiedAddress.current&&verifiedAddress.current.owner===auth.session?.subject?verifiedAddress.current.value:null,orders:[],csa:null,rewards:null,referrals:null}));
     setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"loading"}}));
     const backend=window.NFV_BACKEND;
     const safe=async<T,>(method:keyof Backend,apply:(value:T)=>void)=>{
@@ -442,12 +479,8 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       try{const value=await call<T>(method);if(stillCurrent())apply(value);}
       catch(error){if(stillCurrent())console.error("NFV account data:",method,error);}
     };
-    const addressCurrent=beginResourceRequest("address");
     void Promise.all([
-      call<Address|null>("getShippingAddress").then(v=>{if(stillCurrent()&&addressCurrent()){
-        setData(s=>({...s,shippingAddress:v}));
-        setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"ready"}}));
-      }}).catch(()=>{if(stillCurrent()&&addressCurrent())setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"error"}}));}),
+      fetchAddress(),
       safe<Address|null>("getAddress",v=>setData(s=>({...s,addresses:v?[v]:[]}))),
       safe<Order[]>("getOrders",v=>setData(s=>({...s,orders:Array.isArray(v)?v:[]}))),
       ...ACCOUNT_SERVICE_RESOURCES.map(kind=>{
@@ -461,7 +494,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       })
     ]);
     return ()=>{active=false;};
-  },[auth.status,auth.session,beginResourceRequest,call,ui.locale]);
+  },[auth.status,auth.session,beginResourceRequest,call,fetchAddress,ui.locale]);
   // The old address can still be in React state before the new session effect runs.
   const visibleUI=useMemo(()=>auth.status==="authenticated"&&addressSession!==auth.session
     ? {...ui,accountFetchState:{...ui.accountFetchState,address:"loading" as const}} : ui,[ui,auth.status,auth.session,addressSession]);

@@ -122,13 +122,13 @@ test('owned continuation survives reload/back and cancel with exact choices and 
  const saved=c.saveCheckoutContinuation(storage,input,id);
  assert.deepEqual(c.readCheckoutContinuation(storage,owner),saved);
  assert.equal(c.readCheckoutContinuation(storage,other),null);
- assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,saved.returnTo),saved);
+ assert.equal(c.checkoutContinuationForRoute(storage,owner,saved.returnTo),null);
  assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,c.checkoutResumeHref(saved)),saved);
  const account=c.checkoutAddressHref(saved),query=new URL(account,'https://site.test').search;
  assert.equal(c.accountCheckoutReturnTo('vi',query),account);
  assert.equal(c.accountCheckoutReturnTo('vi',query+'&checkout='+id),null);
  assert.deepEqual(c.accountCheckoutContinuation(storage,owner,'vi',query),saved);
- assert.equal(c.accountCheckoutContinuation(storage,owner,'en',query),null);
+ assert.deepEqual(c.accountCheckoutContinuation(storage,owner,'en',query),{...saved,returnTo:'/store/checkout/en'});
  assert.equal(c.accountCheckoutContinuation(storage,owner,'vi',query+'&checkout='+id),null);
  assert.equal(c.accountCheckoutContinuation(storage,owner,'vi','?tab=address'),null);
  assert.equal(c.accountCheckoutContinuation(storage,owner,'vi',query+'&returnTo=//evil.test'),null);
@@ -180,5 +180,127 @@ test('storage errors remain explicit so callers can keep the draft and avoid nav
  c.saveCheckoutContinuation(storage,input,id);
  assert.throws(()=>c.updateCheckoutContinuation({...storage,setItem:fail},c.readCheckoutContinuation(storage,owner),draft),/storage unavailable/);
  assert.equal(c.readCheckoutContinuation(storage,owner).draft.voucher,'SAVE');
+`));
+
+test('resume requires the exact owner, nonce and validated destination even after replacement or expiry',()=>runContinuation(`
+ const saved=c.saveCheckoutContinuation(storage,input,id),href=c.checkoutResumeHref(saved);
+ for(const route of [saved.returnTo,'/store/checkout/vi?resume=invalid','/store/checkout/vi?resume='+nextId,'/store/checkout/vi?resume='+id+'&resume='+id,'/store/checkout/vi?source=buy-again&resume='+id,'/csa/purchase/vi?resume='+id,'/store/checkout/fr?resume='+id,'/store/checkout/vi?resume='+id+'&returnTo=//evil.test']){
+  assert.equal(c.checkoutContinuationForRoute(storage,owner,route),null,route);
+ }
+ assert.equal(c.checkoutContinuationForRoute(storage,other,href),null);
+ assert.deepEqual(c.readCheckoutContinuation(storage,owner),saved,'wrong owner/route reads must preserve the valid record');
+ const replacement=c.saveCheckoutContinuation(storage,{...input,draft:{...draft,voucher:'NEW'}},nextId);
+ assert.equal(c.checkoutContinuationForRoute(storage,owner,href),null);
+ assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,c.checkoutResumeHref(replacement)),replacement);
+ const now=Date.now();
+ c.saveCheckoutContinuation(storage,input,id,now-c.CHECKOUT_CONTINUATION_TTL+1000);
+ assert.equal(c.readCheckoutContinuation(storage,owner,now).id,id);
+ c.saveCheckoutContinuation(storage,input,id,now-c.CHECKOUT_CONTINUATION_TTL);
+ assert.equal(c.checkoutContinuationForRoute(storage,owner,href),null);
+ assert.equal(values.has(c.CHECKOUT_CONTINUATION_KEY),false);
+`));
+
+test('Store, buy-again and CSA preserve exact choices through locale switches, Account cancel and return',()=>runContinuation(`
+ const {syncLocaleRoute}=await import(${JSON.stringify(new URL("../src/lib/browser-navigation.ts",import.meta.url).href)});
+ const browserAt=href=>{
+  const parsed=new URL(href,'https://site.test'),location={pathname:parsed.pathname,search:parsed.search,hash:'',replace(next){const url=new URL(next,'https://site.test');Object.assign(location,{pathname:url.pathname,search:url.search,hash:url.hash})},assign(){assert.fail('locale switch uses replace')}};
+  return {location};
+ };
+ for(const [from,to] of [['vi','en'],['en','vi']]){
+  const cases=[
+   {returnTo:'/store/checkout/'+from,draft},
+   {returnTo:'/store/checkout/'+from+'?source=buy-again',draft:{...draft,mode:'buy-again',buyAgainSessionId:nextId,buyAgainOrderId:other}},
+   {returnTo:'/csa/purchase/'+from+'?package='+id+'&page=3',draft:{kind:'csa',selection:{packageId:id,priceOptionId:other,paymentPlanId:nextId},voucher:'CSA',stage:'account'}},
+  ];
+  for(const item of cases){
+   const saved=c.saveCheckoutContinuation(storage,{owner,...item},id),before=values.get(c.CHECKOUT_CONTINUATION_KEY);
+   const checkout=browserAt(c.checkoutResumeHref(saved));
+   assert.equal(syncLocaleRoute(checkout,to),true);
+   const localized=c.checkoutContinuationForRoute(storage,owner,checkout.location.pathname+checkout.location.search);
+   assert.deepEqual(localized,{...saved,returnTo:saved.returnTo.replace('/'+from,'/'+to)});
+   assert.deepEqual(localized.draft,saved.draft);assert.equal(localized.id,id);assert.equal(localized.owner,owner);assert.equal(localized.createdAt,saved.createdAt);
+   const mismatch=new URL(c.checkoutResumeHref(localized),'https://site.test');
+   if(item.draft.kind==='csa')mismatch.searchParams.set('page','4');
+   else if(item.draft.mode==='buy-again')mismatch.searchParams.delete('source');
+   else mismatch.searchParams.set('source','buy-again');
+   assert.equal(c.checkoutContinuationForRoute(storage,owner,mismatch.pathname+mismatch.search),null);
+   const reordered=new URL(c.checkoutResumeHref(localized),'https://site.test');
+   reordered.search=new URLSearchParams([...reordered.searchParams.entries()].reverse()).toString();
+   assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,reordered.pathname+reordered.search),localized);
+   const account=browserAt(c.checkoutAddressHref(saved));assert.equal(syncLocaleRoute(account,to),true);
+   const returned=c.accountCheckoutContinuation(storage,owner,to,account.location.search);
+   assert.deepEqual(returned,localized,'cancel and save must share the validated current-locale return context');
+   assert.equal(c.accountCheckoutContinuation(storage,other,to,account.location.search),null);
+   assert.equal(c.accountCheckoutContinuation(storage,owner,to,'?tab=profile&checkout='+id),null);
+   assert.equal(c.accountCheckoutContinuation(storage,owner,to,'?tab=address&checkout='+nextId),null);
+   assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,c.checkoutResumeHref(returned)),localized);
+   assert.equal(values.get(c.CHECKOUT_CONTINUATION_KEY),before,'locale adaptation alone cannot rewrite the draft or extend its TTL');
+   assert.equal(c.updateCheckoutContinuation(storage,localized,localized.draft,localized.returnTo),true);
+   assert.deepEqual(c.readCheckoutContinuation(storage,owner),localized);
+  }
+ }
+`));
+
+test('continuation updates validate destination changes and never renew the original lifetime',()=>runContinuation(`
+ const saved=c.saveCheckoutContinuation(storage,input,id),before=values.get(c.CHECKOUT_CONTINUATION_KEY);
+ for(const destination of ['/api/auth/login','//evil.test','/store/checkout/fr','/store/checkout/en?resume='+id,'/store/checkout/en?source=buy-again']){
+  assert.equal(c.updateCheckoutContinuation(storage,saved,draft,destination),false,destination);
+  assert.equal(values.get(c.CHECKOUT_CONTINUATION_KEY),before);
+ }
+ assert.equal(c.updateCheckoutContinuation(storage,saved,{...draft,voucher:'LOCALIZED'},'/store/checkout/en'),true);
+ const localized=c.readCheckoutContinuation(storage,owner);
+ assert.equal(localized.returnTo,'/store/checkout/en');assert.equal(localized.createdAt,saved.createdAt);assert.equal(localized.id,id);
+ const newer=c.saveCheckoutContinuation(storage,input,nextId);
+ assert.equal(c.updateCheckoutContinuation(storage,localized,draft,'/store/checkout/vi'),false);
+ c.clearCheckoutContinuation(storage,localized);assert.deepEqual(c.readCheckoutContinuation(storage,owner),newer);
+`));
+
+test('buy-again reconstructs only the exact verified source after the actual owner cleanup helper',()=>runContinuation(`
+ const buyAgain=await import(${JSON.stringify(new URL("../src/store/buy-again-session.ts",import.meta.url).href)});
+ const source={owner,orderId:other,sessionId:nextId},buyDraft={...draft,mode:'buy-again',buyAgainSessionId:nextId,buyAgainOrderId:other};
+ const saved=c.saveCheckoutContinuation(storage,{owner,returnTo:'/store/checkout/vi?source=buy-again',draft:buyDraft},id);
+ values.set('nfv-cart-v1','normal-cart');
+ buyAgain.saveBuyAgain(storage,source);buyAgain.retainBuyAgainOwner(storage,null);
+ assert.equal(buyAgain.readBuyAgain(storage,owner),null);
+ assert.equal(c.checkoutContinuationForRoute(storage,other,c.checkoutResumeHref(saved)),null);
+ assert.equal(c.checkoutContinuationForRoute(storage,owner,'/store/checkout/vi?source=buy-again&resume='+nextId),null);
+ const verified=c.checkoutContinuationForRoute(storage,owner,c.checkoutResumeHref(saved));
+ assert.deepEqual(c.continuationBuyAgain(verified,null),source);
+ assert.deepEqual(c.continuationBuyAgain(verified,source),source);
+ for(const existing of [{...source,owner:other},{...source,sessionId:id},{...source,orderId:id}])assert.equal(c.continuationBuyAgain(verified,existing),null);
+ buyAgain.saveBuyAgain(storage,c.continuationBuyAgain(verified,null));
+ assert.deepEqual(buyAgain.readBuyAgain(storage,owner),source);
+ buyAgain.retainBuyAgainOwner(storage,other);assert.equal(buyAgain.readBuyAgain(storage,owner),null);
+ const legacy={...verified,draft:{...buyDraft}};delete legacy.draft.buyAgainOrderId;
+ assert.equal(c.continuationBuyAgain(legacy,null),null);assert.deepEqual(c.continuationBuyAgain(legacy,source),source);
+ assert.equal(c.continuationBuyAgain({...saved,draft},null),null);
+ assert.throws(()=>c.saveCheckoutContinuation(storage,{...input,draft:{...draft,buyAgainOrderId:other}},id));
+ assert.throws(()=>c.saveCheckoutContinuation(storage,{...input,returnTo:saved.returnTo,draft:{...buyDraft,buyAgainOrderId:'invalid'}},id));
+ assert.equal(values.get('nfv-cart-v1'),'normal-cart');
+ assert.equal(values.has('nfv_store_checkout_intent_v1:'+owner),false);
+`));
+
+test('member continuation boundaries protect both checkout routes and remove obsolete nonce parameters safely',()=>runContinuation(`
+ for(const route of ['/store/checkout/vi','/store/checkout/en?source=buy-again','/csa/purchase/vi?package='+id+'&page=3','/csa/purchase/en']){
+  const resume=route+(route.includes('?')?'&':'?')+'resume='+id;
+  assert.equal(c.checkoutDestination(resume),resume);
+  assert.equal(c.checkoutHasResume(resume),true);assert.equal(c.checkoutHasResume(route),false);
+  assert.equal(c.checkoutRequiresMember('guest',resume),true);
+  assert.equal(c.checkoutRequiresMember('expired',route),true);
+  assert.equal(c.checkoutRequiresMember('guest',route,true),true);
+  assert.equal(c.checkoutRequiresMember('guest',route),false);
+  for(const status of ['checking','error','authenticated'])assert.equal(c.checkoutRequiresMember(status,resume),false);
+  assert.equal(c.checkoutRestartHref(resume),route);
+  const parsed=new URL(resume,'https://site.test'),state={page:'checkout'},calls=[];
+  const browser={location:{pathname:parsed.pathname,search:parsed.search},history:{state,replaceState(...args){calls.push(args)}}};
+  c.clearCheckoutResume(browser);assert.deepEqual(calls,[[state,'',route]]);
+ }
+ for(const query of ['?resume=invalid','?resume='+id+'&resume='+nextId]){
+  const href='/store/checkout/vi'+query;
+  assert.equal(c.checkoutDestination(href),null);assert.equal(c.checkoutRequiresMember('guest',href),true);
+  assert.equal(c.checkoutRestartHref(href),'/store/checkout/vi');
+ }
+ for(const href of ['https://evil.test/store/checkout/vi?resume='+id,'//evil.test/store/checkout/vi?resume='+id,'/api/auth/login?resume='+id,'/account/vi?resume='+id,'/store/checkout/fr?resume='+id])assert.equal(c.checkoutRestartHref(href),null);
+ assert.equal(c.checkoutRestartHref('/store/checkout/en?resume='+id+'&returnTo=//evil.test'),'/store/checkout/en');
 `));
 

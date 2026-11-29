@@ -17,7 +17,7 @@
   border-radius: 6px;
   margin-bottom: 14px;
 }
-.nfv-auth-card h1 { margin: 0 0 7px; font-size: clamp(25px, 4vw, 32px); letter-spacing: -.035em; }
+.nfv-auth-card h1,.nfv-auth-card h2 { margin: 0 0 7px; font-size: clamp(25px, 4vw, 32px); letter-spacing: -.035em; }
 .nfv-auth-intro { margin: 0 0 22px; font-size: 14px; line-height: 1.65; color: var(--muted); }
 .nfv-auth-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .nfv-auth-actions--entry > .btn { flex: 1 1 145px; }

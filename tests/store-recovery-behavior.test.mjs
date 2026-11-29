@@ -34,7 +34,7 @@ const detailResponse=(value=product)=>({ok:true,status:200,json:async()=>({data:
 const order=(id="A",overrides={})=>({id,referenceCode:id,workflowVersion:1,refundStatus:null,status:"pending_review",paymentStatus:"not_required",locale:"vi",lines:[],shippingAddress:{provinceCode:"66",wardCode:"1",recipientName:"Khách thử",phoneNumber:"0901234567",address:"12 Đường thử"},subtotalVnd:0,shippingFeeVnd:0,totalVnd:0,payment:null,expiresAt:null,serverTime:"2026-11-01T00:00:00Z",createdAt:"2026-11-01T00:00:00Z",...overrides});
 
 function runtime(path,{services={},context={},auth={status:"guest",session:null},mobileAccount=false,storage=new Map(),onNavigate=()=>{},onReplace=onNavigate,search="",searchState={value:search},fetcher=async()=>{throw Error("offline")},clock=performance,resizeObserver}={}){
- let cursor=0,states=[],deps=[],effects=[],cleanups=[],tree;const timers=new Map(),listeners=new Map(),document={visibilityState:"visible"};let timerId=0;
+ let cursor=0,states=[],deps=[],effects=[],cleanups=[],tree;const timers=new Map(),listeners=new Map(),document={visibilityState:"visible",cookie:""};let timerId=0;
  const react={
   useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==="function"?initial():initial;return [states[i],v=>states[i]=typeof v==="function"?v(states[i]):v]},
   useRef(initial){const i=cursor++;return states[i]??={current:initial}},
@@ -43,8 +43,11 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
  };
  react.useLayoutEffect=react.useEffect;
  context.ui??={locale:"vi"};
- const load=(file,extra={})=>{const exports={};vm.runInNewContext(compile(file),{exports,ResizeObserver:resizeObserver,Date,Intl,performance:clock,crypto,URL,URLSearchParams,console,queueMicrotask,document,fetch:fetcher,window:{setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay,once:true,createdAt:clock.now()});return id},clearTimeout:id=>timers.delete(id),location:{pathname:path.endsWith("Checkout.tsx")?"/store/checkout/vi":"/account/vi",get search(){return searchState.value},assign:onNavigate},history:{state:null,replaceState(_state,_unused,href){searchState.value=new URL(href,"https://site.test").search;}},matchMedia:()=>({matches:mobileAccount}),addEventListener:(name,fn)=>{if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn)},removeEventListener:(name,fn)=>listeners.get(name)?.delete(fn),setInterval:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id},clearInterval:id=>timers.delete(id),sessionStorage:{get length(){return storage.size},key:index=>[...storage.keys()][index]??null,getItem:key=>storage.get(key)??(key==="nfv_store_checkout_guest_v1"?JSON.stringify(guest):null),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}},require:name=>{
+ const location={pathname:path.endsWith("Checkout.tsx")?`/store/checkout/${context.ui.locale}`:`/account/${context.ui.locale}`,get search(){return searchState.value},assign:onNavigate};
+ let pageSessionModule;
+ const load=(file,extra={})=>{if(file==="src/auth/public-session-context.ts"&&pageSessionModule)return pageSessionModule;const exports={};vm.runInNewContext(compile(file),{exports,ResizeObserver:resizeObserver,Date,Intl,performance:clock,crypto,URL,URLSearchParams,console,queueMicrotask,document,fetch:fetcher,window:{setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay,once:true,createdAt:clock.now()});return id},clearTimeout:id=>timers.delete(id),location,history:{state:null,replaceState(_state,_unused,href){const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;}},matchMedia:()=>({matches:mobileAccount}),addEventListener:(name,fn)=>{if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn)},removeEventListener:(name,fn)=>listeners.get(name)?.delete(fn),setInterval:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id},clearInterval:id=>timers.delete(id),sessionStorage:{get length(){return storage.size},key:index=>[...storage.keys()][index]??null,getItem:key=>storage.get(key)??(key==="nfv_store_checkout_guest_v1"?JSON.stringify(guest):null),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}},require:name=>{
   if(name in extra)return extra[name];
+  if(name==="@/auth/public-session-context"||name==="../auth/public-session-context.ts")return load("src/auth/public-session-context.ts");
   if(name==="@/lib/phone-number"||name.endsWith("/phone-number.ts"))return load("src/lib/phone-number.ts");
   if(name==="@/store/use-checkout-delivery")return load("src/store/use-checkout-delivery.ts");
   if(name==="@/components/store/StoreDeliveryDates")return load("src/components/store/StoreDeliveryDates.tsx");
@@ -94,12 +97,12 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/lib/contact-settings")return {contactPresentation:()=>({})};
   if(name==="@/lib/format")return {money:String};
   return {};
- }});return exports};
+ }});if(file==="src/auth/public-session-context.ts")pageSessionModule=exports;return exports};
  const exports=load(path,path.endsWith("AccountOrders.tsx")?{"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail",STORE_STATUS:Object.fromEntries(["payment_pending","pending_review","pending_delivery","delivered","cancelled"].map(s=>[s,{vi:s}])),PAYMENT_STATUS:{not_required:{vi:"Không cần thanh toán"}}}}:{});
  let component,props;
  const render=(name=component,next=props)=>{component=name;props=next;cursor=0;return tree=exports[name](next)};
  const flush=()=>{const pending=effects;effects=[];for(const {i,fn}of pending){cleanups[i]?.();cleanups[i]=fn()}};
- return {auth,context,render,flush,document,fireDueTimers:()=>{for(const [id,timer] of [...timers])if(timer.once&&timer.createdAt+timer.delay<=clock.now()){timers.delete(id);timer.fn()}},fireInterval:delay=>{for(const timer of [...timers.values()])if(timer.delay===delay){if(timer.once)timers.delete([...timers].find(([,v])=>v===timer)?.[0]);timer.fn()}},focus:()=>{for(const fn of [...(listeners.get("focus")??[])])fn()},async settle(){for(let i=0;i<8;i++){flush();await tick();render()}},get tree(){return tree},dispose(){cleanups.forEach(fn=>fn?.())}};
+ return {auth,context,render,flush,document,get sessionContext(){return load("src/auth/public-session-context.ts")},pageShow:(persisted=true)=>{for(const fn of [...(listeners.get("pageshow")??[])])fn({persisted})},setHref:href=>{const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;},get href(){return location.pathname+location.search},fireDueTimers:()=>{for(const [id,timer] of [...timers])if(timer.once&&timer.createdAt+timer.delay<=clock.now()){timers.delete(id);timer.fn()}},fireInterval:delay=>{for(const timer of [...timers.values()])if(timer.delay===delay){if(timer.once)timers.delete([...timers].find(([,v])=>v===timer)?.[0]);timer.fn()}},focus:()=>{for(const fn of [...(listeners.get("focus")??[])])fn()},async settle(){for(let i=0;i<8;i++){flush();await tick();render()}},get tree(){return tree},dispose(){cleanups.forEach(fn=>fn?.())}};
 }
 
 test("changing authenticated owner hides old orders immediately and loads the new owner's list",async()=>{
@@ -1129,7 +1132,7 @@ test("legacy unresolved member attempt is discovered after reload under another 
 const SOURCE_ORDER="22222222-2222-4222-8222-222222222222",SOURCE_SESSION="33333333-3333-4333-8333-333333333333";
 function buyAgainCheckout(options={}){
  const storage=options.storage??new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION})]]);
- return checkout({...options,storage,search:"?source=buy-again",auth:options.auth??{status:"authenticated",session:{subject:"A"}},context:{accountSessionKey:"A",data:{shippingAddress:{...guest,detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION},storeProducts:{[PRODUCT_ID]:product}},ui:{locale:"vi",cart:{[PRODUCT_ID]:7},applyCSA:{[PRODUCT_ID]:true},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}},...options.context},services:{prepareBuyAgain:async()=>[{productId:PRODUCT_ID,quantity:2,name:"Old name",reason:null,product:{...product,name:"Fresh name",retail_price_vnd:50000}}],...options.services}});
+ return checkout({...options,storage,search:options.search??"?source=buy-again",auth:options.auth??{status:"authenticated",session:{subject:"A"}},context:{accountSessionKey:"A",data:{shippingAddress:{...guest,detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION},storeProducts:{[PRODUCT_ID]:product}},ui:{locale:"vi",cart:{[PRODUCT_ID]:7},applyCSA:{[PRODUCT_ID]:true},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}},...options.context},services:{prepareBuyAgain:async()=>[{productId:PRODUCT_ID,quantity:2,name:"Old name",reason:null,product:{...product,name:"Fresh name",retail_price_vnd:50000}}],...options.services}});
 }
 
 test("buy again reload prepares current data; completion leaves cart and CSA choices untouched",async()=>{
@@ -1722,19 +1725,20 @@ test('returning from address keeps current cart quantities, date and quota but f
 
 test('another owner cannot restore the previous owner date, voucher or quota',async()=>{
  const storage=continuationStorage({quota:{[PRODUCT_ID]:true},voucher:'PRIVATE-CODE'});
- const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OTHER),storage,autoSelect:false});
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OTHER),storage,autoSelect:false,search:'?resume='+CONTINUATION_ID});
  try{
   r.render('Checkout');await r.settle();
   assert.equal(dateInputs(r).some(node=>node.props.checked),false);
   assert.equal(r.context.ui.applyCSA[PRODUCT_ID],undefined);
-  assert.equal(nodes(r.tree).find(node=>node.props?.id==='storeDiscountCode').props.value,'');
+  assert.equal(voucherInput(r),undefined);assert.equal(confirm(r),undefined);
+  assert.match(text(r.tree),/đã hết hạn hoặc được thay thế/);assert.equal(new URL(r.href,'https://site.test').searchParams.has('resume'),false);
   assert.doesNotMatch(text(r.tree),/PRIVATE-CODE/);
  }finally{r.dispose()}
 });
 
 test('restored delivery outside the current calendar is retained as invalid without auto submission',async()=>{
  let submits=0,quotes=0;
- const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage:continuationStorage({deliveryDate:'2026-10-01'}),autoSelect:false,services:{getStoreQuote:async()=>{quotes++;throw Error('must choose date')},createStoreCheckout:async()=>{submits++}}});
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage:continuationStorage({deliveryDate:'2026-10-01'}),autoSelect:false,search:'?resume='+CONTINUATION_ID,services:{getStoreQuote:async()=>{quotes++;throw Error('must choose date')},createStoreCheckout:async()=>{submits++}}});
  try{
   r.render('Checkout');await r.settle();
   assert.match(text(r.tree),/không còn hợp lệ/);assert.equal(confirm(r).props.disabled,true);
@@ -1767,7 +1771,7 @@ test('address action stores choices and a safe return URL while storage failure 
 test('buy-again continuation restores its date without changing the normal cart',async()=>{
  const storage=continuationStorage({mode:'buy-again',buyAgainSessionId:SOURCE_SESSION},'/store/checkout/vi?source=buy-again');
  storage.set('nfv_store_buy_again_v1',JSON.stringify({owner:CONTINUATION_OWNER,orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION}));
- const r=buyAgainCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,context:{accountSessionKey:CONTINUATION_OWNER}});
+ const r=buyAgainCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?source=buy-again&resume='+CONTINUATION_ID,context:{accountSessionKey:CONTINUATION_OWNER}});
  try{
   r.render('Checkout');await r.settle();
   assert.equal(r.context.ui.cart[PRODUCT_ID],7);
@@ -1783,7 +1787,7 @@ test('submitted checkout recovery wins over an editable continuation and retains
  const intentKey=[...storage.keys()].find(key=>key.startsWith('nfv_store_checkout_intent_v1:'));
  const before=storage.get(intentKey);
  storage.set(CONTINUATION_KEY,continuationStorage({deliveryDate:'2026-11-07',voucher:'UNSUBMITTED'}).get(CONTINUATION_KEY));
- const next=voucherCheckout({auth,storage,services:{getStoreQuote:async()=>assert.fail('editable preview cannot supersede recovery'),createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
+ const next=voucherCheckout({auth,storage,search:'?resume='+CONTINUATION_ID,services:{getStoreQuote:async()=>assert.fail('editable preview cannot supersede recovery'),createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
  try{
   next.render('Checkout');await next.settle();
   assert.equal(storage.get(intentKey),before);assert.equal(storage.has(CONTINUATION_KEY),false);
@@ -2301,5 +2305,189 @@ test("order history expansion never pins the whole order flow height",async()=>{
   naturalHeight=600;observers.forEach(o=>o.callback());
   assert.equal(flow.style.minHeight,"","history should shrink with its content");
   assert.equal(flow.getBoundingClientRect().height,600);
+ }finally{r.dispose()}
+});
+
+for(const voucher of ['', 'SAVE'])test(`automatic continuation preview retry stays read-only until explicit confirmation (${voucher||'no voucher'})`,async()=>{
+ const storage=continuationStorage({voucher}),quotes=[],sent=[];
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,search:'?resume='+CONTINUATION_ID,autoSelect:false,services:{
+  getStoreQuote:async input=>{quotes.push(input);if(quotes.length===1)throw new ApiError('network_error',0);return authoritativeQuote(input,{fee:30000,code:voucher||null,token:voucher?'b'.repeat(40):null})},
+  createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done',
+ }});
+ const assertNoSubmission=()=>{assert.equal(sent.length,0);assert.equal([...storage.keys()].some(key=>key.startsWith('nfv_store_checkout_intent_v1:')),false);assert.equal(storage.has('nfv_store_checkout_pending_owner_v1'),false)};
+ try{
+  r.render('Checkout');await r.settle();assert.equal(quotes.length,1);assertNoSubmission();
+  assert.equal(dateInputs(r).find(node=>node.props.checked)?.props.value,'2026-11-03');
+  const retry=voucher?applyVoucher(r):nodes(r.tree).find(node=>node.type==='DataState'&&node.props.title?.startsWith('Chưa thể tính đơn hàng.'));
+  assert.ok(retry);
+  if(voucher){assert.equal(retry.props.disabled,false);retry.props.onClick()}else retry.props.action.onClick();
+  await r.settle();assert.equal(quotes.length,2);assertNoSubmission();
+  assert.equal(confirm(r).props.disabled,false);
+  await confirm(r).props.onClick();await r.settle();
+  assert.equal(sent.length,1);assert.equal(quotes.length,3);assert.equal(sent[0].delivery_date,'2026-11-03');
+  assert.equal(sent[0].coupon_code,voucher||undefined);assert.equal(storage.has(CONTINUATION_KEY),false);
+ }finally{r.dispose()}
+});
+
+for(const status of ['guest','expired'])for(const source of ['', 'buy-again'])test(`member resume with ${status} preserves exact login destination (${source||'cart'})`,async()=>{
+ const returnTo='/store/checkout/vi'+(source?'?source=buy-again':''),search=(source?'?source=buy-again&':'?')+'resume='+CONTINUATION_ID;
+ const storage=continuationStorage({...(source?{mode:'buy-again',buyAgainSessionId:SOURCE_SESSION,buyAgainOrderId:SOURCE_ORDER}:{}),voucher:'PRIVATE-CODE',quota:{[PRODUCT_ID]:true}},returnTo);
+ let creates=0,quotes=0,prepares=0;
+ const r=checkout({storage,search,auth:{status,session:null},autoSelect:false,services:{getStoreQuote:async()=>{quotes++;throw Error('private quote must not run')},prepareBuyAgain:async()=>{prepares++;return []},createStoreCheckout:async()=>{creates++;return order()}}});
+ try{
+  r.render('Checkout');await r.settle();
+  assert.equal(nodes(r.tree).some(node=>node.type==='GuestBuyerFields'),false);assert.equal(confirm(r),undefined);
+  const login=nodes(r.tree).find(node=>node.type==='a'&&node.props.href?.startsWith('/api/auth/login?'));
+  assert.ok(login);assert.equal(new URL(login.props.href,'https://site.test').searchParams.get('returnTo'),'/store/checkout/vi'+search);
+  assert.doesNotMatch(text(r.tree),/PRIVATE-CODE/);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],undefined);
+  assert.equal(quotes,0);assert.equal(creates,0);assert.equal(prepares,0);assert.equal(storage.has(CONTINUATION_KEY),true);
+ }finally{r.dispose()}
+});
+
+test('a page bound to a member cannot become guest checkout after its session retires',async()=>{
+ let creates=0;const r=checkout({services:{createStoreCheckout:async()=>{creates++;return order()}}});
+ try{
+  const session=r.sessionContext;
+  assert.equal(session.verifyPageSession(CONTINUATION_OWNER,session.browserSessionEpoch()),true);
+  session.retirePageSession();
+  r.render('Checkout');await r.settle();
+  assert.equal(nodes(r.tree).some(node=>node.type==='GuestBuyerFields'),false);assert.equal(confirm(r),undefined);
+  assert.ok(nodes(r.tree).some(node=>node.type==='a'&&node.props.href?.startsWith('/api/auth/login?')));assert.equal(creates,0);
+ }finally{r.dispose()}
+});
+
+for(const status of ['guest','checking'])test(`a stale member confirmation callback cannot create an order after ${status}`,async()=>{
+ let creates=0,quotes=0;const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),services:{getStoreQuote:async input=>{quotes++;return authoritativeQuote(input,{fee:30000})},createStoreCheckout:async()=>{creates++;return order()}}});
+ try{
+  r.render('Checkout');await r.settle();const previous=confirm(r).props.onClick;
+  r.auth.lastConfirmedSubject=CONTINUATION_OWNER;r.auth.status=status;r.auth.session=null;r.context.accountSessionKey=status==='guest'?'guest':CONTINUATION_OWNER;
+  r.setHref('/store/checkout/vi?resume='+CONTINUATION_ID);r.render();r.flush();
+  await previous();await r.settle();assert.equal(quotes,0);assert.equal(creates,0);
+ }finally{r.dispose()}
+});
+
+test('fresh guest checkout remains available without a member resume boundary',async()=>{
+ const storage=new Map(),sent=[];
+ const r=checkout({storage,services:{createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
+ try{
+  r.render('Checkout');await r.settle();assert.ok(nodes(r.tree).some(node=>node.type==='GuestBuyerFields'));
+  assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();assert.equal(sent.length,1);assert.ok(sent[0].guest);
+ }finally{r.dispose()}
+});
+
+test('guest submitted recovery takes priority over member continuation URL and replays its exact payload',async()=>{
+ const storage=new Map(),sent=[];
+ const first=checkout({storage,services:{createStoreCheckout:async payload=>{sent.push(payload);throw Error('uncertain')}}});
+ first.render('Checkout');await first.settle();await confirm(first).props.onClick();first.dispose();
+ storage.set(CONTINUATION_KEY,continuationStorage({voucher:'MEMBER-PRIVATE'}).get(CONTINUATION_KEY));
+ const original=storage.get('nfv_store_checkout_intent_v1:guest');
+ const r=checkout({storage,search:'?resume='+CONTINUATION_ID,services:{getStoreQuote:async()=>assert.fail('recovery cannot preview'),createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
+ try{
+  r.render('Checkout');await r.settle();assert.match(text(r.tree),/Kiểm tra đơn đã gửi/);assert.doesNotMatch(text(r.tree),/MEMBER-PRIVATE/);
+  assert.equal(storage.get('nfv_store_checkout_intent_v1:guest'),original);assert.equal(sent.length,1);
+  await confirm(r).props.onClick();assert.equal(JSON.stringify(sent[1]),JSON.stringify(sent[0]));assert.equal(storage.has('nfv_store_checkout_intent_v1:guest'),false);
+ }finally{r.dispose()}
+});
+
+test('bare member checkout does not adopt a stale editable continuation',async()=>{
+ const storage=continuationStorage({voucher:'STALE-CODE',quota:{[PRODUCT_ID]:true}});let quotes=0;
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,services:{getStoreQuote:async()=>{quotes++;throw Error('no automatic preview')}}});
+ try{
+  r.render('Checkout');await r.settle();assert.equal(dateInputs(r).some(node=>node.props.checked),false);
+  assert.equal(voucherInput(r).props.value,'');assert.equal(r.context.ui.applyCSA[PRODUCT_ID],undefined);assert.equal(quotes,0);assert.doesNotMatch(text(r.tree),/STALE-CODE/);
+ }finally{r.dispose()}
+});
+
+const addressEdit=r=>nodes(r.tree).find(node=>node.type==='Button'&&text(node).trim()==='Sửa địa chỉ');
+test('BFCache return supports repeated address edits with fresh nonce and persists later selections',async()=>{
+ const storage=new Map(),navigated=[],sent=[];let rechecks=0;
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,onNavigate:href=>navigated.push(href),services:{getStoreQuote:async input=>authoritativeQuote(input,{fee:30000}),createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
+ r.context.retryCartProduct=()=>{rechecks++};
+ try{
+  r.render('Checkout');await r.settle();await chooseDate(r,1);addressEdit(r).props.onClick();
+  const first=JSON.parse(storage.get(CONTINUATION_KEY));assert.equal(new URL(r.href,'https://site.test').searchParams.get('resume'),first.id);
+  assert.equal(new URL(navigated[0],'https://site.test').searchParams.get('checkout'),first.id);
+  r.pageShow();r.render();await r.settle();assert.equal(rechecks,1);assert.equal(dateInputs(r).find(node=>node.props.checked).props.value,'2026-11-02');assert.equal(sent.length,0);
+  await chooseDate(r,3);assert.equal(JSON.parse(storage.get(CONTINUATION_KEY)).draft.deliveryDate,'2026-11-04');
+  addressEdit(r).props.onClick();const second=JSON.parse(storage.get(CONTINUATION_KEY));
+  assert.notEqual(second.id,first.id);assert.equal(new URL(navigated[1],'https://site.test').searchParams.get('checkout'),second.id);
+  r.context.data.shippingAddress={...r.context.data.shippingAddress,detail:'Updated in Account'};
+  r.pageShow();r.render();await r.settle();assert.equal(rechecks,2);
+  assert.equal(new URL(r.href,'https://site.test').searchParams.get('resume'),second.id);assert.equal(dateInputs(r).find(node=>node.props.checked).props.value,'2026-11-04');
+  await chooseDate(r,4);assert.equal(JSON.parse(storage.get(CONTINUATION_KEY)).id,second.id);assert.equal(JSON.parse(storage.get(CONTINUATION_KEY)).draft.deliveryDate,'2026-11-05');
+  await confirm(r).props.onClick();await r.settle();assert.equal(sent.length,1);assert.equal(storage.has(CONTINUATION_KEY),false);assert.equal(new URL(r.href,'https://site.test').searchParams.has('resume'),false);
+ }finally{r.dispose()}
+});
+
+test('an old editable update cannot overwrite a replacement continuation',async()=>{
+ const storage=continuationStorage(),r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?resume='+CONTINUATION_ID});
+ try{
+  r.render('Checkout');await r.settle();
+  dateInputs(r)[4].props.onChange();r.render();r.flush();
+  const replacement={...JSON.parse(storage.get(CONTINUATION_KEY)),id:CONTINUATION_OTHER,draft:{kind:'store',mode:'cart',buyAgainSessionId:null,deliveryDate:'2026-11-08',quota:{},voucher:'NEWER'}};
+  const raw=JSON.stringify(replacement);storage.set(CONTINUATION_KEY,raw);await tick();r.render();await r.settle();
+  assert.equal(storage.get(CONTINUATION_KEY),raw);assert.match(text(r.tree),/đã hết hạn hoặc được thay thế/);assert.doesNotMatch(text(r.tree),/NEWER/);
+  assert.equal(confirm(r),undefined);assert.equal(new URL(r.href,'https://site.test').searchParams.has('resume'),false);
+ }finally{r.dispose()}
+});
+
+test('successful checkout completion cannot delete a newer editable continuation',async()=>{
+ const storage=continuationStorage(),pending=deferred();let creates=0;
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?resume='+CONTINUATION_ID,services:{getStoreQuote:async input=>authoritativeQuote(input,{fee:30000}),createStoreCheckout:()=>{creates++;return pending.promise},storeOrderHref:()=>'/done'}});
+ try{
+  r.render('Checkout');await r.settle();const action=confirm(r).props.onClick();await tick();r.render();assert.equal(creates,1);
+  const replacement={...JSON.parse(continuationStorage().get(CONTINUATION_KEY)),id:CONTINUATION_OTHER};const raw=JSON.stringify(replacement);storage.set(CONTINUATION_KEY,raw);
+  pending.resolve(order());await action;await r.settle();assert.equal(storage.get(CONTINUATION_KEY),raw);assert.equal(new URL(r.href,'https://site.test').searchParams.has('resume'),false);
+ }finally{pending.resolve(order());r.dispose()}
+});
+
+for(const locale of ['en','vi'])test(`member continuation adapts to ${locale} and fetches a new localized quote`,async()=>{
+ const from=locale==='en'?'vi':'en',storage=continuationStorage({},'/store/checkout/'+from),quotes=[];
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?resume='+CONTINUATION_ID,services:{getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input,{fee:30000})}}});
+ try{
+  r.context.ui.locale=locale;r.setHref('/store/checkout/'+locale+'?resume='+CONTINUATION_ID);r.render('Checkout');await r.settle();
+  assert.equal(dateInputs(r).find(node=>node.props.checked)?.props.value,'2026-11-03');assert.equal(quotes.length,1);assert.equal(quotes[0].locale,locale);
+  assert.equal(JSON.parse(storage.get(CONTINUATION_KEY)).returnTo,'/store/checkout/'+locale);
+ }finally{r.dispose()}
+});
+
+for(const invalidation of ['expired','replaced','malformed'])test(`submission rechecks an unchanged restored draft after its continuation is ${invalidation}`,async()=>{
+ const storage=continuationStorage(),sent=[],quotes=[];
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?resume='+CONTINUATION_ID,services:{
+  getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input,{fee:30000})},
+  createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done',
+ }});
+ try{
+  r.render('Checkout');await r.settle();assert.equal(quotes.length,1);assert.equal(confirm(r).props.disabled,false);
+  const capturedConfirm=confirm(r).props.onClick,previous=JSON.parse(storage.get(CONTINUATION_KEY));
+  const replacement=invalidation==='malformed'?'invalid JSON':JSON.stringify({...previous,...(invalidation==='expired'?{createdAt:Date.now()-30*60*1000}:{id:CONTINUATION_OTHER})});
+  storage.set(CONTINUATION_KEY,replacement);
+  // No field change or effect runs between external storage invalidation and Continue.
+  await capturedConfirm();r.render();await r.settle();
+  assert.equal(sent.length,0);assert.equal(quotes.length,1);assert.equal([...storage.keys()].some(key=>key.startsWith('nfv_store_checkout_intent_v1:')),false);
+  assert.equal(storage.has('nfv_store_checkout_pending_owner_v1'),false);
+  assert.match(text(r.tree),/đã hết hạn hoặc được thay thế/);assert.equal(confirm(r),undefined);assert.equal(r.href,'/store/checkout/vi');
+  if(invalidation==='replaced')assert.equal(storage.get(CONTINUATION_KEY),replacement);
+  const restart=nodes(r.tree).find(node=>node.type==='DataState'&&node.props.action?.label==='Kiểm tra lại lựa chọn');
+  assert.ok(restart);restart.props.action.onClick();r.render();await r.settle();
+  assert.equal(r.href,'/store/checkout/vi');assert.ok(confirm(r));assert.equal(sent.length,0);assert.equal(quotes.length,1);
+ }finally{r.dispose()}
+});
+
+for(const failure of ['offline','unavailable','insufficient_stock'])test(`invalid authoritative buy-again source offers My orders and preserves normal cart (${failure})`,async()=>{
+ const storage=continuationStorage({mode:'buy-again',buyAgainSessionId:SOURCE_SESSION,buyAgainOrderId:SOURCE_ORDER},'/store/checkout/vi?source=buy-again');
+ let prepares=0,creates=0,quotes=0;
+ const r=buyAgainCheckout({auth:continuationAuth(CONTINUATION_OWNER),context:{accountSessionKey:CONTINUATION_OWNER},storage,search:'?source=buy-again&resume='+CONTINUATION_ID,autoSelect:false,services:{
+  prepareBuyAgain:async()=>{prepares++;if(failure==='offline')throw Error('offline');return [{productId:PRODUCT_ID,quantity:10,name:'Old source item',reason:failure,product:failure==='unavailable'?null:{...product,available_quantity:6}}]},
+  getStoreQuote:async()=>{quotes++;throw Error('invalid source cannot quote')},createStoreCheckout:async()=>{creates++;return order()},
+ }});
+ try{
+  r.render('Checkout');await r.settle();assert.ok(prepares>0);assert.equal(confirm(r).props.disabled,true);
+  const restart=nodes(r.tree).find(node=>node.type==='a'&&text(node).trim()==='Đơn hàng của tôi');
+  assert.ok(restart);assert.equal(restart.props.href,'/account/vi?tab=orders');
+  assert.ok(nodes(r.tree).some(node=>node.type==='DataState'&&node.props.kind==='error'));
+  await confirm(r).props.onClick();assert.equal(creates,0);assert.equal(quotes,0);
+  assert.equal(r.context.ui.cart[PRODUCT_ID],7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
+  assert.equal([...storage.keys()].some(key=>key.startsWith('nfv_store_checkout_intent_v1:')),false);
  }finally{r.dispose()}
 });

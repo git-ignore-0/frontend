@@ -26,7 +26,7 @@ export function Account() {
   const addressOwner=authenticated?auth.session?.subject:auth.status==="checking"||auth.status==="error"?auth.lastConfirmedSubject:null;
   const [addressDraft,setAddressDraft]=useState<{owner:string;value:ShippingAddressDraft}|null>(null);
   if(addressDraft&&addressDraft.owner!==addressOwner)setAddressDraft(null);
-  const addressEditing=ownerReady&&activeTab==="address"&&addressDraft!==null&&ui.accountFetchState.address!=="loading"&&ui.accountFetchState.address!=="error";
+  const addressEditing=ownerReady&&activeTab==="address"&&addressDraft!==null;
   useEffect(()=>{patch({addressEditing});return()=>patch({addressEditing:false});},[addressEditing,patch]);
   const [persistentTabs,setPersistentTabs]=useState<ReadonlyArray<AccountTab>>(()=>accountPersistentTabs([],activeTab));
   const [mobile,setMobile]=useState(false);

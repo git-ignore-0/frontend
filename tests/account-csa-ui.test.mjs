@@ -90,10 +90,18 @@ const voucherCopy=runModule("src/lib/voucher-copy.ts",()=>{throw Error("Unexpect
 const siteAuth=runModule("src/auth/site-auth.ts",()=>{throw Error("Unexpected site auth import");});
 const csaNavigation=runModule("src/lib/csa-navigation.ts",()=>{throw Error("Unexpected CSA navigation import");});
 const discountField=runModule("src/components/DiscountCodeField.tsx",id=>id==="react/jsx-runtime"?jsxRuntime:id==="@/components/UI"?UI:voucherCopy);
+const continuationModel=runModule("src/account/checkout-continuation.ts",id=>{
+ if(id==="../store/store-delivery.ts")return runModule("src/store/store-delivery.ts",()=>({}));
+ if(id==="../store/store-limits.ts")return runModule("src/store/store-limits.ts",()=>({}));
+ throw Error(`Unexpected continuation import ${id}`);
+});
 function loadComponent({hooks=React,auth={status:"authenticated",session:{subject:"A"}},csaService,context,browser}={}){
+ const publicSession=runModule("src/auth/public-session-context.ts",()=>({}));
+ const stores=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}};
+ const fallbackBrowser={addEventListener(){},removeEventListener(){},location:{pathname:"/csa/purchase/vi",search:"",assign(){}},sessionStorage:stores(),localStorage:stores(),history:{state:null,replaceState(_state,_unused,href){const url=new URL(href,"https://site.test");fallbackBrowser.location.pathname=url.pathname;fallbackBrowser.location.search=url.search;}}};
  return runModule("src/screens/account-csa/AccountCsaPackageSelection.tsx",id=>{
   if(id==="@/data/checkout-continuation-copy")return runModule("src/data/checkout-continuation-copy.ts",()=>({}));
-  if(id==="@/account/checkout-continuation")return {checkoutContinuationForRoute:()=>null,checkoutDestination:()=>null};
+  if(id==="@/account/checkout-continuation")return continuationModel;
   if(id==="@/components/auth/AuthEntry")return {AuthEntry:()=>null};
   if(id==="./useCsaVoucher")return {useCsaVoucher:()=>({code:"",ready:true,loading:false,change:()=>{},clear:()=>{},apply:async()=>{}})};
   if(id==="@/components/DiscountCodeField")return discountField;
@@ -112,7 +120,7 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
   if(id==="@/auth/site-auth")return siteAuth;
   if(id==="@/lib/csa-navigation")return csaNavigation;
   if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};
-  if(id==="@/auth/public-session-context")return {capturePageSession:()=>null,GUEST_SESSION_BINDING:"guest"};
+  if(id==="@/auth/public-session-context")return publicSession;
   if(id==="@/account/csa-service")return csaService??{confirmCsaTransfer:async()=>({}),createCsaPaymentQuote:async()=>({}),getCsaPurchaseStatus:async()=>({})};
   if(id==="@/hooks/useSupportedShippingAreas")return {useSupportedShippingAreas:()=>({areas:[],loading:false,error:false,retry:()=>{}})};
   if(id==="@/account/referral-share")return {copyTextToClipboard:async()=>{}};
@@ -126,7 +134,7 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
 	  if(id==="./csa-pending-storage")return pendingStorage;
   if(id==="./csa-guest-buyer")return guestBuyer;
   throw new Error(`Unexpected component import ${id}`);
- },{window:browser??{addEventListener(){},removeEventListener(){},location:{pathname:"/account/vi",search:""}}});
+ },{window:browser??fallbackBrowser});
 }
 
 function paymentPlan(id,type,initial,count=1){
@@ -137,18 +145,22 @@ function packageRow(id,plans=[]){
 }
 
 function purchaseHarness({context,pendingRaw=null,csaService}={}){
- const slots=[],effects=[];
+ const slots=[],effects=[],layouts=[],layoutDeps=[],layoutCleanups=[];
  let cursor=0;
  const component=loadComponent({context,csaService,hooks:{
   ...React,
   useState(initial){const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value}]},
   useRef(value){return slots[cursor++]??={current:value}},
-  useEffect(fn){effects.push(fn);},useLayoutEffect(){},useCallback:fn=>fn,useSyncExternalStore:()=>pendingRaw,
+  useEffect(fn){effects.push(fn);},
+  useLayoutEffect(fn,next){const index=cursor++;if(!layoutDeps[index]||next.some((value,i)=>!Object.is(value,layoutDeps[index][i]))){layoutDeps[index]=next;layouts.push(()=>{layoutCleanups[index]?.();layoutCleanups[index]=fn()})}},
+  useCallback:fn=>fn,useSyncExternalStore:()=>pendingRaw,
  }});
  function render(props){
   cursor=0;
   const session=component.AccountCsaPackageSelection(props);
-  return session.type(session.props);
+  const tree=session.type(session.props);
+  for(const layout of layouts.splice(0))layout();
+  return tree;
  }
  return {render,flushEffects(){for(const effect of effects.splice(0))effect();}};
 }
@@ -239,12 +251,14 @@ test("returning to a CSA transfer with the same account keeps its quote and paym
  hookState={status:"ready",page:{data:[packageRow("p",[paymentPlan("full","full","3600000")])]},retry:()=>{}};
  termsHookState={status:"ready",document:{version:"v1",locale:"vi",hash:"a".repeat(64),content:{title:"Terms",sections:[{key:"one",paragraphs:["Terms"]}]}},retry:()=>{}};
  const quote={quoteToken:"signed-quote",expiresAt:"2099-10-25T01:00:00Z",shippingAddressUpdatedAt:address.updatedAt,shippingAddressVersion:address.shippingAddressVersion,requestCode:"CSA-A1",payment:{bankCode:"970422",bankName:"MB",accountNumber:"123456789",accountName:"NFV",transferContent:"CSA-A1",amount:"3600000"},summary:{paymentType:"full",initialPaymentAmount:"3600000"},qr:{acqId:"970422",accountNo:"123456789",accountName:"NFV",amount:"3600000",addInfo:"CSA-A1"}};
- let quoteCalls=0,confirmCalls=0,key,slots=[],cursor=0;
+ let quoteCalls=0,confirmCalls=0,key,slots=[],cursor=0,layouts=[],layoutDeps=[],layoutCleanups=[];
  const hooks={
   ...React,
   useState(initial){const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value}]},
   useRef(value){return slots[cursor++]??={current:value}},
-  useEffect(){},useLayoutEffect(){},useCallback:fn=>fn,useSyncExternalStore:()=>null,
+  useEffect(){},
+  useLayoutEffect(fn,next){const index=cursor++;if(!layoutDeps[index]||next.some((value,i)=>!Object.is(value,layoutDeps[index][i]))){layoutDeps[index]=next;layouts.push(()=>{layoutCleanups[index]?.();layoutCleanups[index]=fn()})}},
+  useCallback:fn=>fn,useSyncExternalStore:()=>null,
  };
  const component=loadComponent({hooks,auth,context,csaService:{
   createCsaPaymentQuote:async()=>{quoteCalls++;return quote},
@@ -253,9 +267,11 @@ test("returning to a CSA transfer with the same account keeps its quote and paym
  function renderPurchase(){
   const element=component.AccountCsaPackageSelection();
   const nextKey=element.type===component.CsaPurchaseSession?element.key:null;
-  if(nextKey!==key){key=nextKey;slots=[]}
+  if(nextKey!==key){for(const cleanup of layoutCleanups)cleanup?.();key=nextKey;slots=[];layouts=[];layoutDeps=[];layoutCleanups=[]}
   cursor=0;
-  return nextKey===null?element:element.type(element.props);
+  const tree=nextKey===null?element:element.type(element.props);
+  for(const layout of layouts.splice(0))layout();
+  return tree;
  }
  renderedButtons=[];
  renderToStaticMarkup(renderPurchase());

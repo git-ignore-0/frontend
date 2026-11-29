@@ -8,7 +8,7 @@ const compile=path=>ts.transpileModule(readFileSync(new URL(`../${path}`,import.
 const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail});return {promise,resolve,reject}};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function providerHarness({authenticated=false,initialResources=[],initialPage="home",storage}={}){
+function providerHarness({authenticated=false,initialResources=[],initialPage="home",storage,shippingService}={}){
  let cursor=0,states=[],memos=[],deps=[],effects=[],layoutEffects=[];
  const jsx={jsx:(type,props)=>({type,props})};
  const react={createContext:()=>({Provider:"Provider"}),useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==="function"?initial():initial;return [states[i],value=>{states[i]=typeof value==="function"?value(states[i]):value}]},useRef(initial){const i=cursor++;return states[i]??={current:initial}},useEffect(fn){cursor++;effects.push(fn)},useMemo(fn,next){const i=cursor++;if(!deps[i]||next.some((value,j)=>value!==deps[i][j])){deps[i]=next;memos[i]=fn()}return memos[i]},useCallback(fn,next){return react.useMemo(()=>fn,next)}};
@@ -31,7 +31,8 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
   if(name==="@/account/csa-service")return {getCSA:()=>{const response=deferred();resourceRequests.push(response);return response.promise}};
   if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
   if(name==="@/auth/auth-service")return {isUnauthorized:error=>error?.status===401};
-  if(name==="@/account/shipping-service")return {getShippingAddress:async()=>null};
+  if(name==="@/account/shipping-service")return shippingService??{getShippingAddress:async()=>null};
+  if(name==="@/account/account-api")return {isPublicAccessDenied:()=>false};
   if(name==="./initial-state")return initial;
   if(name==="./cart-persistence")return persistence??{loadCart:()=>initial.initialUI.cart,loadCartProducts:()=>initial.initialData.storeProducts,loadBlockedStoreProducts:()=>({})};
   if(name==="@/store/store-product-snapshots")return snapshots;
@@ -213,6 +214,25 @@ test("an old account action cannot publish its result or unlock the new owner's 
  assert.equal(context.ui.busyKeys.includes("save:address"),false);
 });
 
+test("same-owner epoch replacement keeps one address PUT pending and fetches its authority after completion",async()=>{
+ const write=deferred(),read=deferred();let reads=0,writes=0,completed=0;
+ const h=providerHarness({authenticated:true,shippingService:{
+  getShippingAddress:()=>++reads===1?Promise.resolve({detail:"Verified before"}):read.promise,
+  saveShippingAddress:()=>{writes++;return write.promise},
+ }});
+ h.render();h.startAccountLoad();await tick();let context=h.render();
+ const saving=context.act("save:address",()=>context.call("saveShippingAddress",{}),undefined,()=>{completed++});
+ h.auth.session={subject:"owner",profile:{name:"Updated profile"}};
+ h.render();h.startAccountLoad();await tick();context=h.render();
+ assert.equal(reads,1);assert.equal(context.data.shippingAddress.detail,"Verified before");
+ assert.equal(context.ui.accountFetchState.address,"loading");assert.equal(context.ui.busyKeys.includes("save:address"),true);
+ assert.equal(await context.act("save:address",()=>context.call("saveShippingAddress",{})),undefined);assert.equal(writes,1);
+ write.resolve({detail:"PUT complete"});await tick();assert.equal(reads,2);
+ read.resolve({detail:"Verified after"});await saving;context=h.render();
+ assert.equal(context.data.shippingAddress.detail,"Verified after");assert.equal(context.ui.accountFetchState.address,"ready");
+ assert.equal(context.ui.busyKeys.includes("save:address"),false);assert.equal(completed,0);
+});
+
 test("an old failed action cannot place its error in the new account",async()=>{
  const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();let context=h.render();
  const result=deferred(),old=context.act("save:address",()=>result.promise);
@@ -248,6 +268,23 @@ test("AddressView ignores a save response after its account owner changes",async
  assert.notEqual(context.ui.toast,"Đã cập nhật địa chỉ giao hàng");
 });
 
+
+test("a captured address save cannot start for a different verified owner",async()=>{
+ const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();
+ const oldContext=h.render(),expectedOwner=oldContext.accountSessionKey;
+ let tasks=0,navigations=0;
+ const staleSave=()=>oldContext.act("save:address",async()=>{tasks++;return {detail:"Private old address"}},"Old editor saved",()=>{navigations++},expectedOwner);
+ h.auth.session={subject:"new-owner"};h.render();h.startAccountLoad();await tick();
+ let context=h.render();context.setData(state=>({...state,shippingAddress:{detail:"Current owner's verified address"}}));context=h.render();
+ const before=context.data.shippingAddress,toastSequence=context.ui.toastSequence;
+ assert.equal(await staleSave(),undefined);context=h.render();
+ assert.equal(tasks,0);assert.equal(navigations,0);assert.equal(context.data.shippingAddress,before);
+ assert.equal(context.ui.toastSequence,toastSequence);assert.notEqual(context.ui.toast,"Old editor saved");
+ assert.equal(context.ui.busyKeys.includes("save:address"),false);assert.equal(context.ui.error,"");
+ // A current editor still uses the same API and may save for the verified owner.
+ assert.equal((await context.act("save:address",async()=>{tasks++;return {detail:"Current save"}},undefined,undefined,"new-owner")).detail,"Current save");
+ assert.equal(tasks,1);
+});
 
 test("an unauthorized response from an earlier account cannot expire the new session",async()=>{
  const h=providerHarness({authenticated:true,initialResources:["csa"]});let expired=0;h.auth.expire=()=>{expired++};

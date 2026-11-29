@@ -1,9 +1,10 @@
 import {isStoreDeliveryDate} from "../store/store-delivery.ts";
 import {STORE_MAX_ORDER_LINES} from "../store/store-limits.ts";
 import type {CsaSelection} from "../screens/account-csa/csa-selection-model";
+import type {BuyAgainSession} from "../store/buy-again-session";
 
 type StorageAccess=Pick<Storage,"getItem"|"setItem"|"removeItem">;
-export type StoreContinuationDraft={kind:"store";mode:"cart"|"buy-again";buyAgainSessionId:string|null;deliveryDate:string;quota:Record<string,boolean>;voucher:string};
+export type StoreContinuationDraft={kind:"store";mode:"cart"|"buy-again";buyAgainSessionId:string|null;buyAgainOrderId?:string;deliveryDate:string;quota:Record<string,boolean>;voucher:string};
 export type CsaContinuationDraft={kind:"csa";selection:CsaSelection;voucher:string;stage:"account"};
 export type CheckoutDraft=StoreContinuationDraft|CsaContinuationDraft;
 export type CheckoutContinuation={version:1;id:string;owner:string;createdAt:number;returnTo:string;draft:CheckoutDraft};
@@ -31,10 +32,34 @@ export function checkoutDestination(value:string):string|null{
  }catch{return null;}
 }
 
+export function checkoutHasResume(href:string):boolean{
+ try{return new URL(href,"https://checkout.invalid").searchParams.has("resume");}catch{return false;}
+}
+export function checkoutRequiresMember(status:string,href:string,memberPage=false):boolean{
+ return status==="expired"||status==="guest"&&(checkoutHasResume(href)||memberPage);
+}
+/** Remove obsolete intent parameters without accepting a new return destination. */
+export function checkoutRestartHref(href:string):string|null{
+ if(!/^\/(store\/checkout|csa\/purchase)\/(vi|en)(?:\?|$)/.test(href))return null;
+ const url=new URL(href,"https://checkout.invalid");url.searchParams.delete("resume");
+ return checkoutDestination(url.pathname+url.search)??checkoutDestination(url.pathname);
+}
+export function clearCheckoutResume(browser:{location:{pathname:string;search:string};history:{state:unknown;replaceState:(state:unknown,unused:string,href:string)=>void}}):void{
+ const href=checkoutRestartHref(browser.location.pathname+browser.location.search);
+ if(href)browser.history.replaceState(browser.history.state,"",href);
+}
+
+function continuationLocale(value:CheckoutContinuation,locale:string):CheckoutContinuation|null{
+ if(locale!=="vi"&&locale!=="en")return null;
+ const url=new URL(value.returnTo,"https://checkout.invalid");url.pathname=url.pathname.replace(/\/(vi|en)$/,`/${locale}`);
+ const returnTo=checkoutDestination(url.pathname+url.search);
+ return returnTo?{...value,returnTo}:null;
+}
+
 function validDraft(value:unknown):value is CheckoutDraft{
  if(!record(value)||!voucher(value.voucher))return false;
  if(value.kind==="csa")return keys(value,["kind","selection","voucher","stage"])&&value.stage==="account"&&record(value.selection)&&keys(value.selection,["packageId","priceOptionId","paymentPlanId"])&&uuid(value.selection.packageId)&&uuid(value.selection.priceOptionId)&&(value.selection.paymentPlanId===null||uuid(value.selection.paymentPlanId));
- return value.kind==="store"&&keys(value,["kind","mode","buyAgainSessionId","deliveryDate","quota","voucher"])&&(value.mode==="cart"&&value.buyAgainSessionId===null||value.mode==="buy-again"&&uuid(value.buyAgainSessionId))&&(value.deliveryDate===""||isStoreDeliveryDate(value.deliveryDate))&&record(value.quota)&&Object.keys(value.quota).length<=STORE_MAX_ORDER_LINES&&Object.entries(value.quota).every(([id,enabled])=>uuid(id)&&typeof enabled==="boolean");
+ return value.kind==="store"&&keys(value,["kind","mode","buyAgainSessionId","buyAgainOrderId","deliveryDate","quota","voucher"])&&(value.mode==="cart"&&value.buyAgainSessionId===null&&value.buyAgainOrderId===undefined||value.mode==="buy-again"&&uuid(value.buyAgainSessionId)&&(value.buyAgainOrderId===undefined||uuid(value.buyAgainOrderId)))&&(value.deliveryDate===""||isStoreDeliveryDate(value.deliveryDate))&&record(value.quota)&&Object.keys(value.quota).length<=STORE_MAX_ORDER_LINES&&Object.entries(value.quota).every(([id,enabled])=>uuid(id)&&typeof enabled==="boolean");
 }
 
 function parseContinuation(value:unknown,now:number):CheckoutContinuation|null{
@@ -79,17 +104,32 @@ export function accountCheckoutReturnTo(locale:string,search:string):string|null
  if(!/^(vi|en)$/.test(locale)||[...query.keys()].some(key=>key!=="tab"&&key!=="checkout")||query.getAll("tab").length!==1||query.get("tab")!=="address"||query.getAll("checkout").length!==1||!uuid(query.get("checkout")))return null;
  return `/account/${locale}?${query}`;
 }
+export function clearAccountCheckout(browser:{location:{pathname:string;search:string};history:{state:unknown;replaceState:(state:unknown,unused:string,href:string)=>void}}):void{
+ if(!/^\/account\/(vi|en)$/.test(browser.location.pathname))return;
+ const query=new URLSearchParams(browser.location.search);query.delete("checkout");
+ browser.history.replaceState(browser.history.state,"",browser.location.pathname+(query.size?`?${query}`:""));
+}
 export function accountCheckoutContinuation(storage:StorageAccess,owner:string,locale:string,search:string):CheckoutContinuation|null{
  if(!accountCheckoutReturnTo(locale,search))return null;
  const query=new URLSearchParams(search);
  const value=readCheckoutContinuation(storage,owner);
- return value&&value.id===query.get("checkout")&&new URL(value.returnTo,"https://checkout.invalid").pathname.endsWith(`/${locale}`)?value:null;
+ return value&&value.id===query.get("checkout")?continuationLocale(value,locale):null;
 }
 export function checkoutContinuationForRoute(storage:StorageAccess,owner:string,href:string):CheckoutContinuation|null{
  const destination=checkoutDestination(href);if(!destination)return null;
  const url=new URL(destination,"https://checkout.invalid"),id=url.searchParams.get("resume");url.searchParams.delete("resume");
+ if(!id)return null;
  const value=readCheckoutContinuation(storage,owner);
- return value&&(!id||id===value.id)&&value.returnTo===url.pathname+url.search?value:null;
+ if(!value||id!==value.id)return null;
+ const localized=continuationLocale(value,url.pathname.split("/").at(-1)??"");if(!localized)return null;
+ const expected=new URL(localized.returnTo,"https://checkout.invalid");expected.searchParams.sort();url.searchParams.sort();
+ return expected.pathname===url.pathname&&expected.search===url.search?localized:null;
+}
+/** Reconstruction is permitted only from an already owner/nonce/route-verified continuation. */
+export function continuationBuyAgain(value:CheckoutContinuation,existing:BuyAgainSession|null):BuyAgainSession|null{
+ const draft=value.draft;if(draft.kind!=="store"||draft.mode!=="buy-again"||!draft.buyAgainSessionId)return null;
+ if(existing)return existing.owner===value.owner&&existing.sessionId===draft.buyAgainSessionId&&(!draft.buyAgainOrderId||existing.orderId===draft.buyAgainOrderId)?existing:null;
+ return draft.buyAgainOrderId?{owner:value.owner,orderId:draft.buyAgainOrderId,sessionId:draft.buyAgainSessionId}:null;
 }
 /** Compare the intent ID before updating/removing; an old editor cannot overwrite a newer intent. */
 export function updateCheckoutContinuation(storage:StorageAccess,expected:CheckoutContinuation,draft:CheckoutDraft,returnTo?:string):boolean{

@@ -31,3 +31,14 @@ test('actual Account tab click updates the URL used by refresh and locale naviga
  assert.equal(context.ui.accountTab,'csa');assert.equal(b.location.search,'?tab=csa');
  const {syncLocaleRoute}=load('src/lib/browser-navigation.ts');let target;b.location.replace=href=>{target=href};syncLocaleRoute(b,'en');assert.equal(target,'/account/en?tab=csa');
 });
+
+
+test('leaving Address drops the obsolete checkout query before a later normal edit',()=>{
+ const {syncAccountRoute}=load('src/lib/account-navigation.ts'),b=browser();
+ b.location.search='?tab=address&checkout=22222222-2222-4222-8222-222222222222';
+ syncAccountRoute(b,'vi','address');assert.match(b.location.search,/checkout=/);
+ syncAccountRoute(b,'vi','orders');assert.equal(b.location.search,'?tab=orders');
+ syncAccountRoute(b,'vi','address');assert.equal(b.location.search,'?tab=address');
+ b.location.search='?tab=address&checkout=22222222-2222-4222-8222-222222222222';
+ syncAccountRoute(b,'vi',null);assert.equal(b.location.search,'');
+});

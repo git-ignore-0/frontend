@@ -76,7 +76,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       if(verifiedAddress.current?.owner!==auth.session?.subject)verifiedAddress.current=null;
     }else if(auth.status==="guest"||auth.status==="expired")verifiedAddress.current=null;
     return ()=>{currentAuth.current=null;};
-  },[auth.status,auth.session]);
+  },[auth]);
   const wardRequests=useRef(new Map<string,Promise<void>>());
   const loadedWards=useRef(new Set<string>());
   const authEpoch=useRef(0);

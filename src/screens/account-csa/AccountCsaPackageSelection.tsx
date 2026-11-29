@@ -112,6 +112,9 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
   const address=data.shippingAddress??undefined;
   const addressState=ui.accountFetchState.address;
   const [resumeVersion,setResumeVersion]=useState(0),[resumeProblem,setResumeProblem]=useState(false);
+  const continuation=useRef<CheckoutContinuation|null>(null),continuationRead=useRef("");
+  const [continuationReady,setContinuationReady]=useState("");
+  const [continuationError,setContinuationError]=useState(""),[invalidSelection,setInvalidSelection]=useState(false);
   useLayoutEffect(()=>{actionBoundary.current={auth,owner:accountSessionKey,resumeProblem};return()=>{actionBoundary.current=null;};},[auth,accountSessionKey,resumeProblem]);
   const canPurchase=()=>{
     const boundary=actionBoundary.current;if(!boundary||boundary.resumeProblem)return false;
@@ -183,9 +186,6 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
   const officialRequest=confirmation??(syncedRequest?.key===statusKey?syncedRequest.value:null);
   const visibleRequest=officialRequest?.requestCode===dismissedRequestCode?null:officialRequest;
   const hasPersistedRequest=Boolean(persistedReference&&persistedRequestCode!==dismissedRequestCode);
-  const continuation=useRef<CheckoutContinuation|null>(null),continuationRead=useRef("");
-  const [continuationReady,setContinuationReady]=useState("");
-  const [continuationError,setContinuationError]=useState(""),[invalidSelection,setInvalidSelection]=useState(false);
   useEffect(()=>{
     if(guestMode||feedback||auth.status!=="authenticated"||accountSessionKey!==subject||!hasPersistedRequest&&!visibleRequest)return;
     try{
@@ -193,7 +193,9 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,tracke
       if(saved)clearCheckoutContinuation(window.sessionStorage,saved);
       if(checkoutHasResume(currentHref))clearCheckoutResume(window);
     }catch{/* Editable storage must never block official recovery. */}
-    continuation.current=null;setContinuationReady("");
+    continuation.current=null;
+    let active=true;queueMicrotask(()=>{if(active)setContinuationReady("");});
+    return()=>{active=false;};
   },[guestMode,feedback,auth.status,accountSessionKey,subject,hasPersistedRequest,visibleRequest,currentHref]);
   useEffect(()=>{
     if(guestMode||feedback||auth.status!=="authenticated"||accountSessionKey!==subject||status!=="ready"||!packages||hasPersistedRequest||visibleRequest)return;

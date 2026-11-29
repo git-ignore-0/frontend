@@ -298,7 +298,9 @@ test('same-owner confirmation restores an address draft but never shows it while
  assert.doesNotMatch(render('error','Saved A'),/Unsaved A|Saved A|name="address"|0987654321|\+84987654321/);
  Object.assign(auth,{status:'authenticated',session:{subject:'A'}});
  accountUI.accountFetchState.address='loading';
- assert.doesNotMatch(render('A','Saved A'),/Unsaved A|Saved A|name="address"|0987654321|\+84987654321/);
+ const revalidating=render('A','Saved A');
+ assert.match(revalidating,/data-state="loading"/);assert.match(revalidating,/name="address" value="Unsaved A"/);
+ assert.match(revalidating,/<button disabled="">Lưu địa chỉ<\/button>/);
  accountUI.accountFetchState.address='ready';
  assert.match(render('A','Saved A'),/value="Unsaved A"/);
  Object.assign(auth,{session:{subject:'B'},lastConfirmedSubject:'B'});

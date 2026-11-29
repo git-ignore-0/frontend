@@ -8,7 +8,12 @@ const require=createRequire(import.meta.url),ts=require("typescript");
 const compile=path=>ts.transpileModule(readFileSync(path,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const jsx={jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})};
 const nodes=t=>!t||typeof t!=="object"?[]:typeof t.type==="function"?nodes(t.type(t.props)):[t,...[t.props?.children].flat(Infinity).flatMap(nodes)];
-const text=t=>nodes(t).flatMap(n=>[n.props?.children].flat(Infinity)).filter(v=>typeof v==="string").join(" ");
+// These Foundation primitives are string stubs in this harness; include the
+// visible props that their real renderers display alongside children.
+const text=t=>nodes(t).flatMap(n=>[
+ ...(n.type==="DataState"?[n.props.title,n.props.description]:n.type==="StoreSection"||n.type==="StorePageHeading"?[n.props.title]:n.type==="StoreProductRow"?[n.props.name]:[]),
+ ...[n.props?.children].flat(Infinity),
+]).filter(v=>typeof v==="string").join(" ");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 const uiNames=["Button","DataState","FormInput","FormSelect","Icon","MoneyLine","Photo","Quantity","Tabs","Status"];
@@ -576,12 +581,17 @@ function addressCheckout(options={}){
 
 for(const field of ["phone","name"]){
  test(`a saved address without a ${field} opens account settings before checkout`,async()=>{
-  const r=addressCheckout();
+  const navigations=[],storage=new Map();
+  const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href)});
   r.context.data.shippingAddress[field]="";
   try{
    r.render("Checkout");await r.settle();
    assert.equal(confirm(r).props.disabled,true);
-   assert.ok(nodes(r.tree).some(node=>node.type==="a"&&node.props.href?.startsWith("/api/auth/account?")));
+   const edit=nodes(r.tree).find(node=>node.type==="Button"&&text(node).trim()===(field==="phone"?"Thêm số điện thoại":"Bổ sung họ tên"));
+   assert.ok(edit);edit.props.onClick();assert.equal(navigations.length,1);
+   const target=new URL(navigations[0],"https://site.test"),saved=JSON.parse(storage.get(CONTINUATION_KEY));
+   assert.equal(target.pathname,"/api/auth/account");assert.equal(target.searchParams.get("returnTo"),"/store/checkout/vi?resume="+saved.id);
+   assert.equal(saved.owner,CONTINUATION_OWNER);assert.equal([...storage.keys()].some(key=>key.startsWith("nfv_store_checkout_intent_v1:")),false);
   }finally{r.dispose()}
  });
 }
@@ -2489,5 +2499,68 @@ for(const failure of ['offline','unavailable','insufficient_stock'])test(`invali
   await confirm(r).props.onClick();assert.equal(creates,0);assert.equal(quotes,0);
   assert.equal(r.context.ui.cart[PRODUCT_ID],7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
   assert.equal([...storage.keys()].some(key=>key.startsWith('nfv_store_checkout_intent_v1:')),false);
+ }finally{r.dispose()}
+});
+
+for(const cta of ['address','profile'])for(const invalidation of ['replaced','expired','malformed','wrong-owner','wrong-route'])test(`FE-R10 ${cta} CTA rejects ${invalidation} continuation before any render`,async()=>{
+ const storage=continuationStorage(),navigations=[],orders=[];
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?resume='+CONTINUATION_ID,onNavigate:href=>navigations.push(href),services:{createStoreCheckout:async payload=>{orders.push(payload);return order()}}});
+ if(cta==='profile')r.context.data.shippingAddress.phone='';
+ try{
+  r.render('Checkout');await r.settle();
+  const edit=cta==='address'?addressEdit(r):nodes(r.tree).find(node=>node.type==='Button'&&text(node).trim()==='Thêm số điện thoại');
+  assert.ok(edit);const captured=edit.props.onClick,saved=JSON.parse(storage.get(CONTINUATION_KEY));
+  const replacement=invalidation==='malformed'?'invalid JSON':JSON.stringify({...saved,...(invalidation==='replaced'?{id:CONTINUATION_OTHER}:invalidation==='expired'?{createdAt:Date.now()-30*60*1000}:invalidation==='wrong-owner'?{owner:CONTINUATION_OTHER}:{returnTo:'/store/checkout/en?source=buy-again',draft:{...saved.draft,mode:'buy-again',buyAgainSessionId:SOURCE_SESSION,buyAgainOrderId:SOURCE_ORDER}})});
+  storage.set(CONTINUATION_KEY,replacement);
+  captured();
+  assert.equal(navigations.length,0);assert.equal(orders.length,0);
+  if(!['expired','malformed'].includes(invalidation))assert.equal(storage.get(CONTINUATION_KEY),replacement);
+  assert.equal([...storage.keys()].some(key=>key.startsWith('nfv_store_checkout_intent_v1:')),false);
+  r.render();await r.settle();const feedback=nodes(r.tree).find(node=>node.type==='DataState'&&node.props.kind==='error');
+  assert.match(feedback.props.title,/đã hết hạn hoặc được thay thế/);assert.equal(typeof feedback.props.action.onClick,'function');
+  assert.equal(r.href,'/store/checkout/vi');
+ }finally{r.dispose()}
+});
+
+for(const outcome of ['definitive','ambiguous'])test(`FE-R11 retires editable resume synchronously before ${outcome} checkout response`,async()=>{
+ const storage=continuationStorage(),attempts=[],snapshots=[];
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?resume='+CONTINUATION_ID,fetcher:async()=>detailResponse(),services:{
+  getStoreQuote:async input=>authoritativeQuote(input,{fee:30000}),
+  createStoreCheckout:async payload=>{
+   attempts.push(payload);snapshots.push({href:r.href,editable:storage.has(CONTINUATION_KEY),pending:storage.get('nfv_store_checkout_pending_owner_v1'),persisted:storage.get('nfv_store_checkout_intent_v1:'+CONTINUATION_OWNER)});
+   if(attempts.length===1)throw outcome==='definitive'?new ApiError('store_requote_required',409,{reason:'total_changed'}):new ApiError('network_error',0);
+   return order();
+  },storeOrderHref:()=>'/done',
+ }});
+ try{
+  r.render('Checkout');await r.settle();assert.equal(confirm(r).props.disabled,false);
+  await confirm(r).props.onClick();
+  assert.equal(snapshots[0].href,'/store/checkout/vi');assert.equal(snapshots[0].editable,false);
+  assert.equal(snapshots[0].pending,CONTINUATION_OWNER);assert.deepEqual(JSON.parse(snapshots[0].persisted).payload,JSON.parse(JSON.stringify(attempts[0])));
+  r.render();await r.settle();assert.doesNotMatch(text(r.tree),/đã hết hạn hoặc được thay thế/);
+  if(outcome==='definitive'){
+   assert.equal(storage.has('nfv_store_checkout_intent_v1:'+CONTINUATION_OWNER),false);
+   const accept=nodes(r.tree).find(node=>node.type==='Button'&&text(node).includes('Xác nhận thông tin mới'));
+   assert.ok(accept);assert.equal(accept.props.disabled,false);accept.props.onClick();r.render();await r.settle();
+  }else{
+   assert.match(text(r.tree),/Chưa xác định được kết quả/);
+   assert.deepEqual(JSON.parse(storage.get('nfv_store_checkout_intent_v1:'+CONTINUATION_OWNER)).payload,JSON.parse(JSON.stringify(attempts[0])));
+  }
+  assert.equal(attempts.length,1);assert.equal(confirm(r).props.disabled,false);
+  await confirm(r).props.onClick();await r.settle();assert.equal(attempts.length,2);
+  if(outcome==='ambiguous')assert.deepEqual(JSON.parse(JSON.stringify(attempts[1])),JSON.parse(JSON.stringify(attempts[0])));
+  else assert.notEqual(attempts[1].idempotency_key,attempts[0].idempotency_key);
+  assert.equal(storage.has(CONTINUATION_KEY),false);assert.equal(storage.has('nfv_store_checkout_intent_v1:'+CONTINUATION_OWNER),false);
+ }finally{r.dispose()}
+});
+
+test('FE-R11 failed submitted-intent persistence keeps the editable continuation and resume intact',async()=>{
+ const storage=continuationStorage();let mutations=0;
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?resume='+CONTINUATION_ID,services:{getStoreQuote:async input=>authoritativeQuote(input,{fee:30000}),createStoreCheckout:async()=>{mutations++;return order()}}});
+ try{
+  r.render('Checkout');await r.settle();const before=storage.get(CONTINUATION_KEY),set=storage.set.bind(storage);
+  storage.set=(key,value)=>{if(key.startsWith('nfv_store_checkout_intent_v1:'))throw Error('storage blocked');return set(key,value)};
+  await confirm(r).props.onClick();assert.equal(mutations,0);assert.equal(storage.get(CONTINUATION_KEY),before);
+  assert.equal(new URL(r.href,'https://site.test').searchParams.get('resume'),CONTINUATION_ID);
  }finally{r.dispose()}
 });

@@ -253,7 +253,9 @@ export function Checkout(){
    if(saved)clearCheckoutContinuation(window.sessionStorage,saved);
    if(checkoutHasResume(currentHref))clearCheckoutResume(window);
   }catch{/* Editable storage must never replace or block submitted-request recovery. */}
-  continuation.current=null;setContinuationReady("");
+  continuation.current=null;
+  let active=true;queueMicrotask(()=>{if(active)setContinuationReady("");});
+  return()=>{active=false;};
  },[authenticated,authPending,intentOwner,owner,recovering,pendingOwner,currentHref]);
  useEffect(()=>{
   if(!authenticated||authPending||accountSessionKey!==owner||intentOwner!==owner||!sourceInitialized||buyAgainRequested&&!buyAgainMode||intentError||recovering||pendingOwner!==null||!checkoutHasResume(currentHref))return;
@@ -285,9 +287,20 @@ export function Checkout(){
   queueMicrotask(()=>{if(active)try{if(!updateCheckoutContinuation(window.sessionStorage,saved,JSON.parse(editableDraftKey) as StoreContinuationDraft,checkoutHref)){continuation.current=null;setContinuationReady("");setResumeProblem(true);setError(CHECKOUT_CONTINUATION_COPY[ui.locale].expired);clearCheckoutResume(window);}}catch{setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);}});
   return()=>{active=false};
  },[authenticated,authPending,owner,accountSessionKey,intentOwner,intentError,recovering,pendingOwner,editableDraftKey,continuationReady,ui.locale,checkoutHref]);
+ const validateEditableContinuation=()=>{
+  const href=window.location.pathname+window.location.search;
+  if(!checkoutHasResume(href))return true;
+  try{
+   const boundary=currentCheckout.current;
+   if(boundary?.auth.status==="authenticated"&&boundary.auth.session?.subject===owner&&boundary.owner===owner&&continuation.current&&checkoutContinuationForRoute(window.sessionStorage,owner,href)?.id===continuation.current.id)return true;
+   continuation.current=null;setContinuationReady("");setResumeProblem(true);setError(CHECKOUT_CONTINUATION_COPY[ui.locale].expired);clearCheckoutResume(window);
+  }catch{setResumeProblem(true);setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);}
+  return false;
+ };
  const openAccount=(core=false)=>{
   if(currentCheckout.current?.auth.status!=="authenticated"||currentCheckout.current.auth.session?.subject!==owner||currentCheckout.current.owner!==owner||currentCheckout.current.resumeProblem)return;
   if(!authenticated||resumeProblem||accountSessionKey!==owner||intentOwner!==owner||busy||submitting.current||recovering||intentError||pendingOwner!==null||!sourceInitialized||buyAgainMode&&!sourceCurrent)return;
+  if(!validateEditableContinuation())return;
   try{
    const saved=saveCheckoutContinuation(window.sessionStorage,{owner,returnTo:checkoutHref,draft:editableDraft},crypto.randomUUID());
    continuation.current=saved;
@@ -417,9 +430,7 @@ export function Checkout(){
   const binding=currentAuth.status==="guest"?capturePageSession():null;
   if(currentOwner!==owner||boundary.owner!==owner||checkoutRequiresMember(currentAuth.status,window.location.pathname+window.location.search,!!binding&&binding.binding!==GUEST_SESSION_BINDING)&&intent.current?.owner!=="guest")return;
   if(memberRequired&&intent.current?.owner!=="guest"||resumeProblem&&!intent.current)return;
-  if(!intent.current&&checkoutHasResume(window.location.pathname+window.location.search)){
-   try{if(checkoutContinuationForRoute(window.sessionStorage,owner,window.location.pathname+window.location.search)?.id!==continuation.current?.id||!continuation.current){continuation.current=null;setContinuationReady("");setResumeProblem(true);setError(CHECKOUT_CONTINUATION_COPY[ui.locale].expired);clearCheckoutResume(window);return;}}catch{setResumeProblem(true);setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);return;}
-  }
+  if(!intent.current&&!validateEditableContinuation())return;
   if(!authReady||checkoutCompleted.current||submitting.current||intentOwner!==owner||intentError||pendingOwner!==null&&pendingOwner!==owner)return;
   if(!intent.current){
    if(!authenticated){setGuestSubmitted(true);if(!guestReview.complete)return;}
@@ -438,9 +449,11 @@ export function Checkout(){
     const payload=checkoutPayload({quote:fresh,locale:ui.locale,guest:authenticated?undefined:guestAddress,idempotencyKey:crypto.randomUUID()});
     attempt={owner,payload,...(buyAgainMode&&buyAgainSession?{buyAgain:{orderId:buyAgainSession.orderId,sessionId:buyAgainSession.sessionId}}:{})};
     try{saveCheckoutIntent(window.sessionStorage,attempt)}catch{setIntentError(true);return;}
+    intent.current=attempt;setPendingOwner(owner);
     try{if(continuation.current)clearCheckoutContinuation(window.sessionStorage,continuation.current);}catch{/* The submitted intent remains authoritative. */}
     continuation.current=null;setContinuationReady("");
-    intent.current=attempt;setPendingOwner(owner);
+    // Persisting the submitted request consumes editable resume before any response or effect.
+    try{if(checkoutHasResume(window.location.pathname+window.location.search))clearCheckoutResume(window);}catch{/* Official recovery still owns the persisted request. */}
    }
    const submitted=attempt;
    const order=await storeRequest(()=>createStoreCheckout(submitted.payload),()=>rememberSignIn(submitted));

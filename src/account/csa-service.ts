@@ -221,7 +221,27 @@ export async function getOwnedCsaPurchaseStatus(requestCode:string):Promise<CsaP
     if(value.requestCode.toUpperCase()!==requestCode.toUpperCase())throw new AccountApiError("invalid_response",502);
     return value;
   }catch(error){
-    if(error instanceof AccountApiError&&error.status===404&&error.code==="csa_purchase_request_not_found")return null;
+    if(error instanceof AccountApiError&&error.source==="backend"&&error.status===404&&error.code==="csa_purchase_request_not_found")return null;
     throw error;
   }
+}
+
+/** These codes escape confirm's atomic transaction before the view returns its error envelope.
+ * A rejection of a replay says nothing definitive about an earlier dispatched HTTP request.
+ * This classifies request creation only, never an external bank transfer.
+ */
+export function csaConfirmationRejection(error:unknown,previousAmbiguous:boolean):{code:string;correction:"account"|"voucher"|"quote"}|null{
+ if(previousAmbiguous||!(error instanceof AccountApiError)||error.source!=="backend")return null;
+ const rejected:Record<string,{status:number;correction:"account"|"voucher"|"quote"}>={
+  csa_payment_quote_identity_mismatch:{status:404,correction:"account"},
+  csa_purchase_auth_account_incomplete:{status:400,correction:"account"},
+  coupon_invalid:{status:400,correction:"voucher"},
+  coupon_usage_exhausted:{status:400,correction:"voucher"},
+  coupon_scope_mismatch:{status:400,correction:"voucher"},
+  coupon_already_used:{status:400,correction:"voucher"},
+  csa_payment_quote_unavailable:{status:404,correction:"quote"},
+  csa_payment_quote_expired:{status:409,correction:"quote"},
+ };
+ const rule=rejected[error.code];
+ return rule?.status===error.status?{code:error.code,correction:rule.correction}:null;
 }

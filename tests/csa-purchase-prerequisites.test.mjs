@@ -144,15 +144,15 @@ test("official open, submitted attempt and previous hint are all reconciled with
  assert.equal(JSON.parse(h.local.getItem(pending.csaPendingStorageKey(owner))).submitted.requestCode,"CSA-SUBMITTED");h.dispose();
 });
 test("unavailable storage keeps the current-document exact attempt and cannot authorize absence",async()=>{
- const h=recovery({blockedStorage:true,lookup:async()=>null});h.setSubmitted({requestCode:"CSA-MEMORY",inFlight:true});h.render();let result=await settle(h);
+ const h=recovery({blockedStorage:true,lookup:async()=>null});h.setSubmitted({requestCode:"CSA-MEMORY",phase:"in_flight"});h.render();let result=await settle(h);
  assert.equal(result.ready,false);assert.equal(result.unresolved,true);assert.ok(h.calls.includes("CSA-MEMORY"));
- h.setSubmitted({requestCode:"CSA-MEMORY",inFlight:false});h.render();result=await settle(h);
+ h.setSubmitted({requestCode:"CSA-MEMORY",phase:"unresolved"});h.render();result=await settle(h);
  assert.equal(result.ready,false);assert.equal(result.unresolved,true);h.dispose();
 });
 test("early exact success cannot release the single-flight boundary until HTTP confirmation settles",async()=>{
- const h=recovery({lookup:async code=>({requestCode:code,status:"approved"})});h.setSubmitted({requestCode:"CSA-MEMORY",inFlight:true});h.render();let result=await settle(h);
+ const h=recovery({lookup:async code=>({requestCode:code,status:"approved"})});h.setSubmitted({requestCode:"CSA-MEMORY",phase:"in_flight"});h.render();let result=await settle(h);
  assert.equal(result.value.status,"approved");assert.equal(result.ready,false);assert.equal(result.unresolved,true);
- h.setSubmitted({requestCode:"CSA-MEMORY",inFlight:false});h.render();result=await settle(h);
+ h.setSubmitted({requestCode:"CSA-MEMORY",phase:"unresolved"});h.render();result=await settle(h);
  assert.equal(result.ready,true);assert.equal(result.value.status,"approved");h.dispose();
 });
 
@@ -166,4 +166,39 @@ test("failed guest session storage cleanup does not hide a readable durable owne
  // The real hook must isolate cleanup errors from the owner-reference read.
  h.failGuestCleanup();h.render();const result=await settle(h);
  assert.equal(result.value.requestCode,"CSA-DURABLE");assert.equal(result.value.status,"approved");assert.ok(h.calls.includes("CSA-DURABLE"));h.dispose();
+});
+
+for(const status of ['approved','rejected','expired']){
+ test(`C02 ${status} history stays distinct from the newer unresolved attempt`,async()=>{
+  const stored=JSON.stringify({version:6,owner:{subject:owner},reference:{requestCode:'CSA-HISTORY'},submitted:{requestCode:'CSA-NEW',phase:'submitted'}});
+  const h=recovery({stored,lookup:async code=>code==='CSA-HISTORY'?{requestCode:code,status}:null});
+  try{
+   h.render();const result=await settle(h);assert.equal(result.historical.requestCode,'CSA-HISTORY');assert.equal(result.official,null);assert.equal(result.verified,null);
+   assert.equal(result.ready,false);assert.equal(result.unresolved,true);assert.deepEqual([...result.submittedRequestCodes],['CSA-NEW']);assert.equal(result.reconciled,true);
+   assert.equal(pending.resolveCsaPaymentAttempt(h.local.getItem(pending.csaPendingStorageKey(owner)),{subject:owner}).requestCode,'CSA-NEW');
+  }finally{h.dispose()}
+ });
+}
+for(const phase of ['prepared','rejected']){
+ test(`C02 durable ${phase} phase survives memory loss and remains separate from authoritative existence`,async()=>{
+  const code='csa_payment_quote_identity_mismatch';
+  const stored=JSON.stringify({version:6,owner:{subject:owner},submitted:{requestCode:'CSA-EXACT',phase,...(phase==='rejected'?{rejectionCode:code}:{})}});
+  const h=recovery({stored,lookup:async()=>null});
+  try{
+   h.render();const result=await settle(h);assert.equal(result.ready,false);assert.equal(result.reconciled,true);assert.equal(result.value,null);
+   assert.equal(result.attempts[0].phase,phase);assert.equal(result.unresolved,phase==='prepared');assert.equal(result.rejected?.rejectionCode??null,phase==='rejected'?code:null);
+   assert.equal(h.local.getItem(pending.csaPendingStorageKey(owner)),stored);
+  }finally{h.dispose()}
+ });
+}
+test('C02 same-owner storage refresh keeps both distinct attempts while another owner cannot adopt them',async()=>{
+ const h=recovery({lookup:async()=>null});
+ try{
+  h.setSubmitted({requestCode:'CSA-MEMORY',phase:'unresolved'});h.render();await settle(h);
+  const newer=JSON.stringify({version:5,owner:{subject:owner},submitted:{requestCode:'CSA-NEWER'}});h.local.setItem(pending.csaPendingStorageKey(owner),newer);
+  h.events.get('storage')({key:pending.csaPendingStorageKey(owner)});h.render();let result=await settle(h);
+  assert.deepEqual([...result.submittedRequestCodes],['CSA-MEMORY','CSA-NEWER']);assert.equal(result.ready,false);assert.equal(h.local.getItem(pending.csaPendingStorageKey(owner)),newer);
+  h.setSubmitted(null);h.auth.session={subject:other};h.nfv.accountSessionKey=other;h.render();result=await settle(h);
+  assert.equal(result.ready,true);assert.deepEqual([...result.submittedRequestCodes],[]);assert.equal(result.rejected,null);
+ }finally{h.dispose()}
 });

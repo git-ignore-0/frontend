@@ -107,7 +107,11 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
  const useCsaPendingPurchase=useRealPending?runModule("src/screens/account-csa/useCsaPendingPurchase.ts",id=>{
   if(id==="react")return hooks;if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};if(id==="@/state/NFVContext")return {useNFV:()=>nfv};
   if(id==="@/account/csa-service")return csaService;if(id==="./csa-pending-storage")return pendingStorage;throw Error(`Unexpected pending hook import ${id}`);
- },{window:browser??fallbackBrowser}).useCsaPendingPurchase:subject=>subject===pendingOwner?pending:{ready:true,error:false,value:null,retry:pending.retry};
+ },{window:browser??fallbackBrowser}).useCsaPendingPurchase:(subject,attempt)=>{
+  const value=subject===pendingOwner?pending:{ready:true,error:false,value:null,retry:pending.retry};
+  const blocked=!!attempt&&!value.value;
+  return {reconciled:value.ready,storageAvailable:true,unresolved:blocked,submittedRequestCodes:blocked?[attempt.requestCode]:[],attempts:[],official:value.value&&["pending","payment_confirmed"].includes(value.value.status)?value.value:null,verified:value.value,...value,ready:value.ready&&!blocked};
+ };
  return runModule("src/screens/account-csa/AccountCsaPackageSelection.tsx",id=>{
   if(id==="@/data/checkout-continuation-copy")return runModule("src/data/checkout-continuation-copy.ts",()=>({}));
   if(id==="@/account/checkout-continuation")return continuationModel;
@@ -132,7 +136,7 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
   if(id==="@/lib/csa-navigation")return csaNavigation;
   if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};
   if(id==="@/auth/public-session-context")return publicSession;
-  if(id==="@/account/csa-service")return {AccountApiError:class extends Error{},confirmCsaTransfer:async()=>({}),createCsaPaymentQuote:async()=>({}),...csaService};
+  if(id==="@/account/csa-service")return {AccountApiError:class extends Error{},csaConfirmationRejection:()=>null,confirmCsaTransfer:async()=>({}),createCsaPaymentQuote:async()=>({}),...csaService};
   if(id==="@/account/referral-share")return {copyTextToClipboard:async()=>{}};
   if(id==="./useCsaTerms")return {useCsaTerms:()=>termsHookState};
   if(id==="./csa-terms-model")return termsModel;

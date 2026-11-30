@@ -8,13 +8,15 @@ export class AccountApiError extends Error {
   readonly code: string;
   readonly status: number;
   readonly context?: JsonRecord;
+  readonly source: "backend"|"bff"|"client";
 
-  constructor(code: string, status: number, context?: JsonRecord) {
+  constructor(code: string, status: number, context?: JsonRecord, source:"backend"|"bff"|"client"="client") {
     super(code);
     this.name = "AccountApiError";
     this.code = code;
     this.status = status;
     this.context = context;
+    this.source = source;
   }
 }
 
@@ -68,7 +70,7 @@ export async function publicResponse<T>(url: string, init: RequestInit | undefin
     if(browserBound&&(code==="session_changed"||response.status===401&&expected?.binding!==GUEST_SESSION_BINDING))retirePageSession(expected);
     else requireCurrent(0);
     if(init?.signal?.aborted)throw init.signal.reason;
-    throw new AccountApiError(code, response.status, isRecord(first.context)?first.context:undefined);
+    throw new AccountApiError(code, response.status, isRecord(first.context)?first.context:undefined, typeof first.code==="string"&&!Object.hasOwn(body,"error")?"backend":"bff");
   }
   requireCurrent(0);
   try {

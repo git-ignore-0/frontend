@@ -1,4 +1,4 @@
-import {normalizeLocalVietnamPhone,normalizeVietnamPhone} from "../lib/phone-number.ts";
+import {normalizeEditablePhone,normalizeVietnamPhone,type EditablePhone} from "../lib/phone-number.ts";
 
 export type SupportedShippingWard={code:string;name:string;shippingFeeVnd:string};
 export type SupportedShippingProvince={code:string;name:string;wards:SupportedShippingWard[]};
@@ -6,12 +6,14 @@ export type SupportedShippingProvince={code:string;name:string;wards:SupportedSh
 export type ShippingAddressDraft={
   name:string;
   phone:string;
+  /** Retains unsafe replacement/composition state even when displayed digits did not change. */
+  phoneEntry?:EditablePhone["entry"];
   provinceCode:string;
   wardCode:string;
   address:string;
 };
 
-export type ShippingAddressField=keyof ShippingAddressDraft;
+export type ShippingAddressField=Exclude<keyof ShippingAddressDraft,"phoneEntry">;
 export const SHIPPING_NAME_MAX_LENGTH=200;
 export const GUEST_BUYER_NAME_MAX_LENGTH=150;
 export const EMPTY_SHIPPING_ADDRESS:ShippingAddressDraft={name:"",phone:"",provinceCode:"",wardCode:"",address:""};
@@ -45,7 +47,7 @@ export function reviewShippingAddress(draft:ShippingAddressDraft,areas:ReadonlyA
   const missing:ShippingAddressField[]=[];
   const value={
     name:draft.name.trim(),
-    phone:requireContact?normalizeLocalVietnamPhone(draft.phone):normalizeVietnamPhone(draft.phone),
+    phone:requireContact?normalizeEditablePhone({value:draft.phone,entry:draft.phoneEntry??"ready"})??"":normalizeVietnamPhone(draft.phone),
     provinceCode:draft.provinceCode.trim(),
     wardCode:draft.wardCode.trim(),
     address:draft.address.trim(),

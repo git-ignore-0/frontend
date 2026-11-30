@@ -26,92 +26,85 @@ function runPending(script){
   `);
 }
 
-test("new member pending state retains the request recipient phone after email and address changes",()=>runPending(`
+test("pending storage contains only canonical owner and request code",()=>runPending(`
   const storage=makeStorage();
-  pending.saveCsaPending(storage,member,{...confirmation,recipientPhone:phone});
+  assert.equal(pending.saveCsaPending(storage,member,confirmation),true);
   const raw=storage.getItem(pending.csaPendingStorageKey(member));
   assert.equal(storage.getItem(key),null);
-  assert.deepEqual(JSON.parse(raw),{version:3,owner:{subject:member,phone},reference:{requestCode:"CSA-001"}});
-  assert.deepEqual(pending.resolveCsaPendingMemberReference(raw,{subject:member,email:null,phone:""}),{requestCode:"CSA-001",phone});
-  assert.deepEqual(pending.resolveCsaPendingMemberReference(raw,{subject:member,email:"added@example.test",phone:"+84911111111"}),{requestCode:"CSA-001",phone});
-  assert.deepEqual(pending.resolveCsaPendingMemberReference(raw,{subject:member,email:"changed@example.test",phone:"+84922222222"}),{requestCode:"CSA-001",phone});
+  assert.deepEqual(JSON.parse(raw),{version:4,owner:{subject:member},reference:{requestCode:"CSA-001"}});
+  assert.deepEqual(pending.resolveCsaPendingMemberReference(raw,{subject:member}),{requestCode:"CSA-001"});
+  assert.doesNotMatch(raw,/phone|email|amount|token|expiresAt|packageName/);
 `));
 
-test("another Core account sharing a recipient phone cannot resolve member pending state",()=>runPending(`
-  const storage=makeStorage();
-  pending.saveCsaPending(storage,member,{...confirmation,recipientPhone:phone});
+test("pending recovery cannot infer ownership from shared email or phone",()=>runPending(`
+  const storage=makeStorage();pending.saveCsaPending(storage,member,confirmation);
   const raw=pending.readCsaPendingSnapshot(storage,member);
   assert.equal(pending.resolveCsaPendingMemberReference(raw,{subject:other,email:"member@example.test",phone}),null);
   assert.equal(pending.resolveCsaPendingMemberReference(raw,{subject:"",email:null,phone}),null);
 `));
 
-test("pending member references still normalize a stored legacy recipient phone",()=>runPending(`
-  const raw=JSON.stringify({version:3,owner:{subject:member,phone:"+84 901-234-567"},reference:{requestCode:"CSA-001"}});
-  assert.deepEqual(pending.resolveCsaPendingMemberReference(raw,{subject:member,email:null,phone:""}),{requestCode:"CSA-001",phone});
-  assert.equal(pending.resolveCsaPendingMemberReference(raw,{subject:other,email:null,phone}),null);
-`));
-
-test("legacy member references provide a request code for owner lookup without a phone",()=>runPending(`
-  for (const raw of [
-    JSON.stringify({version:1,owner:{email:"member@example.test",phone:"0901234567"},confirmation}),
-    JSON.stringify({version:2,owner:{email:"member@example.test",phone:"0901234567"},reference:{requestCode:"CSA-001"}}),
-  ]) {
-    const owner={subject:member,email:" MEMBER@example.test ",phone:"+84911111111"};
-    assert.deepEqual(pending.resolveCsaPendingMemberReference(raw,owner),{requestCode:"CSA-001",phone:null});
-    assert.equal(pending.resolveCsaPendingMemberReference(raw,{...owner,email:"other@example.test"}),null);
-    assert.equal(pending.resolveCsaPendingMemberReference(raw,{...owner,email:null}),null);
-    assert.equal(pending.resolveCsaPendingMemberReference(raw,{...owner,subject:""}),null);
+test("v3 migration only adopts exact subject and drops historical contact PII",()=>runPending(`
+  for(const phone of ["+84 901-234-567",null,undefined]){
+    const raw=JSON.stringify({version:3,owner:{subject:member,phone},reference:{requestCode:"CSA-001"}});
+    assert.deepEqual(pending.resolveCsaPendingMemberReference(raw,{subject:member}),{requestCode:"CSA-001"});
+    assert.equal(pending.resolveCsaPendingMemberReference(raw,{subject:other,phone}),null);
+    const storage=makeStorage();storage.setItem(key,raw);
+    assert.equal(pending.saveCsaPending(storage,member,{requestCode:"CSA-001"},raw),true);
+    assert.equal(storage.getItem(key),null);
+    assert.deepEqual(JSON.parse(storage.getItem(pending.csaPendingStorageKey(member))),{version:4,owner:{subject:member},reference:{requestCode:"CSA-001"}});
   }
 `));
 
-test("legacy guest references cannot be recovered under a signed-in member account",()=>runPending(`
-  for (const raw of [
-    JSON.stringify({version:1,owner:{email:"",phone:"0901234567"},confirmation}),
-    JSON.stringify({version:2,owner:{email:"",phone:"0901234567"},reference:{requestCode:"CSA-001"}}),
-  ]) {
-    assert.equal(pending.resolveCsaPendingMemberReference(raw,{subject:member,email:null,phone}),null);
+test("ownerless v1 and v2 records never migrate through email or phone matching",()=>runPending(`
+  for(const version of [1,2]){
+    const raw=JSON.stringify({version,owner:{email:"member@example.test",phone},confirmation,reference:{requestCode:"CSA-001"}});
     assert.equal(pending.resolveCsaPendingMemberReference(raw,{subject:member,email:"member@example.test",phone}),null);
+    assert.equal(pending.resolveCsaPendingMemberReference(raw,{subject:other,email:"member@example.test",phone}),null);
   }
 `));
 
-test("guest mode clears legacy guest references and keeps member state across logout",()=>runPending(`
-  const localStorage=makeStorage(),sessionStorage=makeStorage();
-  const stores={localStorage,sessionStorage};
-  const guest=JSON.stringify({version:2,owner:{email:"",phone:"0901234567"},reference:{requestCode:"CSA-GUEST"}});
-  assert.equal(pending.csaPendingStorage(false,stores),null);
-  assert.equal(pending.csaPendingStorage(true,stores),localStorage);
+test("guest cleanup preserves other owners and exact-subject legacy hints",()=>runPending(`
+  const localStorage=makeStorage(),sessionStorage=makeStorage(),stores={localStorage,sessionStorage};
+  const guest=JSON.stringify({version:2,owner:{email:"",phone},reference:{requestCode:"CSA-GUEST"}});
   localStorage.setItem(key,guest);sessionStorage.setItem(key,guest);
   pending.clearGuestCsaPending(stores);
-  assert.equal(localStorage.getItem(key),null);
-  assert.equal(sessionStorage.getItem(key),null);
-  const legacyMember=JSON.stringify({version:2,owner:{email:"member@example.test",phone:"0901234567"},reference:{requestCode:"CSA-001"}});
-  localStorage.setItem(key,legacyMember);
+  assert.equal(localStorage.getItem(key),null);assert.equal(sessionStorage.getItem(key),null);
+  const legacy=JSON.stringify({version:3,owner:{subject:other,phone},reference:{requestCode:"CSA-OTHER"}});
+  localStorage.setItem(key,legacy);pending.saveCsaPending(localStorage,member,confirmation,legacy);
   pending.clearGuestCsaPending(stores);
-  assert.equal(localStorage.getItem(key),legacyMember);
-  pending.saveCsaPending(localStorage,member,{...confirmation,recipientPhone:phone});
-  const memberRaw=localStorage.getItem(pending.csaPendingStorageKey(member));
-  pending.clearGuestCsaPending(stores);
-  assert.equal(localStorage.getItem(key),legacyMember);
-  assert.equal(localStorage.getItem(pending.csaPendingStorageKey(member)),memberRaw);
+  assert.equal(localStorage.getItem(key),legacy);
+  assert.equal(pending.resolveCsaPendingMemberReference(localStorage.getItem(key),{subject:other}).requestCode,"CSA-OTHER");
 `));
 
-test("discard only removes the matching owner's request from scoped or legacy storage",()=>runPending(`
-  const storage=makeStorage(),owner={subject:member,email:'a@example.test',phone};
-  const legacy=JSON.stringify({version:2,owner:{email:owner.email,phone},reference:{requestCode:'CSA-LEGACY'}});
-  storage.setItem(key,legacy);
-  pending.saveCsaPending(storage,member,{...confirmation,recipientPhone:phone});
-  pending.saveCsaPending(storage,other,{...confirmation,requestCode:'CSA-OTHER',recipientPhone:phone});
-  pending.discardCsaPending(storage,owner,'CSA-OTHER');
-  assert.equal(pending.resolveCsaPendingMemberReference(pending.readCsaPendingSnapshot(storage,member),owner).requestCode,'CSA-001');
-  pending.discardCsaPending(storage,owner,'CSA-001');
-  assert.equal(pending.readCsaPendingSnapshot(storage,member),legacy);
-  pending.discardCsaPending(storage,{...owner,subject:other,email:'b@example.test'},'CSA-LEGACY',legacy);
-  assert.equal(storage.getItem(key),legacy);
-  pending.discardCsaPending(storage,owner,'CSA-LEGACY');
-  assert.equal(storage.getItem(key),legacy);
-  pending.discardCsaPending(storage,owner,'CSA-LEGACY',legacy);
+test("compare-before-save and discard preserve newer requests and other owners",()=>runPending(`
+  const storage=makeStorage(),owner={subject:member};
+  assert.equal(pending.saveCsaPending(storage,member,confirmation,null),true);
+  const older=pending.readCsaPendingSnapshot(storage,member);
+  assert.equal(pending.saveCsaPending(storage,other,{requestCode:"CSA-OTHER"},null),true);
+  assert.equal(pending.saveCsaPending(storage,member,{requestCode:"CSA-NEW"},older),true);
+  const newer=pending.readCsaPendingSnapshot(storage,member);
+  assert.equal(pending.saveCsaPending(storage,member,confirmation,older),false);
+  assert.equal(pending.saveCsaPending(storage,member,confirmation),false);
+  assert.equal(pending.discardCsaPending(storage,owner,"CSA-NEW",older),false);
+  assert.equal(pending.discardCsaPending(storage,owner,"CSA-001",newer),false);
+  assert.equal(pending.readCsaPendingSnapshot(storage,member),newer);
+  assert.equal(pending.discardCsaPending(storage,owner,"CSA-NEW",newer),true);
   assert.equal(pending.readCsaPendingSnapshot(storage,member),null);
-  assert.equal(pending.resolveCsaPendingMemberReference(pending.readCsaPendingSnapshot(storage,other),{...owner,subject:other}).requestCode,'CSA-OTHER');
+  assert.equal(pending.resolveCsaPendingMemberReference(pending.readCsaPendingSnapshot(storage,other),{subject:other}).requestCode,"CSA-OTHER");
+`));
+
+test("malformed and mismatched references do not confer ownership",()=>runPending(`
+  for(const raw of ["{", "null", "[]",JSON.stringify({version:4,owner:{subject:member},reference:{requestCode:"../admin"}}),JSON.stringify({version:4,owner:{subject:"invalid"},reference:{requestCode:"CSA-001"}})]){
+    assert.equal(pending.resolveCsaPendingMemberReference(raw,{subject:member}),null);
+  }
+  assert.equal(pending.saveCsaPending(makeStorage(),"invalid",confirmation),false);
+`));
+
+test("storage failures propagate for caller-owned official recovery fallback",()=>runPending(`
+  const unavailable={getItem(){throw Error("denied")},setItem(){throw Error("denied")},removeItem(){throw Error("denied")}};
+  assert.throws(()=>pending.readCsaPendingSnapshot(unavailable,member),/denied/);
+  assert.throws(()=>pending.saveCsaPending(unavailable,member,confirmation),/denied/);
+  assert.throws(()=>pending.discardCsaPending(unavailable,{subject:member},"CSA-001"),/denied/);
 `));
 
 test("member Account review follows the Backend Shipping Address requirements",()=>run(`

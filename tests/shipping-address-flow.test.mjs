@@ -71,15 +71,16 @@ test("the account can read an address saved by CMS before entering recipient det
   assert.deepEqual(await getShippingAddress('vi'),{id:'address-1',name:'',phone:'',city:'66',ward:'22015',detail:'Số 12',provinceCode:'66',wardCode:'22015',isSupported:true,shippingFeeVnd:'30000',updatedAt:'2026-10-28T00:00:00Z',isDefault:true});
 `));
 
-test("Account and guest CSA use the same supported-area address fields without showing a CSA delivery fee",()=>{
+test("CSA uses canonical Account address continuation and Store keeps the shared guest fields",()=>{
   const account=source("src/screens/AccountProfile.tsx");
   const csa=source("src/screens/account-csa/AccountCsaPackageSelection.tsx");
   const context=source("src/state/NFVContext.tsx");
   const types=source("src/types.ts");
   const accountCss=source("app/styles/10-account-and-responsive.css");
   assert.match(account,/ShippingAddressFields/);
-  assert.match(csa,/GuestBuyerFields/);
-  assert.match(csa,/useSupportedShippingAreas/);
+  assert.match(csa,/ShippingAddressRequiredDialog/);
+  assert.doesNotMatch(csa,/GuestBuyerFields|useSupportedShippingAreas/);
+  assert.match(source("src/screens/Checkout.tsx"),/GuestBuyerFields/);
   assert.doesNotMatch(csa,/getAdministrativeProvinces|getAdministrativeWards/);
   assert.doesNotMatch(csa,/shippingFeeVnd/);
   assert.match(csa,/checkoutAddressHref\(saved\)/);
@@ -171,6 +172,31 @@ test('CSA preserves exact IDs and page while Store buy-again remains separate fr
  c.saveCheckoutContinuation(storage,{...input,returnTo:'/store/checkout/vi?source=buy-again',draft:buyAgain},id);
  assert.equal(values.has('nfv-cart-v1'),false);
  assert.equal(values.has('nfv_store_checkout_intent_v1:'+owner),false);
+`));
+
+test('exact public CSA identifiers bind to the owner continuation draft and strict route',()=>runContinuation(`
+ const exact='/csa/purchase/en?package='+id+'&page=3&option='+other+'&plan='+nextId;
+ const csa={owner,returnTo:exact,draft:{kind:'csa',selection:{packageId:id,priceOptionId:other,paymentPlanId:nextId},voucher:'CSA',stage:'account'}};
+ const saved=c.saveCheckoutContinuation(storage,csa,id),href=c.checkoutResumeHref(saved);
+ assert.equal(c.checkoutDestination(exact),exact);
+ assert.equal(c.checkoutDestination(exact+'&continue=1'),exact+'&continue=1');
+ assert.throws(()=>c.saveCheckoutContinuation(storage,{...csa,returnTo:exact+'&continue=1'},id));
+ assert.equal(c.checkoutDestination(href+'&continue=1'),null);
+ assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,href),saved);
+ assert.equal(c.checkoutContinuationForRoute(storage,other,href),null);
+ for(const query of ['&option='+other,'&plan=none','&page=4','&resume='+id])assert.equal(c.checkoutDestination(href+query),null);
+ for(const [key,value] of [['package',other],['option',nextId],['plan','none'],['page','4']]){
+  const tampered=new URL(href,'https://site.test');tampered.searchParams.set(key,value);
+  assert.equal(c.checkoutContinuationForRoute(storage,owner,tampered.pathname+tampered.search),null);
+ }
+ for(const selection of [{...csa.draft.selection,packageId:other},{...csa.draft.selection,priceOptionId:nextId},{...csa.draft.selection,paymentPlanId:null}]){
+  assert.throws(()=>c.saveCheckoutContinuation(storage,{...csa,draft:{...csa.draft,selection}},id));
+  assert.equal(c.updateCheckoutContinuation(storage,saved,{...csa.draft,selection}),false);
+ }
+ const absent={...csa,returnTo:exact.replace('plan='+nextId,'plan=none'),draft:{...csa.draft,selection:{...csa.draft.selection,paymentPlanId:null}}};
+ const nullSaved=c.saveCheckoutContinuation(storage,absent,nextId);
+ assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,c.checkoutResumeHref(nullSaved)),nullSaved);
+ for(const route of ['/csa/purchase/vi?plan=none','/csa/purchase/vi?option='+other,'/csa/purchase/vi?package='+id+'&option='+other,'/csa/purchase/vi?package='+id+'&plan=none'])assert.equal(c.checkoutDestination(route),null);
 `));
 
 test('storage errors remain explicit so callers can keep the draft and avoid navigation',()=>runContinuation(`

@@ -170,7 +170,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       if(method==="getReferrals")return await referralsService.getReferrals() as T;
       if(method==="getReferralsPage")return await referralsService.getReferralsPage(arg as {cursor?:string|null;limit?:number}) as T;
       if(method==="applyReferralCode")return await referralsService.applyReferralCode(arg as {code:string}) as T;
-      if(method==="getCSA")return await csaService.getCSA(ui.locale) as T;
+      if(method==="getCSA")return await csaService.getCSA(ui.locale,{overviewOnly:initialPage==="csa"}) as T;
       if(method==="getCsaUsagePage")return await csaService.getCsaUsagePage({...(arg as {cursor?:string|null;limit?:number}),locale:ui.locale}) as T;
       if(method==="getShippingAddress")return await shippingService.getShippingAddress(ui.locale) as T;
       if(method==="saveShippingAddress"){
@@ -188,7 +188,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       }
       throw error;
     }
-  },[expire,retireResource,ui.locale]);
+  },[expire,retireResource,ui.locale,initialPage]);
   const fetchAddress=useCallback(async()=>{
     const session=currentAuth.current;
     const owner=session?.status==="authenticated"?session.session?.subject:null;
@@ -497,7 +497,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   },[auth.status,auth.session,beginResourceRequest,call,fetchAddress,ui.locale]);
   // The old address can still be in React state before the new session effect runs.
   const visibleUI=useMemo(()=>auth.status==="authenticated"&&addressSession!==auth.session
-    ? {...ui,accountFetchState:{...ui.accountFetchState,address:"loading" as const}} : ui,[ui,auth.status,auth.session,addressSession]);
+    ? {...ui,accountFetchState:{...ui.accountFetchState,address:"loading" as const,csa:"loading" as const}} : ui,[ui,auth.status,auth.session,addressSession]);
   const value=useMemo(()=>({cartHydrated:cartReady,accountSessionKey,storeAvailability,data,setData,ui:visibleUI,setUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,updateCart,acknowledgeCartProduct,retryCartProduct,markCartProductsUnavailable,beginCheckout,loadWards,refreshResource}),
     [cartReady,accountSessionKey,storeAvailability,data,visibleUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,updateCart,acknowledgeCartProduct,retryCartProduct,markCartProductsUnavailable,beginCheckout,loadWards,refreshResource]);
   return <Context.Provider value={value}>{children}</Context.Provider>;

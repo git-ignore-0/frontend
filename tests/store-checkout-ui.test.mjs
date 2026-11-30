@@ -25,9 +25,10 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="@/components/store/StoreDeliveryDates")return load("src/components/store/StoreDeliveryDates.tsx");
    if(name==="@/store/store-delivery"||name==="../store/store-delivery.ts")return load("src/store/store-delivery.ts");
    if(name==="@/account/checkout-continuation")return load("src/account/checkout-continuation.ts");
+   if(name==="../lib/csa-navigation.ts")return load("src/lib/csa-navigation.ts");
    if(name==="@/data/checkout-continuation-copy")return load("src/data/checkout-continuation-copy.ts");
    if(name==="@/auth/public-session-context")return load("src/auth/public-session-context.ts");
-   if(name==="react")return {...React,useState:initial=>{const i=hook++;const value=i<seeds.length?seeds[i]:i===12?{key:`${authenticated?"test-user":"guest"}:vi:0`,session}:i===13?(pending==="shipping"?"":`${authenticated?"test-user":"guest"}:66:1:0`):i===20?(authenticated?"test-user":"guest"):i===29?true:initial;return React.useState(!cart&&path==="src/screens/Checkout.tsx"?(presented&&initial&&typeof initial==="object"&&"shown" in initial?{...initial,shown:true}:value):initial)}};
+   if(name==="react")return {...React,useState:initial=>{const i=hook++;const value=i<seeds.length?seeds[i]:i===12?{key:`${authenticated?"test-user":"guest"}:vi:0`,session}:i===13?(pending==="shipping"?"":`${authenticated?"test-user":"guest"}:66:1:0`):i===21?(authenticated?"test-user":"guest"):i===30?true:initial;return React.useState(!cart&&path==="src/screens/Checkout.tsx"?(presented&&initial&&typeof initial==="object"&&"shown" in initial?{...initial,shown:true}:value):initial)}};
    if(name==="react/jsx-runtime")return jsx;
    if(name==="@/store/use-store-session")return {useStoreSession:()=>task=>task()};
     if(name==="@/auth/AuthProvider")return {useAuth:()=>({status:authenticated?"authenticated":"guest",session})};
@@ -37,6 +38,7 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="@/components/store/StorePrimitives")return load("src/components/store/StorePrimitives.tsx");
    if(name==="@/components/account/GuestBuyerFields")return load("src/components/account/GuestBuyerFields.tsx");
    if(name==="@/components/account/ShippingAddressFields")return load("src/components/account/ShippingAddressFields.tsx");
+   if(name==="@/components/PhoneInput")return load("src/components/PhoneInput.tsx");
    if(name==="@/data/account-copy")return load("src/data/account-copy.ts");
    if(name==="@/data/store-copy")return load("src/data/store-copy.ts");
    if(name==="@/store/store-limits"||name==="../store/store-limits.ts")return load("src/store/store-limits.ts");

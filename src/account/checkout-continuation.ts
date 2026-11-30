@@ -1,5 +1,6 @@
 import {isStoreDeliveryDate} from "../store/store-delivery.ts";
 import {STORE_MAX_ORDER_LINES} from "../store/store-limits.ts";
+import {parseCsaPurchaseQuery} from "../lib/csa-navigation.ts";
 import type {CsaSelection} from "../screens/account-csa/csa-selection-model";
 import type {BuyAgainSession} from "../store/buy-again-session";
 
@@ -23,10 +24,11 @@ export function checkoutDestination(value:string):string|null{
   const url=new URL(value,"https://checkout.invalid");
   const match=/^\/(store\/checkout|csa\/purchase)\/(vi|en)$/.exec(url.pathname);
   if(url.origin!=="https://checkout.invalid"||!match||url.hash)return null;
-  const allowed=match[1]==="store/checkout"?["source","resume"]:["package","page","resume"];
+  const allowed=match[1]==="store/checkout"?["source","resume"]:["package","page","option","plan","resume","continue"];
   for(const key of url.searchParams.keys())if(!allowed.includes(key)||url.searchParams.getAll(key).length!==1)return null;
-  const source=url.searchParams.get("source"),id=url.searchParams.get("package"),page=url.searchParams.get("page"),resume=url.searchParams.get("resume");
-  if(source!==null&&source!=="buy-again"||id!==null&&!uuid(id)||page!==null&&(!/^[1-9]\d{0,4}$/.test(page)||Number(page)>10000)||resume!==null&&!uuid(resume))return null;
+  const source=url.searchParams.get("source"),resume=url.searchParams.get("resume");
+  if(source!==null&&source!=="buy-again"||resume!==null&&!uuid(resume))return null;
+  if(match[1]==="csa/purchase"&&parseCsaPurchaseQuery(url.searchParams).invalid)return null;
   const query=url.searchParams.toString();
   return url.pathname+(query?`?${query}`:"");
  }catch{return null;}
@@ -69,7 +71,10 @@ function parseContinuation(value:unknown,now:number):CheckoutContinuation|null{
  const url=new URL(destination,"https://checkout.invalid");
  if(url.searchParams.has("resume")||!url.pathname.startsWith(value.draft.kind==="store"?"/store/checkout/":"/csa/purchase/"))return null;
  if(value.draft.kind==="store"&&(url.searchParams.get("source")==="buy-again")!==(value.draft.mode==="buy-again"))return null;
- if(value.draft.kind==="csa"&&url.searchParams.has("package")&&url.searchParams.get("package")!==value.draft.selection.packageId)return null;
+ if(value.draft.kind==="csa"){
+  const context=parseCsaPurchaseQuery(url.searchParams),selection=value.draft.selection;
+  if(context.invalid||context.proceed||context.packageId!==null&&context.packageId!==selection.packageId||context.selection&&(context.selection.priceOptionId!==selection.priceOptionId||context.selection.paymentPlanId!==selection.paymentPlanId))return null;
+ }
  return value as CheckoutContinuation;
 }
 

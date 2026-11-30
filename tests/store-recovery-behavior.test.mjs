@@ -48,16 +48,20 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
  };
  react.useLayoutEffect=react.useEffect;
  context.ui??={locale:"vi"};
+ if(context.data&&!context.data.profile)context.data.profile={name:"Core member",phone:guest.phone,email:null};
  const location={pathname:path.endsWith("Checkout.tsx")?`/store/checkout/${context.ui.locale}`:`/account/${context.ui.locale}`,get search(){return searchState.value},assign:onNavigate};
  let pageSessionModule;
- const load=(file,extra={})=>{if(file==="src/auth/public-session-context.ts"&&pageSessionModule)return pageSessionModule;const exports={};vm.runInNewContext(compile(file),{exports,ResizeObserver:resizeObserver,Date,Intl,performance:clock,crypto,URL,URLSearchParams,console,queueMicrotask,document,fetch:fetcher,window:{setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay,once:true,createdAt:clock.now()});return id},clearTimeout:id=>timers.delete(id),location,history:{state:null,replaceState(_state,_unused,href){const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;}},matchMedia:()=>({matches:mobileAccount}),addEventListener:(name,fn)=>{if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn)},removeEventListener:(name,fn)=>listeners.get(name)?.delete(fn),setInterval:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id},clearInterval:id=>timers.delete(id),sessionStorage:{get length(){return storage.size},key:index=>[...storage.keys()][index]??null,getItem:key=>storage.get(key)??(key==="nfv_store_checkout_guest_v1"?JSON.stringify(guest):null),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}},require:name=>{
+ const load=(file,extra={})=>{if(file==="src/auth/public-session-context.ts"&&pageSessionModule)return pageSessionModule;const exports={};vm.runInNewContext(compile(file),{exports,ResizeObserver:resizeObserver,Date,Intl,performance:clock,crypto,URL,URLSearchParams,console,queueMicrotask,document,HTMLElement:class HTMLElement{},fetch:fetcher,window:{setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay,once:true,createdAt:clock.now()});return id},clearTimeout:id=>timers.delete(id),location,history:{state:null,replaceState(_state,_unused,href){const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;}},matchMedia:()=>({matches:mobileAccount}),addEventListener:(name,fn)=>{if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn)},removeEventListener:(name,fn)=>listeners.get(name)?.delete(fn),setInterval:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id},clearInterval:id=>timers.delete(id),sessionStorage:{get length(){return storage.size},key:index=>[...storage.keys()][index]??null,getItem:key=>storage.get(key)??(key==="nfv_store_checkout_guest_v1"?JSON.stringify(guest):null),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}},require:name=>{
   if(name in extra)return extra[name];
   if(name==="@/auth/public-session-context"||name==="../auth/public-session-context.ts")return load("src/auth/public-session-context.ts");
   if(name==="@/lib/phone-number"||name.endsWith("/phone-number.ts"))return load("src/lib/phone-number.ts");
+  if(name==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
+  if(name==="@/components/account/ShippingAddressRequiredDialog")return {ShippingAddressRequiredDialog:"ShippingAddressRequiredDialog"};
   if(name==="@/store/use-checkout-delivery")return load("src/store/use-checkout-delivery.ts");
   if(name==="@/components/store/StoreDeliveryDates")return load("src/components/store/StoreDeliveryDates.tsx");
   if(name==="@/store/store-delivery"||name==="./store-delivery.ts"||name==="../store/store-delivery.ts")return load("src/store/store-delivery.ts");
   if(name==="@/account/checkout-continuation")return load("src/account/checkout-continuation.ts");
+  if(name==="../lib/csa-navigation.ts")return load("src/lib/csa-navigation.ts");
   if(name==="@/data/checkout-continuation-copy")return load("src/data/checkout-continuation-copy.ts");
   if(name==="@/account/orders-view-state")return load("src/account/orders-view-state.ts");
   if(name==="@/components/DiscountCodeField")return load("src/components/DiscountCodeField.tsx");
@@ -119,25 +123,19 @@ test("changing authenticated owner hides old orders immediately and loads the ne
  assert.ok(text(r.tree).includes("B"));assert.ok(!nodes(r.tree).some(n=>n.props?.children==="A"));r.dispose();
 });
 
-test("guest lookup ignores a slow restore after a newer lookup succeeds",async()=>{
+test("guest lookup blocks unsafe retained digits and ignores a slow restore after a newer lookup succeeds",async()=>{
  const calls=[],old=deferred(),r=runtime("src/screens/AccountOrders.tsx",{context:{ui:{locale:"vi"}},services:{currentLookupStoreOrder:()=>old.promise,lookupStoreOrder:async(...args)=>{calls.push(args);return order("NEW")}}});
  const phone=()=>nodes(r.tree).find(n=>n.props?.id==="guestOrderPhone").props;
  r.render("GuestOrderLookup");r.flush();
  nodes(r.tree).find(n=>n.props?.id==="guestOrderReference").props.onChange({target:{value:"NEW"}});
- phone().onChange({target:{value:guest.phone}});r.render();
- for(const value of ["+84901234567","84901234567","090 123 4567","090\n1234567","090123456789"]){
-  const input=phone();
-  let prevented=false;
-  input.onPaste({clipboardData:{getData:()=>value},currentTarget:{value:input.value,selectionStart:0,selectionEnd:input.value.length},preventDefault(){prevented=true}});
-  if(!prevented)input.onChange({target:{value:value.replace(/[\r\n]/g,"")}});
-  r.render();
-  assert.equal(phone().value,value.replace("\n"," "));
+ assert.equal(phone().mode,"historical-lookup");
+ for(const entry of ["rejected","composing"]){
+  phone().onChange({value:guest.phone,entry});r.render();
   assert.equal(nodes(r.tree).find(n=>n.type==="Button"&&n.props.type==="submit").props.disabled,true);
   await nodes(r.tree).find(n=>n.type==="form").props.onSubmit({preventDefault(){}});r.render();
-  assert.equal(phone()["aria-invalid"],true);
  }
  assert.deepEqual(calls,[]);
- phone().onChange({target:{value:"02412345678"}});r.render();
+ phone().onChange({value:"02412345678",entry:"ready"});r.render();
  await nodes(r.tree).find(n=>n.type==="form").props.onSubmit({preventDefault(){}});r.render();
  assert.deepEqual(calls,[["NEW","+842412345678"]]);
  old.resolve(order("OLD"));await tick();r.render();assert.equal(nodes(r.tree).find(n=>n.type==="Detail").props.id,"NEW");r.dispose();
@@ -150,7 +148,7 @@ test("guest lookup locks both inputs until failure and retries with the new refe
   lookupStoreOrder:(...args)=>{calls.push(args);return calls.length===1?pending.promise:Promise.resolve(order(args[0]));},
  }});
  const input=id=>nodes(r.tree).find(node=>node.props?.id===id).props;
- const edit=(id,value)=>input(id).onChange({target:{value}});
+ const edit=(id,value)=>input(id).onChange(id==="guestOrderPhone"?{value,entry:"ready"}:{target:{value}});
  const submit=()=>nodes(r.tree).find(node=>node.type==="form").props.onSubmit({preventDefault(){}});
  r.render("GuestOrderLookup");await r.settle();
  edit("guestOrderReference","first");edit("guestOrderPhone",guest.phone);r.render();
@@ -164,7 +162,7 @@ test("guest lookup locks both inputs until failure and retries with the new refe
  assert.equal(input("guestOrderReference").disabled,false);
  assert.equal(input("guestOrderPhone").disabled,false);
  assert.equal(input("guestOrderReference").value,"FIRST");
- assert.equal(input("guestOrderPhone").value,guest.phone);
+ assert.equal(input("guestOrderPhone").state.value,guest.phone);
  assert.equal(nodes(r.tree).find(node=>node.props?.role==="alert")?.props.children,"Không tìm thấy đơn hàng với thông tin này.");
  assert.ok(!nodes(r.tree).some(node=>node.type==="Detail"));
 
@@ -2562,5 +2560,47 @@ test('FE-R11 failed submitted-intent persistence keeps the editable continuation
   storage.set=(key,value)=>{if(key.startsWith('nfv_store_checkout_intent_v1:'))throw Error('storage blocked');return set(key,value)};
   await confirm(r).props.onClick();assert.equal(mutations,0);assert.equal(storage.get(CONTINUATION_KEY),before);
   assert.equal(new URL(r.href,'https://site.test').searchParams.get('resume'),CONTINUATION_ID);
+ }finally{r.dispose()}
+});
+
+test('member Continue with a confirmed missing address opens the shared dialog without quote or order IO',async()=>{
+ const quotes=[],orders=[],navigations=[];
+ const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href),services:{getStoreQuote:async input=>{quotes.push(input);throw Error('must not quote')},createStoreCheckout:async input=>{orders.push(input);throw Error('must not submit')}}});
+ r.context.data.shippingAddress=null;r.context.data.profile={name:'Core member',phone:guest.phone,email:null};
+ try{
+  r.render('Checkout');await r.settle();assert.equal(confirm(r).props.disabled,false);
+  assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+  confirm(r).props.onClick();r.render();const dialog=nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog');assert.ok(dialog);
+  assert.equal(quotes.length,0);assert.equal(orders.length,0);assert.equal(navigations.length,0);
+  dialog.props.onClose();await r.settle();assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+  confirm(r).props.onClick();r.render();nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();
+  assert.match(navigations[0],/^\/account\/vi\?tab=address&checkout=/);assert.equal(quotes.length,0);assert.equal(orders.length,0);
+ }finally{r.dispose()}
+});
+test('loading or failed member address cannot open the shared prerequisite dialog',async()=>{
+ for(const state of ['loading','error']){
+  const r=voucherCheckout();r.context.data.shippingAddress=null;r.context.data.profile={name:'Core member',phone:guest.phone,email:null};r.context.ui.accountFetchState.address=state;
+  try{
+   r.render('Checkout');await r.settle();const action=confirm(r);if(action){assert.equal(action.props.disabled,true);await action.props.onClick();r.render()}
+   assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+  }finally{r.dispose()}
+ }
+});
+test('confirmed address prerequisite cannot bypass invalid cart',async()=>{
+ const r=voucherCheckout();r.context.data.shippingAddress=null;r.context.data.profile={name:'Core member',phone:guest.phone,email:null};
+ r.context.ui.cartProductState[PRODUCT_ID]='unavailable';
+ try{
+  r.render('Checkout');await r.settle();assert.equal(confirm(r).props.disabled,true);await confirm(r).props.onClick();r.render();
+  assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+ }finally{r.dispose()}
+});
+test('missing User contact without ShippingAddress retains the Core correction path',async()=>{
+ const navigations=[],r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href)});
+ r.context.data.shippingAddress=null;r.context.data.profile={name:'Core member',phone:'',email:null};
+ try{
+  r.render('Checkout');await r.settle();assert.equal(confirm(r).props.disabled,true);
+  const correction=nodes(r.tree).find(node=>node.type==='DataState'&&/Số điện thoại|điện thoại/.test(node.props.title??''));assert.ok(correction);
+  correction.props.action.onClick();assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+  assert.match(navigations[0],/^\/api\/auth\/account\?/);
  }finally{r.dispose()}
 });

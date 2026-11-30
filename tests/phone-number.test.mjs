@@ -44,3 +44,33 @@ test("Vietnamese phone contracts distinguish user input, stored data and display
   `],{encoding:"utf8"});
   assert.equal(result.status,0,result.stderr||result.stdout);
 });
+
+test("editable mobile phones follow Admin without narrowing stored or historical contracts",()=>{
+  const result=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","--eval",`
+    import assert from "node:assert/strict";
+    const phone=await import(${JSON.stringify(moduleUrl)}),ready=value=>({value,entry:"ready"});
+    for(const prefix of ["03","05","07","08","09"]){
+      const value=prefix+"12345678";
+      assert.equal(phone.normalizeEditablePhone(ready(value)),"+84"+value.slice(1));
+      assert.equal(phone.isEditablePhoneValid(ready(value),true),true);
+    }
+    for(const value of ["","09123","09123456789","912345678","0612345678","02412345678","0912345678\\n","84912345678","+84912345678","０９１２３４５６７８"]){
+      assert.equal(phone.normalizeEditablePhone(ready(value)),null,JSON.stringify(value));
+      assert.equal(phone.isEditablePhoneValid(ready(value),true),false);
+    }
+    assert.equal(phone.isEditablePhoneValid(ready("")),true);
+    for(const entry of ["rejected","composing"]){
+      for(const value of ["","0912345678"]){
+        assert.equal(phone.isEditablePhoneValid({value,entry}),false);
+        assert.equal(phone.normalizeEditablePhone({value,entry}),null);
+        assert.equal(phone.normalizeEditablePhone({value,entry},"historical-lookup"),null);
+      }
+    }
+    assert.equal(phone.sanitizeEditablePhoneDigits("abc(0912) 345-678.\\n₫１２٣"),"0912345678");
+    assert.equal(phone.sanitizeEditablePhoneDigits("+84912345678"),"84912345678");
+    assert.equal(phone.normalizeEditablePhone(ready("02412345678"),"historical-lookup"),"+842412345678");
+    assert.equal(phone.normalizeEditablePhone(ready("0612345678"),"historical-lookup"),"+84612345678");
+    assert.equal(phone.normalizeVietnamPhone("+842412345678"),"+842412345678");
+  `],{encoding:"utf8"});
+  assert.equal(result.status,0,result.stderr||result.stdout);
+});

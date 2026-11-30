@@ -423,6 +423,7 @@ test('PUT completion while session is checking waits for verified same-owner add
 test('actual auth guest cleanup removes buy-again source and exact same-owner continuation reconstructs it without weakening different-owner cleanup',async()=>{
  const buyAgain=loadModule('src/store/buy-again-session.ts',()=>({}));
  const continuation=loadModule('src/account/checkout-continuation.ts',name=>{
+  if(name==='../lib/csa-navigation.ts')return loadModule('src/lib/csa-navigation.ts',()=>({}));
   if(name==='../store/store-delivery.ts')return loadModule('src/store/store-delivery.ts',()=>({}));
   if(name==='../store/store-limits.ts')return loadModule('src/store/store-limits.ts',()=>({}));
   throw Error(`Unexpected continuation dependency: ${name}`);

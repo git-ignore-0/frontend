@@ -22,13 +22,13 @@ function load(path,requireStub,globals={}){
 
 function bffModel(){return load("src/account/bff-path.ts",()=>({}));}
 
-test("guest CSA BFF allowlists only the required public purchase, administrative and tracker endpoints",()=>{
+test("CSA BFF requires ownership for purchase and preserves public administrative and tracker endpoints",()=>{
   const {accountUpstreamTarget}=bffModel();
   const target=(path,method)=>JSON.parse(JSON.stringify(accountUpstreamTarget(path,method)));
   assert.deepEqual(target(["administrative-provinces"],"GET"),{path:"/api/v1/administrative-units/provinces",session:"none",query:"none"});
   assert.deepEqual(target(["administrative-wards"],"GET"),{path:"/api/v1/administrative-units/wards",session:"none",query:"administrative-wards"});
-  assert.deepEqual(target(["csa-payment-quotes"],"POST"),{path:"/api/v1/public/csa-payment-quotes",session:"optional",query:"none"});
-  assert.deepEqual(target(["csa-confirm-transfer"],"POST"),{path:"/api/v1/public/csa-purchase-requests/confirm-transfer",session:"optional",query:"none"});
+  assert.deepEqual(target(["csa-payment-quotes"],"POST"),{path:"/api/v1/public/csa-payment-quotes",session:"required",query:"none"});
+  assert.deepEqual(target(["csa-confirm-transfer"],"POST"),{path:"/api/v1/public/csa-purchase-requests/confirm-transfer",session:"required",query:"none"});
   assert.deepEqual(target(["csa-contract-tracker","lookup"],"POST"),{path:"/api/v1/public/csa-contract-tracker/lookup",session:"none",query:"none",trackerCookie:true});
   assert.deepEqual(target(["csa-contract-tracker","contract"],"GET"),{path:"/api/v1/public/csa-contract-tracker/contract",session:"none",query:"none",trackerCookie:true});
   assert.deepEqual(target(["csa-contract-tracker","contract","pdf"],"GET"),{path:"/api/v1/public/csa-contract-tracker/contract/pdf",session:"none",query:"tracker-pdf",trackerCookie:true});
@@ -48,7 +48,7 @@ test("shipping BFF exposes supported areas publicly and the single saved address
   assert.equal(target(["shipping-address","other-user"],"GET"),null);
 });
 
-test("guest CSA BFF validates ward and tracker PDF queries exactly",()=>{
+test("CSA BFF validates ward and tracker PDF queries exactly",()=>{
   const {accountQueryAllowed}=bffModel();
   assert.equal(accountQueryAllowed(new URL("https://site/api/account/administrative-wards?province=66"),"administrative-wards"),true);
   assert.equal(accountQueryAllowed(new URL("https://site/api/account/administrative-wards"),"administrative-wards"),false);
@@ -74,15 +74,15 @@ function routeHarness({session=null,responseFactory,authUnavailable=false}={}){
   return {route,calls};
 }
 
-test("optional purchase session works for guests and keeps the same-origin mutation guard",async()=>{
+test("authenticated purchase rejects guests and keeps the same-origin mutation guard",async()=>{
   const guest=routeHarness();
   const valid=new Request("https://site.example.test/api/account/csa-payment-quotes",{method:"POST",headers:{Origin:"https://site.example.test","X-NFV-Public-Request":"1","X-NFV-Public-Session":"guest","Content-Type":"application/json"},body:"{}"});
-  assert.equal((await guest.route.POST(valid,{params:Promise.resolve({path:["csa-payment-quotes"]})})).status,200);
-  assert.equal(guest.calls[0].init.headers.Authorization,undefined);
+  assert.equal((await guest.route.POST(valid,{params:Promise.resolve({path:["csa-payment-quotes"]})})).status,401);
+  assert.equal(guest.calls.length,0);
 
   const attack=new Request("https://site.example.test/api/account/csa-payment-quotes",{method:"POST",headers:{Origin:"https://evil.example","X-NFV-Public-Request":"1","Content-Type":"application/json"},body:"{}"});
   assert.equal((await guest.route.POST(attack,{params:Promise.resolve({path:["csa-payment-quotes"]})})).status,403);
-  assert.equal(guest.calls.length,1);
+  assert.equal(guest.calls.length,0);
 });
 
 test("a stale Account request cannot read or modify the replacement account",async()=>{
@@ -113,7 +113,7 @@ test("saved shipping address PUT requires a session and the same-origin mutation
   assert.equal(guest.calls.length,0);
 });
 
-test("optional purchase session returns 502 when an existing session cannot be verified",async()=>{
+test("authenticated purchase session returns 502 when an existing session cannot be verified",async()=>{
   const harness=routeHarness({session:{accessToken:"stored"},authUnavailable:true});
   const request=new Request("https://site.example.test/api/account/csa-payment-quotes",{method:"POST",headers:{Origin:"https://site.example.test","X-NFV-Public-Request":"1","X-NFV-Public-Session":"member","Content-Type":"application/json"},body:"{}"});
   const response=await harness.route.POST(request,{params:Promise.resolve({path:["csa-payment-quotes"]})});

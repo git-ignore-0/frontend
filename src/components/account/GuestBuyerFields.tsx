@@ -5,7 +5,7 @@ import {GUEST_BUYER_NAME_MAX_LENGTH,reviewGuestBuyer,type ShippingAddressDraft,t
 import {copyText} from "@/data/account-copy";
 import type {Locale} from "@/types";
 
-/** CSA's buyer fields, labels and validation presentation shared by both guest flows. */
+/** Store guest buyer fields reuse the supported-area address and phone validation. */
 export function GuestBuyerFields({locale,value,areas,loading,error,submitted,onRetry,onChange}:{locale:Locale;value:ShippingAddressDraft;areas:SupportedShippingProvince[];loading:boolean;error:boolean;submitted:boolean;onRetry:()=>void;onChange:(value:ShippingAddressDraft)=>void}){
  const L=(key:string)=>copyText(locale,key),review=reviewGuestBuyer(value,areas);
  return <div className="acc-form-grid guest-buyer-fields">

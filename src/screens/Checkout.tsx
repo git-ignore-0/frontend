@@ -28,6 +28,7 @@ import {getSupportedShippingAreas} from "@/account/shipping-service";
 import type {SupportedShippingProvince} from "@/account/shipping-address-model";
 import {EMPTY_SHIPPING_ADDRESS,reviewGuestBuyer,type ShippingAddressDraft} from "@/account/shipping-address-model";
 import {formatVietnamPhone,normalizeVietnamPhone} from "@/lib/phone-number";
+import {ShippingAddressRequiredDialog} from "@/components/account/ShippingAddressRequiredDialog";
 import {GuestBuyerFields} from "@/components/account/GuestBuyerFields";
 import {buildStoreQuote,checkoutPayload,matchesCheckoutEstimate} from "@/store/store-quote";
 import {verifyCartProduct} from "@/store/cart-product-refresh";
@@ -121,6 +122,7 @@ export function Checkout(){
  const loadKey=`${owner}:${ui.locale}:${loadVersion}`,expectedShippingKey=`${owner}:${provinceCode??""}:${wardCode??""}:${shippingVersion}`,quotePending=loading||quoteLoad.key!==loadKey||quoteLoad.session!==auth.session,shippingResolved=shippingKey===expectedShippingKey,shippingKnown=shippingResolved&&shipping!==null;
 
  const [guestSubmitted,setGuestSubmitted]=useState(false);
+ const [addressDialog,setAddressDialog]=useState<string|null>(null),addressTrigger=useRef<HTMLElement|null>(null);
  const [intentOwner,setIntentOwner]=useState(""),[recovering,setRecovering]=useState(false),[intentError,setIntentError]=useState(false),[intentVersion,setIntentVersion]=useState(0);
  const [pendingOwner,setPendingOwner]=useState<string|null>(null);
  useLayoutEffect(()=>{patch({checkoutLocked:busy||recovering||intentError});return()=>patch({checkoutLocked:false})},[busy,recovering,intentError,patch]);
@@ -218,7 +220,14 @@ export function Checkout(){
    return ui.cartProductState[id]==="ready"&&!ui.cartProductNotice[id]&&isStorePurchaseQuantity(ui.cart[id],verified===undefined?product.available_quantity:verified);
   }));
  const quoteFinal=accountSessionKey===owner&&(!authenticated||addressState==="ready")&&!quotePending&&!loadError&&!shippingError&&supported&&shippingKnown&&cartReady&&requoteState!=="loading"&&requoteState!=="error";
- const missingContact=address?(!address.phone.trim()?"phone":!address.name.trim()?"name":null):null;
+ const missingContact=address?(!address.phone.trim()?"phone":!address.name.trim()?"name":null):authenticated?(!data.profile.phone.trim()?"phone":!data.profile.name.trim()?"name":null):null;
+ const addressBlocked=authenticated&&addressState==="ready"&&!missingContact&&(!address||!address.provinceCode||!address.wardCode||!address.detail.trim()||address.isSupported===false||shippingResolved&&!shippingError&&!supported);
+ const addressPrerequisite=addressBlocked&&authReady&&accountSessionKey===owner&&intentOwner===owner&&!intentError&&!recovering&&pendingOwner===null&&!busy&&!submitting.current&&!resumeProblem&&cartReady&&!quotePending&&!loadError&&(!buyAgainMode||sourceCurrent);
+ const requestAddress=()=>{
+  const boundary=currentCheckout.current;
+  if(!addressPrerequisite||boundary?.auth.status!=="authenticated"||boundary.auth.session?.subject!==owner||boundary.owner!==owner)return;
+  addressTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setAddressDialog(owner);
+ };
  const ready=quoteFinal&&accountSessionKey===owner&&(authenticated?!!address?.updatedAt&&!!address.shippingAddressVersion&&address.isSupported!==false&&addressState==="ready"&&!missingContact:guestValid);
  const voucherCopy=VOUCHER_COPY[ui.locale];
 
@@ -513,7 +522,7 @@ export function Checkout(){
    : addressState==="error"||addressState==="ready"&&address&&!address.shippingAddressVersion?<DataState kind="error" title={copy.addressError} action={{label:copy.retry,onClick:()=>void refreshResource("address")}}/>
    : address?<><StoreRecipientSummary name={address.name} phone={address.phone} address={[address.detail,address.ward,address.city].filter(Boolean).join(", ")} actions={<Button small variant="outline" disabled={busy||recovering||intentError||pendingOwner!==null} onClick={()=>openAccount()}><Icon name="edit" size={14}/>{copy.editAddress}</Button>}/>
     {missingContact&&<div><p role="alert">{copyText(ui.locale,missingContact==="phone"?"profile.phoneMissing":"profile.nameMissing")}</p><Button small variant="outline" onClick={()=>openAccount(true)}>{copyText(ui.locale,missingContact==="phone"?"profile.addPhone":"profile.addName")}</Button></div>}</>
-   :<DataState title={copy.addressRequired} action={{label:copy.editAddress,onClick:()=>openAccount()}}/>
+   :missingContact?<DataState title={copyText(ui.locale,missingContact==="phone"?"profile.phoneMissing":"profile.nameMissing")} action={{label:copyText(ui.locale,missingContact==="phone"?"profile.addPhone":"profile.addName"),onClick:()=>openAccount(true)}}/>:<DataState title={copy.addressRequired} action={{label:copy.editAddress,onClick:requestAddress}}/>
   :<GuestBuyerFields locale={ui.locale} value={guest} areas={areas} loading={quotePending} error={loadError} submitted={guestSubmitted} onRetry={()=>setLoadVersion(value=>value+1)} onChange={setGuest}/>;
  return <main className="main-content"><div className="container store-commerce">
   <StorePageHeading title={copy.title} locale={ui.locale}/>
@@ -548,9 +557,9 @@ export function Checkout(){
     </div>}/>
    <div className="checkout-flow-actions store-checkout-actions">
     {requote&&<Button variant="outline" disabled={busy||requoteState!=="ready"||!ready} onClick={()=>{setRequote(false);setError("")}}>{copy.acceptQuote}</Button>}
-    <Button loading={busy||delivery.quoteLoading} disabled={busy||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||voucherLoading||!voucherReady||intentError||intentOwner!==owner||requote||pendingOwner!==null&&pendingOwner!==owner} onClick={()=>submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
+    <Button loading={busy||delivery.quoteLoading} disabled={!addressPrerequisite&&(busy||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||voucherLoading||!voucherReady||intentError||intentOwner!==owner||requote||pendingOwner!==null&&pendingOwner!==owner)} onClick={()=>addressPrerequisite?requestAddress():submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
    </div>
    </StoreSection>
   </div>
- </div></main>;
+ </div>{addressDialog===owner&&addressPrerequisite&&<ShippingAddressRequiredDialog locale={ui.locale} returnRef={addressTrigger} onClose={()=>setAddressDialog(null)} onEditAddress={()=>openAccount()}/>}</main>;
 }

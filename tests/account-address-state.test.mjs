@@ -64,6 +64,7 @@ function addressViewHarness({continuation=true,fail=false,supported=true,locale=
    if(name==='@/components/UI')return {Section:'Section',Button:'Button',DataState:'DataState',Icon:'Icon'};
    if(name==='@/data/checkout-continuation-copy')return load('src/data/checkout-continuation-copy.ts');
    if(name==='@/account/checkout-continuation')return load('src/account/checkout-continuation.ts');
+   if(name==='../lib/csa-navigation.ts')return load('src/lib/csa-navigation.ts');
    if(name==='../store/store-delivery.ts')return load('src/store/store-delivery.ts');
    if(name==='../store/store-limits.ts')return load('src/store/store-limits.ts');
    if(name==='@/lib/phone-number')return phoneNumber;

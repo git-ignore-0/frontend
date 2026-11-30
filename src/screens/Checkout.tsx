@@ -222,10 +222,12 @@ export function Checkout(){
  const quoteFinal=accountSessionKey===owner&&(!authenticated||addressState==="ready")&&!quotePending&&!loadError&&!shippingError&&supported&&shippingKnown&&cartReady&&requoteState!=="loading"&&requoteState!=="error";
  const missingContact=address?(!address.phone.trim()?"phone":!address.name.trim()?"name":null):authenticated?(!data.profile.phone.trim()?"phone":!data.profile.name.trim()?"name":null):null;
  const addressBlocked=authenticated&&addressState==="ready"&&!missingContact&&(!address||!address.provinceCode||!address.wardCode||!address.detail.trim()||address.isSupported===false||shippingResolved&&!shippingError&&!supported);
- const addressPrerequisite=addressBlocked&&authReady&&accountSessionKey===owner&&intentOwner===owner&&!intentError&&!recovering&&pendingOwner===null&&!busy&&!submitting.current&&!resumeProblem&&cartReady&&!quotePending&&!loadError&&(!buyAgainMode||sourceCurrent);
- const requestAddress=()=>{
+ const addressEditingSafe=authenticated&&authReady&&accountSessionKey===owner&&intentOwner===owner&&!intentError&&!recovering&&pendingOwner===null&&!busy&&!submitting.current&&!resumeProblem&&sourceInitialized&&(!buyAgainMode||sourceCurrent);
+ const addressCorrectionAvailable=addressBlocked&&addressEditingSafe;
+ const addressPrerequisite=addressCorrectionAvailable&&cartReady&&!quotePending&&!loadError;
+ const requestAddress=(purchase=false)=>{
   const boundary=currentCheckout.current;
-  if(!addressPrerequisite||boundary?.auth.status!=="authenticated"||boundary.auth.session?.subject!==owner||boundary.owner!==owner)return;
+  if(!(purchase?addressPrerequisite:addressCorrectionAvailable)||boundary?.auth.status!=="authenticated"||boundary.auth.session?.subject!==owner||boundary.owner!==owner)return;
   addressTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setAddressDialog(owner);
  };
  const ready=quoteFinal&&accountSessionKey===owner&&(authenticated?!!address?.updatedAt&&!!address.shippingAddressVersion&&address.isSupported!==false&&addressState==="ready"&&!missingContact:guestValid);
@@ -516,13 +518,13 @@ export function Checkout(){
  if(!buyAgainMode&&!Object.keys(ui.cart).length&&!recovering&&intentOwner===owner&&!intentError)return <main className="main-content"><div className="container"><DataState title={copy.empty} action={{label:copy.explore,onClick:()=>router.push(`/store/${ui.locale}`)}}/></div></main>;
  if(recovering)return <main className="main-content"><div className="container store-commerce"><StorePageHeading title={copy.title} locale={ui.locale}/><StoreSection title={ui.locale==="vi"?"Kiểm tra đơn đã gửi":"Check submitted order"}>{intentProblem}<p>{ui.locale==="vi"?"Chưa xác định được kết quả lần đặt hàng trước. Kiểm tra lại để tiếp tục với đúng đơn đã gửi.":"The previous checkout result is unknown. Check again to continue with the original order."}</p><p>{DELIVERY_COPY[ui.locale].title}: {deliveryDateLabel(recoveryDate)}</p><MoneyLine label={copy.total} value={recoveryTotal===null?"—":money(recoveryTotal)} large/><Button loading={busy} disabled={busy||intentError||intentOwner!==owner} onClick={()=>submit()}>{ui.locale==="vi"?"Kiểm tra lại đơn":"Check previous order"}</Button></StoreSection></div></main>;
  if(buyAgainMode&&sourceMissing&&!intentError)return <main className="main-content"><div className="container store-commerce"><StorePageHeading title={copy.title} locale={ui.locale}/><DataState kind="empty" title={ui.locale==="vi"?"Phiên mua lại không còn hiệu lực":"This buy-again session has ended"} description={ui.locale==="vi"?"Mở đơn hàng của bạn để bắt đầu mua lại.":"Open your order to buy again."} action={{label:ui.locale==="vi"?"Đơn hàng của tôi":"My orders",onClick:()=>router.replace(`/account/${ui.locale}?tab=orders`)}}/></div></main>;
- if(initialPending&&!intentError)return loadingScreen;
+ if(initialPending&&!intentError&&!addressCorrectionAvailable)return loadingScreen;
  const addressPanel=authenticated
   ? addressState==="loading"&&!address?<DataState kind="loading" title={copy.addressLoading}/>
    : addressState==="error"||addressState==="ready"&&address&&!address.shippingAddressVersion?<DataState kind="error" title={copy.addressError} action={{label:copy.retry,onClick:()=>void refreshResource("address")}}/>
-   : address?<><StoreRecipientSummary name={address.name} phone={address.phone} address={[address.detail,address.ward,address.city].filter(Boolean).join(", ")} actions={<Button small variant="outline" disabled={busy||recovering||intentError||pendingOwner!==null} onClick={()=>openAccount()}><Icon name="edit" size={14}/>{copy.editAddress}</Button>}/>
-    {missingContact&&<div><p role="alert">{copyText(ui.locale,missingContact==="phone"?"profile.phoneMissing":"profile.nameMissing")}</p><Button small variant="outline" onClick={()=>openAccount(true)}>{copyText(ui.locale,missingContact==="phone"?"profile.addPhone":"profile.addName")}</Button></div>}</>
-   :missingContact?<DataState title={copyText(ui.locale,missingContact==="phone"?"profile.phoneMissing":"profile.nameMissing")} action={{label:copyText(ui.locale,missingContact==="phone"?"profile.addPhone":"profile.addName"),onClick:()=>openAccount(true)}}/>:<DataState title={copy.addressRequired} action={{label:copy.editAddress,onClick:requestAddress}}/>
+   : address?<><StoreRecipientSummary name={address.name} phone={address.phone} address={[address.detail,address.ward,address.city].filter(Boolean).join(", ")} actions={<Button small variant="outline" disabled={!addressEditingSafe} onClick={()=>addressBlocked?requestAddress():openAccount()}><Icon name="edit" size={14}/>{copy.editAddress}</Button>}/>
+    {missingContact&&<div><p role="alert">{copyText(ui.locale,missingContact==="phone"?"profile.phoneMissing":"profile.nameMissing")}</p><Button small variant="outline" disabled={!addressEditingSafe} onClick={()=>openAccount(true)}>{copyText(ui.locale,missingContact==="phone"?"profile.addPhone":"profile.addName")}</Button></div>}</>
+   :missingContact?<DataState title={copyText(ui.locale,missingContact==="phone"?"profile.phoneMissing":"profile.nameMissing")} action={addressEditingSafe?{label:copyText(ui.locale,missingContact==="phone"?"profile.addPhone":"profile.addName"),onClick:()=>openAccount(true)}:undefined}/>:<DataState title={copy.addressRequired} action={addressEditingSafe?{label:copy.editAddress,onClick:()=>requestAddress()}:undefined}/>
   :<GuestBuyerFields locale={ui.locale} value={guest} areas={areas} loading={quotePending} error={loadError} submitted={guestSubmitted} onRetry={()=>setLoadVersion(value=>value+1)} onChange={setGuest}/>;
  return <main className="main-content"><div className="container store-commerce">
   <StorePageHeading title={copy.title} locale={ui.locale}/>
@@ -557,9 +559,9 @@ export function Checkout(){
     </div>}/>
    <div className="checkout-flow-actions store-checkout-actions">
     {requote&&<Button variant="outline" disabled={busy||requoteState!=="ready"||!ready} onClick={()=>{setRequote(false);setError("")}}>{copy.acceptQuote}</Button>}
-    <Button loading={busy||delivery.quoteLoading} disabled={!addressPrerequisite&&(busy||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||voucherLoading||!voucherReady||intentError||intentOwner!==owner||requote||pendingOwner!==null&&pendingOwner!==owner)} onClick={()=>addressPrerequisite?requestAddress():submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
+    <Button loading={busy||delivery.quoteLoading} disabled={!addressPrerequisite&&(busy||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||voucherLoading||!voucherReady||intentError||intentOwner!==owner||requote||pendingOwner!==null&&pendingOwner!==owner)} onClick={()=>addressPrerequisite?requestAddress(true):submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
    </div>
    </StoreSection>
   </div>
- </div>{addressDialog===owner&&addressPrerequisite&&<ShippingAddressRequiredDialog locale={ui.locale} returnRef={addressTrigger} onClose={()=>setAddressDialog(null)} onEditAddress={()=>openAccount()}/>}</main>;
+ </div>{addressDialog===owner&&addressEditingSafe&&addressState==="ready"&&<ShippingAddressRequiredDialog locale={ui.locale} returnRef={addressTrigger} onClose={()=>setAddressDialog(null)} onEditAddress={()=>openAccount()}/>}</main>;
 }

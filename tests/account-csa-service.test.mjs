@@ -33,14 +33,14 @@ test("CSA purchase service binds the payment quote to the terms the buyer accept
   const confirmed=await service.confirmCsaTransfer(quote.quoteToken);assert.equal(confirmed.status,'payment_confirmed');assert.equal(confirmed.expiresAt,'2026-11-01T00:00:00Z');assert.deepEqual(calls[1].body,{quote_token:'signed'});
 `));
 
-test("CSA confirmation reads the saved recipient phone and supports older responses without it",()=>run(`
+test("CSA confirmation ignores unused recipient phone and supports responses without it",()=>run(`
   import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
   const confirmed={id:'purchase-1',request_code:'CSA-1',status:'payment_confirmed',package_snapshot:{name:'Gói Rau'},price_option_snapshot:{duration_months:1},amount:'500000',initial_payment_amount:'500000',expires_at:'2026-11-01T00:00:00Z'};
   for(const recipient_phone of ['+84922222222',undefined]){
     globalThis.fetch=async()=>Response.json({data:{...confirmed,recipient_phone}});
     const result=await service.confirmCsaTransfer('signed');
     assert.equal(result.status,'payment_confirmed');
-    assert.equal(result.recipientPhone,recipient_phone);
+    assert.equal("recipientPhone" in result,false);
   }
 `));
 

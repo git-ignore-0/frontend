@@ -10,13 +10,11 @@ const requestPattern=/^[a-z0-9-]{1,20}$/i;
 export function csaPendingStorageKey(subject:string):string{
   return `${CSA_PENDING_STORAGE_KEY}:${subject}`;
 }
-
 export function readCsaPendingSnapshot(storage:StorageLike,subject:string):string|null{
   if(!subjectPattern.test(subject))return null;
   return storage.getItem(csaPendingStorageKey(subject))??storage.getItem(CSA_PENDING_STORAGE_KEY);
 }
-
-function readEnvelope(raw:string|null):{version:number;owner:{subject?:unknown;email?:unknown};reference?:{requestCode?:unknown}}|null{
+function readEnvelope(raw:string|null):{version:number;owner:{subject?:unknown;email?:unknown};reference?:{requestCode?:unknown};submitted?:{requestCode?:unknown}}|null{
   if(!raw)return null;
   try{
     const value=JSON.parse(raw);
@@ -24,45 +22,66 @@ function readEnvelope(raw:string|null):{version:number;owner:{subject?:unknown;e
     return value;
   }catch{return null;}
 }
-
-export function resolveCsaPendingMemberReference(raw:string|null,owner:PendingMember):CsaPendingReference|null{
+function reference(value:{requestCode?:unknown}|undefined):CsaPendingReference|null{
+  return typeof value?.requestCode==="string"&&requestPattern.test(value.requestCode)?{requestCode:value.requestCode}:null;
+}
+function ownedEnvelope(raw:string|null,owner:PendingMember){
   const stored=readEnvelope(raw);
-  if(!subjectPattern.test(owner.subject)||!stored||(stored.version!==3&&stored.version!==4)||stored.owner.subject!==owner.subject)return null;
-  const requestCode=stored.reference?.requestCode;
-  return typeof requestCode==="string"&&requestPattern.test(requestCode)?{requestCode}:null;
+  return subjectPattern.test(owner.subject)&&stored&&[3,4,5].includes(stored.version)&&stored.owner.subject===owner.subject?stored:null;
+}
+export function resolveCsaPendingMemberReference(raw:string|null,owner:PendingMember):CsaPendingReference|null{
+  return reference(ownedEnvelope(raw,owner)?.reference);
+}
+/** v5 records a dispatch, never proof of creation or an expiry-based release. */
+export function resolveCsaSubmittedReference(raw:string|null,owner:PendingMember):CsaPendingReference|null{
+  const stored=ownedEnvelope(raw,owner);
+  if(stored?.version!==5)return null;
+  const submitted=reference(stored.submitted);
+  if(!submitted)throw Error("invalid_submitted_reference");
+  return submitted;
 }
 
-/** A reference is a hint only; callers must verify it with the owned endpoint. */
-export function saveCsaPending(storage:StorageLike,subject:string,reference:CsaPendingReference,expectedSnapshot?:string|null):boolean{
-  if(!subjectPattern.test(subject)||!requestPattern.test(reference.requestCode))return false;
-  const snapshot=readCsaPendingSnapshot(storage,subject);
-  if(expectedSnapshot!==undefined){if(snapshot!==expectedSnapshot)return false;}
-  else if(snapshot!==null&&resolveCsaPendingMemberReference(snapshot,{subject})?.requestCode!==reference.requestCode)return false;
-  const key=csaPendingStorageKey(subject);
-  // Storage exceptions intentionally propagate: recovery does not depend on storage.
-  if(readCsaPendingSnapshot(storage,subject)!==snapshot)return false;
-  storage.setItem(key,JSON.stringify({version:4,owner:{subject},reference:{requestCode:reference.requestCode}}));
-  const legacy=storage.getItem(CSA_PENDING_STORAGE_KEY);
-  if(legacy===snapshot&&resolveCsaPendingMemberReference(legacy,{subject})?.requestCode===reference.requestCode&&storage.getItem(CSA_PENDING_STORAGE_KEY)===legacy)storage.removeItem(CSA_PENDING_STORAGE_KEY);
+/** Preserve the previous verified hint and never replace a different unresolved dispatch. */
+export function saveCsaSubmitted(storage:StorageLike,subject:string,requestCode:string,expectedSnapshot:string|null):boolean{
+  if(!subjectPattern.test(subject)||!requestPattern.test(requestCode)||readCsaPendingSnapshot(storage,subject)!==expectedSnapshot)return false;
+  const scoped=storage.getItem(csaPendingStorageKey(subject)),stored=ownedEnvelope(expectedSnapshot,{subject});
+  if(scoped!==null&&!ownedEnvelope(scoped,{subject})||stored?.version===5&&!reference(stored.submitted))return false;
+  const submitted=resolveCsaSubmittedReference(expectedSnapshot,{subject});
+  if(submitted&&submitted.requestCode!==requestCode)return false;
+  const previous=resolveCsaPendingMemberReference(expectedSnapshot,{subject});
+  if(readCsaPendingSnapshot(storage,subject)!==expectedSnapshot)return false;
+  storage.setItem(csaPendingStorageKey(subject),JSON.stringify({version:5,owner:{subject},...(previous?{reference:previous}:{}),submitted:{requestCode}}));
   return true;
 }
 
+/** A hint is verified only by the owned endpoint; clearing submitted requires its exact result. */
+export function saveCsaPending(storage:StorageLike,subject:string,value:CsaPendingReference,expectedSnapshot?:string|null,resolvedSubmittedCode?:string):boolean{
+  if(!subjectPattern.test(subject)||!requestPattern.test(value.requestCode))return false;
+  const snapshot=readCsaPendingSnapshot(storage,subject);
+  if(expectedSnapshot!==undefined){if(snapshot!==expectedSnapshot)return false;}
+  else if(snapshot!==null&&resolveCsaPendingMemberReference(snapshot,{subject})?.requestCode!==value.requestCode)return false;
+  const submitted=resolveCsaSubmittedReference(snapshot,{subject});
+  const retain=submitted&&submitted.requestCode!==resolvedSubmittedCode?submitted:null;
+  if(readCsaPendingSnapshot(storage,subject)!==snapshot)return false;
+  storage.setItem(csaPendingStorageKey(subject),JSON.stringify({version:retain?5:4,owner:{subject},reference:{requestCode:value.requestCode},...(retain?{submitted:retain}:{})}));
+  const legacy=storage.getItem(CSA_PENDING_STORAGE_KEY);
+  if(legacy===snapshot&&resolveCsaPendingMemberReference(legacy,{subject})?.requestCode===value.requestCode&&storage.getItem(CSA_PENDING_STORAGE_KEY)===legacy)storage.removeItem(CSA_PENDING_STORAGE_KEY);
+  return true;
+}
 export function discardCsaPending(storage:StorageLike,owner:PendingMember,requestCode:string,expectedSnapshot?:string|null):boolean{
   if(!subjectPattern.test(owner.subject)||!requestPattern.test(requestCode))return false;
   let removed=false;
   for(const key of [csaPendingStorageKey(owner.subject),CSA_PENDING_STORAGE_KEY]){
     const raw=storage.getItem(key);
-    if(expectedSnapshot!==undefined&&raw!==expectedSnapshot)continue;
+    if(expectedSnapshot!==undefined&&raw!==expectedSnapshot||resolveCsaSubmittedReference(raw,owner))continue;
     if(resolveCsaPendingMemberReference(raw,owner)?.requestCode===requestCode&&storage.getItem(key)===raw){storage.removeItem(key);removed=true;}
   }
   return removed;
 }
-
 export function clearGuestCsaPending(stores:PendingStores):void{
   for(const storage of [stores.sessionStorage,stores.localStorage]){
     const raw=storage.getItem(CSA_PENDING_STORAGE_KEY),stored=readEnvelope(raw);
-    // Ownerless legacy guest records cannot be recovered by a canonical User.
-    // Preserve other owners' references, including exact-subject v3 migration hints.
+    // Preserve other owners and exact-subject migration hints.
     if(stored&&(stored.version===1||stored.version===2)&&stored.owner.email===""&&storage.getItem(CSA_PENDING_STORAGE_KEY)===raw)storage.removeItem(CSA_PENDING_STORAGE_KEY);
   }
 }

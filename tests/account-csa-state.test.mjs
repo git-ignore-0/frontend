@@ -120,3 +120,37 @@ test("member Account review follows the Backend Shipping Address requirements",(
     assert.equal(account.csaAccountReview(invalid).complete,false);
   }
 `));
+
+test("dispatch v5 preserves a previous reference and only exact verified reconciliation clears submitted",()=>runPending(`
+ const storage=makeStorage();pending.saveCsaPending(storage,member,{requestCode:'CSA-PREVIOUS'});
+ const previous=pending.readCsaPendingSnapshot(storage,member);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-EXACT',previous),true);
+ const dispatched=pending.readCsaPendingSnapshot(storage,member);
+ assert.deepEqual(JSON.parse(dispatched),{version:5,owner:{subject:member},reference:{requestCode:'CSA-PREVIOUS'},submitted:{requestCode:'CSA-EXACT'}});
+ assert.deepEqual(pending.resolveCsaSubmittedReference(dispatched,{subject:member}),{requestCode:'CSA-EXACT'});
+ assert.equal(pending.resolveCsaSubmittedReference(dispatched,{subject:other}),null);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-OTHER',dispatched),false);
+ assert.equal(pending.discardCsaPending(storage,{subject:member},'CSA-PREVIOUS',dispatched),false);
+ assert.equal(pending.saveCsaPending(storage,member,{requestCode:'CSA-OPEN'},dispatched),true);
+ const stillSubmitted=pending.readCsaPendingSnapshot(storage,member);
+ assert.equal(JSON.parse(stillSubmitted).submitted.requestCode,'CSA-EXACT');
+ assert.equal(pending.saveCsaPending(storage,member,{requestCode:'CSA-OPEN'},stillSubmitted,'CSA-EXACT'),true);
+ assert.deepEqual(JSON.parse(pending.readCsaPendingSnapshot(storage,member)),{version:4,owner:{subject:member},reference:{requestCode:'CSA-OPEN'}});
+ assert.doesNotMatch(dispatched,/token|phone|email|address|amount|expires/);
+`));
+test("dispatch compare guards never overwrite a newer request or malformed same-owner receipt",()=>runPending(`
+ const storage=makeStorage();pending.saveCsaSubmitted(storage,member,'CSA-OLD',null);
+ const old=pending.readCsaPendingSnapshot(storage,member);
+ pending.saveCsaPending(storage,member,{requestCode:'CSA-OLD'},old,'CSA-OLD');
+ const verified=pending.readCsaPendingSnapshot(storage,member);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-NEW',verified),true);
+ const newer=pending.readCsaPendingSnapshot(storage,member);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-OLD',old),false);
+ assert.equal(pending.saveCsaPending(storage,member,{requestCode:'CSA-OLD'},old,'CSA-OLD'),false);
+ assert.equal(pending.discardCsaPending(storage,{subject:member},'CSA-NEW',old),false);
+ assert.equal(pending.readCsaPendingSnapshot(storage,member),newer);
+ storage.setItem(pending.csaPendingStorageKey(member),JSON.stringify({version:5,owner:{subject:member},submitted:{requestCode:'../bad'}}));
+ const malformed=pending.readCsaPendingSnapshot(storage,member);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-NEW',malformed),false);
+ assert.throws(()=>pending.resolveCsaSubmittedReference(malformed,{subject:member}),/invalid_submitted_reference/);
+`));

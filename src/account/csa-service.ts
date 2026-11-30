@@ -199,15 +199,14 @@ export async function createCsaPaymentQuote(input:{packageId:string;priceOptionI
 }
 
 export type CsaPurchaseState="pending"|"payment_confirmed"|"approved"|"rejected"|"expired";
-export type CsaPurchaseConfirmation={id:string;requestCode:string;status:CsaPurchaseState;packageName:string;durationMonths:number;amount:string;initialPaymentAmount:string;expiresAt:string;recipientPhone?:string};
+export type CsaPurchaseConfirmation={id:string;requestCode:string;status:CsaPurchaseState;packageName:string;durationMonths:number;amount:string;initialPaymentAmount:string;expiresAt:string};
 export async function confirmCsaTransfer(quoteToken:string):Promise<CsaPurchaseConfirmation>{
   const payload=await accountApi("csa-confirm-transfer",{method:"POST",body:JSON.stringify({quote_token:quoteToken})}),data=record(payload.data),pkg=record(data.package_snapshot),option=record(data.price_option_snapshot);
   const status=string(data.status);if(status!=="pending"&&status!=="payment_confirmed"&&status!=="approved"&&status!=="rejected"&&status!=="expired")throw new AccountApiError("invalid_response",502);
-  const recipientPhone=optionalString(data.recipient_phone);
-  return {id:string(data.id),requestCode:string(data.request_code),status,packageName:string(pkg.name),durationMonths:integer(option.duration_months,1),amount:decimal(data.amount),initialPaymentAmount:decimal(data.initial_payment_amount),expiresAt:string(data.expires_at),...(recipientPhone?{recipientPhone}:{})};
+  return {id:string(data.id),requestCode:string(data.request_code),status,packageName:string(pkg.name),durationMonths:integer(option.duration_months,1),amount:decimal(data.amount),initialPaymentAmount:decimal(data.initial_payment_amount),expiresAt:string(data.expires_at)};
 }
 
-export type CsaPurchaseStatus=Omit<CsaPurchaseConfirmation,"id"|"recipientPhone"|"expiresAt">&{expiresAt:string|null;rejectionReason?:string;membershipStartDate?:string;membershipEndDate?:string};
+export type CsaPurchaseStatus=Omit<CsaPurchaseConfirmation,"id"|"expiresAt">&{expiresAt:string|null;rejectionReason?:string;membershipStartDate?:string;membershipEndDate?:string};
 function csaPurchaseStatusFrom(value:unknown):CsaPurchaseStatus{
   const data=record(value),pkg=record(data.package_snapshot);
   const status=string(data.status);if(status!=="pending"&&status!=="payment_confirmed"&&status!=="approved"&&status!=="rejected"&&status!=="expired")throw new AccountApiError("invalid_response",502);

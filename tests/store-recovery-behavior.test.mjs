@@ -2604,3 +2604,61 @@ test('missing User contact without ShippingAddress retains the Core correction p
   assert.match(navigations[0],/^\/api\/auth\/account\?/);
  }finally{r.dispose()}
 });
+
+const explicitMissingAddress=r=>nodes(r.tree).find(node=>node.type==='DataState'&&/bổ sung địa chỉ giao hàng/.test(node.props.title??''));
+for(const problem of ['unavailable','revalidation','quote-loading','quote-error']){
+ test(`C01 explicit address correction remains usable with unrelated ${problem}`,async()=>{
+  const quota=deferred(),navigations=[],quotes=[],orders=[];let quotaReads=0;
+  const r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href),services:{getStoreQuota:async()=>++quotaReads===1?{active:false,products:[]}:problem==='quote-error'?Promise.reject(Error('offline')):quota.promise,getStoreQuote:async input=>{quotes.push(input);throw Error('no checkout quote')},createStoreCheckout:async input=>{orders.push(input);throw Error('no order')}}});
+  r.context.data.shippingAddress=null;
+  try{
+   r.render('Checkout');await r.settle();
+   if(problem==='unavailable')r.context.ui.cartProductState[PRODUCT_ID]='unavailable';
+   if(problem==='revalidation')r.context.ui.cartProductNotice[PRODUCT_ID]='price_changed';
+   if(problem.startsWith('quote'))r.auth.session={...r.auth.session};
+   r.render();await r.settle();
+   const explicit=nodes(r.tree).find(node=>node.type==='DataState'&&/bổ sung địa chỉ giao hàng|Add a delivery address/.test(node.props.title??''));
+   assert.ok(explicit);assert.equal(typeof explicit.props.action?.onClick,'function');
+   assert.equal(confirm(r).props.disabled,true);explicit.props.action.onClick();r.render();
+   const dialog=nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog');assert.ok(dialog);
+   assert.equal(quotes.length,0);assert.equal(orders.length,0);assert.equal(navigations.length,0);
+   r.context.ui.cartProductState[PRODUCT_ID]='unavailable';r.render();await r.settle();
+   assert.ok(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),'cart changes must not close an explicit dialog');
+   nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();
+   assert.match(navigations[0],/^\/account\/(vi|en)\?tab=address&checkout=/);
+   assert.equal(quotes.length,0);assert.equal(orders.length,0);
+  }finally{quota.resolve({active:false,products:[]});r.dispose()}
+ });
+}
+test('C01 unavailable cart cannot submit but explicit address action uses owner continuation and returns safely',async()=>{
+ const storage=new Map(),navigations=[],r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href)});
+ r.context.data.shippingAddress=null;r.context.ui.cartProductState[PRODUCT_ID]='unavailable';
+ try{
+  r.render('Checkout');await r.settle();assert.equal(confirm(r).props.disabled,true);
+  await confirm(r).props.onClick();assert.equal(navigations.length,0);
+  explicitMissingAddress(r).props.action.onClick();r.render();nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();
+  const saved=JSON.parse(storage.get(CONTINUATION_KEY));assert.equal(saved.owner,CONTINUATION_OWNER);assert.equal(saved.draft.kind,'store');assert.equal(saved.returnTo,'/store/checkout/vi');
+  assert.equal(new URL(navigations[0],'https://site.test').searchParams.get('checkout'),saved.id);
+  assert.equal(r.context.ui.cart[PRODUCT_ID],1);
+ }finally{r.dispose()}
+});
+test('C01 explicit address action and dialog retire on owner change without submitting or navigating',async()=>{
+ const navigations=[],r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href)});
+ r.context.data.shippingAddress=null;
+ try{
+  r.render('Checkout');await r.settle();const captured=explicitMissingAddress(r).props.action.onClick;captured();r.render();
+  const dialog=nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog');assert.ok(dialog);
+  r.auth.session={subject:CONTINUATION_OTHER};r.context.accountSessionKey=CONTINUATION_OTHER;r.render();r.flush();
+  captured();dialog.props.onEditAddress();r.render();
+  assert.equal(navigations.length,0);assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+ }finally{r.dispose()}
+});
+test('C01 unresolved submitted order keeps priority over explicit address correction',async()=>{
+ const late=deferred(),r=voucherCheckout({services:{createStoreCheckout:()=>late.promise}});
+ try{
+  r.render('Checkout');await r.settle();const submission=confirm(r).props.onClick();r.render();r.flush();
+  r.context.data.shippingAddress=null;late.reject(Error('lost order response'));await submission;await r.settle();
+  assert.equal(explicitMissingAddress(r),undefined);assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+  assert.match(text(r.tree),/Kiểm tra đơn đã gửi/);
+ }finally{late.reject(Error('lost order response'));r.dispose()}
+});

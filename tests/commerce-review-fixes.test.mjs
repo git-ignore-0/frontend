@@ -129,7 +129,7 @@ function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map(),options={}){
  };
  const runEffects=(queue,callbacks)=>{for(const {i,fn} of queue.splice(0)){callbacks[i]?.();callbacks[i]=fn()}};
  const flush=()=>{runEffects(layoutEffects,layoutCleanups);runEffects(effects,cleanups)};
- return {auth,context,window,pending,recovery,recoveryCalls,apiModel,catalog,sessionValues,navigations,quoteInputs,confirmInputs,quoteRequest,nextQuoteRequest,confirmRequest,termsEnabled,localValues,get tree(){return tree},get rawTree(){return rawTree},get pendingRetries(){return pendingRetries},get packageRefreshes(){return packageRefreshes},popState(search){window.location.search=search;for(const listener of [...(listeners.get('popstate')??[])])listener({})},pageShow(persisted=true){for(const listener of [...(listeners.get('pageshow')??[])])listener({persisted})},retirePage(){pageSession.retirePageSession()},selectionElement,render,flush,dispose,async toTerms(){render();flush();await tick();render();flush();nodes(tree).find(n=>n.props?.onContinue)?.props.onContinue();render();flush();await tick();render();tree.props.onContinue();render();flush();await tick();render()}};
+ return {auth,context,window,pending,recovery,recoveryCalls,apiModel,lookupOwned:serviceModel.getOwnedCsaPurchaseStatus,catalog,sessionValues,navigations,quoteInputs,confirmInputs,quoteRequest,nextQuoteRequest,confirmRequest,termsEnabled,localValues,get tree(){return tree},get rawTree(){return rawTree},get pendingRetries(){return pendingRetries},get packageRefreshes(){return packageRefreshes},popState(search){window.location.search=search;for(const listener of [...(listeners.get('popstate')??[])])listener({})},pageShow(persisted=true){for(const listener of [...(listeners.get('pageshow')??[])])listener({persisted})},retirePage(){pageSession.retirePageSession()},selectionElement,render,flush,dispose,async toTerms(){render();flush();await tick();render();flush();nodes(tree).find(n=>n.props?.onContinue)?.props.onContinue();render();flush();await tick();render();tree.props.onContinue();render();flush();await tick();render()}};
 }
 
 test("public CSA keeps the selected package visible while the same session is rechecked",()=>{
@@ -1055,6 +1055,7 @@ test('F06 official purchase recovery after reauthentication wins over editable s
   const {returnTo}=f06Expire(original);
   const returned=f06Csa({href:returnTo,sessionValues:original.sessionValues,verifiedBinding:'same-owner-new-session',realRecovery:true,recovery:{upcoming:[{kind:'purchase_request',requestCode:'CSA-A'}],lookup:async code=>code==='CSA-A'?csaConfirmation:null}});
   try{
+   delete returned.context.ui.accountFetchState.csa;
    await settleCsa(returned);
    assert.equal(returned.tree.props.confirmation.requestCode,'CSA-A');assert.deepEqual(returned.recoveryCalls,['overview','CSA-A']);
    assert.equal(returned.voucherState.code,'');assert.equal(returned.sessionValues.has(f06StorageKey),false);
@@ -2146,7 +2147,7 @@ for(const problem of ['invalid JSON','invalid phase','unknown version']){
 test('C06 automatic member retirement preserves an existing Store continuation',async()=>{
  const saved=continuationModel.saveCheckoutContinuation(cStorage(new Map()),{
   owner:cOwner,returnTo:'/store/checkout/en',draft:{kind:'store',mode:'cart',buyAgainSessionId:null,
-   deliveryDate:null,quota:{},voucher:'STORE-KEEP'}
+   deliveryDate:'',quota:{},voucher:'STORE-KEEP'}
  },cIntent);
  const raw=JSON.stringify(saved),sessionValues=new Map([[f06StorageKey,raw]]);
  const r=f06Csa({sessionValues});
@@ -2179,5 +2180,206 @@ test('C06 keeps an open result discovered during preparation even if another exa
   assert.equal(r.tree.props.onDismiss,undefined);
   assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
   assert.equal(r.localValues.get(key),raw);
+  assert.deepEqual(r.recoveryCalls.slice(-3),['overview','CSA-HISTORY','CSA-OPEN']);
+  const before=r.recoveryCalls.length;
+  r.tree.props.onRetrySync();await settleCsa(r);
+  assert.deepEqual(r.recoveryCalls.slice(before),['overview','CSA-HISTORY','CSA-OPEN']);
+  assert.equal(r.tree.props.confirmation.requestCode,'CSA-OPEN');
+  assert.equal(r.tree.props.onDismiss,undefined);
+  assert.equal(r.localValues.get(key),raw);
+  assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
+  r.recovery.overview=async()=>({active:null,upcoming:[]});
+  r.recovery.lookup=async code=>({...csaConfirmation,requestCode:code,status:code==='CSA-OPEN'?'expired':'approved'});
+  const recovered=r.recoveryCalls.length;
+  r.tree.props.onRetrySync();await settleCsa(r);
+  assert.deepEqual(r.recoveryCalls.slice(recovered),['overview','CSA-HISTORY','CSA-OPEN']);
+  assert.equal(r.tree.props.confirmation.requestCode,'CSA-OPEN');
+  assert.equal(r.tree.props.confirmation.status,'expired');
+  assert.equal(r.tree.props.onRetrySync,undefined);assert.equal(typeof r.tree.props.onDismiss,'function');
+  assert.equal(JSON.parse(r.localValues.get(key)).reference.requestCode,'CSA-OPEN');
+  assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
  }finally{r.dispose()}
 });
+
+const r01Code='CSA-OFFICIAL';
+const r01History='CSA-HISTORY';
+const r01Key=pendingStorage.csaPendingStorageKey(MEMBER_A);
+const r01Overview={active:null,upcoming:[{kind:'purchase_request',requestCode:r01Code}]};
+const r01EmptyOverview={active:null,upcoming:[]};
+const r01Value=(requestCode,status)=>({...csaConfirmation,requestCode,status});
+function r01Runtime({submitted,pageSession,confirmationFetch}={}){
+ const raw=JSON.stringify({version:7,owner:{subject:MEMBER_A},reference:{requestCode:r01History},...(submitted?{submitted}:{})});
+ const r=csaRuntime(defaultCsaVoucher,new Map([[r01Key,raw]]),{realRecovery:true,pageSession,verifiedBinding:pageSession?.binding,confirmationFetch,recovery:{
+  upcoming:r01Overview.upcoming,lookup:async code=>{
+   if(code===r01History)throw Error('history offline');
+   return code===r01Code?r01Value(code,'pending'):null;
+  },
+ }});
+ r.context.ui.accountFetchState.csa='error';
+ return {r,raw};
+}
+async function r01Retry(r,expected=['overview',r01History,r01Code]){
+ const before=r.recoveryCalls.length;
+ assert.equal(typeof r.tree.props.onRetrySync,'function');
+ r.tree.props.onRetrySync();await settleCsa(r);
+ assert.deepEqual(r.recoveryCalls.slice(before),expected);
+}
+function r01Blocked(r,raw,status='pending'){
+ assert.equal(r.tree.props.confirmation.requestCode,r01Code);
+ assert.equal(r.tree.props.confirmation.status,status);
+ assert.equal(typeof r.tree.props.onRetrySync,'function');
+ assert.equal(r.tree.props.onDismiss,undefined);assert.equal(r.tree.props.onCreatePayment,undefined);
+ assert.equal(c03Recovery(r).onReplay,undefined);
+ assert.equal(r.localValues.get(r01Key),raw);
+ assert.deepEqual(r.quoteInputs,[]);assert.deepEqual(r.confirmInputs,[]);
+}
+
+test('C06 R01 repeated recovery keeps a verified open request through independent overview and exact failures',async()=>{
+ const http=[];
+ const {r,raw}=r01Runtime({confirmationFetch:async(path,init)=>{
+  http.push([path,init.method??'GET']);
+  return Response.json({errors:[{code:'csa_purchase_request_not_found'}]},{status:404});
+ }});
+ try{
+  await settleCsa(r);
+  assert.deepEqual(r.recoveryCalls,['overview',r01Code,r01History]);r01Blocked(r,raw);
+  r.recovery.error=Error('overview offline');
+  r.recovery.lookup=async code=>r01Value(code,code===r01Code?'payment_confirmed':'expired');
+  await r01Retry(r);r01Blocked(r,raw,'payment_confirmed');
+  r.recovery.error=null;r.recovery.upcoming=[];
+  r.recovery.lookup=async code=>{if(code===r01Code)throw Error('official offline');return r01Value(code,'expired')};
+  await r01Retry(r);r01Blocked(r,raw,'payment_confirmed');
+  await r01Retry(r);r01Blocked(r,raw,'payment_confirmed');
+  r.recovery.upcoming=[{kind:'purchase_request',requestCode:r01Code.toLowerCase()}];
+  await r01Retry(r,['overview',r01Code,r01History]);r01Blocked(r,raw,'payment_confirmed');
+  r.recovery.upcoming=[];r.recovery.lookup=async code=>code===r01Code?r.lookupOwned(code):r01Value(code,'expired');
+  await r01Retry(r);r01Blocked(r,raw,'payment_confirmed');
+  assert.deepEqual(http,[[`/api/account/csa-purchase-requests/${r01Code}`,'GET']]);
+ }finally{r.dispose()}
+});
+
+test('C06 R01 a fresh open purchase wins over the terminal outcome of the previously verified request',async()=>{
+ const {r,raw}=r01Runtime(),open='CSA-NEW-OPEN';
+ try{
+  await settleCsa(r);r01Blocked(r,raw);
+  r.recovery.upcoming=[{kind:'purchase_request',requestCode:open}];
+  r.recovery.lookup=async code=>r01Value(code,code===open?'pending':'expired');
+  await r01Retry(r,['overview',open,r01History,r01Code]);
+  assert.equal(r.tree.props.confirmation.requestCode,open);
+  assert.equal(r.tree.props.onRetrySync,undefined);assert.equal(r.tree.props.onDismiss,undefined);
+  assert.equal(JSON.parse(r.localValues.get(r01Key)).reference.requestCode,open);
+  assert.deepEqual(r.quoteInputs,[]);assert.deepEqual(r.confirmInputs,[]);
+ }finally{r.dispose()}
+});
+
+for(const status of ['approved','rejected','expired']){
+ test(`C06 R01 an exact ${status} outcome outside overview replaces the stale open result and historical hint`,async()=>{
+  const {r,raw}=r01Runtime();
+  try{
+   await settleCsa(r);r01Blocked(r,raw);
+   r.recovery.upcoming=[];
+   r.recovery.lookup=async code=>{if(code===r01History)throw Error('history offline');return r01Value(code,status)};
+   await r01Retry(r);r01Blocked(r,raw,status);
+   r.recovery.lookup=async code=>r01Value(code,code===r01Code?status:'approved');
+   await r01Retry(r);
+   const persisted=r.localValues.get(r01Key);
+   assert.equal(JSON.parse(persisted).reference.requestCode,r01Code);
+   assert.equal(r.tree.props.confirmation.status,status);
+   assert.equal(r.tree.props.onRetrySync,undefined);
+   assert.equal(r.tree.props.onCreatePayment,undefined);assert.equal(c03Recovery(r).onReplay,undefined);
+   assert.deepEqual(r.quoteInputs,[]);assert.deepEqual(r.confirmInputs,[]);
+   if(status!=='approved')return;
+
+   const dismiss=r.tree.props.onDismiss;
+   assert.equal(typeof dismiss,'function');
+   r.recovery.error=Error('overview offline');
+   const failed=r.recoveryCalls.length;
+   dismiss();await settleCsa(r);
+   assert.deepEqual(r.recoveryCalls.slice(failed),['overview',r01Code,'overview',r01Code]);
+   r01Blocked(r,persisted,status);
+
+   r.recovery.error=null;
+   await r01Retry(r,['overview',r01Code]);
+   const before=r.recoveryCalls.length;
+   r.tree.props.onDismiss();await settleCsa(r);
+   assert.deepEqual(r.recoveryCalls.slice(before),['overview',r01Code,'overview']);
+   const retired=r.localValues.get(r01Key);
+   assert.deepEqual(JSON.parse(retired),{version:7,owner:{subject:MEMBER_A}});
+   let next=r.recoveryCalls.length;
+   r.recovery.upcoming=r01Overview.upcoming;r.pageShow();await settleCsa(r);
+   assert.deepEqual(r.recoveryCalls.slice(next),['overview',r01Code]);
+   assert.equal(r.localValues.get(r01Key),retired);
+   assert.equal(r.tree.props.confirmation,undefined);
+   r.recovery.upcoming=[];next=r.recoveryCalls.length;
+   r.pageShow();await settleCsa(r);
+   assert.deepEqual(r.recoveryCalls.slice(next),['overview']);
+   const choose=nodes(r.tree).find(node=>node.props?.packages);assert.ok(choose);
+   choose.props.onContinue();await settleCsa(r);r.tree.props.onContinue();await settleCsa(r);
+   r.tree.props.onCreatePayment();
+   assert.equal(r.quoteInputs.length,1);assert.deepEqual(r.confirmInputs,[]);
+  }finally{r.dispose()}
+ });
+}
+
+for(const failure of ['write','readback']){
+ test(`C06 R01 ${failure} failure keeps the current outcome read-only and retries its exact code`,async()=>{
+  const {r,raw}=r01Runtime();
+  try{
+   await settleCsa(r);r01Blocked(r,raw);
+   const storage=r.window.localStorage,original=storage.setItem;
+   storage.setItem=(key,value)=>{
+    if(key!==r01Key)return original(key,value);
+    if(failure==='write')throw Error('write denied');
+    // A write that returns without persisting fails the existing readback check.
+   };
+   r.recovery.upcoming=[];r.recovery.lookup=async code=>r01Value(code,code===r01Code?'approved':'expired');
+   await r01Retry(r);r01Blocked(r,raw,'approved');
+   storage.setItem=original;
+   await r01Retry(r);
+   assert.equal(r.tree.props.confirmation.status,'approved');
+   assert.equal(r.tree.props.onRetrySync,undefined);assert.equal(typeof r.tree.props.onDismiss,'function');
+   assert.equal(JSON.parse(r.localValues.get(r01Key)).reference.requestCode,r01Code);
+  }finally{r.dispose()}
+ });
+}
+
+test('C06 R01 durable unresolved evidence survives persistence of a newer official outcome',async()=>{
+ const submitted={requestCode:'CSA-UNRESOLVED',phase:'submitted',operationId:cIntent};
+ const {r,raw}=r01Runtime({submitted});
+ try{
+  await settleCsa(r);r01Blocked(r,raw);
+  r.recovery.upcoming=[];
+  r.recovery.lookup=async code=>code===submitted.requestCode?null:r01Value(code,code===r01Code?'payment_confirmed':'expired');
+  await r01Retry(r,['overview',submitted.requestCode,r01History,r01Code]);
+  assert.equal(r.tree.props.confirmation.requestCode,r01Code);
+  assert.deepEqual([...c03Recovery(r).requestCodes],[submitted.requestCode]);
+  assert.equal(r.tree.props.onDismiss,undefined);assert.equal(c03Recovery(r).onReplay,undefined);
+  assert.deepEqual(JSON.parse(r.localValues.get(r01Key)),{version:7,owner:{subject:MEMBER_A},reference:{requestCode:r01Code},submitted});
+  assert.deepEqual(r.quoteInputs,[]);assert.deepEqual(r.confirmInputs,[]);
+ }finally{r.dispose()}
+});
+
+for(const replacement of ['owner','binding']){
+ test(`C06 R01 ${replacement} replacement retires last-known private recovery evidence`,async()=>{
+  const pageSession={binding:'member-family'};
+  const {r,raw}=r01Runtime({pageSession});
+  try{
+   await settleCsa(r);r01Blocked(r,raw);
+   const reply=deferred();
+   r.recovery.upcoming=r01Overview.upcoming;
+   r.recovery.lookup=async code=>code===r01Code?reply.promise:r01Value(code,'expired');
+   r.tree.props.onRetrySync();await settleCsa(r);
+   assert.deepEqual(r.recoveryCalls.slice(-2),['overview',r01Code]);
+   const before=r.recoveryCalls.length;
+   const owner=replacement==='owner'?MEMBER_B:MEMBER_A;
+   pageSession.binding='replacement-family';r.context.accountSessionKey=owner;
+   Object.assign(r.auth,{session:{subject:owner,binding:pageSession.binding},lastConfirmedSubject:owner});
+   r.recovery.overview=async()=>r01EmptyOverview;
+   r.render();assert.equal(r.tree.props.confirmation,undefined);
+   reply.resolve(r01Value(r01Code,'approved'));await settleCsa(r);
+   assert.deepEqual(r.recoveryCalls.slice(before),replacement==='owner'?['overview']:['overview',r01History]);
+   assert.notEqual(r.tree.props.confirmation?.requestCode,r01Code);
+   assert.deepEqual(r.quoteInputs,[]);assert.deepEqual(r.confirmInputs,[]);
+  }finally{r.dispose()}
+ });
+}

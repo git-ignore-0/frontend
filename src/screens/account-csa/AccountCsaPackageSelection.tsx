@@ -32,7 +32,7 @@ import {
 import {csaTermsAcceptanceKey,type CsaTermsDocument} from "./csa-terms-model";
 import {useCsaTerms} from "./useCsaTerms";
 import {csaAccountReview} from "./csa-account-review";
-import {CSA_PENDING_STORAGE_KEY,csaPendingStorageKey,readCsaPendingSnapshot,resolveCsaSubmittedReference,resolveCsaPaymentAttempt,discardCsaPending,saveCsaPending,saveCsaSubmitted,cancelCsaPrepared,withCsaAttemptLock,csaPreparedSnapshot,csaSubmissionSnapshot,restoreCsaUndispatched} from "./csa-pending-storage";
+import {CSA_PENDING_STORAGE_KEY,canonicalCsaRequestCode,csaPendingStorageKey,readCsaPendingSnapshot,resolveCsaSubmittedReference,resolveCsaPaymentAttempt,discardCsaPending,saveCsaPending,saveCsaSubmitted,cancelCsaPrepared,withCsaAttemptLock,csaPreparedSnapshot,csaSubmissionSnapshot,restoreCsaUndispatched} from "./csa-pending-storage";
 import {useCsaPendingPurchase,readCsaRecovery,isCsaOpen,type CsaSubmittedAttempt} from "./useCsaPendingPurchase";
 import {SignInRequiredDialog} from "@/components/auth/SignInRequiredDialog";
 import {ShippingAddressRequiredDialog} from "@/components/account/ShippingAddressRequiredDialog";
@@ -145,7 +145,23 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   const [dialog,setDialog]=useState<"auth"|{epoch:number;binding:string|undefined}|null>(null),triggerRef=useRef<HTMLElement|null>(null),addressEditRef=useRef<HTMLButtonElement|null>(null);
   const exactHref=current?csaPurchaseHref(ui.locale,current.packageId,initialPackagePage,current):csaPurchaseHref(ui.locale,initialPackageId,initialPackagePage);
   const authReturnHref=current?csaPurchaseAuthHref(ui.locale,current,initialPackagePage):exactHref;
-  const [submitted,setSubmitted]=useState<CsaSubmittedAttempt|null>(null);
+  const actionBinding=auth.session?.binding;
+  const [submission,setSubmitted]=useState<{binding:typeof actionBinding;attempt:CsaSubmittedAttempt}|null>(null);
+  const [confirmed,setConfirmed]=useState<{binding:typeof actionBinding;value:CsaPurchaseStatus}|null>(null);
+  const [dismissal,setDismissal]=useState<{binding:typeof actionBinding;codes:ReadonlySet<string>}|null>(null);
+  const submitted=auth.status==="checking"||submission?.binding===actionBinding?submission?.attempt??null:null;
+  const confirmation=auth.status==="checking"||confirmed?.binding===actionBinding?confirmed?.value??null:null;
+  const retired=dismissal?.binding===actionBinding?dismissal?.codes:undefined;
+  const setConfirmation=(value:CsaPurchaseStatus)=>setConfirmed({binding:actionBinding,value});
+  const retireTerminal=(requestCode:string)=>{
+    const code=canonicalCsaRequestCode(requestCode);
+    if(!code)return;
+    setDismissal(previous=>{
+      const codes=new Set(previous?.binding===actionBinding?previous?.codes:undefined);
+      codes.add(code);
+      return {binding:actionBinding,codes};
+    });
+  };
   const [submittedQuote,setSubmittedQuote]=useState<CsaQuote|null>(null);
   const documentActive=useRef(true);
   const pageActive=useCallback(()=>{
@@ -157,7 +173,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
     const boundary=actionBoundary.current;
     return !!subject&&boundary?.auth.status==="authenticated"&&boundary.auth.session?.subject===subject&&boundary.owner===subject&&pageActive();
   },[subject,pageActive]);
-  const pending=useCsaPendingPurchase(subject,submitted,pageActive);
+  const pending=useCsaPendingPurchase(subject,submitted,pageActive,confirmation,retired);
   const subscribeReference=useCallback((changed:()=>void)=>{
     const stored=(event:StorageEvent)=>{if(event.key===null||event.key===CSA_PENDING_STORAGE_KEY||event.key===csaPendingStorageKey(subject))changed();};
     const restored=(event:PageTransitionEvent)=>{if(event.persisted)changed();};
@@ -167,19 +183,19 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   const storageSnapshot=useSyncExternalStore(subscribeReference,()=>{if(typeof window==="undefined")return null;try{return readCsaPendingSnapshot(window.localStorage,subject);}catch{return "storage_unavailable";}},()=>null);
 
   const financialAttempt=useRef<CsaSubmittedAttempt|null>(null);
-  const transitionAttempt=useCallback((next:CsaSubmittedAttempt|null)=>{financialAttempt.current=next;setSubmitted(next);},[]);
+  const transitionAttempt=useCallback((next:CsaSubmittedAttempt|null)=>{
+    financialAttempt.current=next;setSubmitted(next?{binding:actionBinding,attempt:next}:null);
+  },[actionBinding]);
   const pendingBoundary=useRef<typeof pending|null>(null);
   useLayoutEffect(()=>{pendingBoundary.current=pending;return()=>{pendingBoundary.current=null;};},[pending]);
   const voucher=useCsaVoucher(current,ui.locale);
   const [step,setStep]=useState<PurchaseStep>("choose");
   const [quote,setQuote]=useState<CsaQuote|null>(null);
-  const [confirmation,setConfirmation]=useState<CsaPurchaseConfirmation|CsaPurchaseStatus|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [editableGeneration,setEditableGeneration]=useState(0);
   const [repairableReservation,setRepairableReservation]=useState<{requestCode:string;binding:string|undefined;expectedSnapshot:string}|null>(null);
   const [termsAcceptance,setTermsAcceptance]=useState<{documentKey:string;keys:string[];submitted:boolean}>({documentKey:"",keys:[],submitted:false});
-  const [dismissedRequestCode,setDismissedRequestCode]=useState("");
   const [uncertain,setUncertain]=useState(false);
   const quoteIntent=useRef<{generation:number;epoch:number;href:string;binding:string|undefined;selection:string}|null>(null);
   const preparationRef=useRef<object|null>(null);
@@ -204,7 +220,6 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   const confirmingRef=useRef(false),quoteSubmitting=useRef(false),generation=useRef(0),mounted=useRef(false);
   // Official confirmations retain the existing owner lifetime across a transient session check.
   useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;}},[]);
-  const actionBinding=auth.session?.binding;
   const actionCurrent=()=>{
     const boundary=actionBoundary.current;
     return !!boundary&&mounted.current&&editableGeneration===generation.current&&navigation.epoch===navigationEpoch.current&&
@@ -222,15 +237,14 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
     let active=true;
     queueMicrotask(()=>{if(!active)return;
       verifiedSession.current=auth.session;setEditableGeneration(nextGeneration);setBusy(confirmingRef.current);setQuote(null);setSubmittedQuote(null);
+      transitionAttempt(null);setConfirmed(null);setDismissal(null);
       setTermsAcceptance({documentKey:"",keys:[],submitted:false});
       setStep(value=>value==="payment"||value==="terms"?"account":value);
     });return()=>{active=false;};
-  },[auth.status,auth.session]);
+  },[auth.status,auth.session,transitionAttempt]);
   const L=(key:string)=>copyText(ui.locale,key);
-  const exactConfirmation=confirmation&&pending.outcomes.get(confirmation.requestCode);
-  const officialRequest=pending.open??(isCsaOpen(confirmation)&&!exactConfirmation?confirmation:pending.value??exactConfirmation??confirmation);
-  // A dismissed terminal lookup may still be named by a stale overview; a truly open result always wins.
-  const visibleRequest=officialRequest?.requestCode===dismissedRequestCode&&!isCsaOpen(officialRequest)?null:officialRequest;
+  const officialRequest=pending.open??pending.current??pending.lastKnown??pending.value??confirmation;
+  const visibleRequest=officialRequest&&!isCsaOpen(officialRequest)&&retired?.has(canonicalCsaRequestCode(officialRequest.requestCode)??"")?null:officialRequest;
   const hasPersistedRequest=!!subject&&!pending.ready;
   const clearRejectedResume=useCallback(()=>{
     continuation.current=null;setContinuationReady("");setSelected(null);setInvalidSelection(false);changeVoucher("");
@@ -431,7 +445,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   };
   const resetEditable=useCallback((next:PurchaseStep)=>{
     setEditableGeneration(++generation.current);preparationRef.current=null;quoteSubmitting.current=false;activeQuote.current=null;quoteIntent.current=null;reservationRef.current=null;setRepairableReservation(null);
-    transitionAttempt(null);setConfirmation(null);setSubmittedQuote(null);setQuote(null);
+    transitionAttempt(null);setConfirmed(null);setSubmittedQuote(null);setQuote(null);
     setTermsAcceptance({documentKey:"",keys:[],submitted:false});setStep(next);setUncertain(false);setError("");
     setContinuationError("");setResumeProblem(false);
     try{const saved=continuation.current??checkoutContinuationForRoute(window.sessionStorage,subject,window.location.pathname+window.location.search);if(saved)clearCheckoutContinuation(window.sessionStorage,saved);}catch{/* Retiring the URL nonce below prevents adoption of an unsaved editable cleanup. */}
@@ -439,30 +453,30 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
     if(checkoutHasResume(window.location.pathname+window.location.search))clearResume();
   },[clearResume,transitionAttempt,subject]);
   const dismissRequest=async(requestCode:string)=>{
-    const latest=pendingBoundary.current;
-    if(confirmingRef.current||cancellationRef.current||preparationRef.current||!actionCurrent()||!canPurchase(true,true)||
+    const latest=pendingBoundary.current,code=canonicalCsaRequestCode(requestCode);
+    if(!code||confirmingRef.current||cancellationRef.current||preparationRef.current||!actionCurrent()||!canPurchase(true,true)||
       !recoveryUsable(latest)||latest.snapshot!==pending.snapshot||latest.open||latest.unresolved||
-      latest.preparations.length||latest.rejections.length||visibleRequest?.requestCode!==requestCode||isCsaOpen(visibleRequest))return;
+      latest.preparations.length||latest.rejections.length||canonicalCsaRequestCode(visibleRequest?.requestCode)!==code||isCsaOpen(visibleRequest))return;
     cancellationRef.current=true;setBusy(true);setError("");
     try{
       await withCsaAttemptLock(window,subject,async()=>{
         if(!actionCurrent()||!recoveryUsable(pendingBoundary.current)||
           readCsaPendingSnapshot(window.localStorage,subject)!==latest.snapshot)throw Error("payment_reference_conflict");
-        const fresh=await readCsaRecovery(window,subject,ui.locale,financialAttempt.current,null,requestCode,actionCurrent);
+        const fresh=await readCsaRecovery(window,subject,ui.locale,financialAttempt.current,null,code,actionCurrent,{retired});
         if(!actionCurrent()||!canPurchase(true,true)||confirmingRef.current||fresh.snapshot!==latest.snapshot)throw Error("payment_reference_conflict");
         if(fresh.open)setConfirmation(fresh.open);
-        const exact=fresh.outcomes.get(requestCode);
+        const exact=fresh.outcomes.get(code);
         if(fresh.error||!fresh.storageAvailable||fresh.open||!exact||isCsaOpen(exact)||fresh.unresolvedCodes.length||fresh.preparations.length||fresh.rejections.length)throw Error("payment_reference_conflict");
         let raw=readCsaPendingSnapshot(window.localStorage,subject);
         if(raw!==fresh.snapshot)throw Error("payment_reference_conflict");
         const saved=resolveCsaPaymentAttempt(raw,{subject});
         if(saved&&saved.phase!=="cancelled"){
-          if(saved.requestCode!==requestCode)throw Error("payment_reference_conflict");
-          if(!saveCsaPending(window.localStorage,subject,exact,raw,requestCode))throw Error("payment_storage_unavailable");
+          if(saved.requestCode!==code)throw Error("payment_reference_conflict");
+          if(!saveCsaPending(window.localStorage,subject,exact,raw,code))throw Error("payment_storage_unavailable");
           raw=readCsaPendingSnapshot(window.localStorage,subject);
         }
-        if(!discardCsaPending(window.localStorage,{subject},requestCode,raw))throw Error("payment_storage_unavailable");
-        setDismissedRequestCode(requestCode);resetEditable("choose");pending.retry();
+        if(!discardCsaPending(window.localStorage,{subject},code,raw))throw Error("payment_storage_unavailable");
+        retireTerminal(code);resetEditable("choose");pending.retry();
       });
     }catch{if(mounted.current){setError("payment_cleanup_failed");pending.retry();}}
     finally{cancellationRef.current=false;if(mounted.current)setBusy(false);}
@@ -481,14 +495,14 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
       await withCsaAttemptLock(window,subject,async()=>{
         if(!actionCurrent()||!recoveryUsable(pendingBoundary.current)||
           readCsaPendingSnapshot(window.localStorage,subject)!==latest.snapshot)throw Error("payment_reference_conflict");
-        const fresh=await readCsaRecovery(window,subject,ui.locale,financialAttempt.current,null,requestCode,actionCurrent);
+        const fresh=await readCsaRecovery(window,subject,ui.locale,financialAttempt.current,null,requestCode,actionCurrent,{retired});
         if(!actionCurrent()||!canPurchase(true,true)||confirmingRef.current||fresh.snapshot!==latest.snapshot||fresh.error||!fresh.storageAvailable||fresh.inFlight||fresh.unresolvedCodes.length||fresh.rejections.length||fresh.outcomes.get(requestCode))throw Error("payment_reference_conflict");
         const raw=readCsaPendingSnapshot(window.localStorage,subject);if(raw!==fresh.snapshot)throw Error("payment_reference_conflict");
         const saved=resolveCsaPaymentAttempt(raw,{subject});
         if(saved&&saved.phase!=="cancelled"){
           if(!cancelCsaPrepared(window.localStorage,subject,requestCode,raw,noTransfer))throw Error("payment_reference_conflict");
         }else if(financialAttempt.current?.requestCode!==requestCode||!["preparing","prepared","storage_blocked"].includes(financialAttempt.current.phase))throw Error("payment_reference_conflict");
-        if(fresh.value&&!isCsaOpen(fresh.value))setDismissedRequestCode(fresh.value.requestCode);
+        if(fresh.value&&!isCsaOpen(fresh.value))retireTerminal(fresh.value.requestCode);
         resetEditable("account");pending.retry();
       });
     }catch{if(mounted.current){setError("payment_cleanup_failed");pending.retry();}}
@@ -537,7 +551,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
     try{
       return await withCsaAttemptLock(window,subject,async()=>{
         if(!owns()||!contextCurrent())return false;
-        const fresh=await readCsaRecovery(window,subject,ui.locale,null,null,paymentQuote.requestCode,()=>owns()&&contextCurrent());
+        const fresh=await readCsaRecovery(window,subject,ui.locale,null,null,paymentQuote.requestCode,()=>owns()&&contextCurrent(),{retired});
         if(!owns()||!contextCurrent())return false;
         const known=fresh.open??fresh.outcomes.get(paymentQuote.requestCode);
         if(known)setConfirmation(known);
@@ -598,7 +612,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
     try{
       await withCsaAttemptLock(window,subject,async()=>{
         if(!valid())throw Error("payment_reference_conflict");
-        const fresh=await readCsaRecovery(window,subject,ui.locale,financialAttempt.current,null,proof!.requestCode,valid);
+        const fresh=await readCsaRecovery(window,subject,ui.locale,financialAttempt.current,null,proof!.requestCode,valid,{retired});
         if(valid()&&fresh.open)setConfirmation(fresh.open);
         if(!valid()||fresh.error||fresh.cleanupError||!fresh.storageAvailable||fresh.open||fresh.outcomes.get(proof!.requestCode)||
           fresh.preparations.length||fresh.rejections.length||fresh.unresolvedCodes.some(code=>code!==proof!.requestCode)||
@@ -691,7 +705,11 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
               setQuote(null);setSubmittedQuote(null);setTermsAcceptance({documentKey:"",keys:[],submitted:false});
             }
           }
-        }finally{if(mounted.current)transitionAttempt(settled);}
+        }finally{
+          const boundary=actionBoundary.current;
+          if(mounted.current&&boundary?.owner===subject&&(boundary.auth.status==="checking"||
+            boundary.auth.status==="authenticated"&&boundary.auth.session?.subject===subject&&boundary.auth.session.binding===actionBinding))transitionAttempt(settled);
+        }
       });
     }catch(value){
       if(mounted.current){
@@ -716,12 +734,16 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   const unresolvedCodes=pending.submittedRequestCodes.filter(code=>!knownCodes.has(code));
   const prepared=pending.preparations;
   const durablePrepared=prepared.find(item=>!item.legacy&&item.requestCode===pending.readId?.durable?.requestCode);
-  const memoryPrepared=submitted&&["prepared","preparing","storage_blocked"].includes(submitted.phase)&&!knownCodes.has(submitted.requestCode)?submitted:null;
+  // Once official recovery succeeds, a quote that never reached storage cannot block terminal dismissal.
+  const durableAttempt=pending.readId?.durable;
+  const supersededQuote=submitted?.phase==="storage_blocked"&&pending.reconciled&&!pending.cleanupError&&!!pending.current&&
+    (!durableAttempt||durableAttempt.phase==="cancelled");
+  const memoryPrepared=!supersededQuote&&submitted&&["prepared","preparing","storage_blocked"].includes(submitted.phase)&&!knownCodes.has(submitted.requestCode)?submitted:null;
   const cancellation=memoryPrepared&&["preparing","storage_blocked"].includes(memoryPrepared.phase)&&!busy?memoryPrepared:typeof window!=="undefined"&&window.navigator?.locks?(durablePrepared??(!pending.readId?.durable||pending.readId.durable.phase==="cancelled"?memoryPrepared:null)):null;
   const rejected=pending.rejected;
   const recoveryCodes=[...new Set([...unresolvedCodes,...prepared.map(item=>item.requestCode),...pending.rejections.map(item=>item.requestCode),...(memoryPrepared?[memoryPrepared.requestCode]:[])])].filter(code=>!knownCodes.has(code));
   const effective=pending.attempts.find(item=>item.requestCode===quote?.requestCode);
-  const replayAttempt=pending.readId?.durable;
+  const replayAttempt=durableAttempt;
   const replayQuote=!resumeProblem&&submitted?.phase==="unresolved"&&submitted.operationId&&
     replayAttempt?.operationId===submitted.operationId&&replayAttempt.requestCode===submitted.requestCode&&
     replayAttempt.phase==="submitted"&&!replayAttempt.legacy&&
@@ -795,7 +817,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
       if(!actionCurrent()||currentAction?.step!=="terms"||!currentAction.catalogReady||
         currentAction.termsKey!==termsDocumentKey||cancellationRef.current||confirmingRef.current||
         preparationRef.current||financialAttempt.current||!recoveryUsable(latest)||!latest.ready||latest.open||
-        latest.value&&latest.value.requestCode!==dismissedRequestCode||!canPurchase()||quoteSubmitting.current||
+        latest.value&&!retired?.has(canonicalCsaRequestCode(latest.value.requestCode)??"")||!canPurchase()||quoteSubmitting.current||
         !current||!document)return;
       updateAcceptance(keys=>keys,true);
       setError("");

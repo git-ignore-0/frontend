@@ -5,6 +5,7 @@ import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import test from "node:test";
 import vm from "node:vm";
+import {csaTestLocks} from "./csa-lock-fixture.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const require=createRequire(import.meta.url);
@@ -100,17 +101,20 @@ const continuationModel=runModule("src/account/checkout-continuation.ts",id=>{
 function loadComponent({hooks=React,auth={status:"authenticated",session:{subject:MEMBER_A}},csaService,context,browser,pendingState,useRealPending=false}={}){
  const publicSession=runModule("src/auth/public-session-context.ts",()=>({}));
  const stores=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}};
- const fallbackBrowser={addEventListener(){},removeEventListener(){},location:{pathname:"/csa/purchase/vi",search:"",assign(){}},sessionStorage:stores(),localStorage:stores(),history:{state:null,replaceState(_state,_unused,href){const url=new URL(href,"https://site.test");fallbackBrowser.location.pathname=url.pathname;fallbackBrowser.location.search=url.search;}}};
+ const fallbackBrowser={navigator:{locks:csaTestLocks()},addEventListener(){},removeEventListener(){},location:{pathname:"/csa/purchase/vi",search:"",assign(){}},sessionStorage:stores(),localStorage:stores(),history:{state:null,replaceState(_state,_unused,href){const url=new URL(href,"https://site.test");fallbackBrowser.location.pathname=url.pathname;fallbackBrowser.location.search=url.search;}}};
  const nfv=context??{accountSessionKey:MEMBER_A,ui:{locale:"vi",accountFetchState:{}},data:{profile:{name:"Member",phone:"0901234567",email:""},addresses:[]},patch:()=>{},refreshResource:async()=>{}};
  const pending=pendingState??{ready:true,error:false,value:null,readId:{},retry(){}};
  const pendingOwner=auth.session?.subject;
- const useCsaPendingPurchase=useRealPending?runModule("src/screens/account-csa/useCsaPendingPurchase.ts",id=>{
+ const recoveryModel=runModule("src/screens/account-csa/useCsaPendingPurchase.ts",id=>{
   if(id==="react")return hooks;if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};if(id==="@/state/NFVContext")return {useNFV:()=>nfv};
-  if(id==="@/account/csa-service")return csaService;if(id==="./csa-pending-storage")return pendingStorage;throw Error(`Unexpected pending hook import ${id}`);
- },{window:browser??fallbackBrowser}).useCsaPendingPurchase:(subject,attempt)=>{
+  if(id==="@/account/csa-service")return {getCsaOverview:async()=>({upcoming:[]}),getOwnedCsaPurchaseStatus:async code=>pending.value?.requestCode===code?pending.value:null,...csaService};if(id==="./csa-pending-storage")return pendingStorage;throw Error(`Unexpected pending hook import ${id}`);
+ },{window:browser??fallbackBrowser});
+ const useCsaPendingPurchase=useRealPending?recoveryModel.useCsaPendingPurchase:(subject,attempt)=>{
   const value=subject===pendingOwner?pending:{ready:true,error:false,value:null,retry:pending.retry};
-  const blocked=!!attempt&&!value.value;
-  return {reconciled:value.ready,storageAvailable:true,unresolved:blocked,submittedRequestCodes:blocked?[attempt.requestCode]:[],attempts:[],official:value.value&&["pending","payment_confirmed"].includes(value.value.status)?value.value:null,verified:value.value,...value,ready:value.ready&&!blocked};
+  const evidence=attempt&&!['preparing','storage_blocked'].includes(attempt.phase)?{requestCode:attempt.requestCode,phase:['in_flight','unresolved'].includes(attempt.phase)?'submitted':attempt.phase}:null;
+  const blocked=!!evidence&&!value.value;const attempts=evidence?[evidence]:[];
+  const preparations=attempts.filter(item=>['prepared','exposed'].includes(item.phase));
+  return {snapshot:pendingStorage.readCsaPendingSnapshot((browser??fallbackBrowser).localStorage,subject),reconciled:value.ready,storageAvailable:true,outcomes:new Map(value.value?[[value.value.requestCode,value.value]]:[]),preparations,rejections:[],open:value.value&&["pending","payment_confirmed"].includes(value.value.status)?value.value:null,unresolved:blocked&&!preparations.length,submittedRequestCodes:blocked&&!preparations.length?[attempt.requestCode]:[],attempts,official:value.value&&["pending","payment_confirmed"].includes(value.value.status)?value.value:null,verified:value.value,...value,ready:value.ready&&!blocked};
  };
  return runModule("src/screens/account-csa/AccountCsaPackageSelection.tsx",id=>{
   if(id==="@/data/checkout-continuation-copy")return runModule("src/data/checkout-continuation-copy.ts",()=>({}));
@@ -118,7 +122,7 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
   if(id==="@/components/auth/AuthEntry")return {AuthEntry:()=>null};
   if(id==="@/components/auth/SignInRequiredDialog")return {SignInRequiredDialog:()=>null};
   if(id==="@/components/account/ShippingAddressRequiredDialog")return {ShippingAddressRequiredDialog:()=>null};
-  if(id==="./useCsaPendingPurchase")return {useCsaPendingPurchase};
+  if(id==="./useCsaPendingPurchase")return {useCsaPendingPurchase,readCsaRecovery:recoveryModel.readCsaRecovery,isCsaOpen:recoveryModel.isCsaOpen};
   if(id==="./useCsaVoucher")return {useCsaVoucher:()=>({code:"",ready:true,loading:false,change:()=>{},clear:()=>{},apply:async()=>{}})};
   if(id==="@/components/DiscountCodeField")return discountField;
   if(id==="@/lib/voucher-copy")return voucherCopy;
@@ -164,6 +168,8 @@ function purchaseHarness({context,csaService,browser,useRealPending=false,pendin
   ...React,
   useState(initial){const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value}]},
   useRef(value){return slots[cursor++]??={current:value}},
+  useSyncExternalStore(_subscribe,getSnapshot){cursor++;return getSnapshot()},
+  useCallback(fn,deps){const i=cursor++;if(!slots[i]||deps.some((value,j)=>value!==slots[i].deps[j]))slots[i]={fn,deps};return slots[i].fn;},
   useEffect(fn){effects.push(fn);},
   useLayoutEffect(fn,next){const index=cursor++;if(!layoutDeps[index]||next.some((value,i)=>!Object.is(value,layoutDeps[index][i]))){layoutDeps[index]=next;layouts.push(()=>{layoutCleanups[index]?.();layoutCleanups[index]=fn()})}},
  }});
@@ -219,7 +225,7 @@ test("exact-subject CSA references recover through the owned API independently o
  }
 });
 
-test("CSA reloads account contact when the quote version changed without a location edit",async t=>{
+test("C03 stale address-bound quote is rejected before preparation and Account can refresh canonical contact",async t=>{
  const previousPackages=hookState,previousTerms=termsHookState;
  t.after(()=>{hookState=previousPackages;termsHookState=previousTerms;});
  hookState={status:"ready",page:{data:[packageRow("p")]},retry:()=>{}};
@@ -240,9 +246,9 @@ test("CSA reloads account contact when the quote version changed without a locat
 
  const mismatch=purchase.render();
  const markup=renderToStaticMarkup(mismatch);
- assert.match(markup,/csa\.quoteAddressChanged/);
+ assert.match(markup,/csa\.profileIncomplete/);
  assert.doesNotMatch(markup,/CSA-A1|csa\.confirmTransfer/);
- mismatch.props.children.props.action.onClick();
+ assert.equal(typeof mismatch.props.onRetryAddress,"function");mismatch.props.onRetryAddress();
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(refreshes,["address"]);
  assert.match(renderToStaticMarkup(purchase.render()),/New contact/);
@@ -262,9 +268,11 @@ test("returning to a CSA transfer with the same account keeps its quote and paym
   ...React,
   useState(initial){const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value}]},
   useRef(value){return slots[cursor++]??={current:value}},
+  useSyncExternalStore(_subscribe,getSnapshot){cursor++;return getSnapshot()},
+  useCallback(fn,deps){const i=cursor++;if(!slots[i]||deps.some((value,j)=>value!==slots[i].deps[j]))slots[i]={fn,deps};return slots[i].fn;},
   useEffect(){},
   useLayoutEffect(fn,next){const index=cursor++;if(!layoutDeps[index]||next.some((value,i)=>!Object.is(value,layoutDeps[index][i]))){layoutDeps[index]=next;layouts.push(()=>{layoutCleanups[index]?.();layoutCleanups[index]=fn()})}},
-  useCallback:fn=>fn,useSyncExternalStore:()=>null,
+  useCallback(fn,deps){const i=cursor++;if(!slots[i]||deps.some((value,j)=>value!==slots[i].deps[j]))slots[i]={fn,deps};return slots[i].fn;},
  };
  const component=loadComponent({hooks,auth,context,csaService:{
   createCsaPaymentQuote:async()=>{quoteCalls++;return quote},

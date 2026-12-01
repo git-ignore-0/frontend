@@ -2,66 +2,107 @@
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {useAuth} from "@/auth/AuthProvider";
 import {useNFV} from "@/state/NFVContext";
+import type {CSAOverview,Locale} from "@/types";
 import {getCsaOverview,getOwnedCsaPurchaseStatus,type CsaPurchaseStatus} from "@/account/csa-service";
-import {CSA_PENDING_STORAGE_KEY,csaPendingStorageKey,readCsaPendingSnapshot,resolveCsaPendingMemberReference,resolveCsaPaymentAttempt,type CsaAttemptReference,discardCsaPending,clearGuestCsaPending,saveCsaPending} from "./csa-pending-storage";
+import {CSA_PENDING_STORAGE_KEY,csaPendingStorageKey,readCsaPendingSnapshot,resolveCsaPendingMemberReference,resolveCsaPaymentAttempt,conservativeCsaAttempt,type CsaAttemptReference,discardCsaPending,clearGuestCsaPending,saveCsaPending,cancelCsaPrepared,withCsaAttemptLock} from "./csa-pending-storage";
 
-export type CsaSubmittedAttempt={requestCode:string;phase:"storage_blocked"|"prepared"|"in_flight"|"unresolved"|"rejected";rejectionCode?:string};
-type RecoveryResult={value:CsaPurchaseStatus|null;official:CsaPurchaseStatus|null;verified:CsaPurchaseStatus|null;historical:CsaPurchaseStatus|null;attempts:CsaAttemptReference[];unresolvedCodes:string[];rejected:CsaAttemptReference|null;storageUnavailable:boolean;error:boolean};
-/** Overview discovers open requests; an exact dispatched attempt needs independent reconciliation. */
+export type CsaSubmittedAttempt={requestCode:string;phase:"storage_blocked"|"preparing"|"prepared"|"exposed"|"in_flight"|"unresolved"|"rejected";rejectionCode?:string};
+type RecoveryStorage=Parameters<typeof readCsaPendingSnapshot>[0];
+export type CsaRecovery={snapshot:string|null;storageAvailable:boolean;error:boolean;cleanupError:boolean;official:CsaPurchaseStatus|null;open:CsaPurchaseStatus|null;memoryValue:CsaPurchaseStatus|null;durableValue:CsaPurchaseStatus|null;historical:CsaPurchaseStatus|null;verified:CsaPurchaseStatus|null;value:CsaPurchaseStatus|null;durable:CsaAttemptReference|null;attempts:CsaAttemptReference[];preparations:CsaAttemptReference[];rejections:CsaAttemptReference[];unresolvedCodes:string[];outcomes:Map<string,CsaPurchaseStatus|null>;inFlight:boolean};
+function memoryEvidence(value:CsaSubmittedAttempt|null):CsaAttemptReference|null{
+ if(!value||value.phase==="preparing"||value.phase==="storage_blocked")return null;
+ return {requestCode:value.requestCode,phase:value.phase==="in_flight"||value.phase==="unresolved"?"submitted":value.phase,...(value.rejectionCode?{rejectionCode:value.rejectionCode}:{})};
+}
+export function isCsaOpen(value:CsaPurchaseStatus|null|undefined):boolean{return !!value&&["pending","payment_confirmed"].includes(value.status);}
+/** One narrow read, each exact code once. Roles are independent even when one code has several roles. */
+export async function readCsaRecovery(storage:RecoveryStorage,subject:string,locale:Locale,memory:CsaSubmittedAttempt|null=null,cached:CSAOverview|null=null,extraCode?:string):Promise<CsaRecovery>{
+ let snapshot:string|null=null,storageAvailable=true,error=false,durable:CsaAttemptReference|null=null,hint:{requestCode:string}|null=null,officialCode:string|null=null;
+ const outcomes=new Map<string,CsaPurchaseStatus|null>(),attempts:CsaAttemptReference[]=[];
+ const local=memoryEvidence(memory);if(local)attempts.push(local);
+ try{
+  try{snapshot=readCsaPendingSnapshot(storage,subject);}catch{storageAvailable=false;}
+  durable=resolveCsaPaymentAttempt(snapshot,{subject});hint=resolveCsaPendingMemberReference(snapshot,{subject});
+  if(durable){const index=attempts.findIndex(item=>item.requestCode===durable!.requestCode);if(index<0)attempts.push(durable);else attempts[index]=conservativeCsaAttempt(attempts[index],durable);}
+  const overview=cached&&!attempts.some(item=>item.phase!=="cancelled")&&!extraCode?cached:await getCsaOverview(locale,{fresh:true});
+  const open=overview.upcoming.filter(item=>item.kind==="purchase_request");
+  if(open.length>1)throw Error("ambiguous_pending_purchase");
+  officialCode=open[0]?.kind==="purchase_request"?open[0].requestCode:null;
+  if(open.length&&!officialCode)throw Error("invalid_pending_purchase");
+  if(!storageAvailable&&!memory&&!officialCode)throw Error("pending_storage_unavailable");
+  const codes=[...new Set([officialCode,...attempts.filter(item=>item.phase!=="cancelled").map(item=>item.requestCode),hint?.requestCode,extraCode].filter((code):code is string=>!!code))];
+  for(const code of codes)outcomes.set(code,await getOwnedCsaPurchaseStatus(code));
+  if(officialCode&&!outcomes.get(officialCode))throw Error("pending_purchase_changed");
+ }catch{error=true;}
+ const official=officialCode?outcomes.get(officialCode)??null:null;
+ const memoryValue=memory?outcomes.get(memory.requestCode)??null:null,durableValue=durable?outcomes.get(durable.requestCode)??null:null,historical=hint?outcomes.get(hint.requestCode)??null:null;
+ const open=[official,durableValue,memoryValue,historical,...outcomes.values()].find(isCsaOpen)??null;
+ const unresolvedCodes=attempts.filter(item=>item.phase==="submitted"&&!outcomes.get(item.requestCode)).map(item=>item.requestCode);
+ const preparations=attempts.filter(item=>(item.phase==="prepared"||item.phase==="exposed")&&!outcomes.get(item.requestCode));
+ const rejections=attempts.filter(item=>item.phase==="rejected"&&!outcomes.get(item.requestCode));
+ const verified=durableValue??memoryValue;
+ const value=open??durableValue??(memory&&historical&&historical.requestCode!==memory.requestCode?historical:memoryValue??official??historical);
+ return {snapshot,storageAvailable,error,cleanupError:false,official,open,memoryValue,durableValue,historical,verified,value,durable,attempts,preparations,rejections,unresolvedCodes,outcomes,inFlight:memory?.phase==="in_flight"};
+}
+/** Resolving B persists B, never the first successful (possibly older A) lookup. */
+async function persistRecovery(storage:RecoveryStorage,subject:string,result:CsaRecovery,active:()=>boolean):Promise<void>{
+ if(!active()||!result.storageAvailable||result.error)return;
+ const hint=resolveCsaPendingMemberReference(result.snapshot,{subject});
+ if(readCsaPendingSnapshot(storage,subject)!==result.snapshot){result.error=true;return;}
+ if(!result.value&&!hint)return; // Unknown submissions/preparations are retained without a write.
+ await withCsaAttemptLock(window,subject,async()=>{
+  if(!active())return;
+  if(readCsaPendingSnapshot(storage,subject)!==result.snapshot){result.error=true;return;}
+  const unexposed=result.durable;
+  if(result.open&&unexposed?.phase==="prepared"&&!unexposed.legacy&&result.attempts.find(item=>item.requestCode===unexposed.requestCode)?.phase==="prepared"&&result.outcomes.get(unexposed.requestCode)===null){
+   if(!cancelCsaPrepared(storage,subject,unexposed.requestCode,result.snapshot,false))throw Error("payment_reference_conflict");
+   result.snapshot=readCsaPendingSnapshot(storage,subject);
+   result.durable={requestCode:unexposed.requestCode,phase:"cancelled"};
+   result.attempts=result.attempts.map(item=>item.requestCode===unexposed.requestCode?result.durable!:item);
+   result.preparations=result.preparations.filter(item=>item.requestCode!==unexposed.requestCode);
+  }
+  const exact=result.durableValue;
+  const resolving=!!exact&&!(result.inFlight&&result.memoryValue?.requestCode===result.durable?.requestCode);
+  const value=exact??result.open??result.value;
+  const retain=result.attempts.find(item=>item.requestCode!==result.durable?.requestCode&&item.phase==="submitted"&&!result.outcomes.get(item.requestCode));
+  if(value){
+   if(!saveCsaPending(storage,subject,value,result.snapshot,resolving?result.durable?.requestCode:undefined,resolving?retain:undefined))result.cleanupError=true;
+  }else if(!result.attempts.some(item=>item.phase!=="cancelled")&&hint){
+   if(!discardCsaPending(storage,{subject},hint.requestCode,result.snapshot))result.cleanupError=true;
+  }
+  result.snapshot=readCsaPendingSnapshot(storage,subject);
+ });
+}
+/** Overview discovers open requests; it cannot fence a previously dispatched confirmation. */
 export function useCsaPendingPurchase(subject:string,submitted:CsaSubmittedAttempt|null=null){
  const auth=useAuth(),{ui,data,accountSessionKey}=useNFV();
  const session=auth.status==="authenticated"&&auth.session?.subject===subject&&accountSessionKey===subject?auth.session:null;
  const requestCode=submitted?.requestCode??null,phase=submitted?.phase??null,rejectionCode=submitted?.rejectionCode;
- const inFlight=phase==="in_flight";
- const [attempt,setAttempt]=useState(0),[result,setResult]=useState<(RecoveryResult & {session:typeof session;attempt:number;cached:typeof data.csa;locale:typeof ui.locale;state:typeof ui.accountFetchState.csa;requestCode:typeof requestCode;phase:typeof phase;rejectionCode:typeof rejectionCode})|null>(null);
- const epoch=useRef(0),current=useRef(session);
- useLayoutEffect(()=>{current.current=session;return()=>{current.current=null;};},[session]);
+ const [attempt,setAttempt]=useState(0);
  const cached=ui.accountFetchState.csa==="ready"?data.csa:null;
+ const [result,setResult]=useState<(CsaRecovery&{session:typeof session;attempt:number;cached:typeof cached;locale:typeof ui.locale;state:typeof ui.accountFetchState.csa;requestCode:typeof requestCode;phase:typeof phase;rejectionCode:typeof rejectionCode})|null>(null);
+ const epoch=useRef(0),current=useRef(session);
+ const primed=useRef<{session:typeof session;locale:Locale;code:string;value:CsaRecovery}|null>(null);
+ useLayoutEffect(()=>{current.current=session;return()=>{current.current=null;};},[session]);
  useEffect(()=>{
-  if(!session)return;
+  if(!session||phase==="preparing")return;
   const request=++epoch.current;let live=true;
   const active=()=>live&&request===epoch.current&&current.current===session;
   const read=async()=>{
-   let storageUnavailable=false;
-   const attempts:CsaAttemptReference[]=requestCode&&phase&&phase!=="storage_blocked"?[{requestCode,phase:phase==="prepared"?"prepared":phase==="rejected"?"rejected":"submitted",...(rejectionCode?{rejectionCode}:{})}]:[];
-   const finish=(outcome:Omit<RecoveryResult,"storageUnavailable">)=>{if(active())setResult({session,attempt,cached,locale:ui.locale,state:ui.accountFetchState.csa,requestCode,phase,rejectionCode,storageUnavailable,...outcome});};
-   try{
-    let raw:string|null=null;
-    try{clearGuestCsaPending(window);}catch{/* Guest cleanup cannot suppress readable owner evidence. */}
-    try{raw=readCsaPendingSnapshot(window.localStorage,subject);}catch{storageUnavailable=true;}
-    const storedSubmitted=resolveCsaPaymentAttempt(raw,{subject});
-    const reference=resolveCsaPendingMemberReference(raw,{subject});
-    if(storedSubmitted&&!attempts.some(item=>item.requestCode===storedSubmitted.requestCode))attempts.push(storedSubmitted);
-    const submittedCodes=attempts.map(item=>item.requestCode);
-    const overview=attempt===0&&cached&&!submittedCodes.length?cached:await getCsaOverview(ui.locale,{fresh:attempt>0||!!submittedCodes.length});
-    if(!active())return;
-    const open=overview.upcoming.filter(item=>item.kind==="purchase_request");
-    if(open.length>1)throw Error("ambiguous_pending_purchase");
-    const official=open[0]?.kind==="purchase_request"?open[0].requestCode:null;
-    if(open.length&&!official)throw Error("invalid_pending_purchase");
-    if(storageUnavailable&&!requestCode&&!official)throw Error("pending_storage_unavailable");
-    const codes=[...new Set([official,...submittedCodes,reference?.requestCode].filter((code):code is string=>!!code))];
-    const outcomes=new Map<string,CsaPurchaseStatus|null>();
-    for(const code of codes){outcomes.set(code,await getOwnedCsaPurchaseStatus(code));if(!active())return;}
-    if(official&&!outcomes.get(official))throw Error("pending_purchase_changed");
-    const unresolvedCodes=attempts.filter(item=>item.phase!=="rejected"&&!outcomes.get(item.requestCode)).map(item=>item.requestCode);
-    // No elapsed time or early 404 fences an earlier dispatch or settles a bank transfer.
-    if(inFlight&&requestCode&&!unresolvedCodes.includes(requestCode))unresolvedCodes.push(requestCode);
-    const officialValue=(official?outcomes.get(official):null)??null;
-    const verified=submittedCodes.map(code=>outcomes.get(code)).find(Boolean)??null;
-    const historical=(reference?outcomes.get(reference.requestCode):null)??null;
-    const rejected=attempts.find(item=>item.phase==="rejected"&&!outcomes.get(item.requestCode))??null;
-    const value=officialValue??verified??historical;
-    try{
-     if(value)saveCsaPending(window.localStorage,subject,value,raw,!inFlight&&storedSubmitted&&outcomes.get(storedSubmitted.requestCode)?storedSubmitted.requestCode:undefined);
-     else if(reference&&!submittedCodes.length)discardCsaPending(window.localStorage,{subject},reference.requestCode,raw);
-    }catch{/* A verified owner result remains usable; unsaved attempt metadata never implies absence. */}
-    finish({value,official:officialValue,verified,historical,attempts,unresolvedCodes,rejected,error:false});
-   }catch{finish({value:null,official:null,verified:null,historical:null,attempts,unresolvedCodes:attempts.filter(item=>item.phase!=="rejected").map(item=>item.requestCode),rejected:attempts.find(item=>item.phase==="rejected")??null,error:true});}
+   try{clearGuestCsaPending(window);}catch{/* Guest cleanup cannot suppress owner evidence. */}
+   let seed:CsaRecovery|null=null;
+   if(phase==="exposed"&&primed.current?.session===session&&primed.current.locale===ui.locale&&primed.current.code===requestCode){
+    try{if(readCsaPendingSnapshot(window.localStorage,subject)===primed.current.value.snapshot)seed=primed.current.value;}catch{/* A failed current read must reconcile as unavailable. */}
+    primed.current=null;
+   }
+   const outcome=seed??await readCsaRecovery(window.localStorage,subject,ui.locale,submitted,attempt===0?cached:null);
+   if(!active())return;
+   try{await persistRecovery(window.localStorage,subject,outcome,active);}catch{outcome.cleanupError=true;}
+   if(active())setResult({...outcome,session,attempt,cached,locale:ui.locale,state:ui.accountFetchState.csa,requestCode,phase,rejectionCode});
   };
   if(attempt===0&&ui.accountFetchState.csa==="loading"&&!requestCode)return()=>{live=false;};
   void read();return()=>{live=false;};
- },[session,subject,ui.locale,ui.accountFetchState.csa,cached,attempt,requestCode,phase,rejectionCode,inFlight]);
+  // Read identity is expressed by primitives; submitted is reconstructed by those same fields.
+ },[session,subject,ui.locale,ui.accountFetchState.csa,cached,attempt,requestCode,phase,rejectionCode,submitted]);
  useEffect(()=>{
   if(!subject)return;
   const changed=(event:StorageEvent)=>{if(event.key===null||event.key===CSA_PENDING_STORAGE_KEY||event.key===csaPendingStorageKey(subject))setAttempt(value=>value+1);};
@@ -69,7 +110,11 @@ export function useCsaPendingPurchase(subject:string,submitted:CsaSubmittedAttem
   window.addEventListener("storage",changed);window.addEventListener("pageshow",restored);
   return()=>{window.removeEventListener("storage",changed);window.removeEventListener("pageshow",restored);};
  },[subject]);
+ const primePrepared=(value:CsaRecovery,code:string,snapshot:string)=>{
+  const exposed:CsaAttemptReference={requestCode:code,phase:"exposed"};
+  primed.current={session,locale:ui.locale,code,value:{...value,snapshot,durable:exposed,attempts:[exposed],preparations:[exposed],rejections:[],unresolvedCodes:[],inFlight:false}};
+ };
  const resolved=!!session&&result?.session===session&&result.attempt===attempt&&result.cached===cached&&result.locale===ui.locale&&result.state===ui.accountFetchState.csa&&result.requestCode===requestCode&&result.phase===phase&&result.rejectionCode===rejectionCode&&ui.accountFetchState.csa!=="loading";
  const reconciled=resolved&&!result.error,unresolved=resolved&&result.unresolvedCodes.length>0;
- return {storageAvailable:resolved&&!result.storageUnavailable,ready:!subject||reconciled&&!unresolved&&!result.rejected&&!inFlight,reconciled,unresolved,error:resolved&&result.error,value:resolved?result.value:null,official:resolved?result.official:null,verified:resolved?result.verified:null,historical:resolved?result.historical:null,rejected:resolved?result.rejected:null,attempts:resolved?result.attempts:[],submittedRequestCodes:resolved?result.unresolvedCodes:[],readId:resolved?result:null,retry:()=>setAttempt(value=>value+1)};
+ return {primePrepared,outcomes:resolved?result.outcomes:new Map<string,CsaPurchaseStatus|null>(),snapshot:resolved?result.snapshot:null,storageAvailable:resolved?result.storageAvailable:undefined,ready:!subject||reconciled&&!unresolved&&!result.rejections.length&&!result.preparations.length&&!result.inFlight,reconciled,unresolved,error:resolved&&result.error,cleanupError:resolved&&result.cleanupError,value:resolved?result.value:null,official:resolved?result.official:null,open:resolved?result.open:null,memoryValue:resolved?result.memoryValue:null,durableValue:resolved?result.durableValue:null,verified:resolved?result.verified:null,historical:resolved?result.historical:null,rejected:resolved?result.rejections[0]??null:null,attempts:resolved?result.attempts:[],preparations:resolved?result.preparations:[],rejections:resolved?result.rejections:[],submittedRequestCodes:resolved?result.unresolvedCodes:[],readId:resolved?result:null,retry:()=>setAttempt(value=>value+1)};
 }

@@ -121,12 +121,12 @@ test("member Account review follows the Backend Shipping Address requirements",(
   }
 `));
 
-test("dispatch v5 preserves a previous reference and only exact verified reconciliation clears submitted",()=>runPending(`
+test("C03 dispatch preserves a previous reference and only exact verified reconciliation clears submitted",()=>runPending(`
  const storage=makeStorage();pending.saveCsaPending(storage,member,{requestCode:'CSA-PREVIOUS'});
  const previous=pending.readCsaPendingSnapshot(storage,member);
  assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-EXACT',previous),true);
  const dispatched=pending.readCsaPendingSnapshot(storage,member);
- assert.deepEqual(JSON.parse(dispatched),{version:6,owner:{subject:member},reference:{requestCode:'CSA-PREVIOUS'},submitted:{requestCode:'CSA-EXACT',phase:'submitted'}});
+ assert.deepEqual(JSON.parse(dispatched),{version:7,owner:{subject:member},reference:{requestCode:'CSA-PREVIOUS'},submitted:{requestCode:'CSA-EXACT',phase:'submitted'}});
  assert.deepEqual(pending.resolveCsaSubmittedReference(dispatched,{subject:member}),{requestCode:'CSA-EXACT'});
  assert.equal(pending.resolveCsaSubmittedReference(dispatched,{subject:other}),null);
  assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-OTHER',dispatched),false);
@@ -135,7 +135,7 @@ test("dispatch v5 preserves a previous reference and only exact verified reconci
  const stillSubmitted=pending.readCsaPendingSnapshot(storage,member);
  assert.equal(JSON.parse(stillSubmitted).submitted.requestCode,'CSA-EXACT');
  assert.equal(pending.saveCsaPending(storage,member,{requestCode:'CSA-OPEN'},stillSubmitted,'CSA-EXACT'),true);
- assert.deepEqual(JSON.parse(pending.readCsaPendingSnapshot(storage,member)),{version:4,owner:{subject:member},reference:{requestCode:'CSA-OPEN'}});
+ assert.deepEqual(JSON.parse(pending.readCsaPendingSnapshot(storage,member)),{version:7,owner:{subject:member},reference:{requestCode:'CSA-OPEN'}});
  assert.doesNotMatch(dispatched,/token|phone|email|address|amount|expires/);
 `));
 test("dispatch compare guards never overwrite a newer request or malformed same-owner receipt",()=>runPending(`
@@ -172,13 +172,15 @@ test("C02 preparation read/write/readback failures are independent and never imp
  assert.equal(pending.saveCsaSubmitted(conflict,member,'CSA-001',null,'prepared'),false);
  assert.equal(storage.getItem(scoped),newer);
 `));
-test("C02 exact v6 preparation dispatch rejection and verified cleanup preserve phase and newer owners",()=>runPending(`
+test("C03 exact preparation exposure dispatch rejection and verified cleanup preserve phase and newer owners",()=>runPending(`
  const storage=makeStorage(),scoped=pending.csaPendingStorageKey(member);
  assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',null,'prepared'),true);
  const prepared=storage.getItem(scoped);
  assert.deepEqual(pending.resolveCsaPaymentAttempt(prepared,{subject:member}),{requestCode:'CSA-001',phase:'prepared'});
  assert.equal(pending.resolveCsaPaymentAttempt(prepared,{subject:other}),null);
- assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',prepared,'submitted'),true);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',prepared,'exposed'),true);
+ const exposed=storage.getItem(scoped);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',exposed,'submitted'),true);
  const sent=storage.getItem(scoped);
  assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',sent,'prepared'),false);
  assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',sent,'rejected','csa_payment_quote_identity_mismatch'),true);
@@ -188,7 +190,7 @@ test("C02 exact v6 preparation dispatch rejection and verified cleanup preserve 
  assert.equal(pending.saveCsaPending(storage,member,{requestCode:'CSA-HISTORY'},rejected),true);
  const retained=storage.getItem(scoped);assert.equal(pending.resolveCsaPaymentAttempt(retained,{subject:member}).rejectionCode,'csa_payment_quote_identity_mismatch');
  assert.equal(pending.saveCsaPending(storage,member,{requestCode:'CSA-001'},retained,'CSA-001'),true);
- const verified=storage.getItem(scoped);assert.deepEqual(JSON.parse(verified),{version:4,owner:{subject:member},reference:{requestCode:'CSA-001'}});
+ const verified=storage.getItem(scoped);assert.deepEqual(JSON.parse(verified),{version:7,owner:{subject:member},reference:{requestCode:'CSA-001'}});
  assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-NEWER',verified,'submitted'),true);
  const newer=storage.getItem(scoped);
  assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',sent,'rejected','coupon_invalid'),false);
@@ -202,4 +204,51 @@ test("C02 v3 v4 and v5 remain readable and v5 is always treated as possibly subm
   assert.equal(pending.resolveCsaPaymentAttempt(raw,{subject:member})?.phase??null,version===5?'submitted':null);
   assert.equal(pending.resolveCsaPaymentAttempt(raw,{subject:other}),null);
  }
+`));
+
+// C03 protocol: these helpers are exercised inside real orchestration with native lock boundaries too.
+test("C03 cancellation requires exact undispatched v7 evidence and explicit no-transfer acknowledgement",()=>runPending(`
+ const storage=makeStorage(),scoped=pending.csaPendingStorageKey(member);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',null,'prepared'),true);
+ let raw=storage.getItem(scoped);assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',raw,'exposed'),true);
+ raw=storage.getItem(scoped);assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-001',raw,false),false);
+ assert.equal(pending.cancelCsaPrepared(storage,other,'CSA-001',raw,true),false);
+ assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-OTHER',raw,true),false);
+ assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-001',raw,true),true);
+ const cancelled=storage.getItem(scoped);assert.equal(JSON.parse(cancelled).submitted.phase,'cancelled');
+ assert.equal(pending.resolveCsaSubmittedReference(cancelled,{subject:member}),null);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',cancelled,'exposed'),false);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',cancelled,'prepared'),false);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',raw,'submitted'),false);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-NEW',cancelled,'prepared'),true);
+ const newer=storage.getItem(scoped);assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-001',raw,true),false);assert.equal(storage.getItem(scoped),newer);
+`));
+test("C03 unexposed preparation may be retired, but submitted rejected and legacy exposed records cannot",()=>runPending(`
+ const storage=makeStorage(),scoped=pending.csaPendingStorageKey(member);
+ pending.saveCsaSubmitted(storage,member,'CSA-001',null,'prepared');
+ let raw=storage.getItem(scoped);assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-001',raw,false),true);
+ for(const [version,phase] of [[7,'submitted'],[7,'rejected'],[6,'prepared'],[5,undefined]]){
+  const record=JSON.stringify({version,owner:{subject:member},submitted:{requestCode:'CSA-001',...(phase?{phase}:{}),...(phase==='rejected'?{rejectionCode:'coupon_invalid'}:{})}});storage.setItem(scoped,record);
+  assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-001',record,true),false);assert.equal(storage.getItem(scoped),record);
+ }
+`));
+test("C03 terminal cleanup keeps the v7 protocol fence and exposes write/remove failures",()=>runPending(`
+ const storage=makeStorage(),scoped=pending.csaPendingStorageKey(member);
+ const verified=JSON.stringify({version:7,owner:{subject:member},reference:{requestCode:'CSA-001'}});storage.setItem(scoped,verified);
+ assert.throws(()=>pending.discardCsaPending({...storage,setItem(){throw Error('write denied')}},{subject:member},'CSA-001',verified),/write denied/);
+ assert.equal(storage.getItem(scoped),verified);
+ assert.equal(pending.discardCsaPending(storage,{subject:member},'CSA-001',verified),true);
+ assert.deepEqual(JSON.parse(storage.getItem(scoped)),{version:7,owner:{subject:member}});
+ const legacy=JSON.stringify({version:4,owner:{subject:member},reference:{requestCode:'CSA-001'}});storage.setItem(scoped,legacy);
+ assert.throws(()=>pending.discardCsaPending({...storage,removeItem(){throw Error('remove denied')}},{subject:member},'CSA-001',legacy),/remove denied/);
+ assert.equal(pending.discardCsaPending({...storage,removeItem(){}},{subject:member},'CSA-001',legacy),false);assert.equal(storage.getItem(scoped),legacy);
+`));
+
+test("C03 reconciling other authority never upgrades legacy exposed preparation into cancellable v7 evidence",()=>runPending(`
+ const storage=makeStorage(),scoped=pending.csaPendingStorageKey(member);
+ const legacy=JSON.stringify({version:6,owner:{subject:member},submitted:{requestCode:'CSA-LEGACY',phase:'prepared'}});storage.setItem(scoped,legacy);
+ assert.equal(pending.saveCsaPending(storage,member,{requestCode:'CSA-OTHER'},legacy),true);
+ const raw=storage.getItem(scoped),attempt=pending.resolveCsaPaymentAttempt(raw,{subject:member});
+ assert.equal(attempt.phase,'exposed');assert.equal(attempt.legacy,true);assert.equal(JSON.parse(raw).version,6);
+ assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-LEGACY',raw,true),false);
 `));

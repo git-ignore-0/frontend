@@ -210,7 +210,7 @@ test("late CSA confirmation cannot change its pre-dispatch reference after owner
  const r=csaRuntime();await r.toTerms();r.tree.props.onCreatePayment();r.quoteRequest.resolve(memberQuote);await tick();r.render();
  const confirming=r.tree.props.onConfirm();r.dispose();r.confirmRequest.resolve({...csaConfirmation,recipientPhone:confirmedRecipientPhone});await confirming;
  const dispatched=JSON.parse(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)));
- assert.deepEqual(dispatched,{version:7,owner:{subject:MEMBER_A},submitted:{requestCode:"CSA-A",phase:"submitted"}});
+ assertC04Submitted(dispatched,MEMBER_A,"CSA-A");
  const tree=r.render();assert.equal(tree.props.confirmation,undefined);
 });
 
@@ -228,7 +228,7 @@ test("member confirmation stores only an owner reference and renders verified re
  r.confirmRequest.resolve({...csaConfirmation,recipientPhone:confirmedRecipientPhone});await confirming;
  r.dispose();
  const stored=JSON.parse(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)));
- assert.deepEqual(stored,{version:7,owner:{subject:MEMBER_A},submitted:{requestCode:"CSA-A",phase:"submitted"}});
+ assertC04Submitted(stored,MEMBER_A,"CSA-A");
  const reloaded=csaRuntime(undefined,r.localValues,{pendingValue:csaConfirmation});
  reloaded.context.data.profile={...reloaded.context.data.profile,email:"added@example.test"};
  reloaded.context.data.shippingAddress={...shippingAddress,phone:"+84933333333"};
@@ -253,7 +253,7 @@ test("member confirmation without a recipient phone still saves an owner-only pe
  const confirming=r.render().props.onConfirm();
  r.confirmRequest.resolve(csaConfirmation);await confirming;
  assert.equal(r.render().props.confirmation.requestCode,"CSA-A");
- assert.deepEqual(JSON.parse(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A))),{version:7,owner:{subject:MEMBER_A},submitted:{requestCode:"CSA-A",phase:"submitted"}});
+ assertC04Submitted(JSON.parse(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A))),MEMBER_A,"CSA-A");
  r.dispose();
 });
 
@@ -307,7 +307,7 @@ test("two members can confirm and later recover their own CSA orders on the same
   const buyer=csaRuntime(undefined,localValues,{subject,pendingValue:{...csaConfirmation,requestCode}});
   buyer.render();buyer.flush();await tick();
   assert.equal(buyer.render().props.confirmation.requestCode,requestCode);
-  assert.deepEqual(JSON.parse(localValues.get(pendingStorage.csaPendingStorageKey(subject))),{version:7,owner:{subject},submitted:{requestCode,phase:"submitted"}});
+  assertC04Submitted(JSON.parse(localValues.get(pendingStorage.csaPendingStorageKey(subject))),subject,requestCode);
   buyer.dispose();
  }
 });
@@ -888,7 +888,7 @@ test('new authoritative pending recovery supersedes in-memory confirmation but a
   await r.toTerms();r.tree.props.onCreatePayment();r.quoteRequest.resolve(memberQuote);await tick();
   const first=r.render().props.onConfirm();r.confirmRequest.resolve(csaConfirmation);await first;r.render();
   assert.equal(r.tree.props.confirmation.requestCode,'CSA-A');
-  r.pending.ready=false;r.pending.error=true;r.render();assert.equal(typeof r.tree.props.onRetry,'function');assert.equal(r.tree.props.onDismiss,undefined);assert.equal(r.quoteInputs.length,1);
+  r.pending.ready=false;r.pending.error=true;r.render();assert.equal(typeof r.tree.props.onRetrySync,'function');const retries=r.pendingRetries;r.tree.props.onRetrySync();assert.equal(r.pendingRetries,retries+1);assert.equal(r.tree.props.onDismiss,undefined);assert.equal(r.quoteInputs.length,1);
   r.pending.ready=true;r.pending.error=false;r.pending.value={...csaConfirmation,requestCode:'CSA-NEW'};r.pending.readId={};await settleCsa(r);
   assert.equal(r.tree.props.confirmation.requestCode,'CSA-NEW');assert.equal(r.quoteInputs.length,1);
  }finally{r.dispose()}
@@ -941,7 +941,7 @@ for(const history of ['Back','Forward']){
    const actions=await c01Payment(r),confirmation=actions.confirm();
    assert.equal(r.confirmInputs.length,1);
    const raw=r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A));
-   assert.deepEqual(JSON.parse(raw),{version:7,owner:{subject:MEMBER_A},submitted:{requestCode:'CSA-A',phase:'submitted'}});
+   assertC04Submitted(JSON.parse(raw),MEMBER_A,'CSA-A');
    await settleCsa(r);r.popState(`?package=${history==='Back'?PACKAGE_B:PACKAGE_A}&page=1`);await settleCsa(r);
    assert.ok(r.recoveryCalls.includes('CSA-A'));assert.equal(r.tree.props.onConfirm,undefined);
    actions.create();await actions.confirm();assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,1);
@@ -1421,8 +1421,8 @@ for(const failure of ['remove','write']){
    r.context.data.csa.upcoming=[{kind:'purchase_request',requestCode:'CSA-A'}];await settleCsa(r);
    if(failure==='remove')r.window.localStorage.removeItem=()=>{throw Error('remove denied')};
    else r.window.localStorage.setItem=()=>{throw Error('write denied')};
-   r.tree.props.onDismiss();await settleCsa(r);assert.equal(r.tree.props.confirmation.status,'approved');assert.equal(r.tree.props.error,'csa.recoveryActionFailed');assert.equal(typeof r.tree.props.onDismiss,'function');
-   Object.assign(r.window.localStorage,original);r.tree.props.onDismiss();await settleCsa(r);assert.ok(nodes(r.tree).find(node=>node.props?.packages));assert.equal(r.confirmInputs.length,0);
+   r.tree.props.onDismiss();await settleCsa(r);assert.equal(r.tree.props.confirmation.status,'approved');assert.equal(r.tree.props.error,'csa.recoveryActionFailed');assert.equal(typeof r.tree.props.onRetrySync,'function');
+   Object.assign(r.window.localStorage,original);r.tree.props.onRetrySync();await settleCsa(r);assert.equal(typeof r.tree.props.onDismiss,'function');r.tree.props.onDismiss();await settleCsa(r);assert.ok(nodes(r.tree).find(node=>node.props?.packages));assert.equal(r.confirmInputs.length,0);
   }finally{r.dispose()}
  });
 }
@@ -1505,4 +1505,153 @@ test('C03 current storage snapshot hides an exposed panel immediately when anoth
   r.render();assert.equal(r.tree.props.quote,undefined);assert.equal(r.tree.props.onConfirm,undefined);
   await actions.confirm();await settleCsa(r);assert.equal(r.confirmInputs.length,0);assert.equal(c02Stored(r).submitted.phase,'submitted');
  }finally{r.dispose()}
+});
+
+// C04: these interactions use the real recovery hook/storage with mocked events and native locks.
+// They do not establish actual browser scheduling, compatibility or Backend transaction behavior.
+function assertC04Submitted(value,subject,requestCode){
+ assert.match(value.submitted.operationId,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+ assert.deepEqual(value,{version:7,owner:{subject},submitted:{requestCode,phase:'submitted',operationId:value.submitted.operationId}});
+}
+async function c04FailedReservation(r,readNumber){
+ const actions=await c01Payment(r),storage=r.window.localStorage,original={...storage};let written=false,reads=0;
+ storage.setItem=(key,value)=>{original.setItem(key,value);if(JSON.parse(value).submitted?.phase==='submitted')written=true};
+ storage.getItem=key=>{if(written&&++reads===readNumber)throw Error('readback unavailable');return original.getItem(key)};
+ await actions.confirm();Object.assign(storage,original);await settleCsa(r);
+ assert.equal(r.confirmInputs.length,0);assert.equal(c02Stored(r).submitted.phase,'submitted');
+ assert.equal(c03Recovery(r).undispatched,true);assert.equal(typeof c03Recovery(r).onRetry,'function');
+ return {actions,raw:r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A))};
+}
+for(const readNumber of [1,2]){
+ test(`C04 submitted write then validation read ${readNumber} fails: exact live retry restores original exposure only`,async()=>{
+  const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+  try{
+   await c04FailedReservation(r,readNumber);const retry=c03Recovery(r).onRetry;retry();retry();await settleCsa(r);
+   assert.equal(c02Stored(r).submitted.phase,'exposed');assert.equal(r.tree.props.quote.quoteToken,'A');assert.equal(r.tree.props.quote.requestCode,'CSA-A');
+   assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
+   // Existing exact exposed/no-transfer cancellation is still required after restoring the reservation.
+   const cancel=c03Recovery(r);assert.equal(cancel.cancellationExposed,true);cancel.onCancel(true);await settleCsa(r);
+   assert.equal(c02Stored(r).submitted.phase,'cancelled');assert.equal(r.confirmInputs.length,0);
+  }finally{r.dispose()}
+ });
+}
+for(const conflict of ['newer reference','other tab same code','owner binding']){
+ test(`C04 live pre-dispatch retry preserves ${conflict}`,async()=>{
+  const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+  try{
+   const {raw}=await c04FailedReservation(r,1),captured=c03Recovery(r).onRetry;
+   let newer=raw;
+   if(conflict==='owner binding')r.auth.session={subject:MEMBER_A,binding:'new-login'};
+   else {const value=JSON.parse(raw);if(conflict==='newer reference')value.reference={requestCode:'CSA-NEWER'};else value.submitted.operationId=MEMBER_B;newer=JSON.stringify(value);r.localValues.set(pendingStorage.csaPendingStorageKey(MEMBER_A),newer)}
+   r.render();r.flush();captured();await settleCsa(r);
+   assert.equal(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)),newer);assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
+  }finally{r.dispose()}
+ });
+}
+test('C04 reload loses never-invoked proof and cannot restore durable submitted evidence',async()=>{
+ const values=new Map(),r=csaRuntime(defaultCsaVoucher,values,{realRecovery:true});
+ try{
+  const {raw}=await c04FailedReservation(r,2);r.dispose();
+  const reload=csaRuntime(defaultCsaVoucher,values,{realRecovery:true});
+  try{await settleCsa(reload);assert.equal(c03Recovery(reload).undispatched,false);c03Recovery(reload).onRetry();await settleCsa(reload);assert.equal(values.get(pendingStorage.csaPendingStorageKey(MEMBER_A)),raw);assert.equal(reload.confirmInputs.length,0);assert.equal(reload.quoteInputs.length,0);assert.equal(c03Recovery(reload).onCancel,undefined)}finally{reload.dispose()}
+ }finally{r.dispose()}
+});
+test('C04 genuinely dispatched network ambiguity cannot use the never-invoked restore path',async()=>{
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+ try{
+  const actions=await c01Payment(r),flight=actions.confirm();assert.equal(r.confirmInputs.length,1);
+  r.confirmRequest.reject(Error('lost response'));await flight;await settleCsa(r);
+  const raw=r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A));assert.equal(c03Recovery(r).undispatched,false);assert.equal(c03Recovery(r).onCancel,undefined);
+  c03Recovery(r).onRetry();await settleCsa(r);assert.equal(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)),raw);assert.equal(r.confirmInputs.length,1);
+ }finally{r.dispose()}
+});
+for(const failure of ['overview','lookup']){
+ test(`C04 confirmed result keeps sync error and working retry after ${failure} failure`,async()=>{
+  let failed=false;
+  const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true,recovery:{overview:async()=>{if(failed&&failure==='overview')throw Error('offline');return {active:null,upcoming:[]}},lookup:async code=>{if(failed&&failure==='lookup')throw Error('offline');return failed?null:{...csaConfirmation,requestCode:code,status:'approved'}}}});
+  try{
+   // Preparation must see absence; only confirmation establishes this terminal result.
+   r.recovery.lookup=async()=>null;const actions=await c01Payment(r),flight=actions.confirm();
+   failed=true;r.recovery.lookup=async()=>{throw Error('offline')};r.confirmRequest.resolve({...csaConfirmation,status:'approved'});await flight;await settleCsa(r);
+   assert.equal(r.tree.props.confirmation.status,'approved');assert.equal(typeof r.tree.props.onRetrySync,'function');assert.equal(r.tree.props.onDismiss,undefined);assert.equal(r.tree.props.onCreatePayment,undefined);actions.create();assert.equal(r.quoteInputs.length,1);
+   assert.equal(c03Recovery(r).requestCodes?.includes('CSA-A')??false,false);
+   failed=false;r.recovery.lookup=async code=>({...csaConfirmation,requestCode:code,status:'approved'});const reads=r.recoveryCalls.length;r.tree.props.onRetrySync();await settleCsa(r);
+   assert.ok(r.recoveryCalls.length>reads);assert.equal(r.tree.props.confirmation.requestCode,'CSA-A');assert.equal(r.tree.props.onRetrySync,undefined);assert.equal(typeof r.tree.props.onDismiss,'function');assert.equal(r.quoteInputs.length,1);
+  }finally{r.dispose()}
+ });
+}
+for(const status of ['payment_confirmed','approved']){
+ test(`C04 partial exact recovery keeps known ${status}, independent unknown code and sync retry`,async()=>{
+  const values=new Map([[pendingStorage.csaPendingStorageKey(MEMBER_A),JSON.stringify({version:7,owner:{subject:MEMBER_A},reference:{requestCode:'CSA-A'},submitted:{requestCode:'CSA-B',phase:'submitted'}})]]);
+  let failing=true;const r=csaRuntime(defaultCsaVoucher,values,{realRecovery:true,recovery:{lookup:async code=>{if(code==='CSA-B'&&failing)throw Error('offline B');return {...csaConfirmation,requestCode:code,status:code==='CSA-A'?status:'approved'}}}});
+  try{
+   r.context.data.csa.upcoming=[{kind:'purchase_request',requestCode:'CSA-A'}];r.recovery.upcoming=r.context.data.csa.upcoming;
+   await settleCsa(r);assert.equal(r.tree.props.confirmation.requestCode,'CSA-A');assert.equal(typeof r.tree.props.onRetrySync,'function');assert.equal(r.tree.props.onDismiss,undefined);assert.equal(r.tree.props.onCreatePayment,undefined);
+   assert.deepEqual([...c03Recovery(r).requestCodes],['CSA-B']);
+   failing=false;r.tree.props.onRetrySync();await settleCsa(r);assert.equal(r.tree.props.confirmation.requestCode,status==='payment_confirmed'?'CSA-A':'CSA-B');assert.equal(r.tree.props.onRetrySync,undefined);assert.equal(r.quoteInputs.length,0);
+   if(status==='payment_confirmed')assert.equal(r.tree.props.onDismiss,undefined);
+  }finally{r.dispose()}
+ });
+}
+async function c04RetryPreparation(){
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+ await c01Payment(r,memberQuote,()=>{r.recovery.error=Error('offline')});
+ const retry=c03Recovery(r).onRetry;r.recovery.error=null;return {r,retry};
+}
+test('C04 preparation retry is locally single-flight while its fresh exact lookup is deferred',async()=>{
+ const {r,retry}=await c04RetryPreparation(),lookup=deferred();r.recovery.lookup=async()=>lookup.promise;
+ try{
+  const reads=r.recoveryCalls.length;retry();retry();retry();await tick();r.render();r.flush();
+  assert.equal(r.recoveryCalls.slice(reads).filter(value=>value==='overview').length,1);assert.equal(r.recoveryCalls.slice(reads).filter(value=>value==='CSA-A').length,1);
+  assert.equal(r.tree.props.onConfirm,undefined);assert.equal(r.confirmInputs.length,0);
+  lookup.resolve(null);await settleCsa(r);assert.equal(r.tree.props.quote.quoteToken,'A');assert.equal(r.tree.props.busy,false);assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,0);
+ }finally{lookup.resolve(null);r.dispose()}
+});
+test('C04 preparation lock contention leaves retry available without mutating durable evidence',async()=>{
+ const {r,retry}=await c04RetryPreparation(),locks=r.window.navigator.locks;
+ try{
+  const reads=r.recoveryCalls.length;locks.held.add(`nfv:csa-attempt:${MEMBER_A}`);retry();retry();await settleCsa(r);
+  assert.equal(c03Recovery(r).busy,false);assert.equal(r.localValues.size,0);assert.equal(r.recoveryCalls.slice(reads).filter(value=>value==='CSA-A').length,0);
+  locks.held.clear();c03Recovery(r).onRetry();await settleCsa(r);assert.equal(r.tree.props.quote.quoteToken,'A');assert.equal(r.confirmInputs.length,0);
+ }finally{locks.held.clear();r.dispose()}
+});
+for(const direction of ['Back','Forward']){
+ test(`C04 ${direction} retires preparation; its late completion cannot clear a newer quote generation`,async()=>{
+  const {r,retry}=await c04RetryPreparation(),lookup=deferred();r.recovery.lookup=async()=>lookup.promise;
+  try{
+   retry();await tick();r.render();r.flush();r.popState(`?package=${direction==='Back'?PACKAGE_B:PACKAGE_A}&page=1`);await settleCsa(r);
+   // Generated-only retirement does not touch storage, even while the old owner lock is held.
+   const retired=c03Recovery(r);assert.equal(retired.busy,false);assert.equal(typeof retired.onCancel,'function');retired.onCancel(false);await settleCsa(r);
+   assert.equal(typeof r.tree.props.onRetryAddress,'function');r.tree.props.onContinue();await settleCsa(r);assert.equal(typeof r.tree.props.onCreatePayment,'function');
+   r.tree.props.onCreatePayment();r.render();r.flush();assert.equal(r.tree.props.busy,true);assert.equal(r.quoteInputs.length,2);
+   lookup.resolve(null);await settleCsa(r);assert.equal(r.tree.props.busy,true);assert.equal(typeof r.tree.props.onCreatePayment,'function');assert.equal(r.tree.props.quote,undefined);assert.equal(r.localValues.size,0);
+   r.recovery.lookup=async()=>null;r.nextQuoteRequest.resolve({...memberQuote,requestCode:'CSA-NEW',quoteToken:'NEW'});await settleCsa(r);
+   assert.equal(r.tree.props.quote.quoteToken,'NEW');assert.equal(r.tree.props.busy,false);assert.equal(c02Stored(r).submitted.requestCode,'CSA-NEW');assert.equal(r.confirmInputs.length,0);
+  }finally{lookup.resolve(null);r.dispose()}
+ });
+}
+test('C04 busy recovery omits its local retry action; known status sync failure uses generic error copy',()=>{
+ const view=module('src/screens/account-csa/AccountCsaPackageSelection.tsx',name=>name==='react'?{useState:value=>[value,()=>{}]}:name==='react/jsx-runtime'?jsx:name==='@/components/UI'?{Section:'Section',DataState:'DataState',Button:'Button',ActionLink:'ActionLink'}:name==='@/data/account-copy'?{copyText:(_locale,key)=>key}:{});
+ let retries=0;const recovery=view.AccountCsaRecoveryStep({locale:'vi',requestCodes:['CSA-A'],busy:true,onRetry:()=>retries++});assert.equal(nodes(recovery).find(node=>node.type==='DataState').props.action,undefined);
+ const known=view.AccountCsaPendingStep({locale:'vi',confirmation:csaConfirmation,onRetrySync:()=>retries++});const sync=nodes(known).find(node=>node.type==='DataState');assert.equal(sync.props.description,'state.failedDesc');sync.props.action.onClick();assert.equal(retries,1);
+});
+
+test('C04 captured never-invoked retry fresh-checks actual open authority under the owner lock',async()=>{
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+ try{
+  const {raw}=await c04FailedReservation(r,1),retry=c03Recovery(r).onRetry,locks=r.window.navigator.locks;
+  r.recovery.overview=async()=>{assert.equal(locks.held.has(`nfv:csa-attempt:${MEMBER_A}`),true);return {active:null,upcoming:[{kind:'purchase_request',requestCode:'CSA-OPEN'}]}};
+  r.recovery.lookup=async code=>code==='CSA-OPEN'?{...csaConfirmation,requestCode:code}:null;
+  retry();await tick();r.recovery.overview=async()=>({active:null,upcoming:[{kind:'purchase_request',requestCode:'CSA-OPEN'}]});await settleCsa(r);
+  assert.equal(c02Stored(r).submitted.phase,'submitted');assert.equal(c02Stored(r).submitted.operationId,JSON.parse(raw).submitted.operationId);
+  assert.equal(r.tree.props.confirmation.requestCode,'CSA-OPEN');assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
+ }finally{r.dispose()}
+});
+test('C04 live reservation repair keeps owner-lock contention conservative and remains retryable',async()=>{
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+ try{
+  const {raw}=await c04FailedReservation(r,2),locks=r.window.navigator.locks;locks.held.add(`nfv:csa-attempt:${MEMBER_A}`);
+  c03Recovery(r).onRetry();await settleCsa(r);assert.equal(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)),raw);assert.equal(c03Recovery(r).busy,false);
+  locks.held.clear();c03Recovery(r).onRetry();await settleCsa(r);assert.equal(c02Stored(r).submitted.phase,'exposed');assert.equal(r.confirmInputs.length,0);
+ }finally{r.window.navigator.locks.held.clear();r.dispose()}
 });

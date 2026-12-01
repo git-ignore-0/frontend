@@ -252,3 +252,34 @@ test("C03 reconciling other authority never upgrades legacy exposed preparation 
  assert.equal(attempt.phase,'exposed');assert.equal(attempt.legacy,true);assert.equal(JSON.parse(raw).version,6);
  assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-LEGACY',raw,true),false);
 `));
+
+
+test("C04 operation identity is minimal v7 metadata and survives independent reference reconciliation",()=>runPending(`
+ const storage=makeStorage(),scoped=pending.csaPendingStorageKey(member),operationId='33333333-3333-4333-8333-333333333333';
+ pending.saveCsaSubmitted(storage,member,'CSA-001',null,'prepared');
+ pending.saveCsaSubmitted(storage,member,'CSA-001',storage.getItem(scoped),'exposed');
+ const exposed=storage.getItem(scoped),expected=pending.csaSubmissionSnapshot(member,'CSA-001',exposed,operationId);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',exposed,'submitted',undefined,operationId),true);
+ assert.equal(storage.getItem(scoped),expected);
+ assert.deepEqual(JSON.parse(expected),{version:7,owner:{subject:member},submitted:{requestCode:'CSA-001',phase:'submitted',operationId}});
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',expected,'exposed'),false);
+ assert.equal(pending.saveCsaSubmitted(storage,member,'CSA-001',expected,'submitted',undefined,other),false);
+ assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-001',expected,true),false);
+ assert.equal(pending.saveCsaPending(storage,member,{requestCode:'CSA-OTHER'},expected),true);
+ const newer=storage.getItem(scoped);assert.equal(pending.resolveCsaPaymentAttempt(newer,{subject:member}).operationId,operationId);
+ assert.equal(pending.restoreCsaUndispatched(storage,member,'CSA-001',operationId,exposed,expected),false);assert.equal(storage.getItem(scoped),newer);
+ assert.doesNotMatch(newer,/phone|email|amount|token|quoteToken|accountNumber/);
+`));
+test("C04 exact restore helper requires matching owner, operation, exposure and unchanged actual snapshot",()=>runPending(`
+ const storage=makeStorage(),scoped=pending.csaPendingStorageKey(member),operationId='33333333-3333-4333-8333-333333333333';
+ pending.saveCsaSubmitted(storage,member,'CSA-001',null,'prepared');
+ pending.saveCsaSubmitted(storage,member,'CSA-001',storage.getItem(scoped),'exposed');
+ const exposed=storage.getItem(scoped),expected=pending.csaSubmissionSnapshot(member,'CSA-001',exposed,operationId);
+ storage.setItem(scoped,expected);
+ assert.equal(pending.restoreCsaUndispatched(storage,member,'CSA-001',other,exposed,expected),false);assert.equal(storage.getItem(scoped),expected);
+ assert.throws(()=>pending.restoreCsaUndispatched(storage,other,'CSA-001',operationId,exposed,expected),/payment_reference_conflict/);
+ assert.throws(()=>pending.restoreCsaUndispatched(storage,member,'CSA-OTHER',operationId,exposed,expected),/payment_reference_conflict/);
+ assert.equal(pending.restoreCsaUndispatched(storage,member,'CSA-001',operationId,exposed,expected),true);assert.equal(storage.getItem(scoped),exposed);
+ assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-001',exposed,false),false);
+ assert.equal(pending.cancelCsaPrepared(storage,member,'CSA-001',exposed,true),true);
+`));

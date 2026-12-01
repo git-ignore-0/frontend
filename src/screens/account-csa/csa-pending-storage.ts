@@ -4,7 +4,7 @@ type PendingMember={subject:string};
 type StorageLike=Pick<Storage,"getItem"|"setItem"|"removeItem">;
 type PendingStores={localStorage:StorageLike;sessionStorage:StorageLike};
 type CsaPendingReference={requestCode:string};
-export type CsaAttemptReference={requestCode:string;phase:"prepared"|"exposed"|"submitted"|"rejected"|"cancelled";rejectionCode?:string;legacy?:boolean};
+export type CsaAttemptReference={requestCode:string;phase:"prepared"|"exposed"|"submitted"|"rejected"|"cancelled";rejectionCode?:string;operationId?:string;legacy?:boolean};
 const subjectPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const requestPattern=/^[a-z0-9-]{1,20}$/i;
 const rejectionPattern=/^c(?:sa_|oupon_)[a-z_]{1,60}$/;
@@ -22,7 +22,7 @@ export function readCsaPendingSnapshot(storage:StorageLike,subject:string):strin
   if(!subjectPattern.test(subject))return null;
   return storage.getItem(csaPendingStorageKey(subject))??storage.getItem(CSA_PENDING_STORAGE_KEY);
 }
-function readEnvelope(raw:string|null):{version:number;owner:{subject?:unknown;email?:unknown};reference?:{requestCode?:unknown};submitted?:{requestCode?:unknown;phase?:unknown;rejectionCode?:unknown}}|null{
+function readEnvelope(raw:string|null):{version:number;owner:{subject?:unknown;email?:unknown};reference?:{requestCode?:unknown};submitted?:{requestCode?:unknown;phase?:unknown;rejectionCode?:unknown;operationId?:unknown}}|null{
   if(!raw)return null;
   try{const value=JSON.parse(raw);return value&&typeof value==="object"&&value.owner&&typeof value.owner==="object"?value:null;}catch{return null;}
 }
@@ -40,9 +40,10 @@ export function resolveCsaPaymentAttempt(raw:string|null,owner:PendingMember):Cs
   if(!stored||![5,6,7].includes(stored.version)||stored.version===7&&!Object.hasOwn(stored,"submitted"))return null;
   const value=reference(stored.submitted),phase=stored.version===5?"submitted":stored.version===6&&stored.submitted?.phase==="prepared"?"exposed":stored.submitted?.phase;
   if(!value||!["prepared","exposed","submitted","rejected","cancelled"].includes(String(phase)))throw Error("invalid_submitted_reference");
-  const code=stored.submitted?.rejectionCode;
+  const code=stored.submitted?.rejectionCode,operationId=stored.submitted?.operationId;
+  if(operationId!==undefined&&(stored.version!==7||typeof operationId!=="string"||!subjectPattern.test(operationId)))throw Error("invalid_submitted_operation");
   if(phase==="rejected"&&(typeof code!=="string"||!rejectionPattern.test(code)))throw Error("invalid_rejected_reference");
-  return {...value,phase:phase as CsaAttemptReference["phase"],...(phase==="rejected"?{rejectionCode:code as string}:{}),...(stored.version<7?{legacy:true}:{})};
+  return {...value,phase:phase as CsaAttemptReference["phase"],...(phase==="rejected"?{rejectionCode:code as string}:{}),...(operationId?{operationId:operationId as string}:{}),...(stored.version<7?{legacy:true}:{})};
 }
 export function resolveCsaSubmittedReference(raw:string|null,owner:PendingMember):CsaPendingReference|null{
   const value=resolveCsaPaymentAttempt(raw,owner);return value&&value.phase!=="cancelled"?{requestCode:value.requestCode}:null;
@@ -61,17 +62,31 @@ function writeOwned(storage:StorageLike,subject:string,expected:string|null,next
   return storage.getItem(csaPendingStorageKey(subject))===next;
 }
 /** All financial callers hold the native owner lock; compare/readback also detect noncooperating writes. */
-export function saveCsaSubmitted(storage:StorageLike,subject:string,requestCode:string,expectedSnapshot:string|null,phase:Exclude<CsaAttemptReference["phase"],"cancelled">="submitted",rejectionCode?:string):boolean{
-  if(!subjectPattern.test(subject)||!requestPattern.test(requestCode))return false;
+export function saveCsaSubmitted(storage:StorageLike,subject:string,requestCode:string,expectedSnapshot:string|null,phase:Exclude<CsaAttemptReference["phase"],"cancelled">="submitted",rejectionCode?:string,operationId?:string):boolean{
+  if(!subjectPattern.test(subject)||!requestPattern.test(requestCode)||operationId!==undefined&&!subjectPattern.test(operationId))return false;
   let old:CsaAttemptReference|null;
   try{old=resolveCsaPaymentAttempt(expectedSnapshot,{subject});}catch{return false;}
   if(old){
     if(old.requestCode!==requestCode){if(old.phase!=="cancelled"||phase!=="prepared")return false;}
     else if(old.phase==="cancelled"||old.phase==="submitted"&&phase!=="submitted"&&phase!=="rejected"||old.phase==="rejected"&&phase!=="rejected"||old.phase==="exposed"&&phase==="prepared"||old.phase==="prepared"&&phase==="submitted")return false;
   }
+  if(old?.phase==="submitted"&&operationId!==undefined&&operationId!==old.operationId)return false;
   if(phase==="rejected"&&(!old||old.phase!=="submitted"||!rejectionCode||!rejectionPattern.test(rejectionCode)))return false;
   const previous=resolveCsaPendingMemberReference(expectedSnapshot,{subject});
-  return writeOwned(storage,subject,expectedSnapshot,JSON.stringify({version:7,owner:{subject},...(previous?{reference:previous}:{}),submitted:{requestCode,phase,...(phase==="rejected"?{rejectionCode}:{})}}));
+  return writeOwned(storage,subject,expectedSnapshot,JSON.stringify({version:7,owner:{subject},...(previous?{reference:previous}:{}),submitted:{requestCode,phase,...(phase==="rejected"?{rejectionCode}:{}),...((operationId??old?.operationId)?{operationId:operationId??old?.operationId}:{})}}));
+}
+/** A live document records this exact reservation before any write or HTTP invocation. */
+export function csaSubmissionSnapshot(subject:string,requestCode:string,previousSnapshot:string|null,operationId:string):string{
+  const old=resolveCsaPaymentAttempt(previousSnapshot,{subject});
+  if(!subjectPattern.test(subject)||!subjectPattern.test(operationId)||!old||old.legacy||old.requestCode!==requestCode||old.phase!=="exposed")throw Error("payment_reference_conflict");
+  const previous=resolveCsaPendingMemberReference(previousSnapshot,{subject});
+  return JSON.stringify({version:7,owner:{subject},...(previous?{reference:previous}:{}),submitted:{requestCode,phase:"submitted",operationId}});
+}
+/** Caller must hold the owner lock and prove in memory that this operation never invoked HTTP.
+ * Storage alone never authorizes this exception to the submitted phase fence. */
+export function restoreCsaUndispatched(storage:StorageLike,subject:string,requestCode:string,operationId:string,previousSnapshot:string,expectedSnapshot:string):boolean{
+  if(csaSubmissionSnapshot(subject,requestCode,previousSnapshot,operationId)!==expectedSnapshot)return false;
+  return writeOwned(storage,subject,expectedSnapshot,previousSnapshot);
 }
 /** Customer acknowledgement only authorizes abandoning an undispatched v7 quote; it is not bank proof. */
 export function cancelCsaPrepared(storage:StorageLike,subject:string,requestCode:string,expectedSnapshot:string|null,noTransfer:boolean):boolean{
@@ -87,7 +102,7 @@ export function saveCsaPending(storage:StorageLike,subject:string,value:CsaPendi
   if(expectedSnapshot!==undefined?raw!==expectedSnapshot:raw!==null&&resolveCsaPendingMemberReference(raw,{subject})?.requestCode!==value.requestCode)return false;
   const submitted=resolveCsaPaymentAttempt(raw,{subject}),retain=submitted&&submitted.requestCode!==resolvedSubmittedCode?submitted:retainedMemory??null;
   const version=retain?.legacy?6:ownedEnvelope(raw,{subject})?.version===7||retain?7:4;
-  const saved=writeOwned(storage,subject,raw,JSON.stringify({version,owner:{subject},reference:{requestCode:value.requestCode},...(retain?{submitted:{requestCode:retain.requestCode,phase:retain.legacy&&retain.phase==="exposed"?"prepared":retain.phase,...(retain.rejectionCode?{rejectionCode:retain.rejectionCode}:{})}}:{})}));
+  const saved=writeOwned(storage,subject,raw,JSON.stringify({version,owner:{subject},reference:{requestCode:value.requestCode},...(retain?{submitted:{requestCode:retain.requestCode,phase:retain.legacy&&retain.phase==="exposed"?"prepared":retain.phase,...(retain.rejectionCode?{rejectionCode:retain.rejectionCode}:{}),...(retain.operationId?{operationId:retain.operationId}:{})}}:{})}));
   if(!saved)return false;
   const legacy=storage.getItem(CSA_PENDING_STORAGE_KEY);
   if(legacy===raw&&resolveCsaPendingMemberReference(legacy,{subject})?.requestCode===value.requestCode&&storage.getItem(CSA_PENDING_STORAGE_KEY)===legacy)storage.removeItem(CSA_PENDING_STORAGE_KEY);

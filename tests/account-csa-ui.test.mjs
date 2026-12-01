@@ -202,11 +202,12 @@ test("missing-phone review retains the selected package when returning to Choose
 test("exact-subject CSA references recover through the owned API independently of changed contact fields",async t=>{
  const previousPackages=hookState;t.after(()=>{hookState=previousPackages;});
  hookState={status:"ready",page:{data:[packageRow("p")]},retry:()=>{}};
+ const shippingAddress={name:"Member",phone:"+84911111111",provinceCode:"66",wardCode:"22015",city:"Đắk Lắk",ward:"Tuy Hoà",detail:"12 Main Street",isSupported:true,updatedAt:"2026-11-21T01:23:45+00:00",shippingAddressVersion:"b".repeat(64)};
  for(const [version,subject,owned] of [[3,MEMBER_A,true],[4,MEMBER_A,true],[4,MEMBER_A,false],[3,MEMBER_B,true],[1,MEMBER_A,true],[2,MEMBER_A,true]]){
   const values=new Map([[pendingStorage.csaPendingStorageKey(MEMBER_A),JSON.stringify({version,owner:{subject,email:"old@example.test"},reference:{requestCode:"CSA-001"}})]]);
   const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
   const browser={navigator:{locks:csaTestLocks()},addEventListener(){},removeEventListener(){},localStorage:storage,sessionStorage:storage,location:{pathname:"/csa/purchase/vi",search:"",assign(){}},history:{state:null,replaceState(){}}};
-  const context={accountSessionKey:MEMBER_A,ui:{locale:"vi",accountFetchState:{address:"ready"}},data:{profile:{name:"Member",phone:"0911111111",email:"new@example.test"},shippingAddress:{phone:"+84911111111"}},refreshResource:async()=>{}};
+  const context={accountSessionKey:MEMBER_A,ui:{locale:"vi",accountFetchState:{address:"ready"}},data:{profile:{name:"Member",phone:"0911111111",email:"new@example.test"},shippingAddress},refreshResource:async()=>{}};
   const status={reference_code:"CSA-001",status:"payment_confirmed",package_snapshot:{name:"Recovered package"},duration_months:6,amount:"3000000",initial_payment_amount:"500000",expires_at:"2099-11-01T00:00:00Z"};
   const calls=[];
   const accountApi=runModule("src/account/account-api.ts",id=>id==="./bff-path.ts"?runModule("src/account/bff-path.ts",()=>({})):runModule("src/auth/public-session-context.ts",()=>({})),{Headers,fetch:async(path,init)=>{

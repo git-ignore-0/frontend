@@ -556,13 +556,22 @@ test('a retired member page stays behind sign-in while a fresh guest can still c
 });
 
 test('CSA Core profile action retains exact selection/page and storage failure does not navigate',async()=>{
- const r=continuedCsa();r.context.data.shippingAddress={...shippingAddress,phone:''};
+ const r=continuedCsa();
+ r.context.data.profile={...r.context.data.profile,name:shippingAddress.name,phone:''};
+ r.context.data.shippingAddress={...shippingAddress,phone:''};
  try{
   await settleCsa(r);r.tree.props.onEditProfile();
   const authUrl=new URL(r.navigations.at(-1),'https://site.test');assert.equal(authUrl.pathname,'/api/auth/account');
   const target=new URL(authUrl.searchParams.get('returnTo'),'https://site.test');assert.equal(target.searchParams.get('package'),cPackage);assert.equal(target.searchParams.get('page'),'3');assert.ok(target.searchParams.get('resume'));
+  r.context.data.profile={...r.context.data.profile,phone:shippingAddress.phone};
+  r.context.data.shippingAddress={...shippingAddress,isSupported:false};
+  await settleCsa(r);
+  r.tree.props.onEditAddress();await settleCsa(r);
+  const dialog=nodes(r.rawTree).find(node=>node.type==='ShippingAddressRequiredDialog');assert.ok(dialog);
   const before=r.navigations.length;r.window.sessionStorage.setItem=()=>{throw Error('blocked storage')};
-  r.tree.props.onEditAddress();r.render();nodes(r.rawTree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();r.render();assert.equal(r.navigations.length,before);assert.match(r.tree.props.error,/Không thể giữ các lựa chọn/);
+  dialog.props.onEditAddress();await settleCsa(r);
+  assert.equal(r.navigations.length,before);assert.match(r.tree.props.error,/Không thể giữ các lựa chọn/);
+  assert.equal(r.quoteInputs.length,0);assert.equal(r.confirmInputs.length,0);
  }finally{r.dispose()}
 });
 
@@ -629,18 +638,25 @@ test('CSA member resume guest and expired states block both captured quote and c
 
 test('CSA BFCache return and second address edit keep the latest intent and changed selection',async()=>{
  const r=continuedCsa();
+ r.context.data.profile={...r.context.data.profile,name:shippingAddress.name,phone:shippingAddress.phone};
+ r.context.data.shippingAddress={...shippingAddress,isSupported:false};
+ const dialog=()=>nodes(r.rawTree).find(node=>node.type==='ShippingAddressRequiredDialog');
  try{
-  await settleCsa(r);r.tree.props.onEditAddress();r.render();nodes(r.rawTree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();
+  await settleCsa(r);r.tree.props.onEditAddress();await settleCsa(r);
+  const firstDialog=dialog();assert.ok(firstDialog);firstDialog.props.onEditAddress();
   const first=continuationModel.readCheckoutContinuation(cStorage(r.sessionValues),cOwner);
   assert.notEqual(first.id,cIntent);assert.equal(new URL(r.navigations.at(-1),'https://site.test').searchParams.get('checkout'),first.id);
-  r.render();r.flush();r.pageShow();await settleCsa(r);
+  await settleCsa(r);r.pageShow();await settleCsa(r);
   assert.equal(typeof r.tree.props.onRetryAddress,'function');assert.equal(r.packageRefreshes,1);
-  r.tree.props.onBack();r.render();nodes(r.tree).find(node=>node.props?.packages).props.onSelectPackage(cSecond);
-  await settleCsa(r);nodes(r.tree).find(node=>node.props?.packages).props.onContinue();r.render();r.tree.props.onEditAddress();r.render();nodes(r.rawTree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();
+  r.tree.props.onBack();await settleCsa(r);nodes(r.tree).find(node=>node.props?.packages).props.onSelectPackage(cSecond);
+  await settleCsa(r);nodes(r.tree).find(node=>node.props?.packages).props.onContinue();await settleCsa(r);
+  r.tree.props.onEditAddress();await settleCsa(r);
+  const secondDialog=dialog();assert.ok(secondDialog);secondDialog.props.onEditAddress();
   const second=continuationModel.readCheckoutContinuation(cStorage(r.sessionValues),cOwner);
   assert.notEqual(second.id,first.id);assert.equal(second.draft.selection.packageId,cSecond);
   assert.equal(second.draft.selection.priceOptionId,cSecondOption);assert.equal(second.draft.selection.paymentPlanId,cSecondPlan);
-  r.render();r.flush();r.pageShow();await settleCsa(r);
+  assert.equal(new URL(r.navigations.at(-1),'https://site.test').searchParams.get('checkout'),second.id);
+  await settleCsa(r);r.pageShow();await settleCsa(r);
   assert.equal(continuationModel.checkoutContinuationForRoute(cStorage(r.sessionValues),cOwner,r.window.location.pathname+r.window.location.search).id,second.id);
   assert.equal(r.packageRefreshes,2);assert.equal(r.quoteInputs.length,0);assert.equal(r.confirmInputs.length,0);
   const stored=JSON.parse(r.sessionValues.get(continuationModel.CHECKOUT_CONTINUATION_KEY));
@@ -1346,7 +1362,14 @@ for(const historical of ['approved','rejected','expired']){
    r.recovery.lookup=async code=>code==='CSA-PREVIOUS'?{...csaConfirmation,requestCode:code,status:historical}:null;
    r.confirmRequest.reject(Error('response lost'));await confirmation;await settleCsa(r);
    assert.equal(r.tree.type.name,'AccountCsaRecoveryStep');assert.ok(r.tree.props.requestCodes.includes('CSA-A'));assert.equal(typeof r.tree.props.onReplay,'function');assert.equal(r.tree.props.confirmation,undefined);
-   r.recovery.error=Error('recovery offline');r.tree.props.onRetry();await settleCsa(r);assert.ok(r.tree.props.requestCodes.includes('CSA-A'));assert.equal(r.tree.props.onReplay,undefined);
+   const key=pendingStorage.csaPendingStorageKey(MEMBER_A),beforeRetry=r.localValues.get(key);
+   assert.equal(c02Stored(r).submitted.phase,'submitted');assert.equal(c02Stored(r).submitted.requestCode,'CSA-A');
+   r.recovery.error=Error('recovery offline');r.tree.props.onRetry();await settleCsa(r);
+   assert.equal(r.tree.props.recovery?.type.name,'AccountCsaRecoveryStep');
+   const recovery=c03Recovery(r);
+   assert.ok(recovery.requestCodes.includes('CSA-A'));assert.equal(typeof recovery.onRetry,'function');
+   assert.equal(typeof r.tree.props.onRetrySync,'function');assert.equal(recovery.onReplay,undefined);assert.equal(r.tree.props.onDismiss,undefined);
+   assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,1);assert.equal(r.localValues.get(key),beforeRetry);
   }finally{r.dispose()}
  });
 }

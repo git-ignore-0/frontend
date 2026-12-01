@@ -480,9 +480,12 @@ for(const interruption of ["binding","owner","pagehide","retired document","retr
 
 test("C06 F02 direct recovery drops private authority when its captured session retires mid-pass",async()=>{
  let finish;const first=new Promise(resolve=>{finish=resolve});
- const h=recovery({upcoming:officialOverview,lookup:()=>first});
+ let startLookup;const lookupStarted=new Promise(resolve=>{startLookup=resolve});
+ const h=recovery({upcoming:officialOverview,lookup:code=>{startLookup(code);return first}});
  try{
-  const read=h.directRead("CSA-NEXT");await Promise.resolve();
+  const read=h.directRead("CSA-NEXT");
+  const started=await Promise.race([lookupStarted,read.then(()=>assert.fail("Recovery finished before starting the exact lookup"))]);
+  assert.equal(started,"CSA-OPEN");
   assert.deepEqual(h.calls,["overview","CSA-OPEN"]);h.retirePage();finish(ownerStatus("CSA-OPEN","pending"));
   const result=await read;
   assert.deepEqual(h.calls,["overview","CSA-OPEN"]);assert.equal(result.outcomes.size,0);assert.equal(result.value,null);assert.equal(result.error,true);

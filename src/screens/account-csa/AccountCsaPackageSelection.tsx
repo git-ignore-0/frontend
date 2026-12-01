@@ -250,7 +250,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
     continuation.current=null;setContinuationReady("");setSelected(null);setInvalidSelection(false);changeVoucher("");
     setQuote(null);setTermsAcceptance({documentKey:"",keys:[],submitted:false});setStep("choose");
     replaceNavigation(csaPurchaseHref(ui.locale));
-  },[changeVoucher,replaceNavigation,ui.locale]);
+  },[changeVoucher,replaceNavigation,ui.locale,setSelected,setQuote,setTermsAcceptance,setStep]);
   const rejectResume=useCallback(()=>{
     clearRejectedResume();setResumeProblem(true);setContinuationError(CHECKOUT_CONTINUATION_COPY[ui.locale].expired);
   },[clearRejectedResume,ui.locale]);
@@ -451,7 +451,8 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
     try{const saved=continuation.current??checkoutContinuationForRoute(window.sessionStorage,subject,window.location.pathname+window.location.search);if(saved)clearCheckoutContinuation(window.sessionStorage,saved);}catch{/* Retiring the URL nonce below prevents adoption of an unsaved editable cleanup. */}
     continuation.current=null;setContinuationReady("");
     if(checkoutHasResume(window.location.pathname+window.location.search))clearResume();
-  },[clearResume,transitionAttempt,subject]);
+  },[clearResume,transitionAttempt,subject,setEditableGeneration,setRepairableReservation,setConfirmed,
+    setSubmittedQuote,setQuote,setTermsAcceptance,setStep,setUncertain,setError]);
   const dismissRequest=async(requestCode:string)=>{
     const latest=pendingBoundary.current,code=canonicalCsaRequestCode(requestCode);
     if(!code||confirmingRef.current||cancellationRef.current||preparationRef.current||!actionCurrent()||!canPurchase(true,true)||

@@ -51,7 +51,18 @@ function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map(),options={}){
  const catalog={status:"ready",retry:retryPackages,page:{data:packages}};
  const queueEffect=(queue,fn,next)=>{const i=cursor++;if(!deps[i]||next.some((v,j)=>v!==deps[i][j])){deps[i]=next;queue.push({i,fn})}};
  const react={
-  useState(initial){const i=cursor++,slots=states;if(!(i in slots))slots[i]=typeof initial==="function"?initial():initial;return [slots[i],value=>{slots[i]=typeof value==="function"?value(slots[i]):value}]},
+  useState(initial){
+   const index=cursor++;
+   if(!(index in states)){
+    const slot={
+     value:typeof initial==="function"?initial():initial,
+     set(value){slot.value=typeof value==="function"?value(slot.value):value},
+    };
+    states[index]=slot;
+   }
+   const slot=states[index];
+   return [slot.value,slot.set];
+  },
   useRef(initial){const i=cursor++;return states[i]??={current:initial}},
   useLayoutEffect(fn,next){queueEffect(layoutEffects,fn,next)},
   useEffect(fn,next){queueEffect(effects,fn,next)},

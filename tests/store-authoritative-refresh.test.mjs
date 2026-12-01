@@ -176,7 +176,7 @@ test("Provider requote also invalidates an old coordinator response while JSON d
 
 
 test("an older CSA refresh cannot overwrite the newer quota snapshot",async()=>{
- const h=providerHarness({authenticated:true});let context=h.render();
+ const h=providerHarness({authenticated:true});let context=h.render();h.startAccountLoad();context=h.render();
  const old=context.refreshResource("csa"),fresh=context.refreshResource("csa");
  h.resourceRequests[1].resolve({active:{quotas:[{remaining:8,used:2}]}});await fresh;
  h.resourceRequests[0].resolve({active:{quotas:[{remaining:9,used:1}]}});await old;context=h.render();
@@ -194,7 +194,7 @@ test("the initial CSA load cannot overwrite a later explicit refresh",async()=>{
 });
 
 test("an older failed CSA request cannot replace the newer ready state",async()=>{
- const h=providerHarness({authenticated:true});let context=h.render();
+ const h=providerHarness({authenticated:true});let context=h.render();h.startAccountLoad();context=h.render();
  const old=context.refreshResource("csa"),fresh=context.refreshResource("csa");
  h.resourceRequests[1].resolve({active:{quotas:[{remaining:8}]}});await fresh;
  h.resourceRequests[0].reject(Error("offline"));await old;context=h.render();

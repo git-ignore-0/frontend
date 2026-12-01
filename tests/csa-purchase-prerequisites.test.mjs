@@ -21,6 +21,7 @@ function recovery({upcoming=[],cached=true,fail=false,stored=null,blockedStorage
  let overview={active:null,upcoming},submitted=null;
  const react={useRef:value=>{const i=cursor++;return refs[i]??={current:value}},useState:value=>{const i=cursor++;if(!(i in states))states[i]=typeof value==="function"?value():value;return [states[i],next=>{states[i]=typeof next==="function"?next(states[i]):next}]},useEffect:(effect,deps)=>{const i=cursor++;if(!slots[i]||deps.some((v,j)=>v!==slots[i].deps[j])){effects.push(()=>{slots[i]?.cleanup?.();slots[i]={deps,cleanup:effect()}})}}};
  react.useLayoutEffect=react.useEffect;
+ react.useCallback=(fn)=>{const i=cursor++;return refs[i]??=fn};
  const exports={};vm.runInNewContext(compile("src/screens/account-csa/useCsaPendingPurchase.ts"),{exports,window:browser,require(name){if(name==="react")return react;if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};if(name==="@/state/NFVContext")return {useNFV:()=>nfv};if(name==="./csa-pending-storage")return pending;if(name==="@/account/csa-service")return {getCsaOverview:async()=>{calls.push("overview");if(fail)throw Error("offline");return overview},getOwnedCsaPurchaseStatus:async code=>{calls.push(code);return lookup?lookup(code):{requestCode:code,status:"payment_confirmed"}}};throw Error(name)}});
  return {auth,nfv,calls,local,events,browser,locks:browser.navigator.locks,failGuestCleanup(){sessionStorage.getItem=()=>{throw Error("session storage blocked")}},render(){cursor=0;const result=exports.useCsaPendingPurchase(auth.session?.subject??auth.lastConfirmedSubject??"",submitted);const run=effects;effects=[];run.forEach(effect=>effect());return result},setOverview(value){overview=value},setSubmitted(value){submitted=value},dispose(){slots.forEach(slot=>slot?.cleanup?.())}};
 }
@@ -29,7 +30,7 @@ async function settle(hook){await new Promise(resolve=>setImmediate(resolve));re
 test("official pending is recovered without storage and without usage/contract/quota reads",async()=>{
  const h=recovery({upcoming:[{kind:"purchase_request",requestCode:"CSA-OFFICIAL",status:"pending"}],blockedStorage:true});
  assert.equal(h.render().ready,false);const result=await settle(h);
- assert.equal(result.ready,true);assert.equal(result.value.requestCode,"CSA-OFFICIAL");assert.deepEqual(h.calls,["CSA-OFFICIAL"]);
+ assert.equal(result.ready,false);assert.equal(result.error,true);assert.equal(result.storageAvailable,false);assert.equal(result.value.requestCode,"CSA-OFFICIAL");assert.deepEqual(h.calls,["CSA-OFFICIAL"]);
  h.dispose();
 });
 test("scheduled membership alone never blocks a new owner purchase",async()=>{
@@ -281,5 +282,15 @@ test('C03 recovery writer shares the cancellation lock and cannot resurrect an e
   assert.equal(pending.cancelCsaPrepared(h.local,owner,'CSA-PREPARED',stored,true),true);h.locks.held.delete(lockName);
   h.events.get('storage')({key:pending.csaPendingStorageKey(owner)});h.render();await settle(h);
   const raw=JSON.parse(h.local.getItem(pending.csaPendingStorageKey(owner)));assert.equal(raw.submitted.phase,'cancelled');assert.equal(raw.submitted.requestCode,'CSA-PREPARED');assert.equal(raw.reference.requestCode,'CSA-OPEN');
+ }finally{h.dispose()}
+});
+
+test('malformed v7 phase cannot be treated as authoritative absence',async()=>{
+ const stored=JSON.stringify({version:7,owner:{subject:owner},submitted:{requestCode:'CSA-001',phase:['submitted']}});
+ const h=recovery({stored,lookup:async()=>null});
+ try{
+  h.render();const result=await settle(h);
+  assert.equal(result.ready,false);assert.equal(result.error,true);
+  assert.equal(h.local.getItem(pending.csaPendingStorageKey(owner)),stored);
  }finally{h.dispose()}
 });

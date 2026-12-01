@@ -69,3 +69,10 @@ test("auth actions and locale document navigation preserve the exact public sele
  assert.deepEqual(navigation.parseCsaPurchaseQuery(new URL(target,"https://site.test").search).selection,selection);
  assert.deepEqual([...url.searchParams.keys()],["package","page","option","plan","continue"]);
 });
+
+test('CSA navigation normalizes public UUID casing and respects the catalog page limit',()=>{
+ const pkg='ABCDEF00-0000-4000-8000-000000000001',option='ABCDEF00-0000-4000-8000-000000000002';
+ const result=navigation.parseCsaPurchaseQuery(`package=${pkg}&option=${option}&plan=none&page=1000`);
+ assert.equal(result.invalid,false);assert.equal(result.selection.packageId,pkg.toLowerCase());assert.equal(result.selection.priceOptionId,option.toLowerCase());
+ assert.equal(navigation.parseCsaPurchaseQuery(`package=${pkg}&page=1001`).invalid,true);
+});

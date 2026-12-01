@@ -105,7 +105,7 @@ export function Checkout(){
  const pageSession=auth.status==="guest"?capturePageSession():null;
  const memberRequired=checkoutRequiresMember(auth.status,currentHref,!!pageSession&&pageSession.binding!==GUEST_SESSION_BINDING);
  const authPending=auth.status==="checking"||auth.status==="error";
- const currentCheckout=useRef<{auth:typeof auth;owner:string;resumeProblem:boolean}|null>(null);
+ const currentCheckout=useRef<{auth:typeof auth;owner:string;resumeProblem:boolean;addressEditingSafe:boolean;addressCorrectionAvailable:boolean}|null>(null);
 
  const owner=authPending?auth.lastConfirmedSubject??"guest":authenticated?auth.session?.subject??"":"guest";
  const [areas,setAreas]=useState<SupportedShippingProvince[]>([]),[guest,setGuest]=useState<Guest>(EMPTY),[quota,setQuota]=useState<{active:boolean;products:{productId:string;availableUnits:number}[]}>({active:false,products:[]});
@@ -117,7 +117,6 @@ export function Checkout(){
  const previousOwner=useRef(owner),lifecycle=useRef(0),requoteRequest=useRef(0),requoteReason=useRef<unknown>(null);
  const [loadVersion,setLoadVersion]=useState(0),[shippingVersion,setShippingVersion]=useState(0);
  const [resumeVersion,setResumeVersion]=useState(0),[resumeProblem,setResumeProblem]=useState(false);
- useLayoutEffect(()=>{currentCheckout.current={auth,owner:accountSessionKey,resumeProblem};return()=>{currentCheckout.current=null;};},[auth,accountSessionKey,resumeProblem]);
  const checkoutCompleted=useRef(false),submitting=useRef(false),intent=useRef<StoreCheckoutIntent|null>(null),guestLoaded=useRef(false),address=authenticated?data.shippingAddress:null,addressState=ui.accountFetchState.address,provinceCode=authenticated?address?.provinceCode:guest.provinceCode,wardCode=authenticated?address?.wardCode:guest.wardCode;
  const loadKey=`${owner}:${ui.locale}:${loadVersion}`,expectedShippingKey=`${owner}:${provinceCode??""}:${wardCode??""}:${shippingVersion}`,quotePending=loading||quoteLoad.key!==loadKey||quoteLoad.session!==auth.session,shippingResolved=shippingKey===expectedShippingKey,shippingKnown=shippingResolved&&shipping!==null;
 
@@ -161,7 +160,10 @@ export function Checkout(){
      const {phoneInput,...draft}=JSON.parse(saved);
      const phone=typeof draft.phone==="string"?draft.phone:"";
      // Apply legacy normalization only when restoring an older draft.
-     setGuest({...EMPTY,...draft,phone:phoneInput==="local"?phone:formatVietnamPhone(normalizeVietnamPhone(phone)||phone)});
+     setGuest({...EMPTY,...draft,
+      phone:phoneInput==="local"?phone:formatVietnamPhone(normalizeVietnamPhone(phone)||phone),
+      phoneEntry:draft.phoneEntry==="composing"?"rejected":draft.phoneEntry
+     });
     }
    }catch{}finally{guestLoaded.current=true}
   });
@@ -222,12 +224,22 @@ export function Checkout(){
  const quoteFinal=accountSessionKey===owner&&(!authenticated||addressState==="ready")&&!quotePending&&!loadError&&!shippingError&&supported&&shippingKnown&&cartReady&&requoteState!=="loading"&&requoteState!=="error";
  const missingContact=address?(!address.phone.trim()?"phone":!address.name.trim()?"name":null):authenticated?(!data.profile.phone.trim()?"phone":!data.profile.name.trim()?"name":null):null;
  const addressBlocked=authenticated&&addressState==="ready"&&!missingContact&&(!address||!address.provinceCode||!address.wardCode||!address.detail.trim()||address.isSupported===false||shippingResolved&&!shippingError&&!supported);
- const addressEditingSafe=authenticated&&authReady&&accountSessionKey===owner&&intentOwner===owner&&!intentError&&!recovering&&pendingOwner===null&&!busy&&!submitting.current&&!resumeProblem&&sourceInitialized&&(!buyAgainMode||sourceCurrent);
+ const addressEditingSafe=authenticated&&authReady&&addressState==="ready"&&accountSessionKey===owner&&intentOwner===owner&&!intentError&&!recovering&&pendingOwner===null&&!busy&&!resumeProblem&&sourceInitialized&&(!buyAgainMode||sourceCurrent);
  const addressCorrectionAvailable=addressBlocked&&addressEditingSafe;
+ useLayoutEffect(()=>{
+  currentCheckout.current={auth,owner:accountSessionKey,resumeProblem,addressEditingSafe,addressCorrectionAvailable};
+  return()=>{currentCheckout.current=null;};
+ },[auth,accountSessionKey,resumeProblem,addressEditingSafe,addressCorrectionAvailable]);
+ useEffect(()=>{
+  if(addressDialog===null||addressDialog===owner&&addressCorrectionAvailable)return;
+  let active=true;
+  queueMicrotask(()=>{if(active)setAddressDialog(null)});
+  return()=>{active=false;};
+ },[addressDialog,owner,addressCorrectionAvailable]);
  const addressPrerequisite=addressCorrectionAvailable&&cartReady&&!quotePending&&!loadError;
  const requestAddress=(purchase=false)=>{
   const boundary=currentCheckout.current;
-  if(!(purchase?addressPrerequisite:addressCorrectionAvailable)||boundary?.auth.status!=="authenticated"||boundary.auth.session?.subject!==owner||boundary.owner!==owner)return;
+  if(submitting.current||!(purchase?addressPrerequisite:addressCorrectionAvailable)||boundary?.auth.status!=="authenticated"||boundary.auth.session?.subject!==owner||boundary.owner!==owner||!boundary.addressCorrectionAvailable)return;
   addressTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setAddressDialog(owner);
  };
  const ready=quoteFinal&&accountSessionKey===owner&&(authenticated?!!address?.updatedAt&&!!address.shippingAddressVersion&&address.isSupported!==false&&addressState==="ready"&&!missingContact:guestValid);
@@ -309,7 +321,7 @@ export function Checkout(){
   return false;
  };
  const openAccount=(core=false)=>{
-  if(currentCheckout.current?.auth.status!=="authenticated"||currentCheckout.current.auth.session?.subject!==owner||currentCheckout.current.owner!==owner||currentCheckout.current.resumeProblem)return;
+  if(currentCheckout.current?.auth.status!=="authenticated"||currentCheckout.current.auth.session?.subject!==owner||currentCheckout.current.owner!==owner||!currentCheckout.current.addressEditingSafe)return;
   if(!authenticated||resumeProblem||accountSessionKey!==owner||intentOwner!==owner||busy||submitting.current||recovering||intentError||pendingOwner!==null||!sourceInitialized||buyAgainMode&&!sourceCurrent)return;
   if(!validateEditableContinuation())return;
   try{
@@ -563,5 +575,5 @@ export function Checkout(){
    </div>
    </StoreSection>
   </div>
- </div>{addressDialog===owner&&addressEditingSafe&&addressState==="ready"&&<ShippingAddressRequiredDialog locale={ui.locale} returnRef={addressTrigger} onClose={()=>setAddressDialog(null)} onEditAddress={()=>openAccount()}/>}</main>;
+ </div>{addressDialog===owner&&addressCorrectionAvailable&&<ShippingAddressRequiredDialog locale={ui.locale} returnRef={addressTrigger} onClose={()=>setAddressDialog(null)} onEditAddress={()=>openAccount()}/>}</main>;
 }

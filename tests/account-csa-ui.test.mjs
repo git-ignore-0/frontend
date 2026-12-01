@@ -205,7 +205,7 @@ test("exact-subject CSA references recover through the owned API independently o
  for(const [version,subject,owned] of [[3,MEMBER_A,true],[4,MEMBER_A,true],[4,MEMBER_A,false],[3,MEMBER_B,true],[1,MEMBER_A,true],[2,MEMBER_A,true]]){
   const values=new Map([[pendingStorage.csaPendingStorageKey(MEMBER_A),JSON.stringify({version,owner:{subject,email:"old@example.test"},reference:{requestCode:"CSA-001"}})]]);
   const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
-  const browser={addEventListener(){},removeEventListener(){},localStorage:storage,sessionStorage:storage,location:{pathname:"/csa/purchase/vi",search:"",assign(){}},history:{state:null,replaceState(){}}};
+  const browser={navigator:{locks:csaTestLocks()},addEventListener(){},removeEventListener(){},localStorage:storage,sessionStorage:storage,location:{pathname:"/csa/purchase/vi",search:"",assign(){}},history:{state:null,replaceState(){}}};
   const context={accountSessionKey:MEMBER_A,ui:{locale:"vi",accountFetchState:{address:"ready"}},data:{profile:{name:"Member",phone:"0911111111",email:"new@example.test"},shippingAddress:{phone:"+84911111111"}},refreshResource:async()=>{}};
   const status={reference_code:"CSA-001",status:"payment_confirmed",package_snapshot:{name:"Recovered package"},duration_months:6,amount:"3000000",initial_payment_amount:"500000",expires_at:"2099-11-01T00:00:00Z"};
   const calls=[];
@@ -272,7 +272,6 @@ test("returning to a CSA transfer with the same account keeps its quote and paym
   useCallback(fn,deps){const i=cursor++;if(!slots[i]||deps.some((value,j)=>value!==slots[i].deps[j]))slots[i]={fn,deps};return slots[i].fn;},
   useEffect(){},
   useLayoutEffect(fn,next){const index=cursor++;if(!layoutDeps[index]||next.some((value,i)=>!Object.is(value,layoutDeps[index][i]))){layoutDeps[index]=next;layouts.push(()=>{layoutCleanups[index]?.();layoutCleanups[index]=fn()})}},
-  useCallback(fn,deps){const i=cursor++;if(!slots[i]||deps.some((value,j)=>value!==slots[i].deps[j]))slots[i]={fn,deps};return slots[i].fn;},
  };
  const component=loadComponent({hooks,auth,context,csaService:{
   createCsaPaymentQuote:async()=>{quoteCalls++;return quote},

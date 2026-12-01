@@ -229,18 +229,18 @@ test("member confirmation stores only an owner reference and renders verified re
  r.dispose();
  const stored=JSON.parse(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)));
  assertC04Submitted(stored,MEMBER_A,"CSA-A");
- const reloaded=csaRuntime(undefined,r.localValues,{pendingValue:csaConfirmation});
+ const reloaded=csaRuntime(undefined,r.localValues,{realRecovery:true,recovery:{lookup:async code=>code==="CSA-A"?csaConfirmation:null}});
  reloaded.context.data.profile={...reloaded.context.data.profile,email:"added@example.test"};
  reloaded.context.data.shippingAddress={...shippingAddress,phone:"+84933333333"};
- reloaded.render();reloaded.flush();await tick();
- assert.equal(reloaded.render().props.confirmation.requestCode,"CSA-A");
+ await settleCsa(reloaded);
+ assert.equal(reloaded.tree.props.confirmation.requestCode,"CSA-A");
+ assert.deepEqual(reloaded.recoveryCalls,["overview","CSA-A"]);
  reloaded.dispose();
- const other=csaRuntime(undefined,r.localValues);
- other.auth.session={subject:MEMBER_B};
- other.context.accountSessionKey=MEMBER_B;
+ const other=csaRuntime(undefined,r.localValues,{realRecovery:true,subject:MEMBER_B});
  other.context.data.shippingAddress={...shippingAddress,phone:confirmedRecipientPhone};
- other.render();other.flush();
- assert.equal(other.render().props.confirmation,undefined);
+ await settleCsa(other);
+ assert.equal(other.tree.props.confirmation,undefined);
+ assert.deepEqual(other.recoveryCalls,[]);
  assert.equal(JSON.stringify(stored).includes(confirmedRecipientPhone),false);
  other.dispose();
 });
@@ -304,10 +304,15 @@ test("two members can confirm and later recover their own CSA orders on the same
   await confirming;buyer.dispose();
  }
  for(const [subject,requestCode] of [[MEMBER_A,"CSA-A"],[MEMBER_B,"CSA-B"]]){
-  const buyer=csaRuntime(undefined,localValues,{subject,pendingValue:{...csaConfirmation,requestCode}});
-  buyer.render();buyer.flush();await tick();
-  assert.equal(buyer.render().props.confirmation.requestCode,requestCode);
-  assertC04Submitted(JSON.parse(localValues.get(pendingStorage.csaPendingStorageKey(subject))),subject,requestCode);
+  const key=pendingStorage.csaPendingStorageKey(subject);
+  assertC04Submitted(JSON.parse(localValues.get(key)),subject,requestCode);
+  const buyer=csaRuntime(undefined,localValues,{subject,realRecovery:true,recovery:{
+   lookup:async code=>code===requestCode?{...csaConfirmation,requestCode}:null
+  }});
+  await settleCsa(buyer);
+  assert.equal(buyer.tree.props.confirmation.requestCode,requestCode);
+  assert.deepEqual(buyer.recoveryCalls,["overview",requestCode]);
+  assert.deepEqual(JSON.parse(localValues.get(key)),{version:7,owner:{subject},reference:{requestCode}});
   buyer.dispose();
  }
 });
@@ -1138,7 +1143,7 @@ test('C02 open purchase conflict shows official authority and keeps the other ex
   r.recovery.upcoming=[{kind:'purchase_request',requestCode:'CSA-OPEN'}];r.recovery.lookup=async code=>code==='CSA-OPEN'?{...csaConfirmation,requestCode:code}:null;
   r.confirmRequest.resolve(c02Error('csa_purchase_request_open_exists',409));await confirmation;await settleCsa(r);
   assert.equal(r.tree.props.confirmation.requestCode,'CSA-OPEN');assert.deepEqual([...r.tree.props.recovery.props.requestCodes],['CSA-A']);
-  assert.equal(r.tree.props.onReplay,undefined);assert.equal(r.tree.props.onDismiss,undefined);assert.equal(c02Stored(r).submitted.requestCode,'CSA-A');
+  assert.equal(r.tree.props.recovery.props.onReplay,undefined);assert.equal(r.tree.props.onDismiss,undefined);assert.equal(c02Stored(r).submitted.requestCode,'CSA-A');
  }finally{r.dispose()}
 });
 test('C02 definitive older rejection cannot overwrite a newer submitted reference',async()=>{
@@ -1179,10 +1184,16 @@ for(const failure of ['write','compare']){
   try{
    const actions=await c01Payment(r);assert.equal(c02Stored(r).submitted.phase,'exposed');
    const newer=JSON.stringify({version:5,owner:{subject:MEMBER_A},submitted:{requestCode:'CSA-NEWER'}});
+   const originalSetItem=r.window.localStorage.setItem;
    if(failure==='write')r.window.localStorage.setItem=()=>{throw Error('quota after preparation')};
    else r.localValues.set(pendingStorage.csaPendingStorageKey(MEMBER_A),newer);
    await actions.confirm();await settleCsa(r);assert.equal(r.confirmInputs.length,0);assert.equal(r.tree.props.storageError,true);assert.equal(r.tree.props.onReplay,undefined);
    if(failure==='compare')assert.equal(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)),newer);
+   else{
+    r.window.localStorage.setItem=originalSetItem;r.tree.props.onRetry();await settleCsa(r);
+    assert.equal(r.tree.props.quote.quoteToken,'A');assert.equal(c02Stored(r).submitted.phase,'exposed');
+    assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
+   }
   }finally{r.dispose()}
  });
 }
@@ -1282,7 +1293,11 @@ test('C02 later exact terminal authority supersedes a local creation rejection a
   assert.equal(r.tree.props.rejectionCode,'csa_payment_quote_identity_mismatch');
   r.recovery.lookup=async code=>({...csaConfirmation,requestCode:code,status:'approved'});r.tree.props.onRetry();await settleCsa(r);
   assert.equal(r.tree.props.confirmation.requestCode,'CSA-A');assert.equal(r.tree.props.confirmation.status,'approved');assert.equal(typeof r.tree.props.onDismiss,'function');
-  assert.equal(c02Stored(r).version,7);assert.equal(c02Stored(r).submitted,undefined);assert.equal(r.quoteInputs.length,1);
+  assert.equal(c02Stored(r).version,7);assert.equal(c02Stored(r).submitted,undefined);
+  r.tree.props.onDismiss();await settleCsa(r);
+  assert.ok(nodes(r.tree).some(node=>node.props?.packages));
+  assert.deepEqual(c02Stored(r),{version:7,owner:{subject:MEMBER_A}});
+  assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,1);
  }finally{r.dispose()}
 });
 test('C02 BFCache adopts the actual ordinary route instead of an obsolete queued auth intent',async()=>{
@@ -1400,6 +1415,7 @@ for(const status of ['approved','rejected','expired']){
    let terminal=false;const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true,recovery:{lookup:async code=>terminal&&code==='CSA-A'?{...csaConfirmation,requestCode:code,status}:null}});
    try{
     if(memory){const actions=await c01Payment(r),confirmation=actions.confirm();r.confirmRequest.resolve({...csaConfirmation,status});await confirmation}
+    else await settleCsa(r); // Attach the actual pageshow listener before delivering the event.
     terminal=true;r.recovery.upcoming=[{kind:'purchase_request',requestCode:'CSA-A'}];r.pageShow();await settleCsa(r);
     assert.equal(r.tree.props.confirmation.status,status);assert.equal(typeof r.tree.props.onDismiss,'function');r.tree.props.onDismiss();await settleCsa(r);
     const choose=nodes(r.tree).find(node=>node.props?.packages);assert.ok(choose);choose.props.onSelectPackage(PACKAGE_B);await settleCsa(r);
@@ -1640,9 +1656,15 @@ test('C04 captured never-invoked retry fresh-checks actual open authority under 
  const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
  try{
   const {raw}=await c04FailedReservation(r,1),retry=c03Recovery(r).onRetry,locks=r.window.navigator.locks;
-  r.recovery.overview=async()=>{assert.equal(locks.held.has(`nfv:csa-attempt:${MEMBER_A}`),true);return {active:null,upcoming:[{kind:'purchase_request',requestCode:'CSA-OPEN'}]}};
+  const locksDuringRead=[];
+  r.recovery.overview=async()=>{
+   locksDuringRead.push(locks.held.has(`nfv:csa-attempt:${MEMBER_A}`));
+   return {active:null,upcoming:[{kind:'purchase_request',requestCode:'CSA-OPEN'}]};
+  };
   r.recovery.lookup=async code=>code==='CSA-OPEN'?{...csaConfirmation,requestCode:code}:null;
-  retry();await tick();r.recovery.overview=async()=>({active:null,upcoming:[{kind:'purchase_request',requestCode:'CSA-OPEN'}]});await settleCsa(r);
+  retry();await settleCsa(r);
+  assert.equal(locksDuringRead[0],true);
+  assert.ok(locksDuringRead.includes(false));
   assert.equal(c02Stored(r).submitted.phase,'submitted');assert.equal(c02Stored(r).submitted.operationId,JSON.parse(raw).submitted.operationId);
   assert.equal(r.tree.props.confirmation.requestCode,'CSA-OPEN');assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
  }finally{r.dispose()}
@@ -1654,4 +1676,167 @@ test('C04 live reservation repair keeps owner-lock contention conservative and r
   c03Recovery(r).onRetry();await settleCsa(r);assert.equal(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)),raw);assert.equal(c03Recovery(r).busy,false);
   locks.held.clear();c03Recovery(r).onRetry();await settleCsa(r);assert.equal(c02Stored(r).submitted.phase,'exposed');assert.equal(r.confirmInputs.length,0);
  }finally{r.window.navigator.locks.held.clear();r.dispose()}
+});
+
+for(const invalidation of ['same-URL BFCache','same-owner session checking']){
+ test(`R01 ${invalidation} retires the old preparation and makes recovery actionable`,async()=>{
+  const {r,retry}=await c04RetryPreparation(),lookup=deferred();
+  r.recovery.lookup=async()=>lookup.promise;
+  try{
+   retry();await tick();r.render();r.flush();
+   assert.equal(r.tree.props.onConfirm,undefined);
+   if(invalidation==='same-URL BFCache')r.pageShow();
+   else {Object.assign(r.auth,{status:'checking',session:null});r.render();r.flush();}
+   await settleCsa(r);
+   lookup.resolve(null);await settleCsa(r);
+   if(invalidation==='same-owner session checking'){
+    Object.assign(r.auth,{status:'authenticated',session:{subject:MEMBER_A}});await settleCsa(r);
+   }
+   const recovery=c03Recovery(r);
+   assert.equal(recovery.busy,false);
+   assert.equal(typeof recovery.onRetry,'function');
+   assert.equal(typeof recovery.onCancel,'function');
+   assert.equal(r.tree.props.quote,undefined);
+   recovery.onRetry();await settleCsa(r);
+   if(invalidation==='same-URL BFCache'){
+    assert.equal(typeof c03Recovery(r).onCancel,'function');
+    c03Recovery(r).onCancel(false);await settleCsa(r);
+    assert.equal(typeof r.tree.props.onRetryAddress,'function');
+   }else assert.equal(r.tree.props.quote.quoteToken,'A');
+   assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
+  }finally{lookup.resolve(null);r.dispose()}
+ });
+}
+
+test('R01 a late preparation cannot enter the next owner checkout or overwrite its new durable quote',async()=>{
+ const {r,retry}=await c04RetryPreparation(),lookup=deferred(),key=pendingStorage.csaPendingStorageKey(MEMBER_A);
+ const newer=JSON.stringify({version:7,owner:{subject:MEMBER_A},submitted:{requestCode:'CSA-OTHER',phase:'submitted'}});
+ r.recovery.lookup=async code=>code==='CSA-A'?lookup.promise:null;
+ try{
+  retry();await tick();r.render();r.flush();r.localValues.set(key,newer);
+  Object.assign(r.auth,{session:{subject:MEMBER_B},lastConfirmedSubject:MEMBER_B});r.context.accountSessionKey=MEMBER_B;
+  await settleCsa(r);assert.ok(nodes(r.tree).some(node=>node.props?.packages));
+  lookup.resolve(null);await settleCsa(r);
+  assert.ok(nodes(r.tree).some(node=>node.props?.packages));assert.equal(r.localValues.get(key),newer);
+  assert.equal(r.localValues.has(pendingStorage.csaPendingStorageKey(MEMBER_B)),false);assert.equal(r.confirmInputs.length,0);
+ }finally{lookup.resolve(null);r.dispose()}
+});
+
+for(const evidence of ['none','official','ambiguous']){
+ test(`R02 throwing localStorage getter preserves ${evidence} authority and recovers after retry`,async()=>{
+  const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true}),storage=r.window.localStorage;
+  let blocked=true;
+  try{
+   if(evidence==='ambiguous'){
+    const actions=await c01Payment(r),flight=actions.confirm();
+    r.confirmRequest.reject(Error('lost response'));await flight;await settleCsa(r);
+   }
+   if(evidence==='official'){
+    r.recovery.upcoming=[{kind:'purchase_request',requestCode:'CSA-A'}];r.recovery.lookup=async()=>csaConfirmation;
+   }
+   Object.defineProperty(r.window,'localStorage',{get(){if(blocked)throw new DOMException('denied','SecurityError');return storage}});
+   await settleCsa(r);r.pageShow();await settleCsa(r);
+   if(evidence==='official')assert.equal(r.tree.props.confirmation.requestCode,'CSA-A');
+   else if(evidence==='ambiguous'){
+    assert.equal(c03Recovery(r).storageError,true);
+    assert.deepEqual([...c03Recovery(r).requestCodes],['CSA-A']);assert.equal(c03Recovery(r).onReplay,undefined);
+   }else {assert.equal(r.tree.type.name,'AccountCsaPendingSyncError');assert.equal(r.tree.props.storageError,true);}
+   assert.equal(r.tree.props.onConfirm,undefined);assert.equal(r.tree.props.onCreatePayment,undefined);
+   const retry=r.tree.props.onRetrySync??c03Recovery(r).onRetry;
+   assert.equal(typeof retry,'function');blocked=false;retry();await settleCsa(r);
+   if(evidence==='official')assert.equal(r.tree.props.onRetrySync,undefined);
+   else if(evidence==='ambiguous'){
+    assert.equal(c02Stored(r).submitted.phase,'submitted');assert.equal(typeof c03Recovery(r).onReplay,'function');
+   }else assert.ok(nodes(r.tree).some(node=>node.props?.packages));
+   assert.equal(r.confirmInputs.length,evidence==='ambiguous'?1:0);
+  }finally{blocked=false;r.dispose()}
+ });
+}
+
+test('CSA Back to a package-only URL waits for catalog readiness before validating it',async()=>{
+ const r=c01AuthReturn({realRecovery:true,search:c02Search(c02First),props:{initialPackageId:cPackage,initialPackagePage:3,initialSelection:c02First}});
+ try{
+  await settleCsa(r);r.catalog.status='loading';r.catalog.page=null;r.render();r.flush();
+  r.popState(`?package=${cSecond}&page=3`);await settleCsa(r);
+  r.catalog.status='ready';r.catalog.page={data:cPackages};await settleCsa(r);
+  const view=nodes(r.tree).find(node=>node.props?.packages);
+  assert.equal(view.props.selected.packageId,cSecond);assert.equal(view.props.canContinue,true);
+  assert.equal(csaNavigation.parseCsaPurchaseQuery(r.window.location.search).selection.packageId,cSecond);
+  assert.equal(r.quoteInputs.length,0);assert.equal(r.confirmInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('CSA legacy link to a removed package shows invalid selection without selecting another package',async()=>{
+ const missing='f0000000-0000-4000-8000-000000000000';
+ const r=c01AuthReturn({realRecovery:true,search:`?package=${missing}&page=3`,props:{initialPackageId:missing,initialPackagePage:3}});
+ try{
+  await settleCsa(r);const view=nodes(r.tree).find(node=>node.props?.packages);
+  assert.equal(view.props.selected,null);assert.equal(view.props.canContinue,false);
+  assert.equal(view.props.notice.props.role,'alert');assert.equal(r.quoteInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('CSA auth continuation with an address error offers Retry without consuming the marker',async()=>{
+ const r=c01AuthReturn({realRecovery:true});
+ let retries=0;r.context.ui.accountFetchState.address='error';
+ r.context.refreshResource=async resource=>{assert.equal(resource,'address');retries++;r.context.ui.accountFetchState.address='ready'};
+ try{
+  await settleCsa(r);assert.equal(hasContinue(r),true);
+  const view=nodes(r.tree).find(node=>node.props?.packages);
+  assert.equal(view.props.notice.type,'DataState');view.props.notice.props.action.onClick();
+  await settleCsa(r);assert.equal(retries,1);assert.equal(hasContinue(r),false);
+  assert.equal(typeof r.tree.props.onRetryAddress,'function');assert.equal(r.quoteInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('CSA voucher sign-in returns to the exact Choose selection while purchase Continue resumes Account',async()=>{
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+ Object.assign(r.auth,{status:'guest',session:null,lastConfirmedSubject:null});r.context.accountSessionKey='guest';
+ try{
+  await settleCsa(r);const before=nodes(r.tree).find(node=>node.props?.packages);
+  const signIn=new URL(before.props.discounts.props.signInHref,'https://site.test');
+  const returnsTo=href=>csaNavigation.parseCsaPurchaseQuery(new URL(href,'https://site.test').search);
+  const voucherReturn=returnsTo(signIn.searchParams.get('returnTo'));
+  assert.equal(voucherReturn.proceed,false);assert.equal(voucherReturn.selection.packageId,PACKAGE_A);
+  before.props.onContinue();await settleCsa(r);
+  const prompt=nodes(r.tree).find(node=>node.type==='SignInRequiredDialog');
+  assert.equal(returnsTo(prompt.props.returnTo).proceed,true);
+  assert.equal(r.quoteInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('guest CSA visit retires only obsolete browser guest references without any private recovery calls',async()=>{
+ const guestRecord=JSON.stringify({version:2,owner:{email:''},reference:{requestCode:'CSA-OLD',phone:'+84901234567'}});
+ const key=pendingStorage.CSA_PENDING_STORAGE_KEY,memberKey=pendingStorage.csaPendingStorageKey(MEMBER_A);
+ const memberRecord=JSON.stringify({version:7,owner:{subject:MEMBER_A},submitted:{requestCode:'CSA-KEPT',phase:'submitted'}});
+ const r=csaRuntime(defaultCsaVoucher,new Map([[key,guestRecord],[memberKey,memberRecord]]),{realRecovery:true,sessionValues:new Map([[key,guestRecord]])});
+ Object.assign(r.auth,{status:'guest',session:null,lastConfirmedSubject:null});r.context.accountSessionKey='guest';
+ try{
+  await settleCsa(r);
+  assert.equal(r.localValues.get(key),undefined);assert.equal(r.sessionValues.get(key),undefined);
+  assert.equal(r.localValues.get(memberKey),memberRecord);assert.deepEqual(r.recoveryCalls,[]);
+ }finally{r.dispose()}
+});
+
+test('CSA sessionStorage getter failure cannot hide a known owner purchase or enable a new quote',async()=>{
+ const terminal={...csaConfirmation,status:'approved'},r=continuedCsa({realRecovery:true});
+ Object.defineProperty(r.window,'sessionStorage',{get(){throw new DOMException('denied','SecurityError')}});
+ try{
+  await settleCsa(r);assert.equal(r.tree.type,'DataState');assert.equal(r.tree.props.kind,'error');
+  assert.equal(r.tree.props.onCreatePayment,undefined);
+  r.recovery.upcoming=[{kind:'purchase_request',requestCode:'CSA-A'}];r.recovery.lookup=async()=>terminal;r.pageShow();await settleCsa(r);
+  assert.equal(r.tree.props.confirmation.requestCode,'CSA-A');assert.equal(r.quoteInputs.length,0);assert.equal(r.confirmInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('CSA address prerequisite returns dialog focus to the rendered Account edit control',async()=>{
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+ r.context.data.shippingAddress=null;
+ try{
+  await settleCsa(r);nodes(r.tree).find(node=>node.props?.packages).props.onContinue();await settleCsa(r);
+  const dialog=nodes(r.rawTree).find(node=>node.type==='ShippingAddressRequiredDialog');
+  assert.ok(dialog);assert.ok(r.tree.props.addressEditRef);
+  assert.equal(dialog.props.returnRef,r.tree.props.addressEditRef);
+  assert.equal(r.quoteInputs.length,0);
+ }finally{r.dispose()}
 });

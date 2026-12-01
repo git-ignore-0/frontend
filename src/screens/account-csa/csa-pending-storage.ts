@@ -39,7 +39,7 @@ export function resolveCsaPaymentAttempt(raw:string|null,owner:PendingMember):Cs
   const stored=ownedEnvelope(raw,owner);
   if(!stored||![5,6,7].includes(stored.version)||stored.version===7&&!Object.hasOwn(stored,"submitted"))return null;
   const value=reference(stored.submitted),phase=stored.version===5?"submitted":stored.version===6&&stored.submitted?.phase==="prepared"?"exposed":stored.submitted?.phase;
-  if(!value||!["prepared","exposed","submitted","rejected","cancelled"].includes(String(phase)))throw Error("invalid_submitted_reference");
+  if(!value||typeof phase!=="string"||!["prepared","exposed","submitted","rejected","cancelled"].includes(phase))throw Error("invalid_submitted_reference");
   const code=stored.submitted?.rejectionCode,operationId=stored.submitted?.operationId;
   if(operationId!==undefined&&(stored.version!==7||typeof operationId!=="string"||!subjectPattern.test(operationId)))throw Error("invalid_submitted_operation");
   if(phase==="rejected"&&(typeof code!=="string"||!rejectionPattern.test(code)))throw Error("invalid_rejected_reference");
@@ -123,8 +123,9 @@ export function discardCsaPending(storage:StorageLike,owner:PendingMember,reques
   return readCsaPendingSnapshot(storage,owner.subject)===null;
 }
 export function clearGuestCsaPending(stores:PendingStores):void{
-  for(const storage of [stores.sessionStorage,stores.localStorage]){
+  for(const key of ["sessionStorage","localStorage"] as const)try{
+    const storage=stores[key];
     const raw=storage.getItem(CSA_PENDING_STORAGE_KEY),stored=readEnvelope(raw);
     if(stored&&(stored.version===1||stored.version===2)&&stored.owner.email===""&&storage.getItem(CSA_PENDING_STORAGE_KEY)===raw)storage.removeItem(CSA_PENDING_STORAGE_KEY);
-  }
+  }catch{/* Legacy guest cleanup is best effort, independently of owner recovery and the other store. */}
 }

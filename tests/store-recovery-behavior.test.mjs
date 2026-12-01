@@ -960,11 +960,16 @@ test("unsupported area rejection refreshes guest choices and permits a supported
 
 test("address rejection reloads the member address and does not replay its obsolete timestamp",async()=>{
  for(const code of ["store_shipping_address_invalid","store_shipping_address_required"]){
-  const failure=new ApiError(400);failure.code=code;let refreshes=0;
-  const r=addressCheckout({fetcher:async()=>detailResponse(product),services:{createStoreCheckout:async()=>{throw failure}}});
+  const failure=new ApiError(400);failure.code=code;let refreshes=0,mutations=0;
+  const r=addressCheckout({fetcher:async()=>detailResponse(product),services:{createStoreCheckout:async()=>{mutations++;throw failure}}});
   r.context.refreshResource=async resource=>{assert.equal(resource,"address");refreshes++;r.context.data.shippingAddress=null};
-  r.render("Checkout");await r.settle();confirm(r).props.onClick();await r.settle();assert.equal(refreshes,1);assert.equal(confirm(r).props.disabled,true);assert.ok(!text(r.tree).includes("Chưa xác định được kết quả"));
-  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.title.includes("bổ sung địa chỉ")));r.dispose();
+  r.render("Checkout");await r.settle();confirm(r).props.onClick();await r.settle();assert.equal(refreshes,1);assert.ok(!text(r.tree).includes("Chưa xác định được kết quả"));
+  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.title.includes("bổ sung địa chỉ")));
+  const correction=confirm(r);
+  assert.equal(correction.props.disabled,false);
+  correction.props.onClick();r.render();
+  assert.ok(nodes(r.tree).some(n=>n.type==="ShippingAddressRequiredDialog"));
+  assert.equal(mutations,1);r.dispose();
  }
 });
 
@@ -2661,4 +2666,31 @@ test('C01 unresolved submitted order keeps priority over explicit address correc
   assert.equal(explicitMissingAddress(r),undefined);assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
   assert.match(text(r.tree),/Kiểm tra đơn đã gửi/);
  }finally{late.reject(Error('lost order response'));r.dispose()}
+});
+
+test('Store retires an address prompt and its captured edit when address readiness changes',async()=>{
+ const navigations=[],r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href)});
+ const dialog=()=>nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog');
+ const address=r.context.data.shippingAddress;
+ r.context.data.shippingAddress=null;
+ try{
+  r.render('Checkout');await r.settle();confirm(r).props.onClick();r.render();assert.ok(dialog());
+  const edit=dialog().props.onEditAddress;
+  r.context.ui.accountFetchState.address='loading';await r.settle();edit();assert.equal(navigations.length,0);
+  r.context.ui.accountFetchState.address='ready';await r.settle();assert.equal(dialog(),undefined);
+  confirm(r).props.onClick();r.render();assert.ok(dialog());
+  r.context.data.shippingAddress=address;await r.settle();assert.equal(dialog(),undefined);assert.equal(navigations.length,0);
+ }finally{r.dispose()}
+});
+
+test('Store guest draft reload blocks unfinished IME entry and lets a new valid entry replace it',async()=>{
+ const storage=new Map([['nfv_store_checkout_guest_v1',JSON.stringify({...guest,phoneInput:'local',phoneEntry:'composing'})]]);
+ const sent=[],r=checkout({storage,services:{createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
+ const fields=()=>nodes(r.tree).find(node=>node.type==='GuestBuyerFields').props;
+ try{
+  r.render('Checkout');await r.settle();assert.equal(fields().value.phoneEntry,'rejected');assert.equal(confirm(r).props.disabled,true);
+  await confirm(r).props.onClick();assert.equal(sent.length,0);
+  fields().onChange({...fields().value,phone:'0912345678',phoneEntry:'ready'});await r.settle();
+  assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();assert.equal(sent.length,1);
+ }finally{r.dispose()}
 });

@@ -27,11 +27,16 @@ export function parseCsaPurchaseQuery(input:CsaPurchaseQuery):CsaPurchaseContext
   const allowed=["package","page","option","plan","resume","continue"];
   for(const key of query.keys())if(!allowed.includes(key)||query.getAll(key).length!==1)return invalid;
   const packageId=query.get("package"),page=query.get("page"),optionId=query.get("option"),planId=query.get("plan"),resumeId=query.get("resume"),proceed=query.get("continue");
-  if(packageId!==null&&!uuid(packageId)||page!==null&&(!/^[1-9]\d{0,4}$/.test(page)||Number(page)>10000)||resumeId!==null&&!uuid(resumeId))return invalid;
+  if(packageId!==null&&!uuid(packageId)||page!==null&&(!/^[1-9]\d{0,4}$/.test(page)||Number(page)>1000)||resumeId!==null&&!uuid(resumeId))return invalid;
   const exact=optionId!==null||planId!==null;
   if(exact&&(!uuid(packageId)||!uuid(optionId)||planId!==CSA_NULL_PAYMENT_PLAN&&!uuid(planId)))return invalid;
   if(proceed!==null&&(proceed!=="1"||!exact||resumeId!==null))return invalid;
-  return {packageId,page:page===null?1:Number(page),selection:exact?{packageId:packageId!,priceOptionId:optionId!,paymentPlanId:planId===CSA_NULL_PAYMENT_PLAN?null:planId}:null,invalid:false,resumeId,proceed:proceed==="1"};
+  return {
+    packageId:packageId?.toLowerCase()??null,
+    page:page===null?1:Number(page),
+    selection:exact?{packageId:packageId!.toLowerCase(),priceOptionId:optionId!.toLowerCase(),paymentPlanId:planId===CSA_NULL_PAYMENT_PLAN?null:planId!.toLowerCase()}:null,
+    invalid:false,resumeId,proceed:proceed==="1"
+  };
 }
 
 export function csaPurchaseHref(locale:Locale,packageId?:string|null,page?:number,selection?:CsaSelection|null):string{

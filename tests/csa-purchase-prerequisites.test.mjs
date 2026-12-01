@@ -12,18 +12,23 @@ const compile=file=>ts.transpileModule(source(file),{compilerOptions:{module:ts.
 function storage(){const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}}
 function pendingStorage(){const exports={};vm.runInNewContext(compile("src/screens/account-csa/csa-pending-storage.ts"),{exports,require,JSON});return exports}
 const pending=pendingStorage();
-function recovery({upcoming=[],cached=true,fail=false,stored=null,blockedStorage=false,lookup}={}){
+function recovery({upcoming=[],cached=true,fail=false,stored=null,legacy=null,blockedStorage=false,lookup}={}){
  let cursor=0,effects=[],states=[],refs=[],slots=[],calls=[];
  const events=new Map(),local=storage(),sessionStorage=storage();
- if(stored)local.setItem(pending.csaPendingStorageKey(owner),stored);
+ if(stored!==null)local.setItem(pending.csaPendingStorageKey(owner),stored);
+ if(legacy!==null)local.setItem(pending.CSA_PENDING_STORAGE_KEY,legacy);
  const browser={navigator:{locks:csaTestLocks()},localStorage:blockedStorage?{getItem(){throw Error("blocked")},setItem(){throw Error("blocked")},removeItem(){throw Error("blocked")}}:local,sessionStorage,addEventListener:(name,fn)=>events.set(name,fn),removeEventListener:name=>events.delete(name)};
- const auth={status:"authenticated",session:{subject:owner},lastConfirmedSubject:owner},nfv={ui:{locale:"vi",accountFetchState:{csa:cached?"ready":"error"}},data:{csa:cached?{active:null,upcoming}:null},accountSessionKey:owner};
- let overview={active:null,upcoming},submitted=null;
+ const auth={status:"authenticated",session:{subject:owner,binding:"current-login"},lastConfirmedSubject:owner},nfv={ui:{locale:"vi",accountFetchState:{csa:cached?"ready":"error"}},data:{csa:cached?{active:null,upcoming}:null},accountSessionKey:owner};
+ let overview={active:null,upcoming},submitted=null,active=true;
+ const pageActive=()=>active;
  const react={useRef:value=>{const i=cursor++;return refs[i]??={current:value}},useState:value=>{const i=cursor++;if(!(i in states))states[i]=typeof value==="function"?value():value;return [states[i],next=>{states[i]=typeof next==="function"?next(states[i]):next}]},useEffect:(effect,deps)=>{const i=cursor++;if(!slots[i]||deps.some((v,j)=>v!==slots[i].deps[j])){effects.push(()=>{slots[i]?.cleanup?.();slots[i]={deps,cleanup:effect()}})}}};
  react.useLayoutEffect=react.useEffect;
  react.useCallback=(fn)=>{const i=cursor++;return refs[i]??=fn};
- const exports={};vm.runInNewContext(compile("src/screens/account-csa/useCsaPendingPurchase.ts"),{exports,window:browser,require(name){if(name==="react")return react;if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};if(name==="@/state/NFVContext")return {useNFV:()=>nfv};if(name==="./csa-pending-storage")return pending;if(name==="@/account/csa-service")return {getCsaOverview:async()=>{calls.push("overview");if(fail)throw Error("offline");return overview},getOwnedCsaPurchaseStatus:async code=>{calls.push(code);return lookup?lookup(code):{requestCode:code,status:"payment_confirmed"}}};throw Error(name)}});
- return {auth,nfv,calls,local,events,browser,locks:browser.navigator.locks,failGuestCleanup(){sessionStorage.getItem=()=>{throw Error("session storage blocked")}},render(){cursor=0;const result=exports.useCsaPendingPurchase(auth.session?.subject??auth.lastConfirmedSubject??"",submitted);const run=effects;effects=[];run.forEach(effect=>effect());return result},setOverview(value){overview=value},setSubmitted(value){submitted=value},dispose(){slots.forEach(slot=>slot?.cleanup?.())}};
+ const exports={};vm.runInNewContext(compile("src/screens/account-csa/useCsaPendingPurchase.ts"),{exports,window:browser,require(name){if(name==="react")return react;if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};if(name==="@/state/NFVContext")return {useNFV:()=>nfv};if(name==="./csa-pending-storage")return pending;if(name==="@/account/csa-service")return {getCsaOverview:async()=>{calls.push("overview");if(fail)throw fail===true?Error("offline"):fail;return overview},getOwnedCsaPurchaseStatus:async code=>{calls.push(code);return lookup?lookup(code):{requestCode:code,status:"payment_confirmed"}}};throw Error(name)}});
+ return {auth,nfv,calls,local,events,browser,locks:browser.navigator.locks,failGuestCleanup(){sessionStorage.getItem=()=>{throw Error("session storage blocked")}},
+  render(){cursor=0;const result=exports.useCsaPendingPurchase(auth.session?.subject??auth.lastConfirmedSubject??"",submitted,pageActive);const run=effects;effects=[];run.forEach(effect=>effect());return result},
+  directRead(extraCode){return exports.readCsaRecovery(browser,owner,"vi",submitted,null,extraCode,pageActive)},
+  setOverview(value){overview=value},setOverviewFailure(value){fail=value},setSubmitted(value){submitted=value},retirePage(){active=false},dispose(){slots.forEach(slot=>slot?.cleanup?.())}};
 }
 async function settle(hook){await new Promise(resolve=>setImmediate(resolve));return hook.render()}
 
@@ -292,5 +297,205 @@ test('malformed v7 phase cannot be treated as authoritative absence',async()=>{
   h.render();const result=await settle(h);
   assert.equal(result.ready,false);assert.equal(result.error,true);
   assert.equal(h.local.getItem(pending.csaPendingStorageKey(owner)),stored);
+ }finally{h.dispose()}
+});
+
+const scopedOwnerKey=pending.csaPendingStorageKey(owner);
+const ownerRecord=(fields,version=7)=>JSON.stringify({version,owner:{subject:owner},...fields});
+const officialOverview=[{kind:"purchase_request",requestCode:"CSA-OPEN"}];
+const ownerStatus=(requestCode,status="approved")=>({requestCode,status});
+
+for(const [problem,stored,codes] of [
+ ["invalid_json","{",[]],
+ ["invalid_submitted_reference",ownerRecord({reference:{requestCode:"CSA-HISTORY"},submitted:{requestCode:"CSA-ATTEMPT",phase:["submitted"]}}),["CSA-ATTEMPT","CSA-HISTORY"]],
+ ["invalid_reference",ownerRecord({reference:{requestCode:"../foreign"},submitted:{requestCode:"CSA-ATTEMPT",phase:"submitted"}}),["CSA-ATTEMPT"]],
+ ["invalid_rejected_reference",ownerRecord({reference:{requestCode:"CSA-HISTORY"},submitted:{requestCode:"CSA-ATTEMPT",phase:"rejected",rejectionCode:["coupon_invalid"]}}),["CSA-ATTEMPT","CSA-HISTORY"]],
+ ["invalid_submitted_operation",ownerRecord({submitted:{requestCode:"CSA-ATTEMPT",phase:"submitted",operationId:"wrong"}}),["CSA-ATTEMPT"]],
+ ["invalid_owner_envelope",JSON.stringify({version:7,owner:{subject:other},reference:{requestCode:"CSA-FOREIGN"}}),[]],
+]){
+ test(`C06 F01 ${problem} preserves official open authority and independent same-owner codes`,async()=>{
+  const h=recovery({stored,upcoming:officialOverview,lookup:async code=>code==="CSA-OPEN"?ownerStatus(code,"payment_confirmed"):null});
+  try{
+   let writes=0;h.local.setItem=()=>writes++;h.local.removeItem=()=>writes++;
+   h.render();const result=await settle(h);
+   assert.deepEqual(h.calls,["overview","CSA-OPEN",...codes]);
+   assert.equal(result.value.requestCode,"CSA-OPEN");assert.equal(result.open.status,"payment_confirmed");
+   assert.equal(result.storageAvailable,true);assert.equal(result.storageProblem,problem);
+   assert.equal(result.ready,false);assert.equal(result.reconciled,false);assert.equal(result.error,true);
+   assert.equal(writes,0);assert.equal(h.local.getItem(scopedOwnerKey),stored);
+  }finally{h.dispose()}
+ });
+}
+
+for(const [stored,problem,codes] of [
+ ["{","invalid_json",[]],
+ [ownerRecord({reference:{requestCode:"CSA-FUTURE"},submitted:{requestCode:"CSA-MAYBE",phase:"future"}},9),"unsupported_version",["CSA-MAYBE","CSA-FUTURE"]],
+]){
+ test(`C06 F01 ${problem} without an official purchase blocks replacement until repaired`,async()=>{
+  const h=recovery({stored,lookup:async()=>null});
+  try{
+   h.render();const result=await settle(h);
+   assert.deepEqual(h.calls,["overview",...codes]);
+   assert.equal(result.value,null);assert.equal(result.ready,false);assert.equal(result.error,true);
+   assert.equal(result.storageProblem,problem);assert.equal(h.local.getItem(scopedOwnerKey),stored);
+  }finally{h.dispose()}
+ });
+}
+
+test("C06 F01 verified memory evidence stays visible alongside malformed storage",async()=>{
+ const h=recovery({stored:"",lookup:async code=>ownerStatus(code)});
+ try{
+  h.setSubmitted({requestCode:"CSA-MEMORY",phase:"unresolved",operationId:owner});h.render();
+  const result=await settle(h);
+  assert.deepEqual(h.calls,["overview","CSA-MEMORY"]);
+  assert.equal(result.memoryValue.requestCode,"CSA-MEMORY");assert.equal(result.value.status,"approved");
+  assert.equal(result.attempts[0].operationId,owner);assert.equal(result.unresolved,false);assert.equal(result.ready,false);
+  assert.equal(result.storageProblem,"invalid_json");assert.equal(h.local.getItem(scopedOwnerKey),"");
+ }finally{h.dispose()}
+});
+
+test("C06 F01 direct fresh reconciliation keeps official authority when the localStorage getter throws",async()=>{
+ const h=recovery({upcoming:officialOverview,lookup:async code=>code==="CSA-OPEN"?ownerStatus(code,"pending"):null});
+ try{
+  Object.defineProperty(h.browser,"localStorage",{get(){throw Error("storage getter denied")}});
+  const result=await h.directRead("CSA-EXACT");
+  assert.deepEqual(h.calls,["overview","CSA-OPEN","CSA-EXACT"]);
+  assert.equal(result.storageAvailable,false);assert.equal(result.storageProblem,"unavailable");
+  assert.equal(result.error,true);assert.equal(result.value.requestCode,"CSA-OPEN");assert.equal(result.outcomes.get("CSA-EXACT"),null);
+ }finally{h.dispose()}
+});
+
+for(const failure of ["write","readback"]){
+ test(`C06 F01 ${failure} failure preserves known authority, blocks actions and recovers on Retry`,async()=>{
+  const h=recovery({upcoming:officialOverview,lookup:async code=>ownerStatus(code,"pending")});
+  try{
+   const original={...h.local};let written=false,writes=0;
+   h.local.setItem=(key,value)=>{writes++;if(failure==="write")throw Error("write unavailable");original.setItem(key,value);written=true};
+   h.local.getItem=key=>{if(written&&key===scopedOwnerKey)throw Error("readback unavailable");return original.getItem(key)};
+   h.render();const failed=await settle(h);
+   assert.equal(failed.value.requestCode,"CSA-OPEN");assert.equal(failed.cleanupError,true);assert.equal(failed.ready,false);
+   assert.equal(writes,1);assert.equal(original.getItem(scopedOwnerKey)!==null,failure==="readback");
+   Object.assign(h.local,original);
+   failed.retry();assert.equal(failed.isCurrent(),false);h.render();const recovered=await settle(h);
+   assert.equal(recovered.cleanupError,false);assert.equal(recovered.error,false);assert.equal(recovered.open.requestCode,"CSA-OPEN");
+   assert.equal(JSON.parse(h.local.getItem(scopedOwnerKey)).reference.requestCode,"CSA-OPEN");
+  }finally{h.dispose()}
+ });
+}
+
+test("C06 F01 unrelated fallback owner survives while the current owner can reconcile",async()=>{
+ const legacy=JSON.stringify({version:7,owner:{subject:other},submitted:{requestCode:"CSA-FOREIGN",phase:"submitted"}});
+ const h=recovery({legacy,lookup:async code=>ownerStatus(code,"pending")});
+ try{
+  h.render();const initial=await settle(h);
+  assert.equal(initial.ready,true);assert.equal(initial.storageProblem,null);assert.deepEqual(h.calls,[]);
+  h.setOverview({active:null,upcoming:officialOverview});initial.retry();h.render();const result=await settle(h);
+  assert.deepEqual(h.calls,["overview","CSA-OPEN"]);assert.equal(result.value.requestCode,"CSA-OPEN");
+  assert.equal(h.local.getItem(pending.CSA_PENDING_STORAGE_KEY),legacy);
+  assert.equal(JSON.parse(h.local.getItem(scopedOwnerKey)).owner.subject,owner);
+ }finally{h.dispose()}
+});
+
+for(const [stored,status,role] of [
+ [ownerRecord({reference:{requestCode:"CSA-EXACT"}}),"pending","historical"],
+ [ownerRecord({submitted:{requestCode:"CSA-EXACT",phase:"submitted"}}),"approved","durableValue"],
+]){
+ test(`C06 F02 overview 502 still reconciles ${role} and Retry persists only complete recovery`,async()=>{
+  const error=Object.assign(Error("upstream_unavailable"),{status:502,source:"backend"});
+  const h=recovery({stored,cached:false,fail:error,lookup:async code=>ownerStatus(code,status)});
+  try{
+   h.render();const partial=await settle(h);
+   assert.deepEqual(h.calls,["overview","CSA-EXACT"]);
+   assert.equal(partial[role].requestCode,"CSA-EXACT");assert.equal(partial.value.status,status);
+   assert.equal(partial.error,true);assert.equal(partial.ready,false);assert.equal(h.local.getItem(scopedOwnerKey),stored);
+   h.setOverviewFailure(false);partial.retry();h.render();const recovered=await settle(h);
+   assert.deepEqual(h.calls,["overview","CSA-EXACT","overview","CSA-EXACT"]);
+   assert.equal(recovered.error,false);assert.equal(recovered.reconciled,true);
+   assert.equal(JSON.parse(h.local.getItem(scopedOwnerKey)).reference.requestCode,"CSA-EXACT");
+  }finally{h.dispose()}
+ });
+}
+
+test("C06 F02 a failed first exact read leaves later authority visible without overwriting durable evidence",async()=>{
+ const stored=ownerRecord({reference:{requestCode:"CSA-HISTORY"},submitted:{requestCode:"CSA-DURABLE",phase:"submitted"}});
+ const h=recovery({stored,lookup:async code=>{
+  if(code==="CSA-MEMORY")throw Object.assign(Error("not_found"),{status:404,source:"bff"});
+  return code==="CSA-DURABLE"?ownerStatus(code):null;
+ }});
+ try{
+  h.setSubmitted({requestCode:"CSA-MEMORY",phase:"unresolved"});h.render();const result=await settle(h);
+  assert.deepEqual(h.calls,["overview","CSA-MEMORY","CSA-DURABLE","CSA-HISTORY"]);
+  assert.equal(result.outcomes.has("CSA-MEMORY"),false);assert.equal(result.outcomes.get("CSA-HISTORY"),null);
+  assert.equal(result.verified.requestCode,"CSA-DURABLE");assert.equal(result.value.status,"approved");
+  assert.deepEqual([...result.submittedRequestCodes],["CSA-MEMORY"]);
+  assert.equal(result.ready,false);assert.equal(result.error,true);assert.equal(h.local.getItem(scopedOwnerKey),stored);
+ }finally{h.dispose()}
+});
+
+test("C06 F02 actual official open evidence wins after an independent historical lookup fails",async()=>{
+ const stored=ownerRecord({reference:{requestCode:"CSA-HISTORY"}});
+ const h=recovery({stored,upcoming:officialOverview,lookup:async code=>{
+  if(code==="CSA-HISTORY")throw Error("invalid_response");
+  return ownerStatus(code,"payment_confirmed");
+ }});
+ try{
+  h.render();const result=await settle(h);
+  assert.deepEqual(h.calls,["CSA-OPEN","CSA-HISTORY"]);
+  assert.equal(result.official.requestCode,"CSA-OPEN");assert.equal(result.value.requestCode,"CSA-OPEN");assert.equal(result.error,true);
+  assert.equal(result.ready,false);assert.equal(h.local.getItem(scopedOwnerKey),stored);
+ }finally{h.dispose()}
+});
+
+test("C06 F02 a code shared across every evidence source has one authenticated lookup",async()=>{
+ const stored=ownerRecord({reference:{requestCode:"CSA-SAME"},submitted:{requestCode:"csa-same",phase:"submitted"}});
+ const h=recovery({stored,upcoming:[{kind:"purchase_request",requestCode:"CSA-SAME"}],lookup:async code=>ownerStatus(code,"pending")});
+ try{
+  h.setSubmitted({requestCode:"csa-SAME",phase:"unresolved"});
+  const result=await h.directRead("CSA-SAME");
+  assert.deepEqual(h.calls,["overview","CSA-SAME"]);assert.equal(result.error,false);
+  for(const role of ["official","open","memoryValue","durableValue","historical","verified","value"])assert.equal(result[role].requestCode,"CSA-SAME");
+ }finally{h.dispose()}
+});
+
+for(const interruption of ["binding","owner","pagehide","retired document","retry"]){
+ test(`C06 F02 ${interruption} stops later exact reads from the old reconciliation`,async()=>{
+  let finish;const first=new Promise(resolve=>{finish=resolve});
+  const stored=ownerRecord({reference:{requestCode:"CSA-HISTORY"}});
+  const h=recovery({stored,upcoming:officialOverview,lookup:()=>first});
+  try{
+   const old=h.render();assert.deepEqual(h.calls,["CSA-OPEN"]);
+   if(interruption==="pagehide")h.events.get("pagehide")();
+   else if(interruption==="retired document")h.retirePage();
+   else if(interruption==="retry")old.retry();
+   else{
+    h.auth.session={subject:interruption==="binding"?owner:other,binding:"different-login"};
+    h.nfv.accountSessionKey=h.auth.session.subject;
+    h.nfv.ui.accountFetchState.csa="loading";h.render();
+   }
+   finish(ownerStatus("CSA-OPEN","payment_confirmed"));await new Promise(resolve=>setImmediate(resolve));
+   assert.deepEqual(h.calls,["CSA-OPEN"]);assert.equal(h.local.getItem(scopedOwnerKey),stored);
+  }finally{h.dispose()}
+ });
+}
+
+test("C06 F02 direct recovery drops private authority when its captured session retires mid-pass",async()=>{
+ let finish;const first=new Promise(resolve=>{finish=resolve});
+ const h=recovery({upcoming:officialOverview,lookup:()=>first});
+ try{
+  const read=h.directRead("CSA-NEXT");await Promise.resolve();
+  assert.deepEqual(h.calls,["overview","CSA-OPEN"]);h.retirePage();finish(ownerStatus("CSA-OPEN","pending"));
+  const result=await read;
+  assert.deepEqual(h.calls,["overview","CSA-OPEN"]);assert.equal(result.outcomes.size,0);assert.equal(result.value,null);assert.equal(result.error,true);
+ }finally{h.dispose()}
+});
+
+test("C06 F02 an unrelated historical terminal cannot replace the current exact memory outcome",async()=>{
+ const stored=ownerRecord({reference:{requestCode:"CSA-HISTORY"}});
+ const h=recovery({stored,lookup:async code=>ownerStatus(code,code==="CSA-HISTORY"?"expired":"approved")});
+ try{
+  h.setSubmitted({requestCode:"CSA-MEMORY",phase:"unresolved"});h.render();const result=await settle(h);
+  assert.equal(result.historical.requestCode,"CSA-HISTORY");assert.equal(result.verified.requestCode,"CSA-MEMORY");
+  assert.equal(result.value.requestCode,"CSA-MEMORY");assert.equal(result.ready,true);
+  assert.equal(JSON.parse(h.local.getItem(scopedOwnerKey)).reference.requestCode,"CSA-MEMORY");
  }finally{h.dispose()}
 });

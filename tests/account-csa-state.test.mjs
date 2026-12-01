@@ -100,6 +100,74 @@ test("malformed and mismatched references do not confer ownership",()=>runPendin
   assert.equal(pending.saveCsaPending(makeStorage(),"invalid",confirmation),false);
 `));
 
+test("C06 F01 structured owner read distinguishes absent, scoped corruption and inert legacy fallback",()=>runPending(`
+  const storage=makeStorage(),scoped=pending.csaPendingStorageKey(member);
+  let evidence=pending.readCsaPendingEvidence(storage,member);
+  assert.equal(evidence.kind,"absent");assert.equal(evidence.source,null);
+  const unrelated=JSON.stringify({version:9,owner:{subject:other},submitted:{requestCode:"CSA-OTHER",phase:"future"}});
+  storage.setItem(key,unrelated);
+  evidence=pending.readCsaPendingEvidence(storage,member);
+  assert.equal(evidence.kind,"unrelated_legacy");assert.equal(evidence.snapshot,unrelated);
+  assert.equal(evidence.source,"legacy");assert.equal(evidence.reference,null);assert.equal(evidence.attemptCode,null);
+  storage.setItem(scoped,unrelated);
+  evidence=pending.readCsaPendingEvidence(storage,member);
+  assert.equal(evidence.kind,"malformed");assert.equal(evidence.source,"scoped");assert.equal(evidence.problem,"invalid_owner_envelope");
+  assert.equal(evidence.attemptCode,null);
+  storage.removeItem(scoped);
+  const guest=JSON.stringify({version:2,owner:{email:""},reference:{requestCode:"CSA-GUEST"}});
+  storage.setItem(key,guest);evidence=pending.readCsaPendingEvidence(storage,member);
+  assert.equal(evidence.kind,"guest_legacy");assert.equal(evidence.reference,null);
+  pending.clearGuestCsaPending({sessionStorage:makeStorage(),localStorage:storage});assert.equal(storage.getItem(key),null);
+`));
+
+test("C06 F01 corrupt scoped and fallback evidence survives every storage mutation boundary",()=>runPending(`
+  const scoped=pending.csaPendingStorageKey(member),owner={subject:member},requestCode="CSA-001";
+  const v7=fields=>JSON.stringify({version:7,owner,...fields});
+  for(const [raw,problem] of [
+    ["","invalid_json"],["{","invalid_json"],["null","invalid_owner_envelope"],
+    [JSON.stringify({version:8,owner,reference:{requestCode}}),"unsupported_version"],
+    [v7({reference:{requestCode:"../invalid"},submitted:{requestCode,phase:"prepared"}}),"invalid_reference"],
+    [v7({reference:{requestCode},submitted:{requestCode:"../invalid",phase:"prepared"}}),"invalid_submitted_reference"],
+    [v7({reference:{requestCode},submitted:{requestCode,phase:["prepared"]}}),"invalid_submitted_reference"],
+    [v7({reference:{requestCode},submitted:{requestCode,phase:"rejected",rejectionCode:"invalid"}}),"invalid_rejected_reference"],
+    [v7({reference:{requestCode},submitted:{requestCode,phase:"exposed",rejectionCode:"coupon_invalid"}}),"invalid_rejected_reference"],
+    [v7({reference:{requestCode},submitted:{requestCode,phase:"exposed",operationId:other}}),"invalid_submitted_operation"],
+    [v7({reference:{requestCode},submitted:{requestCode,phase:"submitted",operationId:null}}),"invalid_submitted_operation"],
+    [JSON.stringify({version:6,owner,submitted:{requestCode,phase:"cancelled"}}),"invalid_submitted_reference"],
+  ]){
+    for(const storedKey of [scoped,key]){
+      const storage=makeStorage();storage.setItem(storedKey,raw);
+      let mutations=0;
+      const watched={...storage,setItem(){mutations++},removeItem(){mutations++}};
+      const evidence=pending.readCsaPendingEvidence(watched,member);
+      assert.equal(evidence.problem,problem);assert.equal(evidence.snapshot,raw);
+      assert.equal(pending.saveCsaPending(watched,member,{requestCode},raw,requestCode),false);
+      assert.equal(pending.saveCsaSubmitted(watched,member,requestCode,raw,"prepared"),false);
+      assert.equal(pending.cancelCsaPrepared(watched,member,requestCode,raw,true),false);
+      assert.equal(pending.discardCsaPending(watched,owner,requestCode,raw),false);
+      assert.throws(()=>pending.csaPreparedSnapshot(member,requestCode,raw,"prepared"),/payment_reference_conflict/);
+      const exposed=v7({submitted:{requestCode,phase:"exposed"}}),reserved=pending.csaSubmissionSnapshot(member,requestCode,exposed,other);
+      assert.equal(pending.restoreCsaUndispatched(watched,member,requestCode,other,exposed,reserved),false);
+      pending.clearGuestCsaPending({sessionStorage:makeStorage(),localStorage:watched});
+      assert.equal(mutations,0);assert.equal(storage.getItem(storedKey),raw);
+    }
+  }
+`));
+
+test("C06 F01 exact v7 preparation snapshots use the same serialization as durable writes",()=>runPending(`
+  const storage=makeStorage(),scoped=pending.csaPendingStorageKey(member),owner={subject:member};
+  const historical=JSON.stringify({version:3,owner:{subject:member,phone},reference:{requestCode:"csa-old"}});
+  storage.setItem(key,historical);
+  const prepared=pending.csaPreparedSnapshot(member,"CSA-001",historical,"prepared");
+  assert.equal(pending.saveCsaSubmitted(storage,member,"CSA-001",historical,"prepared"),true);
+  assert.equal(storage.getItem(scoped),prepared);
+  const exposed=pending.csaPreparedSnapshot(member,"CSA-001",prepared,"exposed");
+  assert.equal(pending.saveCsaSubmitted(storage,member,"CSA-001",prepared,"exposed"),true);
+  assert.equal(storage.getItem(scoped),exposed);
+  assert.deepEqual(JSON.parse(exposed),{version:7,owner,reference:{requestCode:"CSA-OLD"},submitted:{requestCode:"CSA-001",phase:"exposed"}});
+  assert.equal(storage.getItem(key),historical);
+`));
+
 test("storage failures propagate for caller-owned official recovery fallback",()=>runPending(`
   const unavailable={getItem(){throw Error("denied")},setItem(){throw Error("denied")},removeItem(){throw Error("denied")}};
   assert.throws(()=>pending.readCsaPendingSnapshot(unavailable,member),/denied/);

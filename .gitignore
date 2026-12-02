@@ -13,6 +13,7 @@
 /artifacts/
 /cpanel-deploy/
 /cpanel-deploy-passenger.zip
+/cpanel-deploy-passenger.zip.tmp.*
 
 # TypeScript
 *.tsbuildinfo

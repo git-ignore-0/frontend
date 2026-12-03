@@ -4,10 +4,10 @@ import {storeQuantityCap,STORE_MAX_ORDER_LINES} from "./store-limits";
 import {isCanonicalVietnamPhone} from "../lib/phone-number.ts";
 
 import {isStoreSaleMode} from "./store-quantity.ts";
-import type {StoreCommerceVersion} from "./store-contract";
+import {isStoreSaleConfigurationFingerprint,STORE_SALE_CONFIGURATION_VERSION,type StoreCommerceVersion,type StoreSaleConfigurationVersion} from "./store-contract";
 
-export type StoreCheckoutPayload=ReturnType<typeof checkoutPayload>;
-export type StoreCheckoutIntent={contractVersion?:StoreCommerceVersion;owner:string;payload:StoreCheckoutPayload;buyAgain?:{orderId:string;sessionId:string}};
+export type StoreCheckoutPayload=Omit<ReturnType<typeof checkoutPayload>,"delivery_date">&{delivery_date?:string};
+export type StoreCheckoutIntent={contractVersion?:StoreCommerceVersion;saleConfigurationVersion?:StoreSaleConfigurationVersion;owner:string;payload:StoreCheckoutPayload;buyAgain?:{orderId:string;sessionId:string}};
 type IntentStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">&Partial<Pick<Storage,"length"|"key">>;
 type RecordValue=Record<string,unknown>;
 const intentPrefix="nfv_store_checkout_intent_v1:";
@@ -20,23 +20,26 @@ const integer=(value:unknown,min=0,max=Number.MAX_SAFE_INTEGER):value is number=
 const text=(value:unknown,max:number):value is string=>typeof value==="string"&&!!value.trim()&&value.length<=max;
 const exactKeys=(value:RecordValue,keys:string[])=>Object.keys(value).every(key=>keys.includes(key));
 
-function normalizeCheckoutIntent({owner,payload,contractVersion,buyAgain}:StoreCheckoutIntent):StoreCheckoutIntent{
- return {owner,payload,...(contractVersion===2?{contractVersion}:{}),...(buyAgain?{buyAgain}:{})};
+function normalizeCheckoutIntent({owner,payload,contractVersion,saleConfigurationVersion,buyAgain}:StoreCheckoutIntent):StoreCheckoutIntent{
+ return {owner,payload,...(contractVersion===2?{contractVersion}:{}),...(saleConfigurationVersion!==undefined?{saleConfigurationVersion}:{}),...(buyAgain?{buyAgain}:{})};
 }
 
 /** Validate the full strict Backend request contract before replaying any stored request. */
-export function isCheckoutPayload(value:unknown,guest:boolean,version:StoreCommerceVersion=1):value is StoreCheckoutPayload{
+export function isCheckoutPayload(value:unknown,guest:boolean,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion):value is StoreCheckoutPayload{
+ if(saleConfigurationVersion!==undefined&&(version!==2||saleConfigurationVersion!==STORE_SALE_CONFIGURATION_VERSION))return false;
  if(!record(value)||!exactKeys(value,["delivery_date","idempotency_key","locale","lines","guest","expected_shipping_fee_vnd","expected_total_vnd","shipping_address_updated_at","shipping_address_version","coupon_code","expected_voucher_quote"]))return false;
  if(Object.hasOwn(value,"shipping_address_version")&&(guest||typeof value.shipping_address_version!=="string"||!/^[a-f0-9]{64}$/.test(value.shipping_address_version)))return false;
  const hasVoucher=Object.hasOwn(value,"coupon_code")||Object.hasOwn(value,"expected_voucher_quote");
  if(hasVoucher&&(guest||typeof value.coupon_code!=="string"||!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(value.coupon_code)||typeof value.expected_voucher_quote!=="string"||!/^[a-f0-9]{40}$/.test(value.expected_voucher_quote)))return false;
- if(!isStoreDeliveryDate(value.delivery_date))return false;
+ // Core only accepts a date-less request when its key identifies a historical order.
+ if((version!==1||Object.hasOwn(value,"delivery_date"))&&!isStoreDeliveryDate(value.delivery_date))return false;
  if(!uuid(value.idempotency_key)||(value.locale!=="vi"&&value.locale!=="en")||!integer(value.expected_shipping_fee_vnd)||!integer(value.expected_total_vnd))return false;
  if(!Array.isArray(value.lines)||!value.lines.length||value.lines.length>STORE_MAX_ORDER_LINES)return false;
  const products=new Set<string>();
  for(const line of value.lines){
   if(!record(line)||!exactKeys(line,["product_id","quantity","use_quota","expected_unit_price_vnd","expected_available_quantity","expected_quota_quantity",
-    ...(version===2?["sale_mode"]:[])]))return false;
+    ...(version===2?["sale_mode"]:[]),...(saleConfigurationVersion!==undefined?["expected_sale_configuration_fingerprint"]:[])]))return false;
+  if(saleConfigurationVersion!==undefined&&!isStoreSaleConfigurationFingerprint(line.expected_sale_configuration_fingerprint))return false;
   const mode=version===1?"unit":line.sale_mode;
   if(!isStoreSaleMode(mode)||!uuid(line.product_id)||products.has(line.product_id.toLowerCase())||
     !integer(line.quantity,1,storeQuantityCap(mode))||typeof line.use_quota!=="boolean"||
@@ -61,10 +64,11 @@ export function readCheckoutIntent(storage:IntentStorage,owner:string):StoreChec
   const raw=storage.getItem(storageKey(storedOwner));
   if(raw===null)continue;
   const value:unknown=JSON.parse(raw);
-  if(record(value)&&record(value.payload)&&!Object.hasOwn(value.payload,"delivery_date"))throw Error("legacy_checkout_intent");
-  if(!record(value)||value.owner!==storedOwner||(value.contractVersion!==undefined&&value.contractVersion!==1&&value.contractVersion!==2)||!isCheckoutPayload(value.payload,owner==="guest",value.contractVersion))throw Error("invalid_checkout_intent");
+  if(!record(value)||value.owner!==storedOwner||(value.contractVersion!==undefined&&value.contractVersion!==1&&value.contractVersion!==2)||
+     (value.saleConfigurationVersion!==undefined&&value.saleConfigurationVersion!==STORE_SALE_CONFIGURATION_VERSION)||
+     !isCheckoutPayload(value.payload,owner==="guest",value.contractVersion,value.saleConfigurationVersion))throw Error("invalid_checkout_intent");
   if(value.buyAgain!==undefined&&(owner==="guest"||!record(value.buyAgain)||!uuid(value.buyAgain.orderId)||!uuid(value.buyAgain.sessionId)))throw Error("invalid_checkout_intent");
-  const next=normalizeCheckoutIntent({owner,payload:value.payload,contractVersion:value.contractVersion,buyAgain:value.buyAgain as StoreCheckoutIntent["buyAgain"]});
+  const next=normalizeCheckoutIntent({owner,payload:value.payload,contractVersion:value.contractVersion,saleConfigurationVersion:value.saleConfigurationVersion,buyAgain:value.buyAgain as StoreCheckoutIntent["buyAgain"]});
   // Never pick between different outstanding requests or different payloads sharing one key.
   if(intent&&JSON.stringify(intent)!==JSON.stringify(next))throw Error("conflicting_checkout_intents");
   intent=next;
@@ -104,7 +108,7 @@ export function pendingCheckoutOwner(storage:IntentStorage,currentOwner:string):
 
 export function saveCheckoutIntent(storage:IntentStorage,intent:StoreCheckoutIntent){
  if(intent.buyAgain&&(intent.owner==="guest"||!uuid(intent.buyAgain.orderId)||!uuid(intent.buyAgain.sessionId)))throw Error("invalid_checkout_intent");
- if(!intent.owner||!isCheckoutPayload(intent.payload,intent.owner==="guest",intent.contractVersion))throw Error("invalid_checkout_intent");
+ if(!intent.owner||!isCheckoutPayload(intent.payload,intent.owner==="guest",intent.contractVersion,intent.saleConfigurationVersion))throw Error("invalid_checkout_intent");
  const pending=pendingCheckoutOwner(storage,intent.owner);
  if(pending!==null&&pending!==intent.owner)throw Error("conflicting_checkout_intents");
  const existing=readCheckoutIntent(storage,intent.owner);

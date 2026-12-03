@@ -11,7 +11,7 @@ type ProductCapacity = {
   min_order_quantity?: number;
   available_quantity: number;
 };
-type PurchaseSnapshot = ProductCapacity & Pick<StoreProductCard,"retail_price_vnd">;
+type PurchaseSnapshot = ProductCapacity & Pick<StoreProductCard,"retail_price_vnd"|"sale_configuration_fingerprint">;
 
 export function storeQuantityCap(mode: StoreSaleMode) {
   return mode === "weight" ? STORE_MAX_WEIGHT_GRAMS : STORE_MAX_LINE_QUANTITY;
@@ -22,7 +22,7 @@ export function storePurchaseProduct(product: StoreProductCard, cached: StorePro
 }
 
 function sameStoreSaleTerms(left: PurchaseSnapshot, right: PurchaseSnapshot) {
-  return left.retail_price_vnd===right.retail_price_vnd&&
+  return left.retail_price_vnd===right.retail_price_vnd&&left.sale_configuration_fingerprint===right.sale_configuration_fingerprint&&
     (left.sale_mode??"unit")===(right.sale_mode??"unit")&&(left.min_order_quantity??1)===(right.min_order_quantity??1);
 }
 

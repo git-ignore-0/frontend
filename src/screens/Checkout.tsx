@@ -35,7 +35,8 @@ import {buildStoreQuote,checkoutPayload,matchesCheckoutEstimate} from "@/store/s
 import {createStoreCheckout,getShippingQuote,getStoreQuota,storeOrderHref} from "@/store/store-order-service";
 import {readCheckoutIntent,pendingCheckoutOwner,saveCheckoutIntent,clearCheckoutIntent,checkoutSignInOwner,requireCheckoutSignIn,clearCheckoutSignIn,checkoutDefinitelyRejected,checkoutRequoteReason,type StoreCheckoutIntent} from "@/store/checkout-intent";
 import {isStorePurchaseQuantity,storePurchaseBounds,STORE_MAX_ORDER_LINES} from "@/store/store-limits";
-import {STORE_COMMERCE_VERSION} from "@/store/store-contract";
+import {STORE_COMMERCE_VERSION,STORE_SALE_CONFIGURATION_VERSION} from "@/store/store-contract";
+import type {StoreProductCard} from "@/store/store-model";
 import {parseStoreWeightKg,storeLineSubtotalExactVnd,storeWeightSeparator} from "@/store/store-quantity";
 import {cartAfterCheckout,hasPendingCartWeightEdit,isPendingCartWeightDraft} from "@/store/cart-checkout";
 import {AccountApiError} from "@/account/account-api";
@@ -47,6 +48,20 @@ const COPY={
  vi:{cart:"Giỏ đi chợ",close:"Đóng giỏ hàng",empty:"Chiếc giỏ đang trống",emptyBody:"Chọn nông sản để thêm vào giỏ hàng.",explore:"Khám phá nông sản",remove:"Xóa",goods:"Tiền hàng",checkout:"Tiến hành đặt hàng",continue:"Tiếp tục mua sắm",unavailable:"Sản phẩm không còn bán",refreshing:"Đang làm mới sản phẩm…",refreshError:"Chưa thể làm mới sản phẩm",out:"Hết hàng",priceChanged:"Giá vừa được cập nhật.",stockChanged:"Số lượng có thể mua vừa thay đổi.",acknowledge:"Dùng thông tin mới",title:"Đặt nông sản",recipient:"Giao đến",editAddress:"Sửa địa chỉ",quota:"Dùng quyền lợi CSA",quotaPoints:"Dùng {points} điểm CSA",quotaPartial:"còn trả",quotaInsufficient:"Chưa đủ quyền lợi CSA, thanh toán bằng tiền",quotaUsed:"CSA thanh toán",cash:"Tiền hàng cần trả",shipping:"Phí giao",freeShipping:"Miễn phí giao kèm CSA",total:"Tổng đơn hàng",confirm:"Tiếp tục",acceptQuote:"Xác nhận thông tin mới",loading:"Đang tải thông tin đơn hàng…",unsupported:"Khu vực này chưa được hỗ trợ giao hàng.",addressRequired:"Vui lòng bổ sung địa chỉ giao hàng trong Tài khoản.",addressLoading:"Đang tải địa chỉ giao hàng…",addressError:"Chưa thể tải địa chỉ giao hàng.",retry:"Thử lại",changed:"Dữ liệu đơn hàng vừa thay đổi. Hãy kiểm tra lại và xác nhận lần nữa.",priceRequote:"Giá sản phẩm vừa thay đổi. Hãy kiểm tra và xác nhận thông tin mới.",stockRequote:"Tồn kho vừa thay đổi. Hãy kiểm tra và xác nhận số lượng mới.",quotaRequote:"Quota khả dụng vừa thay đổi. Hãy kiểm tra và xác nhận phân bổ mới.",addressRequote:"Địa chỉ giao hàng vừa thay đổi. Hãy kiểm tra và xác nhận địa chỉ mới.",totalRequote:"Phí giao hoặc tổng tiền vừa thay đổi. Hãy kiểm tra và xác nhận tổng mới.",paymentUnavailable:"Cửa hàng tạm chưa nhận chuyển khoản. Vui lòng thử lại sau.",failed:"Không thể tạo đơn. Vui lòng thử lại.",loadFailed:"Chưa thể tải dữ liệu checkout.",tooManyProducts:`Giỏ hàng tối đa ${STORE_MAX_ORDER_LINES} sản phẩm khác nhau. Vui lòng xóa bớt để tiếp tục.`},
  en:{cart:"Shopping cart",close:"Close cart",empty:"Your cart is empty",emptyBody:"Choose farm products to add to your cart.",explore:"Explore products",remove:"Remove",goods:"Items subtotal",checkout:"Proceed to checkout",continue:"Continue shopping",unavailable:"Product is no longer available",refreshing:"Refreshing product…",refreshError:"Product could not be refreshed",out:"Out of stock",priceChanged:"The price was updated.",stockChanged:"Available stock was updated.",acknowledge:"Use updated details",title:"Order farm products",recipient:"Deliver to",editAddress:"Edit address",quota:"Use CSA benefit",quotaPoints:"Use {points} CSA points",quotaPartial:"remaining",quotaInsufficient:"Insufficient CSA benefit; pay in cash",quotaUsed:"Covered by CSA",cash:"Cash goods subtotal",shipping:"Delivery fee",freeShipping:"Free delivery with CSA",total:"Order total",confirm:"Continue",acceptQuote:"Confirm updated details",loading:"Loading order details…",unsupported:"This delivery area is not supported.",addressRequired:"Add a delivery address in Account before checkout.",addressLoading:"Loading delivery address…",addressError:"The delivery address could not be loaded.",retry:"Try again",changed:"Order data just changed. Review it and confirm again.",priceRequote:"A product price changed. Review and confirm the updated details.",stockRequote:"Stock changed. Review and confirm the updated availability.",quotaRequote:"Available quota changed. Review and confirm the updated allocation.",addressRequote:"The delivery address changed. Review and confirm the updated address.",totalRequote:"The delivery fee or total changed. Review and confirm the updated total.",paymentUnavailable:"Bank transfers are temporarily unavailable. Please try again later.",failed:"The order could not be created. Try again.",loadFailed:"Checkout data could not be loaded.",tooManyProducts:`Your cart can contain up to ${STORE_MAX_ORDER_LINES} different products. Remove some products to continue.`},
 };
+
+const SALE_CHANGE_COPY={
+ vi:{configuration:"Cấu hình bán đã thay đổi. Vui lòng kiểm tra lại quy cách, số lượng và CSA.",retail:"Chỉ bán lẻ.",points:"điểm CSA mỗi phần"},
+ en:{configuration:"The sale configuration changed. Review the selling unit, quantity and CSA settings.",retail:"Retail only.",points:"CSA points per selling unit"},
+};
+
+function isSaleConfigurationChange(reason:unknown){
+ return reason==="sale_mode_changed"||reason==="sale_configuration_changed";
+}
+
+function saleConfigurationNotice(product:StoreProductCard,locale:"vi"|"en"){
+ const copy=SALE_CHANGE_COPY[locale],group=product.csa_quota_group;
+ return `${copy.configuration} ${group?`${group.name} · ${new Intl.NumberFormat(locale).format(group.cost)} ${copy.points}.`:copy.retail}`;
+}
 
 export function CartDrawer(){
  const {data,ui,storeAvailability,cartHydrated,patch,setUI,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout}=useNFV();
@@ -65,8 +80,9 @@ export function CartDrawer(){
   const value=pendingDraft?draft.value.replace(storeWeightSeparator(draft.locale),storeWeightSeparator(ui.locale)):
    draft?.locale===ui.locale?draft.value:formatStoreWeightInput(quantity,ui.locale);
   const modeMatches=!!product&&(product.sale_mode??"unit")===saleMode;
-  const state=verified===null||!modeMatches?"unavailable":ui.cartProductState[id];
-  const amount=product&&modeMatches?storeLineSubtotalExactVnd(saleMode,quantity,product.retail_price_vnd):BigInt(0);
+  const modeChanged=ui.cartProductState[id]==="sale_mode_changed"||!!product&&!modeMatches;
+  const state=modeChanged?"sale_mode_changed":verified===null||!modeMatches?"unavailable":ui.cartProductState[id];
+  const amount=product&&modeMatches&&!modeChanged?storeLineSubtotalExactVnd(saleMode,quantity,product.retail_price_vnd):BigInt(0);
   return {id,quantity,product,byWeight,bounds,state,available,value,pendingDraft,draftGrams,amount,notice:ui.cartProductNotice[id]};
  });
  const tooManyProducts=rows.length>STORE_MAX_ORDER_LINES;
@@ -87,23 +103,24 @@ export function CartDrawer(){
    else if(row.quantity>row.bounds.max)stockMessage=storeCopy.reduceQuantity.replace("{count}",String(row.bounds.max));
    else if(row.notice==="stock_changed")stockMessage=copy.stockChanged;
    const priceMessage=row.notice==="price_changed"?copy.priceChanged:"";
-   const readyMessage=[stockMessage,priceMessage].filter(Boolean).join(" ");
-   const unavailable=!p||row.state==="unavailable";
-   const message=unavailable?copy.unavailable:row.state==="error"?copy.refreshError:
+   const configurationMessage=p&&row.notice==="sale_configuration_changed"?saleConfigurationNotice(p,ui.locale):"";
+   const readyMessage=[stockMessage,priceMessage,configurationMessage].filter(Boolean).join(" ");
+   const unavailable=!p||row.state==="unavailable"||row.state==="sale_mode_changed";
+   const message=row.state==="sale_mode_changed"?STORE_COPY[ui.locale].saleModeChanged:unavailable?copy.unavailable:row.state==="error"?copy.refreshError:
     row.state==="loading"?copy.refreshing:readyMessage;
    const messageId=message?`cart-availability-${row.id}`:undefined;
    return <div className="drawer-item" data-cart-row={row.id} key={row.id}><div className="drawer-thumb"><Photo src={p?.primary_image?.url} alt={p?.name??row.id} locale={ui.locale}/></div><div>
     <div className="flex" style={{alignItems:"start",gap:5}}><div className="grow">
-     <div className="item-name">{p?.name??row.id}</div>{p&&<div className="item-meta">{row.byWeight?`${money(p.retail_price_vnd)}/kg`:`${formatUnitSize(p.unit_size)} ${p.unit_label} · ${money(p.retail_price_vnd)}`}</div>}
+     <div className="item-name">{p?.name??row.id}</div>{p&&row.state!=="sale_mode_changed"&&<div className="item-meta">{row.byWeight?`${money(p.retail_price_vnd)}/kg`:`${formatUnitSize(p.unit_size)} ${p.unit_label} · ${money(p.retail_price_vnd)}`}</div>}
      <div className="cart-availability">
       <span className="cart-availability-space" aria-hidden="true">{copy.refreshing}</span>
       {!unavailable&&readyMessage&&<span className="cart-availability-space" aria-hidden="true">{readyMessage}</span>}
-      <span id={messageId} className={row.byWeight&&ready&&!row.pendingDraft&&!priceMessage&&isStorePurchaseQuantity(row.quantity,row.bounds)?"muted":"help-error"} role="status">{message}</span>
+      <span id={messageId} className={row.byWeight&&ready&&!row.pendingDraft&&!priceMessage&&!configurationMessage&&isStorePurchaseQuantity(row.quantity,row.bounds)?"muted":"help-error"} role="status">{message}</span>
      </div>
      {row.state==="error"&&<Button small variant="plain" onClick={()=>retryCartProduct(row.id)}>{copy.retry}</Button>}
      {ready&&row.bounds.max>0&&row.notice&&<Button small variant="plain" onClick={()=>acknowledgeCartProduct(row.id)}>{copy.acknowledge}</Button>}
     </div><button type="button" className="remove-link" aria-describedby={messageId} onClick={()=>updateCart(row.id,-row.quantity)}>{copy.remove}</button></div>
-    {p&&(!row.byWeight||row.state!=="unavailable")&&<div className={row.byWeight?"drawer-row-bottom store-weight-row":"drawer-row-bottom"}>{row.byWeight?
+    {p&&row.state!=="sale_mode_changed"&&(!row.byWeight||row.state!=="unavailable")&&<div className={row.byWeight?"drawer-row-bottom store-weight-row":"drawer-row-bottom"}>{row.byWeight?
      <StoreWeightInput id={`cart-weight-${row.id}`} value={row.value} locale={ui.locale} describedBy={messageId}
       disabled={!ready||row.bounds.max===0} invalid={row.pendingDraft||(ready&&!isStorePurchaseQuantity(row.quantity,row.bounds))}
       onChange={value=>{
@@ -155,12 +172,12 @@ export function Checkout(){
 
  const owner=authPending?auth.lastConfirmedSubject??"guest":authenticated?auth.session?.subject??"":"guest";
  const [areas,setAreas]=useState<SupportedShippingProvince[]>([]),[guest,setGuest]=useState<Guest>(EMPTY),[quota,setQuota]=useState<{active:boolean;products:{productId:string;availableUnits:number}[]}>({active:false,products:[]});
- const [shipping,setShipping]=useState<number|null>(null),[supported,setSupported]=useState(false),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(false),[shippingError,setShippingError]=useState(false),[error,setError]=useState(""),[requote,setRequote]=useState(false),[busy,setBusy]=useState(false);
+ const [shipping,setShipping]=useState<number|null>(null),[supported,setSupported]=useState(false),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(false),[shippingError,setShippingError]=useState(false),[error,setError]=useState(""),[requote,setRequote]=useState<string|null>(null),[busy,setBusy]=useState(false);
  const [discountDraft,setDiscountDraft]=useState({owner,code:""});
  const discountCode=discountDraft.owner===owner?discountDraft.code:"";
  const [quoteLoad,setQuoteLoad]=useState({key:"",session:auth.session});
  const [shippingKey,setShippingKey]=useState(""),[requoteState,setRequoteState]=useState<"idle"|"loading"|"ready"|"error">("idle");
- const previousOwner=useRef(owner),lifecycle=useRef(0),requoteRequest=useRef(0),requoteReason=useRef<unknown>(null);
+ const previousOwner=useRef(owner),lifecycle=useRef(0),requoteRequest=useRef(0);
  const [loadVersion,setLoadVersion]=useState(0),[shippingVersion,setShippingVersion]=useState(0);
  const [resumeVersion,setResumeVersion]=useState(0),[resumeProblem,setResumeProblem]=useState(false);
  const checkoutCompleted=useRef(false),submitting=useRef(false),intent=useRef<StoreCheckoutIntent|null>(null),guestLoaded=useRef(false),address=authenticated?data.shippingAddress:null,addressState=ui.accountFetchState.address,provinceCode=authenticated?address?.provinceCode:guest.provinceCode,wardCode=authenticated?address?.wardCode:guest.wardCode;
@@ -199,7 +216,7 @@ export function Checkout(){
  },[auth.status,authPending,authenticated,owner,ui.applyCSA,patch]);
  const products=buyAgainMode?sourceRows.flatMap(line=>line.product?[line.product]:[]):Object.entries(ui.cart).flatMap(([id,line])=>{
   const product=data.storeProducts[id];
-  return product&&(product.sale_mode??"unit")===line.saleMode?[product]:[];
+  return product&&ui.cartProductState[id]!=="sale_mode_changed"&&(product.sale_mode??"unit")===line.saleMode?[product]:[];
  });
  const rememberSignIn=useCallback((attempt:StoreCheckoutIntent|null)=>{
   if(!attempt||attempt.owner==="guest")return;
@@ -229,7 +246,7 @@ export function Checkout(){
 
  // Session/locale changes invalidate pending work but never reopen a completed checkout.
  useLayoutEffect(()=>()=>{lifecycle.current+=1},[owner,auth.status,auth.session,ui.locale,buyAgainMode]);
- useEffect(()=>{if(!authPending&&previousOwner.current!==owner){previousOwner.current=owner;if(!buyAgainMode)patch({applyCSA:{}})}submitting.current=checkoutCompleted.current;setBusy(checkoutCompleted.current);setRequote(false);setRequoteState("idle");setError("");setRecovering(!!intent.current);setRecoveryDate(intent.current?.payload.delivery_date??null);setRecoveryTotal(intent.current?.payload.expected_total_vnd??null)},[owner,authPending,auth.status,auth.session,ui.locale,patch,buyAgainMode]);
+ useEffect(()=>{if(!authPending&&previousOwner.current!==owner){previousOwner.current=owner;if(!buyAgainMode)patch({applyCSA:{}})}submitting.current=checkoutCompleted.current;setBusy(checkoutCompleted.current);setRequote(null);setRequoteState("idle");setError("");setRecovering(!!intent.current);setRecoveryDate(intent.current?.payload.delivery_date??null);setRecoveryTotal(intent.current?.payload.expected_total_vnd??null)},[owner,authPending,auth.status,auth.session,ui.locale,patch,buyAgainMode]);
  // Replaying the exact saved request also works when prices, address or cart changed after reload.
  // eslint-disable-next-line react-hooks/set-state-in-effect
  useEffect(()=>{if(authPending)return;intent.current=null;setRecovering(false);setRecoveryDate(null);setRecoveryTotal(null);setIntentError(false);setPendingOwner(null);setReauthOwner(null);try{const pending=pendingCheckoutOwner(window.sessionStorage,owner);setPendingOwner(pending);setReauthOwner(checkoutSignInOwner(window.sessionStorage));intent.current=pending!==null&&pending!==owner?null:readCheckoutIntent(window.sessionStorage,owner);setRecovering(!!intent.current);setRecoveryDate(intent.current?.payload.delivery_date??null);setRecoveryTotal(intent.current?.payload.expected_total_vnd??null)}catch{setIntentError(true)}setIntentOwner(owner)},[authPending,owner,intentVersion]);
@@ -272,10 +289,11 @@ export function Checkout(){
  const tooManyProducts=Object.keys(quantities).length>STORE_MAX_ORDER_LINES;
  const pendingWeightEdit=!buyAgainMode&&hasPendingCartWeightEdit(ui.cart,ui.cartWeightDrafts??{});
  const cartReady=!pendingWeightEdit&&!tooManyProducts&&(buyAgainMode
-  ?sourceInitialized&&sourceCurrent&&!sourceError&&buyAgainRows.length>0&&buyAgainRows.every(line=>line.reason===null&&line.product&&isStorePurchaseQuantity(line.quantity,storePurchaseBounds(line.product)))
+  ?sourceInitialized&&sourceCurrent&&!sourceError&&buyAgainRows.length>0&&buyAgainRows.every(line=>line.reason===null&&line.product?.sale_configuration_fingerprint&&isStorePurchaseQuantity(line.quantity,storePurchaseBounds(line.product)))
   :cartHydrated&&products.length===Object.keys(ui.cart).length&&products.every(product=>{
    const id=product.id,verified=storeAvailability[id];
-   return ui.cartProductState[id]==="ready"&&!ui.cartProductNotice[id]&&isStorePurchaseQuantity(ui.cart[id].quantity,storePurchaseBounds(product,verified));
+   return ui.cartProductState[id]==="ready"&&!ui.cartProductNotice[id]&&!!product.sale_configuration_fingerprint&&
+    ui.cart[id].saleConfigurationFingerprint===product.sale_configuration_fingerprint&&isStorePurchaseQuantity(ui.cart[id].quantity,storePurchaseBounds(product,verified));
   }));
  const quoteFinal=accountSessionKey===owner&&(!authenticated||addressState==="ready")&&!quotePending&&!loadError&&!shippingError&&supported&&shippingKnown&&cartReady&&requoteState!=="loading"&&requoteState!=="error";
  const missingContact=address?(!address.phone.trim()?"phone":!address.name.trim()?"name":null):authenticated?(!data.profile.phone.trim()?"phone":!data.profile.name.trim()?"name":null):null;
@@ -326,7 +344,9 @@ export function Checkout(){
  }
  useLayoutEffect(()=>{if(authPending)applyingCoupon.current=null},[authPending]);
  const guestAddress=guestReview.value?{recipient_name:guestReview.value.name,phone_number:guestReview.value.phone,province_code:guestReview.value.provinceCode,ward_code:guestReview.value.wardCode,address:guestReview.value.address}:undefined;
- const delivery=useCheckoutDelivery({buyer:owner,session:auth.session,sessionScope:quoteSessionScope,locale:ui.locale,enabled:authReady&&(!memberRequired||pendingOwner==="guest")&&!resumeProblem&&intentOwner===owner&&accountSessionKey===owner&&!recovering&&!intentError&&(pendingOwner===null||pendingOwner===owner),ready,locked:busy||recovering||pendingOwner!==null,request:{locale:ui.locale,lines:quote.lines.map(line=>({product_id:line.product.id,sale_mode:line.product.sale_mode??"unit",quantity:line.quantity,use_quota:line.useQuota})),...(authenticated?{}:{guest:guestAddress}),...(authenticated&&appliedCoupon?{coupon_code:appliedCoupon}:{})},context:JSON.stringify({address,quota,products,source:buyAgainSession,sourceKey,voucherVersion}),run:storeRequest});
+ const saleReviewPending=isSaleConfigurationChange(requote);
+ const delivery=useCheckoutDelivery({buyer:owner,session:auth.session,sessionScope:quoteSessionScope,locale:ui.locale,enabled:authReady&&(!memberRequired||pendingOwner==="guest")&&!resumeProblem&&intentOwner===owner&&accountSessionKey===owner&&!recovering&&!intentError&&(pendingOwner===null||pendingOwner===owner),ready:ready&&!saleReviewPending,locked:busy||recovering||pendingOwner!==null,request:{locale:ui.locale,lines:quote.lines.map(line=>({product_id:line.product.id,sale_mode:line.product.sale_mode??"unit",quantity:line.quantity,use_quota:line.useQuota,
+    expected_sale_configuration_fingerprint:buyAgainMode?line.product.sale_configuration_fingerprint:ui.cart[line.product.id]?.saleConfigurationFingerprint})),...(authenticated?{}:{guest:guestAddress}),...(authenticated&&appliedCoupon?{coupon_code:appliedCoupon}:{})},context:JSON.stringify({address,quota,products,source:buyAgainSession,sourceKey,voucherVersion}),run:storeRequest});
  const requestDeliveryQuote=delivery.requestQuote;
  const quoteErrorCode=delivery.error instanceof AccountApiError?delivery.error.code:null;
  const basketQuoteError=quoteErrorCode==="commerce_weight_disabled"?STORE_COPY[ui.locale].weightDisabled:
@@ -420,8 +440,7 @@ export function Checkout(){
   if(request!==lifecycle.current)return null;
   if(!fresh||!authenticated||matchesShippingAddress(fresh,address))return fresh;
   const sequence=++requoteRequest.current;
-  requoteReason.current="shipping_address_changed";
-  setAppliedCoupon(null);setRequote(true);setRequoteState("loading");setError(copy.addressRequote);
+  setAppliedCoupon(null);setRequote("shipping_address_changed");setRequoteState("loading");setError(copy.addressRequote);
   try{
    await refreshResource("address");
    if(request===lifecycle.current&&sequence===requoteRequest.current)setRequoteState("ready");
@@ -463,13 +482,13 @@ export function Checkout(){
  const amountOutOfRange=subtotalOutOfRange||estimatedTotal!==null&&!Number.isSafeInteger(estimatedTotal);
  const freeCompanion=serverQuote?serverQuote.shippingDiscountReason==="csa_companion_delivery":!!selectedDay?.freeShipping;
  const applyVoucher=()=>{
-  if(!authenticated||!ready||!selectedDay||delivery.invalidDate||delivery.calendarError||busy||intent.current||checkoutCompleted.current||applyingCoupon.current)return;
+  if(!authenticated||!ready||saleReviewPending||!selectedDay||delivery.invalidDate||delivery.calendarError||busy||intent.current||checkoutCompleted.current||applyingCoupon.current)return;
   if(!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(discountCode.trim().toUpperCase())){setVoucherError(voucherCopy.invalid);return;}
   applyingCoupon.current={started:false};setVoucherError(null);setAppliedCoupon({code:discountCode.trim().toUpperCase(),scope:couponScopeKey});setVoucherVersion(value=>value+1);
  };
  const removeVoucher=()=>{if(busy||intent.current||checkoutCompleted.current)return;applyingCoupon.current=null;setDiscountDraft({owner,code:""});setAppliedCoupon(null);setVoucherError(null);setVoucherVersion(value=>value+1)};
  useEffect(()=>{
-  if(!resumePreview||!authenticated||!ready||!selectedDay||delivery.invalidDate||delivery.calendarError||busy||recovering||intentError||pendingOwner!==null)return;
+  if(!resumePreview||!authenticated||!ready||saleReviewPending||!selectedDay||delivery.invalidDate||delivery.calendarError||busy||recovering||intentError||pendingOwner!==null)return;
   let active=true;
   queueMicrotask(()=>{if(!active)return;
   // Preview only; restoring a draft never calls submit or creates an order.
@@ -478,12 +497,12 @@ export function Checkout(){
   });return()=>{active=false};
  // Consume one restored draft, using the current preview/application mechanisms.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[resumePreview,authenticated,ready,selectedDay,delivery.invalidDate,delivery.calendarError,busy,recovering,intentError,pendingOwner,voucherWanted,requestVerifiedQuote]);
- const refreshRequote=async()=>{
+ },[resumePreview,authenticated,ready,saleReviewPending,selectedDay,delivery.invalidDate,delivery.calendarError,busy,recovering,intentError,pendingOwner,voucherWanted,requestVerifiedQuote]);
+ const refreshRequote=async(reason=requote)=>{
   const request=lifecycle.current,sequence=++requoteRequest.current;setRequoteState("loading");setShippingVersion(value=>value+1);
   const current=()=>request===lifecycle.current&&sequence===requoteRequest.current;
   try{
-   const refreshAreas=requoteReason.current==="shipping_area_unsupported"||requoteReason.current==="shipping_address_changed";
+   const refreshAreas=reason==="shipping_area_unsupported"||reason==="shipping_address_changed";
    const [nextQuota,refreshed,nextAreas]=await Promise.all([
     authenticated?storeRequest(()=>getStoreQuota(ui.locale),()=>rememberSignIn(intent.current)):Promise.resolve({active:false,products:[]}),
     buyAgainMode?storeRequest(async()=>{if(!buyAgainSession)throw Error("missing_buy_again");return prepareBuyAgain(buyAgainSession.orderId,ui.locale)}):
@@ -500,7 +519,8 @@ export function Checkout(){
    setRequoteState("ready");
   }catch{if(current())setRequoteState("error")}
  };
- const requoteMessage=(reason:unknown)=>reason==="delivery_date_invalid"?DELIVERY_COPY[ui.locale].invalid:reason==="price_changed"?copy.priceRequote:reason==="stock_changed"?copy.stockRequote:reason==="quota_changed"?copy.quotaRequote:reason==="shipping_address_changed"?copy.addressRequote:reason==="total_changed"?copy.totalRequote:copy.changed;
+ const requoteMessage=(reason:unknown)=>reason==="sale_mode_changed"?STORE_COPY[ui.locale].saleModeChanged:
+  reason==="sale_configuration_changed"?SALE_CHANGE_COPY[ui.locale].configuration:reason==="delivery_date_invalid"?DELIVERY_COPY[ui.locale].invalid:reason==="price_changed"?copy.priceRequote:reason==="stock_changed"?copy.stockRequote:reason==="quota_changed"?copy.quotaRequote:reason==="shipping_address_changed"?copy.addressRequote:reason==="total_changed"?copy.totalRequote:copy.changed;
  const handledQuoteError=useRef<unknown>(null);
  useEffect(()=>{
   let active=true;
@@ -512,7 +532,7 @@ export function Checkout(){
    const reason=checkoutRequoteReason(failure);
    if(reason&&reason!=="voucher_changed"&&reason!=="delivery_date_invalid"){
     setAppliedCoupon(null);
-    requoteReason.current=reason;setRequote(true);setError(requoteMessage(reason));void refreshRequote();
+    setRequote(reason);setError(requoteMessage(reason));void refreshRequote(reason);
    }
   }
   });
@@ -540,10 +560,10 @@ export function Checkout(){
     const fresh=await requestVerifiedQuote();
     if(request!==lifecycle.current||!fresh)return;
     if(displayShipping===null||displayTotal===null||!matchesCheckoutEstimate(fresh,{quote:displayQuote,deliveryDate:delivery.date,shippingFeeVnd:displayShipping,discountAmountVnd:displayDiscount,totalVnd:displayTotal,voucherCode:appliedCoupon})){
-     setRequote(true);setRequoteState("ready");setError(copy.changed);return;
+     setRequote("changed");setRequoteState("ready");setError(copy.changed);return;
     }
     const payload=checkoutPayload({quote:fresh,locale:ui.locale,guest:authenticated?undefined:guestAddress,idempotencyKey:crypto.randomUUID()});
-    attempt={owner,payload,contractVersion:STORE_COMMERCE_VERSION,...(buyAgainMode&&buyAgainSession?{buyAgain:{orderId:buyAgainSession.orderId,sessionId:buyAgainSession.sessionId}}:{})};
+    attempt={owner,payload,contractVersion:STORE_COMMERCE_VERSION,saleConfigurationVersion:STORE_SALE_CONFIGURATION_VERSION,...(buyAgainMode&&buyAgainSession?{buyAgain:{orderId:buyAgainSession.orderId,sessionId:buyAgainSession.sessionId}}:{})};
     try{saveCheckoutIntent(window.sessionStorage,attempt)}catch{setIntentError(true);return;}
     intent.current=attempt;setPendingOwner(owner);
     try{if(continuation.current)clearCheckoutContinuation(window.sessionStorage,continuation.current);}catch{/* The submitted intent remains authoritative. */}
@@ -552,7 +572,7 @@ export function Checkout(){
     try{if(checkoutHasResume(window.location.pathname+window.location.search))clearCheckoutResume(window);}catch{/* Official recovery still owns the persisted request. */}
    }
    const submitted=attempt;
-   const order=await storeRequest(()=>createStoreCheckout(submitted.payload,submitted.contractVersion??1),()=>rememberSignIn(submitted));
+   const order=await storeRequest(()=>createStoreCheckout(submitted.payload,submitted.contractVersion??1,submitted.saleConfigurationVersion),()=>rememberSignIn(submitted));
    if(request!==lifecycle.current)return;
    // A successful checkout is terminal until navigation unmounts this screen.
    checkoutCompleted.current=true;
@@ -571,9 +591,9 @@ export function Checkout(){
     try{clearCheckoutIntent(window.sessionStorage,attempt.owner);clearCheckoutSignIn(window.sessionStorage,attempt.owner);setReauthOwner(null);setPendingOwner(null);intent.current=null;setRecovering(false)}catch{setIntentError(true);return;}
     const refreshReason=checkoutRequoteReason(reason);
     setVoucherVersion(value=>value+1);delivery.refresh();
-    if(refreshReason==="voucher_changed"){setAppliedCoupon(null);setVoucherError(null);setRequote(true);setRequoteState("ready");setError(reason.code.startsWith("coupon_")?voucherMessage(reason,ui.locale):voucherCopy.changed)}
-    else if(refreshReason){requoteReason.current=refreshReason;setRequote(true);setError(requoteMessage(requoteReason.current));await refreshRequote()}else setError(reason.code==="store_membership_frozen"?storeMembershipFrozenMessage(ui.locale):reason.code==="store_payment_unavailable"?copy.paymentUnavailable:reason.code==="commerce_weight_disabled"?STORE_COPY[ui.locale].weightDisabled:reason.code==="store_order_amount_out_of_range"?STORE_COPY[ui.locale].amountOutOfRange:copy.failed);
-   }else{setRecoveryDate(attempt.payload.delivery_date);setRecoveryTotal(attempt.payload.expected_total_vnd);setRecovering(true);setError("");}
+    if(refreshReason==="voucher_changed"){setAppliedCoupon(null);setVoucherError(null);setRequote(refreshReason);setRequoteState("ready");setError(reason.code.startsWith("coupon_")?voucherMessage(reason,ui.locale):voucherCopy.changed)}
+    else if(refreshReason){setRequote(refreshReason);setError(requoteMessage(refreshReason));await refreshRequote(refreshReason)}else setError(reason.code==="store_membership_frozen"?storeMembershipFrozenMessage(ui.locale):reason.code==="store_payment_unavailable"?copy.paymentUnavailable:reason.code==="commerce_weight_disabled"?STORE_COPY[ui.locale].weightDisabled:reason.code==="store_order_amount_out_of_range"?STORE_COPY[ui.locale].amountOutOfRange:copy.failed);
+   }else{setRecoveryDate(attempt.payload.delivery_date??null);setRecoveryTotal(attempt.payload.expected_total_vnd);setRecovering(true);setError("");}
   }finally{if(request===lifecycle.current&&!checkoutCompleted.current){submitting.current=false;setBusy(false)}}
  };
 
@@ -584,7 +604,7 @@ export function Checkout(){
  const sourcePending=buyAgainMode&&!sourceCurrent&&!sourceError&&!sourceMissing;
  const shippingPending=!!provinceCode&&!!wardCode&&!shippingResolved&&!shippingError;
  const resourcesPending=quotePending||authenticated&&addressState==="loading"||delivery.calendarLoading||productsPending||sourcePending||shippingPending;
- const resourceFailed=loadError||shippingError||authenticated&&addressState==="error"||!!delivery.calendarError||!!sourceError||!buyAgainMode&&Object.keys(ui.cart).some(id=>["error","unavailable"].includes(ui.cartProductState[id]));
+ const resourceFailed=loadError||shippingError||authenticated&&addressState==="error"||!!delivery.calendarError||!!sourceError||!buyAgainMode&&Object.keys(ui.cart).some(id=>["error","unavailable","sale_mode_changed"].includes(ui.cartProductState[id]));
  const [presentation,setPresentation]=useState({identity:screenIdentity,shown:false});
  if(presentation.identity!==screenIdentity||(!basePending&&(!resourcesPending||resourceFailed)&&!presentation.shown)){
   setPresentation({identity:screenIdentity,shown:!basePending&&(!resourcesPending||resourceFailed)});
@@ -637,12 +657,12 @@ export function Checkout(){
     </>:undefined}>
       {!buyAgainMode&&ui.cartProductState[line.product.id]==="error"&&<DataState kind="error" compact title={copy.refreshError} action={{label:copy.retry,onClick:()=>retryCartProduct(line.product.id)}}/>}
       {!buyAgainMode&&ui.cartProductState[line.product.id]==="unavailable"&&<DataState kind="error" compact title={copy.unavailable} action={{label:copy.remove,onClick:()=>updateCart(line.product.id,-ui.cart[line.product.id].quantity)}}/>}
-      {!buyAgainMode&&ui.cartProductNotice[line.product.id]&&<div className="help-error" role="status">{ui.cartProductNotice[line.product.id]==="price_changed"?copy.priceChanged:copy.stockChanged}<Button small variant="plain" onClick={()=>acknowledgeCartProduct(line.product.id)}>{copy.acknowledge}</Button></div>}
+      {!buyAgainMode&&ui.cartProductNotice[line.product.id]&&<div className="help-error" role="status">{ui.cartProductNotice[line.product.id]==="sale_configuration_changed"?saleConfigurationNotice(line.product,ui.locale):ui.cartProductNotice[line.product.id]==="price_changed"?copy.priceChanged:copy.stockChanged}<Button small variant="plain" onClick={()=>acknowledgeCartProduct(line.product.id)}>{copy.acknowledge}</Button></div>}
       {pendingEdit?<DataState kind="error" compact title={ui.locale==="vi"?"Cần chỉnh khối lượng trong giỏ hàng.":"Adjust the weight in your cart."}
        action={{label:copy.cart,onClick:()=>patch({cartOpen:true})}}/>:!isStorePurchaseQuantity(line.quantity,bounds)&&<DataState kind="error" compact
        title={line.product.sale_mode==="weight"?(bounds.max>0?storeWeightQuantityError(line.quantity,bounds,ui.locale):storeWeightAvailability(bounds,available===null?0:available??line.product.available_quantity,ui.locale)):line.product.available_quantity===0?copy.out:copy.stockChanged}
        action={buyAgainMode?undefined:{label:copy.cart,onClick:()=>patch({cartOpen:true})}}/>}
-    </StoreProductRow>})}{!buyAgainMode&&Object.keys(ui.cart).filter(id=>!products.some(product=>product.id===id)).map(id=><DataState key={id} kind="error" compact title={copy.unavailable} action={{label:copy.remove,onClick:()=>updateCart(id,-ui.cart[id].quantity)}}/>)}</StoreSection>
+    </StoreProductRow>})}{!buyAgainMode&&Object.keys(ui.cart).filter(id=>!products.some(product=>product.id===id)).map(id=><DataState key={id} kind="error" compact title={ui.cartProductState[id]==="sale_mode_changed"?STORE_COPY[ui.locale].saleModeChanged:copy.unavailable} action={{label:copy.remove,onClick:()=>updateCart(id,-ui.cart[id].quantity)}}/>)}</StoreSection>
     {!quotePending&&shippingResolved&&provinceCode&&wardCode&&!supported&&!shippingError&&<div className="callout" role="alert">{copy.unsupported}</div>}
     {requoteState==="error"&&<DataState kind="error" title={copy.loadFailed} action={{label:copy.retry,onClick:()=>void refreshRequote()}}/>}
     {loadError&&authenticated&&<DataState kind="error" title={copy.loadFailed} action={{label:copy.retry,onClick:()=>setLoadVersion(value=>value+1)}}/>}
@@ -655,11 +675,11 @@ export function Checkout(){
    <StoreSection as="aside" className="store-summary" title={ui.locale==="vi"?"Đơn hàng của bạn":"Your order"}>
     <StoreSummaryAmounts totalLabel={ui.locale==="vi"?"Tổng đơn hàng":"Order total"} locale={ui.locale} goods={pendingWeightEdit?"—":money(displayQuote.goodsValueVnd)} shipping={displayShipping===null?"—":freeCompanion?copy.freeShipping:displayShipping===0?(ui.locale==="vi"?"Miễn phí":"Free"):money(displayShipping)} benefit={authenticated&&displayQuote.quotaValueVnd>0?`−${money(displayQuote.quotaValueVnd)}`:undefined} reserveBenefit={authenticated&&quota.active&&displayQuote.lines.some(line=>!!line.product.csa_quota_group)} total={displayTotal===null?"—":money(displayTotal)} voucher={voucherSummary?.coupon?{code:voucherSummary.coupon.code,discount:`−${money(voucherSummary.discountAmountVnd)}`}:undefined} cashSubtotal={voucherSummary?money(voucherSummary.subtotalVnd):undefined} discounts={
     <div className="store-discount-code">
-     <DiscountCodeField id="storeDiscountCode" locale={ui.locale} value={authenticated?discountCode:""} disabled={!authenticated||busy} loading={voucherLoading} applyDisabled={!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError} error={voucherError??(appliedCoupon&&delivery.error&&!basketQuoteError?voucherMessage(delivery.error,ui.locale):undefined)} signInHref={!authenticated?siteAuthHref("login",ui.locale,`/store/checkout/${ui.locale}${buyAgainMode||buyAgainRequested?"?source=buy-again":""}`):undefined} onChange={value=>{if(busy||intent.current)return;applyingCoupon.current=null;setDiscountDraft({owner,code:value});setAppliedCoupon(null);setVoucherError(null)}} onClear={removeVoucher} onApply={()=>void applyVoucher()}/>
+     <DiscountCodeField id="storeDiscountCode" locale={ui.locale} value={authenticated?discountCode:""} disabled={!authenticated||busy} loading={voucherLoading} applyDisabled={!ready||saleReviewPending||!selectedDay||delivery.invalidDate||!!delivery.calendarError} error={voucherError??(appliedCoupon&&delivery.error&&!basketQuoteError?voucherMessage(delivery.error,ui.locale):undefined)} signInHref={!authenticated?siteAuthHref("login",ui.locale,`/store/checkout/${ui.locale}${buyAgainMode||buyAgainRequested?"?source=buy-again":""}`):undefined} onChange={value=>{if(busy||intent.current)return;applyingCoupon.current=null;setDiscountDraft({owner,code:value});setAppliedCoupon(null);setVoucherError(null)}} onClear={removeVoucher} onApply={()=>void applyVoucher()}/>
     </div>}/>
    <div className="checkout-flow-actions store-checkout-actions">
-    {requote&&<Button variant="outline" disabled={busy||requoteState!=="ready"||!ready} onClick={()=>{setRequote(false);setError("")}}>{copy.acceptQuote}</Button>}
-    <Button loading={busy||delivery.quoteLoading} disabled={!addressPrerequisite&&(busy||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||voucherLoading||!voucherReady||intentError||intentOwner!==owner||requote||pendingOwner!==null&&pendingOwner!==owner)} onClick={()=>addressPrerequisite?requestAddress(true):submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
+    {requote&&<Button variant="outline" disabled={busy||requoteState!=="ready"||!ready} onClick={()=>{setRequote(null);setError("")}}>{copy.acceptQuote}</Button>}
+    <Button loading={busy||delivery.quoteLoading} disabled={!addressPrerequisite&&(busy||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||voucherLoading||!voucherReady||intentError||intentOwner!==owner||!!requote||pendingOwner!==null&&pendingOwner!==owner)} onClick={()=>addressPrerequisite?requestAddress(true):submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
    </div>
    </StoreSection>
   </div>

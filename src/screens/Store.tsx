@@ -8,6 +8,7 @@ import {STORE_COPY} from "@/data/store-copy";
 import {money} from "@/lib/format";
 import {useNFV} from "@/state/NFVContext";
 import {formatCsaQuotaBadge,formatUnitSize} from "@/store/store-format";
+import {cartRequiresProductReselection} from "@/store/cart-checkout";
 import {hasUnverifiedStoreSaleChange,isStorePurchaseQuantity,storeAdditionBounds,storePurchaseBounds,storePurchaseProduct} from "@/store/store-limits";
 import type {StoreCategory,StoreProductCard} from "@/store/store-model";
 import {DEFAULT_STORE_PAGE_SIZE,type StorePriceBand,type StoreSort} from "@/store/store-request";
@@ -36,7 +37,8 @@ export const ProductCard=memo(function ProductCard({product,locale}:{product:Sto
  const unavailable=verifiedStock===null||saleMode!==(purchaseProduct.sale_mode??"unit");
  const displayProduct=unavailable?product:purchaseProduct;
  const bounds=storePurchaseBounds(purchaseProduct,verifiedStock),{min,max}=bounds;
- const canAdd=(!entry||entry.saleMode===saleMode&&!hasUnverifiedStoreSaleChange(product,cached,verifiedStock))&&
+ const modeConflict=cartRequiresProductReselection(entry,saleMode);
+ const canAdd=!modeConflict&&(!entry||!hasUnverifiedStoreSaleChange(product,cached,verifiedStock))&&
   isStorePurchaseQuantity(min,storeAdditionBounds(bounds,entry?.quantity??0));
  const stock=verifiedStock??product.available_quantity;
  const image=product.primary_image?.variants.find(variant=>variant.width>=400)?.url??product.primary_image?.url;
@@ -45,7 +47,7 @@ export const ProductCard=memo(function ProductCard({product,locale}:{product:Sto
   <div className="card-copy"><a className="card-title" href={`/store/${product.slug}/${locale}`}>{product.name}</a>
    <div className="card-bottom"><div className="card-price-line"><div className="price">{money(displayProduct.retail_price_vnd)}</div><div className="unit">/ {byWeight?"kg":<>{formatUnitSize(displayProduct.unit_size)} {displayProduct.unit_label}</>}</div></div></div>
    <div className="card-cart-action">
-    {unavailable||max===0?<span className="status neutral">{unavailable?copy.unavailable:stock>0?copy.insufficientStock:copy.outOfStock}</span>:
+    {modeConflict||unavailable||max===0?<span className="status neutral">{modeConflict?copy.saleModeChanged:unavailable?copy.unavailable:stock>0?copy.insufficientStock:copy.outOfStock}</span>:
      <Button small variant="outline" disabled={!canAdd} aria-label={`${copy.addToCart} – ${product.name}`} onClick={()=>addCart(product,min,{openCart:false})}>
       <Icon name="plus" size={14}/>{copy.addToCart}
      </Button>}

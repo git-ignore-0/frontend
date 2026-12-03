@@ -33,5 +33,5 @@ export function unitCartLine(quantity){
 
 export function unitProductV2(product){
  return {sale_mode:"unit",min_order_quantity:1,price_basis_quantity:1,
-  max_order_quantity:Math.min(999,product.available_quantity),...product};
+  max_order_quantity:Math.min(999,product.available_quantity),sale_configuration_fingerprint:"a".repeat(64),...product};
 }

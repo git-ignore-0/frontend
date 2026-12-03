@@ -1,10 +1,11 @@
 export type StoreOrderQueryPolicy="none"|"orders"|"quota"|"locale";
-export type StoreOrderTarget={path:string;session:"none"|"optional"|"required";query:StoreOrderQueryPolicy;commerce?:true;guestOrder?:boolean;lookupCookie?:boolean};
+export type StoreOrderTarget={path:string;session:"none"|"optional"|"required";query:StoreOrderQueryPolicy;commerce?:true;saleConfiguration?:true;guestOrder?:boolean;lookupCookie?:boolean};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function storeOrderTarget(path:string[],method:"GET"|"POST"):StoreOrderTarget|null{
  if(path.length===1&&path[0]==="delivery-dates"&&method==="GET")return {path:"/api/v1/public/store-delivery-dates",session:"optional",query:"none"};
- if(path.length===1&&path[0]==="quote"&&method==="POST")return {path:"/api/v1/public/store-quotes",commerce:true,session:"optional",query:"none"};
- if(path.length===1&&path[0]==="checkout"&&method==="POST")return {path:"/api/v1/public/store-checkouts",commerce:true,session:"optional",query:"none",guestOrder:true};
+ if(path.length===1&&path[0]==="quote"&&method==="POST")return {path:"/api/v1/public/store-quotes",commerce:true,saleConfiguration:true,session:"optional",query:"none"};
+ if(path.length===1&&path[0]==="checkout"&&method==="POST")return {path:"/api/v1/public/store-checkouts",commerce:true,saleConfiguration:true,session:"optional",query:"none",guestOrder:true};
+ if(path.length===1&&path[0]==="voucher-preview"&&method==="POST")return {path:"/api/v1/store-voucher-preview",commerce:true,saleConfiguration:true,session:"required",query:"none"};
  if(path.length===1&&path[0]==="shipping-quote"&&method==="POST")return {path:"/api/v1/public/shipping-quotes",session:"none",query:"none"};
  if(path.length===1&&path[0]==="quota"&&method==="GET")return {path:"/api/v1/memberships/quota",session:"required",query:"quota"};
  if(path.length===1&&path[0]==="user-orders"&&method==="GET")return {path:"/api/v1/store-orders",commerce:true,session:"required",query:"orders"};

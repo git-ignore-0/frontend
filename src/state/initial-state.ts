@@ -1,7 +1,7 @@
 import type {AccountTab,CatalogData,FetchStatus,Locale,Recipient,Resource,Screen} from "@/types";
 import type {RedemptionIntent} from "@/account/redemption-intent";
 
-import type {StoreCart,StoreCartWeightDrafts} from "@/store/cart-checkout";
+import type {CartProductNotice,StoreCart,StoreCartWeightDrafts} from "@/store/cart-checkout";
 
 export const ACCOUNT_SERVICE_RESOURCES=["csa","rewards","referrals"] as const;
 
@@ -14,8 +14,8 @@ export interface UIState {
   visible: Record<string,number>; addressEditing: boolean;
   referrerDraft: string; referrerError: string; giftIntent: RedemptionIntent | null;
   toast: string; toastTone:"success"|"error"; toastSequence:number; busyKeys: string[]; error: string; accountFetchState: Partial<Record<Resource,FetchStatus>>;
-  wardFetchState: Record<string,FetchStatus>; cartProductState:Record<string,FetchStatus|"unavailable">;
-  cartProductNotice:Record<string,"price_changed"|"stock_changed">;
+  wardFetchState: Record<string,FetchStatus>; cartProductState:Record<string,FetchStatus|"unavailable"|"sale_mode_changed">;
+  cartProductNotice:Record<string,CartProductNotice>;
 }
 export const recipientEmpty: Recipient = {name:"",phone:"",city:"",ward:"",detail:"",address:"",note:""};
 export const initialData: CatalogData = {

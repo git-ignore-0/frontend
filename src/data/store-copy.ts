@@ -3,6 +3,7 @@ import type {Locale} from "@/types";
 export const STORE_COPY:Record<Locale,Record<string,string>>={
  vi:{
   addToCart:"Thêm vào giỏ",outOfStock:"Hết hàng",insufficientStock:"Không đủ hàng",unavailable:"Ngừng bán",
+  saleModeChanged:"Phương thức bán đã thay đổi. Vui lòng xóa sản phẩm và chọn lại.",
   weight:"Khối lượng",weightTooLow:"Tối thiểu {min}",
   weightInvalid:"Nhập khối lượng bằng kg, tối đa 3 chữ số thập phân.",
   weightRange:"Tối thiểu {min} · Tối đa {max}",weightBelowMinimum:"Không đủ mức mua tối thiểu ({min})",
@@ -16,6 +17,7 @@ export const STORE_COPY:Record<Locale,Record<string,string>>={
  },
  en:{
   addToCart:"Add to cart",outOfStock:"Out of stock",insufficientStock:"Insufficient stock",unavailable:"No longer available",
+  saleModeChanged:"The sale mode changed. Remove the product and add it again.",
   weight:"Weight",weightTooLow:"Minimum {min}",
   weightInvalid:"Enter the weight in kg with up to 3 decimal places.",
   weightRange:"Min. {min} · Max. {max}",weightBelowMinimum:"Below the minimum order weight ({min})",

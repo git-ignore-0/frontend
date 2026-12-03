@@ -18,7 +18,7 @@ import {copyWithFeedback,type ToastTone} from "@/lib/copy-feedback";
 import {mergeStoreProductSnapshots} from "@/store/store-product-snapshots";
 import {createCartProductRefreshCoordinator} from "@/store/cart-product-refresh";
 import {hasUnverifiedStoreSaleChange,isStorePurchaseQuantity,sameStorePurchaseFields,storeAdditionBounds,storePurchaseBounds,storePurchaseProduct,STORE_MAX_ORDER_LINES} from "@/store/store-limits";
-import {isPendingCartWeightDraft} from "@/store/cart-checkout";
+import {cartRequiresProductReselection,isPendingCartWeightDraft,reviewCartSaleConfiguration} from "@/store/cart-checkout";
 import {STORE_COMMERCE_VERSION} from "@/store/store-contract";
 import {STORE_COPY} from "@/data/store-copy";
 
@@ -116,10 +116,15 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       setStoreAvailability(current=>({...current,[id]:product.available_quantity}));
       setData(current=>({...current,storeProducts:{...current.storeProducts,[id]:product}}));
       setUI(current=>{
-        if(!current.cart[id])return current;
+        const entry=current.cart[id];
+        if(!entry)return current;
+        const reviewed=reviewCartSaleConfiguration(entry,product.sale_mode??"unit",product.sale_configuration_fingerprint);
+        const cart=reviewed===entry?current.cart:{...current.cart,[id]:reviewed};
+        const applyCSA=reviewed!==entry&&current.applyCSA?.[id]&&!product.csa_quota_group?{...current.applyCSA}:current.applyCSA;
+        if(applyCSA!==current.applyCSA)delete applyCSA[id];
         const cartProductNotice={...current.cartProductNotice};
         if(notice)cartProductNotice[id]=notice;
-        return {...current,cartProductState:{...current.cartProductState,[id]:"ready"},cartProductNotice};
+        return {...current,cart,applyCSA,cartProductState:{...current.cartProductState,[id]:"ready"},cartProductNotice};
       });
     },
   }),[]);
@@ -350,7 +355,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
         return openCart&&!s.cartOpen?openCartForValidation(next):next;
       }
       const nextCount=count+quantity;
-      if((entry&&entry.saleMode!==saleMode)||!isStorePurchaseQuantity(quantity,storeAdditionBounds(bounds,count))){
+      if(cartRequiresProductReselection(entry,saleMode)||!isStorePurchaseQuantity(quantity,storeAdditionBounds(bounds,count))){
         const next:UIState={...s,toastSequence,toastTone:"error",toast:STORE_COPY[ui.locale].cannotAddQuantity};
         return openCart&&!s.cartOpen?openCartForValidation(next):next;
       }
@@ -363,7 +368,9 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
         delete cartWeightDrafts[product.id];
       }
       const next:UIState={...s,
-        cart:{...s.cart,[product.id]:{saleMode,quantity:nextCount}},
+        cart:{...s.cart,[product.id]:entry?{...entry,quantity:nextCount}:{
+          saleMode,quantity:nextCount,saleConfigurationFingerprint:purchaseProduct.sale_configuration_fingerprint,
+        }},
         cartWeightDrafts,
         cartProductState:{...s.cartProductState,[product.id]:count?s.cartProductState[product.id]:"loading"},
         cartProductNotice,toastSequence,toastTone:"success",toast:ui.locale==="en"?"Added to cart":"Đã thêm vào giỏ",
@@ -378,6 +385,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     setUI(s=>{
       const entry=s.cart[id];
       if(!entry||s.checkoutLocked)return s;
+      if(operation!=="remove"&&entry.saleConfigurationReview?.kind==="sale_mode_changed")return s;
       if(operation==="weight_set"&&entry.saleMode!=="weight")return s;
       if(operation==="unit_delta"&&entry.saleMode!=="unit")return s;
       const next=operation==="remove"?0:operation==="weight_set"?value:entry.quantity+value;
@@ -399,7 +407,24 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     changeCartQuantity(id,delta,entry.quantity+delta<=0?"remove":"unit_delta");
   },[changeCartQuantity,ui.cart]);
   const setCartWeight=useCallback((id:string,grams:number)=>changeCartQuantity(id,grams,"weight_set"),[changeCartQuantity]);
-  const acknowledgeCartProduct=useCallback((id:string)=>setUI(s=>{const cartProductNotice={...s.cartProductNotice};delete cartProductNotice[id];return {...s,cartProductNotice}}),[]);
+  const acknowledgeCartProduct=useCallback((id:string)=>{
+    const displayedFingerprint=data.storeProducts[id]?.sale_configuration_fingerprint;
+    setUI(s=>{
+      const entry=s.cart[id];
+      if(!entry||s.cartProductState[id]!=="ready")return s;
+      const review=entry.saleConfigurationReview;
+      let cart=s.cart;
+      if(review){
+        if(review.kind!=="sale_configuration_changed"||review.fingerprint!==displayedFingerprint)return s;
+        const accepted={...entry,saleConfigurationFingerprint:review.fingerprint};
+        delete accepted.saleConfigurationReview;
+        cart={...s.cart,[id]:accepted};
+      }
+      const cartProductNotice={...s.cartProductNotice};
+      delete cartProductNotice[id];
+      return {...s,cart,cartProductNotice};
+    });
+  },[data.storeProducts]);
   const retryCartProduct=useCallback((id:string)=>{
     const cached=data.storeProducts[id];
     if(!cached||!ui.cart[id]){
@@ -530,8 +555,18 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     return ()=>{active=false;};
   },[auth.status,auth.session,beginResourceRequest,call,fetchAddress,ui.locale]);
   // The old address can still be in React state before the new session effect runs.
-  const visibleUI=useMemo(()=>auth.status==="authenticated"&&addressSession!==auth.session
-    ? {...ui,accountFetchState:{...ui.accountFetchState,address:"loading" as const,csa:"loading" as const}} : ui,[ui,auth.status,auth.session,addressSession]);
+  const visibleUI=useMemo(()=>{
+    const cartProductNotice={...ui.cartProductNotice},cartProductState={...ui.cartProductState};
+    for(const [id,line] of Object.entries(ui.cart)){
+      const review=line.saleConfigurationReview;
+      if(!review)continue;
+      cartProductNotice[id]=review.kind;
+      if(review.kind==="sale_mode_changed")cartProductState[id]=review.kind;
+    }
+    const accountFetchState=auth.status==="authenticated"&&addressSession!==auth.session
+      ? {...ui.accountFetchState,address:"loading" as const,csa:"loading" as const}:ui.accountFetchState;
+    return {...ui,cartProductNotice,cartProductState,accountFetchState};
+  },[ui,auth.status,auth.session,addressSession]);
   const value=useMemo(()=>({cartHydrated:cartReady,accountSessionKey,storeAvailability,data,setData,ui:visibleUI,setUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,refreshCheckoutProducts,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout,loadWards,refreshResource}),
     [cartReady,accountSessionKey,storeAvailability,data,visibleUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,refreshCheckoutProducts,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout,loadWards,refreshResource]);
   return <Context.Provider value={value}>{children}</Context.Provider>;

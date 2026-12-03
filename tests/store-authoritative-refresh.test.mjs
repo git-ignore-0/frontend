@@ -1072,3 +1072,136 @@ test("detail lets an existing weight line reach its maximum with a top-up smalle
  add.props.onClick();
  assert.equal(h.context().ui.cart.p.quantity,1000);
 });
+
+test("same-mode configuration review survives requote, reload and repeated refresh until acknowledged",async()=>{
+ const originalFingerprint="a".repeat(64),changedFingerprint="b".repeat(64);
+ const original={id:"p",slug:"rau",sale_mode:"unit",retail_price_vnd:40000,available_quantity:10,unit_size:"1.000",sale_configuration_fingerprint:originalFingerprint};
+ const changed={...original,unit_size:"0.500",sale_configuration_fingerprint:changedFingerprint};
+ const other={...original,id:"q",slug:"other"};
+ const storage=new Map([
+  ["nfv-cart-v2",JSON.stringify({p:{...unitCartLine(2),saleConfigurationFingerprint:originalFingerprint},q:{...unitCartLine(1),saleConfigurationFingerprint:originalFingerprint}})],
+  ["nfv-cart-products-v1",JSON.stringify({p:original,q:other})],
+ ]);
+ const before=providerHarness({storage,initialPage:"checkout"});
+ before.render();before.hydrateCart();
+ before.render().patch({applyCSA:{p:true,q:true}});
+ const pending=before.render().refreshCheckoutProducts(["p"],()=>true);
+ before.responses[0].resolve({ok:true,status:200,json:async()=>changed});
+ await pending;
+ const review=before.render();
+ assert.equal(review.ui.cartProductState.p,"ready");
+ assert.equal(review.ui.cartProductNotice.p,"sale_configuration_changed");
+ assert.equal(review.ui.cart.p.quantity,2);
+ assert.equal(review.ui.cart.p.saleConfigurationFingerprint,originalFingerprint);
+ assert.equal(review.ui.applyCSA.p,undefined);
+ assert.equal(review.ui.applyCSA.q,true);
+ assert.equal(review.ui.cartProductNotice.q,undefined);
+ before.persistCart();
+ assert.equal(JSON.parse(storage.get("nfv-cart-v2")).p.saleConfigurationFingerprint,originalFingerprint);
+
+ const after=providerHarness({storage,initialPage:"checkout"});
+ after.render();after.hydrateCart();
+ const reloaded=after.render();
+ assert.equal(reloaded.ui.cartProductNotice.p,"sale_configuration_changed");
+ reloaded.acknowledgeCartProduct("p");
+ assert.equal(after.render().ui.cart.p.saleConfigurationFingerprint,originalFingerprint);
+ after.render().retryCartProduct("p");
+ after.responses[0].resolve({ok:true,status:200,json:async()=>changed});
+ await tick();
+ const refreshed=after.render();
+ assert.equal(refreshed.ui.cartProductNotice.p,"sale_configuration_changed");
+ refreshed.acknowledgeCartProduct("p");
+ assert.equal(after.render().ui.cart.p.saleConfigurationFingerprint,changedFingerprint);
+ assert.equal(after.render().ui.cartProductNotice.p,undefined);
+
+ after.render().retryCartProduct("p");
+ after.responses[1].resolve({ok:true,status:200,json:async()=>original});
+ await tick();
+ after.render().retryCartProduct("p");
+ after.responses[2].resolve({ok:true,status:200,json:async()=>changed});
+ await tick();
+ assert.equal(after.render().ui.cartProductNotice.p,"sale_configuration_changed");
+ assert.equal(after.render().ui.cart.p.saleConfigurationFingerprint,changedFingerprint);
+});
+
+test("a legacy line establishes its first fingerprint only after explicit acknowledgement",async()=>{
+ const h=providerHarness(),created={...h.original,sale_configuration_fingerprint:"a".repeat(64)};
+ h.render();h.hydrateCart();h.render().retryCartProduct("p");
+ h.responses[0].resolve({ok:true,status:200,json:async()=>created});
+ await tick();
+ const context=h.render();
+ assert.equal(context.ui.cartProductNotice.p,"sale_configuration_changed");
+ assert.equal(context.ui.cart.p.saleConfigurationFingerprint,undefined);
+ context.acknowledgeCartProduct("p");
+ assert.equal(h.render().ui.cart.p.saleConfigurationFingerprint,created.sale_configuration_fingerprint);
+ assert.equal(h.render().ui.cartProductNotice.p,undefined);
+});
+
+test("an obsolete configuration refresh or acknowledgement leaves the latest review intact",async()=>{
+ const h=providerHarness(),old={...h.original,sale_configuration_fingerprint:"a".repeat(64)},latest={...h.original,sale_configuration_fingerprint:"b".repeat(64)};
+ h.render();h.hydrateCart();h.render().retryCartProduct("p");
+ h.responses[0].resolve({ok:true,status:200,json:async()=>old});
+ await tick();
+ const oldReview=h.render();
+ assert.equal(oldReview.ui.cartProductNotice.p,"sale_configuration_changed");
+ oldReview.retryCartProduct("p");
+ const obsolete=h.responses[1];
+ h.render().retryCartProduct("p");
+ h.responses[2].resolve({ok:true,status:200,json:async()=>latest});
+ await tick();
+ obsolete.resolve({ok:true,status:200,json:async()=>old});
+ await tick();
+ oldReview.acknowledgeCartProduct("p");
+ const current=h.render();
+ assert.equal(current.data.storeProducts.p.sale_configuration_fingerprint,latest.sale_configuration_fingerprint);
+ assert.equal(current.ui.cart.p.saleConfigurationFingerprint,undefined);
+ assert.equal(current.ui.cartProductNotice.p,"sale_configuration_changed");
+ current.acknowledgeCartProduct("p");
+ assert.equal(h.render().ui.cart.p.saleConfigurationFingerprint,latest.sale_configuration_fingerprint);
+});
+
+test("locale-only changes preserve acceptance of the same authoritative fingerprint",async()=>{
+ const h=providerHarness();
+ const product={...h.original,sale_configuration_fingerprint:"a".repeat(64),name:"Rau",unit_label:"túi"};
+ h.render();h.hydrateCart();
+ h.render().patch({cart:{p:{...unitCartLine(1),saleConfigurationFingerprint:product.sale_configuration_fingerprint}}});
+ h.render().setData(state=>({...state,storeProducts:{p:product}}));
+ h.render().patch({locale:"en"});
+ h.render().retryCartProduct("p");
+ h.responses[0].resolve({ok:true,status:200,json:async()=>({...product,name:"Vegetables",unit_label:"pack"})});
+ await tick();
+ assert.equal(h.render().ui.cartProductNotice.p,undefined);
+ assert.equal(h.render().ui.cart.p.saleConfigurationFingerprint,product.sale_configuration_fingerprint);
+});
+
+for(const mode of ["unit","weight"]){
+ test(`a ${mode} line remains blocked after an observed conversion even if the original mode returns`,async()=>{
+  const h=providerHarness(),fingerprint="a".repeat(64);
+  const original={...h.original,sale_mode:mode,available_quantity:1000,sale_configuration_fingerprint:fingerprint};
+  const updated={...original,sale_mode:mode==="unit"?"weight":"unit",sale_configuration_fingerprint:"b".repeat(64)};
+  h.render();h.hydrateCart();
+  h.render().patch({cart:{p:{saleMode:mode,quantity:mode==="unit"?2:535,saleConfigurationFingerprint:fingerprint}}});
+  h.render().setData(state=>({...state,storeProducts:{p:original}}));
+  h.render().retryCartProduct("p");
+  h.responses[0].resolve({ok:true,status:200,json:async()=>updated});
+  await tick();
+  assert.equal(h.render().ui.cartProductState.p,"sale_mode_changed");
+  assert.equal(h.render().ui.cartProductNotice.p,"sale_mode_changed");
+  assert.equal(h.render().ui.cart.p.quantity,mode==="unit"?2:535);
+  h.render().retryCartProduct("p");
+  h.responses[1].resolve({ok:true,status:200,json:async()=>original});
+  await tick();
+  h.render().acknowledgeCartProduct("p");
+  assert.equal(h.render().ui.cartProductState.p,"sale_mode_changed");
+  assert.equal(h.render().ui.cartProductNotice.p,"sale_mode_changed");
+ });
+}
+
+test("catalog and detail require removing a line blocked by a previously observed mode change",()=>{
+ const h=catalogCardHarness(),product={...h.context().data.storeProducts.p,category:{id:"c",name:"Rau"},unit_size:"1.000",unit_label:"kg",sale_mode:"unit"};
+ h.context().patch({cart:{p:{...unitCartLine(2),saleConfigurationReview:{kind:"sale_mode_changed"}}}});
+ assert.ok(h.render(product).some(node=>node.props?.children==="Phương thức bán đã thay đổi. Vui lòng xóa sản phẩm và chọn lại."));
+ const detail=h.renderDetail(product);
+ assert.equal(detail.find(node=>node.type===h.ui.Button).props.disabled,true);
+ assert.match(detail.find(node=>node.props.role==="status").props.children,/xóa sản phẩm và chọn lại/);
+});

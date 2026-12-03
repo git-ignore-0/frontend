@@ -60,3 +60,34 @@ test("confirmed unavailability survives a document reload for items outside the 
   saveBlockedStoreProducts(storage,{soldOut:3,unpublished:2});
   assert.deepEqual(plain(loadBlockedStoreProducts(storage)),{});
 });
+
+test("cart persists the accepted fingerprint and unresolved review separately",()=>{
+ const {loadCart,saveCart}=loadCartPersistence();
+ const storage=memoryStorage();
+ const cart={
+  reviewed:{...unitCartLine(2),saleConfigurationFingerprint:"a".repeat(64),saleConfigurationReview:{kind:"sale_configuration_changed",fingerprint:"b".repeat(64)}},
+  blocked:{...unitCartLine(3),saleConfigurationFingerprint:"b".repeat(64),saleConfigurationReview:{kind:"sale_mode_changed"}},
+  legacy:unitCartLine(4),
+ };
+ saveCart(storage,cart,{});
+ assert.deepEqual(plain(loadCart(storage)),{cart,cartWeightDrafts:{}});
+});
+
+test("invalid persisted fingerprints do not count as configuration acceptance",()=>{
+ const {loadCart}=loadCartPersistence();
+ const storage=memoryStorage({
+  "nfv-cart-v2":JSON.stringify({p:{...unitCartLine(1),saleConfigurationFingerprint:"A".repeat(64),saleConfigurationReview:{kind:"sale_configuration_changed",fingerprint:"invalid"}}}),
+ });
+ assert.deepEqual(plain(loadCart(storage).cart),{p:unitCartLine(1)});
+});
+
+test("a guarded checkout recovery never subtracts from a reconfigured cart line",()=>{
+ const {cartAfterCheckout}=loadStoreModule(new URL("../src/store/cart-checkout.ts",import.meta.url));
+ const fingerprint="a".repeat(64),updated="b".repeat(64);
+ const cart={reviewed:{...unitCartLine(4),saleConfigurationFingerprint:updated},unchanged:{...unitCartLine(4),saleConfigurationFingerprint:fingerprint}};
+ const result=cartAfterCheckout({cart,cartWeightDrafts:{},applyCSA:{},cartProductNotice:{}},[
+  {product_id:"reviewed",quantity:2,expected_sale_configuration_fingerprint:fingerprint},
+  {product_id:"unchanged",quantity:2,expected_sale_configuration_fingerprint:fingerprint},
+ ]);
+ assert.deepEqual(plain(result.cart),{reviewed:cart.reviewed,unchanged:{...cart.unchanged,quantity:2}});
+});

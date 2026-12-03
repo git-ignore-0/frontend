@@ -9,6 +9,7 @@ import {money} from "@/lib/format";
 import {formatCsaQuotaBadge,formatStoreWeightInput,formatUnitSize,storeWeightAvailability,storeWeightQuantityError} from "@/store/store-format";
 import type {StoreLocale,StoreProductDetail} from "@/store/store-model";
 import {useNFV} from "@/state/NFVContext";
+import {cartRequiresProductReselection} from "@/store/cart-checkout";
 import {hasUnverifiedStoreSaleChange,isStorePurchaseQuantity,storeAdditionBounds,storePurchaseBounds,storePurchaseProduct} from "@/store/store-limits";
 
 import {parseStoreWeightKg,storeLineSubtotalVnd} from "@/store/store-quantity";
@@ -44,11 +45,11 @@ export function ProductDetail({product,locale}:{product:StoreProductDetail;local
  const grams=byWeight?parseStoreWeightKg(weightText,locale):null;
  const combinedValid=grams!==null&&isStorePurchaseQuantity(grams,addition);
  const exceedsStock=byWeight?!combinedValid:quantity>max;
- const modeConflict=!!inCart&&inCart.saleMode!==saleMode;
+ const modeConflict=cartRequiresProductReselection(inCart,saleMode);
  const unitPrice=displayProduct.retail_price_vnd;
  const availabilityId=`product-availability-${product.id}`;
- const stockMessage=unavailable?storeCopy.unavailable:byWeight?storeWeightAvailability(bounds,stock,locale):stock===0?copy.out:copy.available.replace("{count}",String(stock));
- const stockError=max===0||unavailable?"":!byWeight&&exceedsStock?storeCopy.reduceQuantity.replace("{count}",String(max)):
+ const stockMessage=modeConflict?storeCopy.saleModeChanged:unavailable?storeCopy.unavailable:byWeight?storeWeightAvailability(bounds,stock,locale):stock===0?copy.out:copy.available.replace("{count}",String(stock));
+ const stockError=max===0||unavailable||modeConflict?"":!byWeight&&exceedsStock?storeCopy.reduceQuantity.replace("{count}",String(max)):
   byWeight&&weightDraft!==null?(grams===null?storeCopy.weightInvalid:storeWeightQuantityError(grams,addition,locale)):"";
  return <main className="main-content"><div className="container">
   <nav className="breadcrumbs" aria-label={copy.store}><a href={`/store/${locale}`}>{copy.store}</a><Icon name="chev" size={13}/><a href={`/store/${locale}?category_id=${product.category.id}`}>{product.category.name}</a><Icon name="chev" size={13}/><strong style={{color:"var(--ink)"}}>{product.name}</strong></nav>

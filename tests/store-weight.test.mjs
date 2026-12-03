@@ -13,7 +13,7 @@ const fish = {
   suppliers: [], requested_locale: "vi", content_locale: "vi", available_locales: ["vi"], is_fallback: false,
   unit_label: "kg", unit_size: "1.000", retail_price_vnd: 180500, csa_quota_group: null,
   available_quantity: 2000, sale_mode: "weight", min_order_quantity: 100, max_order_quantity: 2000,
-  price_basis_quantity: 1000,
+  price_basis_quantity: 1000, sale_configuration_fingerprint: "a".repeat(64),
 };
 
 test("kg input is exact to a gram and line totals round half-up", () => {
@@ -41,6 +41,34 @@ test("v2 Product distinguishes raw availability from max, v1 stays count-based",
   assert.throws(() => parseStoreProductDetail({data: {...lowStock, max_order_quantity: 80}}, options, 2));
   assert.throws(() => parseStoreProductDetail({data: {...detail, price_basis_quantity: 1}}, options, 2));
   assert.throws(() => parseStoreProductDetail({data: {...detail, sale_mode: undefined}}, options, 2));
+});
+
+test("live v2 Products require an opaque fingerprint while old cached carts remain readable", () => {
+  const {parseStorePage,parseStoreProductDetail,parseStoredStoreProduct}=store("store-model");
+  const {sale_configuration_fingerprint: fingerprint,...legacy}=fish;
+  const detail={...fish,description:""},page={data:[fish],meta:{page:1,page_size:12,total:1}};
+  assert.equal(parseStorePage(page,undefined,2).data[0].sale_configuration_fingerprint,fingerprint);
+  assert.equal(parseStoreProductDetail({data:detail},undefined,2).sale_configuration_fingerprint,fingerprint);
+  assert.equal(parseStoredStoreProduct(legacy).sale_configuration_fingerprint,undefined);
+  for(const invalid of [undefined,"a".repeat(63),"A".repeat(64),fingerprint+"\n",null]){
+    const product={...fish,sale_configuration_fingerprint:invalid};
+    assert.throws(()=>parseStorePage({...page,data:[product]},undefined,2));
+    assert.throws(()=>parseStoreProductDetail({data:{...product,description:""}},undefined,2));
+    if(invalid!==undefined)assert.equal(parseStoredStoreProduct(product),null);
+  }
+});
+
+test("purchase comparison detects sale configuration changes without comparing localized labels",()=>{
+  const {sameStorePurchaseFields,hasUnverifiedStoreSaleChange}=store("store-limits");
+  assert.equal(sameStorePurchaseFields(fish,{...fish,requested_locale:"en",unit_label:"kilogram"}),true);
+  for(const updated of [{unit_size:"0.750"},{min_order_quantity:250},{csa_quota_group:{id:categoryId,cost:.25}}]){
+    const fresh={...fish,...updated,sale_configuration_fingerprint:"b".repeat(64)};
+    assert.equal(sameStorePurchaseFields(fish,fresh),false);
+    assert.equal(hasUnverifiedStoreSaleChange(fresh,fish,undefined),true);
+  }
+  assert.equal(sameStorePurchaseFields(fish,{...fish,sale_configuration_fingerprint:undefined}),false);
+  assert.equal(sameStorePurchaseFields(fish,{...fish,retail_price_vnd:1000}),false);
+  assert.equal(sameStorePurchaseFields(fish,{...fish,available_quantity:1000}),false);
 });
 
 test("v2 mixed quote preserves gram quantities and never sends display-only fields", () => {

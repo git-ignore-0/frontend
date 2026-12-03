@@ -76,7 +76,7 @@ test("Checkout uses the Store quote contract and explicitly handles stale quotes
   assert.match(checkout, /buildStoreQuote/);
   assert.match(checkout, /checkoutPayload/);
   assert.match(checkout, /reason instanceof AccountApiError&&checkoutDefinitelyRejected\(reason\)/);
-  assert.match(checkout, /setRequote\(true\)/);
+  assert.match(checkout, /setRequote\(refreshReason\)/);
 });
 
 test("Account stylesheet no longer contains shared transaction history selectors", () => {

@@ -40,10 +40,10 @@ function routeHarness({cookieJar={},guestOrders={},storedSession=null,currentSes
     }
     return {};
   }});
-  const request=(path,{method="GET",body,raw,origin=true,marker=true,binding=storedSession?.sessionId??(storedSession?"member":"guest"),query="",version,cookie=JSON.stringify({orders:guestOrders})}={})=>({
+  const request=(path,{method="GET",body,raw,origin=true,marker=true,binding=storedSession?.sessionId??(storedSession?"member":"guest"),query="",version,saleConfiguration,cookie=JSON.stringify({orders:guestOrders})}={})=>({
     url:`https://site.test/api/store-orders/${path.join("/")}${query}`,
     method,signal:new AbortController().signal,
-    headers:new Headers({...(version?{"X-NFV-Commerce-Contract":version}:{}),...(origin&&method==="POST"?{origin:"https://site.test",...(marker?{"x-nfv-public-request":"1"}:{})}:{}),...(binding?{"x-nfv-public-session":binding}:{})}),
+    headers:new Headers({...(version?{"X-NFV-Commerce-Contract":version}:{}),...(saleConfiguration?{"X-NFV-Store-Sale-Configuration":saleConfiguration}:{}),...(origin&&method==="POST"?{origin:"https://site.test",...(marker?{"x-nfv-public-request":"1"}:{})}:{}),...(binding?{"x-nfv-public-session":binding}:{})}),
     cookies:{get:name=>cookieJar[name]?{value:cookieJar[name]}:name==="nfv_store_guest_orders"&&cookie?{value:cookie}:undefined},
     json:async()=>raw===undefined?body??{}:JSON.parse(raw),
     text:async()=>raw??JSON.stringify(body??{}),
@@ -265,4 +265,34 @@ test("Commerce v2 leaves quote and checkout numbers to Core and rejects combined
   assert.equal(invalid.status,400);
   assert.equal(h.calls.length,1);
  }
+});
+
+
+test("the sale configuration opt-in is forwarded only for the three guarded purchase targets",async()=>{
+ const cases=[
+  ["quote","/api/v1/public/store-quotes"],
+  ["checkout","/api/v1/public/store-checkouts"],
+  ["voucher-preview","/api/v1/store-voucher-preview"],
+ ];
+ const raw='{  "lines":[{"expected_sale_configuration_fingerprint":"'+"a".repeat(64)+'"}]}';
+ for(const [target,path] of cases){
+  const h=routeHarness({storedSession:{accessToken:"owner-token"}});
+  const result=await h.call([target],{method:"POST",version:"2",saleConfiguration:"1",raw});
+  assert.equal(result.status,200);
+  assert.equal(h.calls[0].url,"https://auth.test"+path);
+  assert.equal(h.calls[0].init.headers["X-NFV-Commerce-Contract"],"2");
+  assert.equal(h.calls[0].init.headers["X-NFV-Store-Sale-Configuration"],"1");
+  assert.equal(h.calls[0].init.body,raw);
+ }
+ const member=routeHarness();
+ assert.equal((await member.call(["voucher-preview"],{method:"POST",version:"2",saleConfiguration:"1",raw})).status,401);
+ assert.equal(member.calls.length,0);
+ for(const [path,version,saleConfiguration] of [[["quote"],undefined,"1"],[["quote"],"2","2"],[["lookup"],"2","1"],[["shipping-quote"],undefined,"1"]]){
+  const h=routeHarness();
+  assert.equal((await h.call(path,{method:"POST",version,saleConfiguration,raw})).status,400);
+  assert.equal(h.calls.length,0);
+ }
+ const legacy=routeHarness({storedSession:{accessToken:"owner-token"}});
+ await legacy.call(["checkout"],{method:"POST",version:"2",raw:"{}"});
+ assert.equal(legacy.calls[0].init.headers["X-NFV-Store-Sale-Configuration"],undefined);
 });

@@ -1,6 +1,7 @@
 import {STORE_MAX_LINE_QUANTITY,storeQuantityCap} from "../store/store-limits";
 import {isStoreSaleMode} from "../store/store-quantity";
 import {isPendingCartWeightDraft,type StoreCart,type StoreCartWeightDraft,type StoreCartWeightDrafts,type StoredCartState} from "../store/cart-checkout";
+import {isStoreSaleConfigurationFingerprint} from "../store/store-contract";
 
 const LEGACY_CART_STORAGE_KEY="nfv-cart-v1";
 export const CART_STORAGE_KEY="nfv-cart-v2";
@@ -24,7 +25,15 @@ function validCart(value:unknown,legacy=false):StoreCart{
   }
   if(!isRecord(row)||!isStoreSaleMode(row.saleMode)||typeof row.quantity!=="number"||
      !Number.isSafeInteger(row.quantity)||row.quantity<=0||row.quantity>storeQuantityCap(row.saleMode))return [];
-  return [[id,{saleMode:row.saleMode,quantity:row.quantity}] as const];
+  const review=row.saleConfigurationReview;
+  const saleConfigurationReview=isRecord(review)&&review.kind==="sale_mode_changed"?{kind:"sale_mode_changed" as const}
+   :isRecord(review)&&review.kind==="sale_configuration_changed"&&isStoreSaleConfigurationFingerprint(review.fingerprint)
+    ?{kind:"sale_configuration_changed" as const,fingerprint:review.fingerprint}:undefined;
+  return [[id,{
+   saleMode:row.saleMode,quantity:row.quantity,
+   ...(isStoreSaleConfigurationFingerprint(row.saleConfigurationFingerprint)?{saleConfigurationFingerprint:row.saleConfigurationFingerprint}:{}),
+   ...(saleConfigurationReview?{saleConfigurationReview}:{}),
+  }] as const];
  });
  return Object.fromEntries(entries);
 }

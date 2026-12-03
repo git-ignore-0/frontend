@@ -89,3 +89,22 @@ test("only post-idempotency CouponError 400 responses authorize voucher recovery
  assert.equal(intent.checkoutRequoteReason({status:409,code:"store_requote_required",context:{reason:"voucher_changed"}}),"voucher_changed");
  assert.equal(intent.checkoutDefinitelyRejected({status:409,code:"store_idempotency_conflict"}),false);
 });
+
+
+test("intent storage rejects drift between sale fingerprints and the immutable opt-in",()=>{
+ const body={...legacy(),lines:[{...legacy().lines[0],sale_mode:"unit"}]};
+ const fingerprint="a".repeat(64);
+ const guarded={...body,lines:[{...body.lines[0],expected_sale_configuration_fingerprint:fingerprint}]};
+ const attempt={owner:"A",payload:guarded,contractVersion:2,saleConfigurationVersion:1};
+ assert.equal(intent.isCheckoutPayload(guarded,false,2,1),true);
+ assert.equal(intent.isCheckoutPayload(guarded,false,2),false);
+ assert.equal(intent.isCheckoutPayload(body,false,2,1),false);
+ for(const value of [null,"malformed","A".repeat(64),fingerprint+"\n"]){
+  assert.equal(intent.isCheckoutPayload({...guarded,lines:[{...guarded.lines[0],expected_sale_configuration_fingerprint:value}]},false,2,1),false);
+ }
+ const store=storage();
+ intent.saveCheckoutIntent(store,attempt);
+ assert.deepEqual(plain(intent.readCheckoutIntent(store,"A")),attempt);
+ assert.throws(()=>intent.saveCheckoutIntent(store,{...attempt,payload:body,saleConfigurationVersion:undefined}),/conflicting_checkout_intents/);
+ assert.throws(()=>intent.saveCheckoutIntent(storage(),{...attempt,saleConfigurationVersion:2}),/invalid_checkout_intent/);
+});

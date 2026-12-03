@@ -3,7 +3,7 @@ import {AccountApiError} from "@/account/account-api";
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {getStoreDeliveryDates,getStoreQuote,type StoreQuoteRequest,type StoreCheckoutQuote} from './store-order-service';
 import {vietnamDate,type StoreDeliveryCalendar} from './store-delivery.ts';
-import {STORE_COMMERCE_VERSION} from './store-contract';
+import {STORE_COMMERCE_VERSION,STORE_SALE_CONFIGURATION_VERSION} from './store-contract';
 import {sameStoreCheckoutQuote} from './store-order-model';
 
 type Input={buyer:string;session:unknown;sessionScope:string;locale:'vi'|'en';enabled:boolean;ready:boolean;locked:boolean;request:Omit<StoreQuoteRequest,'delivery_date'>;context:string;run:<T>(work:()=>Promise<T>,onUnauthorized?:()=>void,isCurrent?:()=>boolean)=>Promise<T>};
@@ -62,7 +62,7 @@ export function useCheckoutDelivery(input:Input){
   const current=()=>currentKey.current===key&&sequence.current===id;
   setPending(key);setQuoteError(null);
   try{
-   const value=await run(()=>getStoreQuote(request,STORE_COMMERCE_VERSION),undefined,current);
+   const value=await run(()=>getStoreQuote(request,STORE_COMMERCE_VERSION,STORE_SALE_CONFIGURATION_VERSION),undefined,current);
    if(!current())return null;
    if(value.lines.some(line=>line.quantity>line.expected_available_quantity))throw new AccountApiError('store_stock_changed',409,{reason:'stock_changed'});
    setResult(previous=>{

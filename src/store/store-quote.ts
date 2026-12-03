@@ -38,6 +38,7 @@ export function checkoutPayload(input:{quote:StoreCheckoutQuote;locale:StoreLoca
    product_id:line.product_id,...(line.sale_mode?{sale_mode:line.sale_mode}:{}),quantity:line.quantity,use_quota:line.use_quota,
    expected_unit_price_vnd:line.expected_unit_price_vnd,expected_available_quantity:line.expected_available_quantity,
    expected_quota_quantity:line.expected_quota_quantity,
+   ...(line.expected_sale_configuration_fingerprint!==undefined?{expected_sale_configuration_fingerprint:line.expected_sale_configuration_fingerprint}:{}),
   })),expected_shipping_fee_vnd:q.shippingFeeVnd,expected_total_vnd:q.totalVnd,
   ...(q.shippingAddressUpdatedAt?{shipping_address_updated_at:q.shippingAddressUpdatedAt}:{}),...(input.guest?{guest:input.guest}:{}),
   ...(q.shippingAddressVersion?{shipping_address_version:q.shippingAddressVersion}:{}),
@@ -49,7 +50,8 @@ export function matchesCheckoutEstimate(server:StoreCheckoutQuote,input:{quote:S
  return server.deliveryDate===input.deliveryDate&&server.subtotalVnd===input.quote.cashSubtotalVnd&&server.shippingFeeVnd===input.shippingFeeVnd&&server.discountAmountVnd===input.discountAmountVnd&&server.totalVnd===input.totalVnd&&(server.coupon?.code??'')===input.voucherCode&&server.lines.length===input.quote.lines.length&&server.lines.every(line=>{
   const shown=input.quote.lines.find(item=>item.product.id.toLowerCase()===line.product_id);
   const mode=shown?.product.sale_mode??"unit";
-  return !!shown&&(line.sale_mode??"unit")===mode&&(line.price_basis_quantity??1)===storePriceBasis(mode)&&
+  return !!shown&&line.expected_sale_configuration_fingerprint===shown.product.sale_configuration_fingerprint&&
+    (line.sale_mode??"unit")===mode&&(line.price_basis_quantity??1)===storePriceBasis(mode)&&
     line.cash_subtotal_vnd===shown.cashSubtotalVnd&&line.quantity===shown.quantity&&line.use_quota===shown.useQuota&&line.expected_unit_price_vnd===shown.product.retail_price_vnd&&line.expected_available_quantity===shown.product.available_quantity&&line.expected_quota_quantity===shown.quotaQuantity;
  });
 }

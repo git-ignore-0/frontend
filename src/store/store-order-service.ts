@@ -8,7 +8,7 @@ import {parseStoreOrder,parseStoreCheckoutQuote,storeOrderUuid,type StoreCheckou
 import type {StoreCheckoutPayload} from "./checkout-intent";
 import type {StoreQuotaAvailability} from "./store-quote";
 
-import {STORE_COMMERCE_VERSION,storeCommerceHeaders,type StoreCommerceVersion} from "./store-contract";
+import {STORE_COMMERCE_VERSION,storeCommerceHeaders,type StoreCommerceVersion,type StoreSaleConfigurationVersion} from "./store-contract";
 import {storeQuantityCap} from "./store-limits";
 import {isStoreSaleMode,storePriceBasis,type StoreSaleMode} from "./store-quantity";
 
@@ -19,9 +19,9 @@ function record(value:unknown):R{
  return value as R;
 }
 
-function api(path:string,init?:RequestInit,version:StoreCommerceVersion=1){
+function api(path:string,init?:RequestInit,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion){
  const target=storeOrderTarget(path.split("?",1)[0].split("/"),init?.method==="POST"?"POST":"GET");
- const request=version===2?{...init,headers:storeCommerceHeaders(version)}:init;
+ const request=version===2||saleConfigurationVersion!==undefined?{...init,headers:storeCommerceHeaders(version,saleConfigurationVersion)}:init;
  return publicJson(`/api/store-orders/${path}`,request,!!target&&target.session!=="none");
 }
 
@@ -29,8 +29,8 @@ function validate<T>(read:()=>T):T{
  try{return read();}catch{throw invalid();}
 }
 
-async function orderResponse(path:string,init?:RequestInit,expectedId?:string,version:StoreCommerceVersion=STORE_COMMERCE_VERSION){
- const {data}=await api(path,init,version);
+async function orderResponse(path:string,init?:RequestInit,expectedId?:string,version:StoreCommerceVersion=STORE_COMMERCE_VERSION,saleConfigurationVersion?:StoreSaleConfigurationVersion){
+ const {data}=await api(path,init,version,saleConfigurationVersion);
  return validate(()=>{
    const order=parseStoreOrder(data,version);
    if(expectedId!==undefined&&order.id!==expectedId.toLowerCase())throw invalid();
@@ -41,8 +41,8 @@ async function orderResponse(path:string,init?:RequestInit,expectedId?:string,ve
 const orderPath=(id:string)=>`orders/${encodeURIComponent(id.toLowerCase())}`;
 const post=(body:unknown):RequestInit=>({method:"POST",body:JSON.stringify(body)});
 
-export async function createStoreCheckout(body:StoreCheckoutPayload,version:StoreCommerceVersion=1){
- const order=await orderResponse("checkout",post(body),undefined,version);
+export async function createStoreCheckout(body:StoreCheckoutPayload,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion){
+ const order=await orderResponse("checkout",post(body),undefined,version,saleConfigurationVersion);
  const lines=new Map(body.lines.map(line=>[line.product_id.toLowerCase(),line]));
  if(order.locale!==body.locale||order.shippingFeeVnd!==body.expected_shipping_fee_vnd||order.totalVnd!==body.expected_total_vnd||
     (body.delivery_date!==undefined&&order.deliveryDate!==body.delivery_date)||order.lines.length!==lines.size||
@@ -134,18 +134,20 @@ export async function prepareBuyAgain(id:string,locale:Locale):Promise<BuyAgainL
 }
 
 export type {StoreCheckoutQuote,StoreCouponSnapshot,StoreVoucherExpectedLine} from "./store-order-model";
-export type StoreQuoteRequest={delivery_date:string;locale:Locale;coupon_code?:string;guest?:{recipient_name:string;phone_number:string;province_code:string;ward_code:string;address:string};lines:{product_id:string;sale_mode?:StoreSaleMode;quantity:number;use_quota:boolean}[]};
-export async function getStoreQuote(input:StoreQuoteRequest,version:StoreCommerceVersion=1):Promise<StoreCheckoutQuote>{
- const {data}=await api("quote",post(input),version);
+export type StoreQuoteRequest={delivery_date:string;locale:Locale;coupon_code?:string;guest?:{recipient_name:string;phone_number:string;province_code:string;ward_code:string;address:string};lines:{product_id:string;sale_mode?:StoreSaleMode;quantity:number;use_quota:boolean;expected_sale_configuration_fingerprint?:string}[]};
+export async function getStoreQuote(input:StoreQuoteRequest,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion):Promise<StoreCheckoutQuote>{
+ const path=input.coupon_code&&saleConfigurationVersion!==undefined?"voucher-preview":"quote";
+ const {data}=await api(path,post(input),version,saleConfigurationVersion);
  return validate(()=>{
-   const quote=parseStoreCheckoutQuote(data,version);
+   const quote=parseStoreCheckoutQuote(data,version,saleConfigurationVersion);
    const lines=new Map(input.lines.map(line=>[line.product_id.toLowerCase(),line]));
    if(quote.deliveryDate!==input.delivery_date||quote.lines.length!==input.lines.length||
       quote.coupon?.code!==input.coupon_code?.trim().toUpperCase()||
       Boolean(input.guest)!==(quote.shippingAddressUpdatedAt===null)||
       quote.lines.some(line=>{
        const requested=lines.get(line.product_id);
-       return !requested||line.sale_mode!==requested.sale_mode||line.quantity!==requested.quantity||line.use_quota!==requested.use_quota;
+       return !requested||line.sale_mode!==requested.sale_mode||line.quantity!==requested.quantity||line.use_quota!==requested.use_quota||
+        line.expected_sale_configuration_fingerprint!==requested.expected_sale_configuration_fingerprint;
       }))throw invalid();
    return quote;
  });

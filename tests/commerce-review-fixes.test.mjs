@@ -1574,7 +1574,7 @@ test('C03 fresh official authority discovered before preparation never leaves a 
  try{
   await c01Payment(r,memberQuote,()=>{r.recovery.upcoming=[{kind:'purchase_request',requestCode:'CSA-OFFICIAL'}]});
   assert.equal(r.tree.props.confirmation.requestCode,'CSA-OFFICIAL');assert.equal(c02Stored(r).submitted,undefined);assert.equal(r.tree.props.quote,undefined);assert.equal(r.confirmInputs.length,0);
-  status='approved';r.tree.props.onRetryRecovery?.();r.pageShow();await settleCsa(r);assert.equal(typeof r.tree.props.onDismiss,'function');r.tree.props.onDismiss();await settleCsa(r);
+  status='approved';r.pageShow();await settleCsa(r);assert.equal(typeof r.tree.props.onDismiss,'function');r.tree.props.onDismiss();await settleCsa(r);
   assert.ok(nodes(r.tree).find(node=>node.props?.packages));assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,0);
  }finally{r.dispose()}
 });
@@ -1816,7 +1816,14 @@ for(const direction of ['Back','Forward']){
  });
 }
 test('C04 busy recovery omits its local retry action; known status sync failure uses generic error copy',()=>{
- const view=module('src/screens/account-csa/AccountCsaPackageSelection.tsx',name=>name==='react'?{useState:value=>[value,()=>{}]}:name==='react/jsx-runtime'?jsx:name==='@/components/UI'?{Section:'Section',DataState:'DataState',Button:'Button',ActionLink:'ActionLink'}:name==='@/data/account-copy'?{copyText:(_locale,key)=>key}:{});
+ const view=module('src/screens/account-csa/AccountCsaPackageSelection.tsx',name=>{
+  if(name==='react')return {useState:value=>[value,()=>{}]};
+  if(name==='react/jsx-runtime')return jsx;
+  if(name==='@/components/UI')return {Section:'Section',DataState:'DataState',Button:'Button',ActionLink:'ActionLink'};
+  if(name==='@/data/account-copy')return {copyText:(_locale,key)=>key};
+  if(name==='@/lib/csa-navigation')return csaNavigation;
+  return {};
+ });
  let retries=0;const recovery=view.AccountCsaRecoveryStep({locale:'vi',requestCodes:['CSA-A'],busy:true,onRetry:()=>retries++});assert.equal(nodes(recovery).find(node=>node.type==='DataState').props.action,undefined);
  const known=view.AccountCsaPendingStep({locale:'vi',confirmation:csaConfirmation,onRetrySync:()=>retries++});const sync=nodes(known).find(node=>node.type==='DataState');assert.equal(sync.props.description,'state.failedDesc');sync.props.action.onClick();assert.equal(retries,1);
 });

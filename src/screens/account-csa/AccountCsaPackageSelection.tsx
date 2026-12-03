@@ -6,7 +6,7 @@ import {DiscountCodeField} from "@/components/DiscountCodeField";
 import {useCsaVoucher} from "./useCsaVoucher";
 import {VOUCHER_COPY,couponErrorMessage} from "@/lib/voucher-copy";
 import {siteAccountHref,siteAuthHref} from "@/auth/site-auth";
-import {csaPurchaseHref,csaPurchaseAuthHref,parseCsaPurchaseQuery} from "@/lib/csa-navigation";
+import {csaAccountHref,csaPurchaseHref,csaPurchaseAuthHref,parseCsaPurchaseQuery} from "@/lib/csa-navigation";
 import {copyText} from "@/data/account-copy";
 import {formatDate,formatDateTime} from "@/lib/date-format";
 import {formatVietnamPhone} from "@/lib/phone-number";
@@ -73,7 +73,7 @@ export function AccountCsaPendingSyncError({locale,onRetry,storageError=false}:{
   </Section>;
 }
 
-type PurchaseSelectionProps={initialPackageId?:string;initialPackagePage?:number;initialSelection?:CsaSelection|null;initialSelectionInvalid?:boolean;initialSelectionResume?:boolean;trackerHref?:string;csaHref?:string};
+type PurchaseSelectionProps={initialPackageId?:string;initialPackagePage?:number;initialSelection?:CsaSelection|null;initialSelectionInvalid?:boolean;initialSelectionResume?:boolean;csaHref?:string};
 export function AccountCsaPackageSelection(props:PurchaseSelectionProps={}){
  const auth=useAuth(),{accountSessionKey,ui}=useNFV();
  const pageSession=auth.status==="guest"?capturePageSession():null;
@@ -91,7 +91,7 @@ export function AccountCsaPackageSelection(props:PurchaseSelectionProps={}){
  return <CsaPurchaseSession key={subject?`member:${subject}`:auth.status} {...props} subject={subject} feedback={feedback} rechecking={rechecking}/>;
 }
 
-export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initialSelection,initialSelectionInvalid=false,initialSelectionResume=false,trackerHref,csaHref,subject,feedback,rechecking}:PurchaseSelectionProps & {subject:string;feedback:ReactNode;rechecking:boolean}){
+export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initialSelection,initialSelectionInvalid=false,initialSelectionResume=false,csaHref,subject,feedback,rechecking}:PurchaseSelectionProps & {subject:string;feedback:ReactNode;rechecking:boolean}){
   const {ui,data,refreshResource,accountSessionKey}=useNFV(),auth=useAuth();
   const guestMode=!subject;
   const currentHref=typeof window!=="undefined"?window.location.pathname+window.location.search:csaPurchaseHref(ui.locale,initialPackageId,initialPackagePage);
@@ -782,7 +782,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   if(feedback&&!showPackagesWhileChecking)return feedback;
   // A single presentation decision: exact open authority wins; terminal history cannot obscure blockers.
   if(visibleRequest&&(isCsaOpen(visibleRequest)||!recoveryCodes.length||pending.error||pending.cleanupError||actionSyncError))return <AccountCsaPendingStep
-    locale={ui.locale} confirmation={visibleRequest} trackerHref={trackerHref} csaHref={csaHref} recovery={recoveryCodes.length?recovery:undefined}
+    locale={ui.locale} confirmation={visibleRequest} csaHref={csaHref} recovery={recoveryCodes.length?recovery:undefined}
     error={error==="payment_cleanup_failed"?L("csa.recoveryActionFailed"):undefined} busy={busy}
     onRetrySync={pending.error||pending.cleanupError||recoveryStorageError||actionSyncError||error==="payment_cleanup_failed"
       ?()=>{if(actionSyncError)setError("");pending.retry();}:undefined}
@@ -1067,13 +1067,51 @@ export function AccountCsaRecoveryStep({locale,requestCodes,rejectionCode,storag
  </Section>;
 }
 
-export function AccountCsaPendingStep({locale,confirmation,onTrack,onDismiss,onRetryRecovery,onRetrySync,recoveryCodes=[],recovery,error,busy=false,trackerHref,csaHref}:{locale:Locale;confirmation:CsaPurchaseConfirmation|CsaPurchaseStatus;onTrack?:()=>void;onDismiss?:()=>void;onRetryRecovery?:()=>void;onRetrySync?:()=>void;recoveryCodes?:string[];recovery?:ReactNode;error?:string;busy?:boolean;trackerHref?:string;csaHref?:string}){
+export function AccountCsaPendingStep({
+  locale,confirmation,onDismiss,onRetrySync,recovery,error,busy=false,csaHref,
+}:{
+  locale:Locale;
+  confirmation:CsaPurchaseConfirmation|CsaPurchaseStatus;
+  onDismiss?:()=>void;
+  onRetrySync?:()=>void;
+  recovery?:ReactNode;
+  error?:string;
+  busy?:boolean;
+  csaHref?:string;
+}){
   const L=(key:string,vars?:Record<string,string|number>)=>copyText(locale,key,vars);
   const approved=confirmation.status==="approved",rejected=confirmation.status==="rejected",expired=confirmation.status==="expired";
   const waiting=!approved&&!rejected&&!expired;
   const statusKey=approved?"csa.requestApproved":rejected?"csa.requestRejected":expired?"csa.requestExpired":"csa.pendingTitle";
   const descriptionKey=approved?"csa.approvedScheduledDescription":rejected?"csa.rejectedDescription":"csa.expiredDescription";
   const statusTone=approved?"completed":rejected||expired?"error":"processing";
-  const tracker=confirmation as CsaPurchaseStatus;
-  return <div className="benefits-page csa-account-package-selection"><Section title={L("csa.pendingRequestTitle")} className="benefit-section csa-purchase-step"><div className="benefit-plan-title"><strong>{confirmation.packageName} · {L("csa.monthCount",{count:confirmation.durationMonths})}</strong><span className={`acc-status ${statusTone}`}>{L(statusKey)}</span></div>{waiting&&<div className="benefit-info-row"><span>{L("csa.requestCode")}</span><strong>{confirmation.requestCode}</strong></div>}{!waiting&&<><div className="benefit-detail-grid"><div className="benefit-info-row"><span>{L("csa.requestCode")}</span><strong>{confirmation.requestCode}</strong></div><div className="benefit-info-row"><span>{L("csa.paymentAmount")}</span><strong>{csaMoney(confirmation.initialPaymentAmount,locale)}</strong></div><div className="benefit-info-row"><span>{L("csa.paymentStatus")}</span><strong>{L(approved?"csa.requestApproved":rejected?"csa.requestRejected":"csa.requestExpired")}</strong></div>{approved&&tracker.membershipStartDate&&<div className="benefit-info-row"><span>{L("csa.membershipStarts")}</span><strong>{formatDate(tracker.membershipStartDate)}</strong></div>}{rejected&&tracker.rejectionReason&&<div className="benefit-info-row"><span>{L("csa.rejectionReason")}</span><strong>{tracker.rejectionReason}</strong></div>}</div><div className="csa-notice csa-condensed">{L(descriptionKey)}</div></>}{error&&<p className="help-error" role="alert">{error}</p>}{recovery}{onRetrySync&&<DataState kind="error" title={L("state.failedTitle")} description={L("state.failedDesc")} action={busy?undefined:{label:L("common.retry"),onClick:onRetrySync}}/>}{onRetryRecovery&&(recoveryCodes.length?<AccountCsaRecoveryStep locale={locale} requestCodes={recoveryCodes} onRetry={onRetryRecovery}/>:<DataState kind="error" title={L("state.failedTitle")} description={L("csa.submittedUnresolved")} action={{label:L("common.retry"),onClick:onRetryRecovery}}/>)}{(onTrack||trackerHref||csaHref||onDismiss)&&<div className="csa-purchase-actions">{trackerHref?<ActionLink variant="outline" href={trackerHref}>{L("csa.openTracker")}</ActionLink>:onTrack&&<Button variant="outline" onClick={onTrack}>{L("csa.openTracker")}</Button>}{csaHref&&<ActionLink variant="outline" href={csaHref}>{L("csa.backToProgram")}</ActionLink>}{onDismiss&&<Button loading={busy} disabled={busy} onClick={onDismiss}>{L("csa.dismissStatus")}</Button>}</div>}</Section></div>;
+  const {membershipStartDate,rejectionReason}=confirmation as CsaPurchaseStatus;
+  const reference=<div className="benefit-info-row"><span>{L("csa.requestCode")}</span><strong>{confirmation.requestCode}</strong></div>;
+
+  return <div className="benefits-page csa-account-package-selection">
+    <Section title={L("csa.pendingRequestTitle")} className="benefit-section csa-purchase-step">
+      <div className="benefit-plan-title">
+        <strong>{confirmation.packageName} · {L("csa.monthCount",{count:confirmation.durationMonths})}</strong>
+        <span className={`acc-status ${statusTone}`}>{L(statusKey)}</span>
+      </div>
+      {waiting?reference:<>
+        <div className="benefit-detail-grid">
+          {reference}
+          <div className="benefit-info-row"><span>{L("csa.paymentAmount")}</span><strong>{csaMoney(confirmation.initialPaymentAmount,locale)}</strong></div>
+          <div className="benefit-info-row"><span>{L("csa.paymentStatus")}</span><strong>{L(statusKey)}</strong></div>
+          {approved&&membershipStartDate&&<div className="benefit-info-row"><span>{L("csa.membershipStarts")}</span><strong>{formatDate(membershipStartDate)}</strong></div>}
+          {rejected&&rejectionReason&&<div className="benefit-info-row"><span>{L("csa.rejectionReason")}</span><strong>{rejectionReason}</strong></div>}
+        </div>
+        <div className="csa-notice csa-condensed">{L(descriptionKey)}</div>
+      </>}
+      {error&&<p className="help-error" role="alert">{error}</p>}
+      {recovery}
+      {onRetrySync&&<DataState kind="error" title={L("state.failedTitle")} description={L("state.failedDesc")} action={busy?undefined:{label:L("common.retry"),onClick:onRetrySync}}/>}
+      <div className="csa-purchase-actions">
+        <ActionLink variant="outline" href={csaAccountHref(locale)}>{L("csa.viewMyCsa")}</ActionLink>
+        {csaHref&&<ActionLink variant="outline" href={csaHref}>{L("csa.backToProgram")}</ActionLink>}
+        {onDismiss&&<Button loading={busy} disabled={busy} onClick={onDismiss}>{L("csa.dismissStatus")}</Button>}
+      </div>
+    </Section>
+  </div>;
 }

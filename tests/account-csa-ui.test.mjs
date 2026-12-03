@@ -467,15 +467,14 @@ test("approved scheduled request renders its effective date instead of a loading
  assert.doesNotMatch(html,/state\.loadingTitle/);
 });
 
-test("payment-reported request only shows the Admin-review status and a tracker action",()=>{
+test("payment-reported request shows the Admin-review status and links to My CSA in the current language",()=>{
  const component=loadComponent(),confirmation={requestCode:"CSA-004",status:"payment_confirmed",packageName:"Gói Rau",durationMonths:6,amount:"3000000",initialPaymentAmount:"500000",expiresAt:"2026-11-01T00:00:00Z"};
- let tracked=false;renderedButtons=[];
- const html=renderToStaticMarkup(React.createElement(component.AccountCsaPendingStep,{locale:"vi",confirmation,onTrack:()=>{tracked=true;}}));
- assert.match(html,/csa\.pendingTitle/);
- assert.match(html,/csa\.openTracker/);
- assert.doesNotMatch(html,/csa\.pendingDescription|csa\.pendingQuotaNote|csa\.pendingReloadNote|csa\.transferReported|csa\.paymentAmount/);
- const trackerButton=renderedButtons.find(({children})=>children==="csa.openTracker");
- assert.ok(trackerButton);trackerButton.props.onClick();assert.equal(tracked,true);
+ for(const locale of ["vi","en"]){
+  const html=renderToStaticMarkup(React.createElement(component.AccountCsaPendingStep,{locale,confirmation}));
+  assert.match(html,/csa\.pendingTitle/);
+  assert.match(html,new RegExp(`<a href="/account/${locale}\\?tab=csa">csa\\.viewMyCsa</a>`));
+  assert.doesNotMatch(html,/csa\/track|csa\.openTracker|csa\.pendingDescription|csa\.pendingQuotaNote|csa\.pendingReloadNote|csa\.transferReported|csa\.paymentAmount/);
+ }
 });
 
 test("rejected and expired requests show their terminal result and a choose-again action",()=>{

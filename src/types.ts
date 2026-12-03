@@ -1,6 +1,6 @@
 export type Locale = "vi" | "en";
 export type Screen = "home" | "about" | "workshops" | "plants" | "animals" | "tracker" | "testimonials" | "store" | "product" | "checkout" | "account" | "csa" | "csa-round-selection" | "order-detail" | "success";
-export type AccountTab = "orders" | "address" | "profile" | "csa" | "csa-tracker" | "rewards" | "redeem" | "referrals";
+export type AccountTab = "orders" | "address" | "profile" | "csa" | "rewards" | "redeem" | "referrals";
 export type Resource = "address" | "csa" | "rewards" | "referrals";
 export type FetchStatus = "loading" | "ready" | "error";
 export interface Address { id?: string; name: string; phone: string; city: string; ward: string; detail: string; provinceCode?: string; wardCode?: string; isSupported?: boolean; shippingFeeVnd?: string|null; updatedAt?:string; shippingAddressVersion?:string; address?: string; isDefault?: boolean }

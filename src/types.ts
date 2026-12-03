@@ -1,10 +1,8 @@
 export type Locale = "vi" | "en";
 export type Screen = "home" | "about" | "workshops" | "plants" | "animals" | "tracker" | "testimonials" | "store" | "product" | "checkout" | "account" | "csa" | "csa-round-selection" | "order-detail" | "success";
-export type AccountTab = "orders" | "address" | "profile" | "csa" | "csa-tracker" | "rewards" | "redeem" | "referrals";
+export type AccountTab = "orders" | "address" | "profile" | "csa" | "rewards" | "redeem" | "referrals";
 export type Resource = "address" | "csa" | "rewards" | "referrals";
 export type FetchStatus = "loading" | "ready" | "error";
-export interface Product { id: string; name: string; en: string; price: number; cat: string; categoryId: string; unit: string; farm: string; image: string; description: string; note: string; csa: boolean }
-export interface Category { id: string; name: string; parentId?: string | null; children?: Category[] }
 export interface Address { id?: string; name: string; phone: string; city: string; ward: string; detail: string; provinceCode?: string; wardCode?: string; isSupported?: boolean; shippingFeeVnd?: string|null; updatedAt?:string; shippingAddressVersion?:string; address?: string; isDefault?: boolean }
 export interface Profile { name: string; phone: string; email: string | null; dateOfBirth: string | null }
 export interface Recipient extends Address { note: string }
@@ -25,7 +23,7 @@ export interface CSA {id?:string;planName: string; planNameEn?: string; descript
 export interface CSAUpcoming {kind:"membership"|"purchase_request";id:string;requestCode?:string;planName:string;status:"scheduled"|"pending"|"payment_confirmed";durationMonths:number;amount:string;currency:string;startDate?:string;endDate?:string;createdAt?:string;expiresAt?:string}
 export interface CSAOverview {active:CSA|null;frozen?:CSA|null;upcoming:CSAUpcoming[]}
 export interface Session {authenticated?: boolean; subject?: string; binding?: string; hasCSA?: boolean; profile?: Partial<Profile>}
-export interface CatalogData {products: Product[]; storeProducts:Record<string,import("./store/store-product-snapshots").StoreProductSnapshot>; categories: Category[]; provinces: string[]; wards: Record<string, string[]>; orders: Order[]; addresses: Address[]; shippingAddress: Address | null; profile: Profile; authenticated: boolean; hasCSA: boolean; csa: CSAOverview | null; rewards: Rewards | null; referrals: Referrals | null}
+export interface CatalogData {storeProducts:Record<string,import("./store/store-product-snapshots").StoreProductSnapshot>; provinces: string[]; wards: Record<string, string[]>; orders: Order[]; addresses: Address[]; shippingAddress: Address | null; profile: Profile; authenticated: boolean; hasCSA: boolean; csa: CSAOverview | null; rewards: Rewards | null; referrals: Referrals | null}
 export interface Backend {
  getProvinces?(): Promise<unknown>; getWards?(province: string): Promise<unknown>;
  getAddress?(): Promise<Address | null>; getShippingAddress?(): Promise<Address | null>; getOrders?(): Promise<Order[]>;

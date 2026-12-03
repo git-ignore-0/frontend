@@ -1,7 +1,7 @@
 import {csaUnits} from "../lib/csa-units.ts";
 import type {CSA, CSAOverview, CSAUpcoming, CSAUsage, Locale, Paged} from "@/types";
 import {accountApi, AccountApiError} from "./account-api.ts";
-import type {CsaGuestIdentity} from "../screens/account-csa/csa-guest-buyer.ts";
+import {capturePageSession,isPageSessionCurrent} from "../auth/public-session-context.ts";
 
 export {AccountApiError} from "./account-api.ts";
 
@@ -88,14 +88,41 @@ function upcomingItems(value:unknown):CSAUpcoming[]{
   });
 }
 
-export async function getCSA(locale:Locale):Promise<CSAOverview>{
-  const overviewPayload=await accountApi(`csa-overview?locale=${locale}`),overview=record(overviewPayload.data);
-  const upcoming=upcomingItems(overview.upcoming);
-  const activeValue=overview.active_membership===null?null:record(overview.active_membership);
-  const frozenValue=overview.frozen_membership==null?null:record(overview.frozen_membership);
-  if(!activeValue&&!frozenValue)return {active:null,upcoming};
+function overviewMembership(value:unknown):CSA|null{
+  if(value===null)return null;
+  const current=record(value);
+  return {id:string(current.id),planName:string(current.package_name),description:optionalString(current.package_description),status:string(current.status),startDate:string(current.start_date),endDate:string(current.end_date),extensionEndDate:optionalString(current.extension_end_date),durationMonths:integer(current.duration_months,1),monthlyPriceVnd:decimal(current.monthly_price_vnd),totalPriceVnd:decimal(current.total_price_vnd)};
+}
+
+async function readCsaOverview(locale:Locale):Promise<CSAOverview>{
+  const payload=await accountApi(`csa-overview?locale=${locale}`),overview=record(payload.data);
+  const active=overviewMembership(overview.active_membership),frozen=overviewMembership(overview.frozen_membership??null);
+  return {active,upcoming:upcomingItems(overview.upcoming),...(frozen?{frozen}:{})};
+}
+
+// Share only concurrent reads from this verified page session. Completed reads are
+// retired immediately so payment recovery always obtains current server state.
+const overviewReads=new WeakMap<NonNullable<ReturnType<typeof capturePageSession>>,Map<Locale,Promise<CSAOverview>>>();
+export function getCsaOverview(locale:Locale,{fresh=false}:{fresh?:boolean}={}):Promise<CSAOverview>{
+  // Recovery after a mutation cannot reuse a read started before that mutation.
+  if(fresh)return readCsaOverview(locale);
+  const session=typeof document!=="undefined"?capturePageSession():null;
+  if(!session||!isPageSessionCurrent(session))return readCsaOverview(locale);
+  let reads=overviewReads.get(session);
+  if(!reads){reads=new Map();overviewReads.set(session,reads);}
+  const existing=reads.get(locale);
+  if(existing)return existing;
+  const pendingReads=reads;
+  const pending:Promise<CSAOverview>=readCsaOverview(locale).finally(()=>{if(pendingReads.get(locale)===pending)pendingReads.delete(locale);});
+  pendingReads.set(locale,pending);
+  return pending;
+}
+
+export async function getCSA(locale:Locale,{overviewOnly=false}:{overviewOnly?:boolean}={}):Promise<CSAOverview>{
+  const overview=await getCsaOverview(locale);
+  if(overviewOnly||!overview.active&&!overview.frozen)return overview;
   const usagePromise=getCsaUsagePage({locale,cursor:"1"});
-  const membership=async(current:JsonRecord,isActive:boolean):Promise<CSA>=>{
+  const membership=async(current:CSA,isActive:boolean):Promise<CSA>=>{
     const membershipId=string(current.id);
     const [usage,contract,quotaPayload]=await Promise.all([usagePromise,optionalContract(membershipId,locale),isActive?accountApi(`csa-quota?locale=${locale}`):null]);
     let quotas:NonNullable<CSA["quotas"]>=[];
@@ -104,10 +131,10 @@ export async function getCSA(locale:Locale):Promise<CSAOverview>{
       if(!Array.isArray(quotaData.products))throw new AccountApiError("invalid_response",502);
       quotas=quotaData.products.map(value=>{const item=record(value);return {productName:string(item.product_name),total:quotaUnits(item.quota_units_per_cycle),remaining:quotaUnits(item.available_units),reserved:quotaUnits(item.reserved_units),used:quotaUnits(item.used_units),unit:optionalString(item.unit_label_vi),unitEn:optionalString(item.unit_label_en)};});
     }
-    return {id:membershipId,planName:string(current.package_name),description:optionalString(current.package_description),status:string(current.status),startDate:string(current.start_date),endDate:string(current.end_date),extensionEndDate:optionalString(current.extension_end_date),durationMonths:integer(current.duration_months,1),monthlyPriceVnd:decimal(current.monthly_price_vnd),totalPriceVnd:decimal(current.total_price_vnd),contract,quotas,usage:usage.items,pagination:{usage:{nextCursor:usage.nextCursor,total:usage.total}}};
+    return {...current,contract,quotas,usage:usage.items,pagination:{usage:{nextCursor:usage.nextCursor,total:usage.total}}};
   };
-  const [active,frozen]=await Promise.all([activeValue?membership(activeValue,true):null,frozenValue?membership(frozenValue,false):null]);
-  return {active,upcoming,...(frozen?{frozen}:{})};
+  const [active,frozen]=await Promise.all([overview.active?membership(overview.active,true):null,overview.frozen?membership(overview.frozen,false):null]);
+  return {active,upcoming:overview.upcoming,...(frozen?{frozen}:{})};
 }
 
 export type CsaQuote={
@@ -164,23 +191,22 @@ export async function previewCsaVoucher(input:{packageId:string;priceOptionId:st
  return {...result,coupon:result.coupon};
 }
 
-export async function createCsaPaymentQuote(input:{packageId:string;priceOptionId:string;paymentPlanId:string|null;locale:Locale;termsVersion:string;termsHash:string;guestIdentity?:CsaGuestIdentity|null;couponCode?:string}):Promise<CsaQuote>{
-  const payload=await accountApi("csa-payment-quotes",{method:"POST",body:JSON.stringify({package_id:input.packageId,price_option_id:input.priceOptionId,...(input.paymentPlanId?{payment_plan_id:input.paymentPlanId}:{}),terms_accepted:true,terms_locale:input.locale,terms_version:input.termsVersion,terms_hash:input.termsHash,...(input.couponCode?.trim()?{coupon_code:input.couponCode.trim().toUpperCase()}:{}),...(input.guestIdentity?{guest_identity:input.guestIdentity}:{})})});
+export async function createCsaPaymentQuote(input:{packageId:string;priceOptionId:string;paymentPlanId:string|null;locale:Locale;termsVersion:string;termsHash:string;couponCode?:string}):Promise<CsaQuote>{
+  const payload=await accountApi("csa-payment-quotes",{method:"POST",body:JSON.stringify({package_id:input.packageId,price_option_id:input.priceOptionId,...(input.paymentPlanId?{payment_plan_id:input.paymentPlanId}:{}),terms_accepted:true,terms_locale:input.locale,terms_version:input.termsVersion,terms_hash:input.termsHash,...(input.couponCode?.trim()?{coupon_code:input.couponCode.trim().toUpperCase()}:{})})});
   const quote=quoteFrom(payload.data);
   if(input.couponCode?.trim()&&quote.coupon?.code!==input.couponCode.trim().toUpperCase()||!input.couponCode?.trim()&&quote.coupon)throw new AccountApiError("invalid_response",502);
   return quote;
 }
 
 export type CsaPurchaseState="pending"|"payment_confirmed"|"approved"|"rejected"|"expired";
-export type CsaPurchaseConfirmation={id:string;requestCode:string;status:CsaPurchaseState;packageName:string;durationMonths:number;amount:string;initialPaymentAmount:string;expiresAt:string;recipientPhone?:string};
-export async function confirmCsaTransfer(quoteToken:string,guestIdentity?:CsaGuestIdentity|null):Promise<CsaPurchaseConfirmation>{
-  const payload=await accountApi("csa-confirm-transfer",{method:"POST",body:JSON.stringify({quote_token:quoteToken,...(guestIdentity?{guest_identity:guestIdentity}:{})})}),data=record(payload.data),pkg=record(data.package_snapshot),option=record(data.price_option_snapshot);
+export type CsaPurchaseConfirmation={id:string;requestCode:string;status:CsaPurchaseState;packageName:string;durationMonths:number;amount:string;initialPaymentAmount:string;expiresAt:string};
+export async function confirmCsaTransfer(quoteToken:string):Promise<CsaPurchaseConfirmation>{
+  const payload=await accountApi("csa-confirm-transfer",{method:"POST",body:JSON.stringify({quote_token:quoteToken})}),data=record(payload.data),pkg=record(data.package_snapshot),option=record(data.price_option_snapshot);
   const status=string(data.status);if(status!=="pending"&&status!=="payment_confirmed"&&status!=="approved"&&status!=="rejected"&&status!=="expired")throw new AccountApiError("invalid_response",502);
-  const recipientPhone=optionalString(data.recipient_phone);
-  return {id:string(data.id),requestCode:string(data.request_code),status,packageName:string(pkg.name),durationMonths:integer(option.duration_months,1),amount:decimal(data.amount),initialPaymentAmount:decimal(data.initial_payment_amount),expiresAt:string(data.expires_at),...(recipientPhone?{recipientPhone}:{})};
+  return {id:string(data.id),requestCode:string(data.request_code),status,packageName:string(pkg.name),durationMonths:integer(option.duration_months,1),amount:decimal(data.amount),initialPaymentAmount:decimal(data.initial_payment_amount),expiresAt:string(data.expires_at)};
 }
 
-export type CsaPurchaseStatus=Omit<CsaPurchaseConfirmation,"id"|"recipientPhone"|"expiresAt">&{expiresAt:string|null;rejectionReason?:string;membershipStartDate?:string;membershipEndDate?:string};
+export type CsaPurchaseStatus=Omit<CsaPurchaseConfirmation,"id"|"expiresAt">&{expiresAt:string|null;rejectionReason?:string;membershipStartDate?:string;membershipEndDate?:string};
 function csaPurchaseStatusFrom(value:unknown):CsaPurchaseStatus{
   const data=record(value),pkg=record(data.package_snapshot);
   const status=string(data.status);if(status!=="pending"&&status!=="payment_confirmed"&&status!=="approved"&&status!=="rejected"&&status!=="expired")throw new AccountApiError("invalid_response",502);
@@ -188,17 +214,34 @@ function csaPurchaseStatusFrom(value:unknown):CsaPurchaseStatus{
   return {requestCode:string(data.reference_code),status,packageName:string(pkg.name),durationMonths:integer(data.duration_months,1),amount:decimal(data.amount),initialPaymentAmount:decimal(data.initial_payment_amount),expiresAt:data.expires_at===null?null:string(data.expires_at),rejectionReason:optionalString(data.rejection_reason),...(membershipStartDate?{membershipStartDate}:{}),...(membershipEndDate?{membershipEndDate}:{})};
 }
 
-export async function getCsaPurchaseStatus(input:{requestCode:string;phone:string}):Promise<CsaPurchaseStatus>{
-  const payload=await accountApi("csa-purchase-status",{method:"POST",body:JSON.stringify({reference_code:input.requestCode,phone:input.phone})});
-  return csaPurchaseStatusFrom(payload.data);
-}
-
 export async function getOwnedCsaPurchaseStatus(requestCode:string):Promise<CsaPurchaseStatus|null>{
   try{
     const payload=await accountApi(`csa-purchase-requests/${encodeURIComponent(requestCode)}`);
-    return csaPurchaseStatusFrom(payload.data);
+    const value=csaPurchaseStatusFrom(payload.data);
+    if(value.requestCode.toUpperCase()!==requestCode.toUpperCase())throw new AccountApiError("invalid_response",502);
+    return value;
   }catch(error){
-    if(error instanceof AccountApiError&&error.status===404&&error.code==="csa_purchase_request_not_found")return null;
+    if(error instanceof AccountApiError&&error.source==="backend"&&error.status===404&&error.code==="csa_purchase_request_not_found")return null;
     throw error;
   }
+}
+
+/** These codes escape confirm's atomic transaction before the view returns its error envelope.
+ * A rejection of a replay says nothing definitive about an earlier dispatched HTTP request.
+ * This classifies request creation only, never an external bank transfer.
+ */
+export function csaConfirmationRejection(error:unknown,previousAmbiguous:boolean):{code:string;correction:"account"|"voucher"|"quote"}|null{
+ if(previousAmbiguous||!(error instanceof AccountApiError)||error.source!=="backend")return null;
+ const rejected:Record<string,{status:number;correction:"account"|"voucher"|"quote"}>={
+  csa_payment_quote_identity_mismatch:{status:404,correction:"account"},
+  csa_purchase_auth_account_incomplete:{status:400,correction:"account"},
+  coupon_invalid:{status:400,correction:"voucher"},
+  coupon_usage_exhausted:{status:400,correction:"voucher"},
+  coupon_scope_mismatch:{status:400,correction:"voucher"},
+  coupon_already_used:{status:400,correction:"voucher"},
+  csa_payment_quote_unavailable:{status:404,correction:"quote"},
+  csa_payment_quote_expired:{status:409,correction:"quote"},
+ };
+ const rule=rejected[error.code];
+ return rule?.status===error.status?{code:error.code,correction:rule.correction}:null;
 }

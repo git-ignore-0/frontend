@@ -1,3 +1,4 @@
+import {loadStoreDependency} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -12,16 +13,27 @@ const text=tree=>all(tree).flatMap(node=>[node.props?.children].flat(Infinity)).
 const line=(overrides={})=>({id:"l1",productId:"p1",sku:"P1",name:"Rau",unitSize:"1.000",unitLabel:"kg",unitPriceVnd:40000,quantity:3,quotaGroupId:null,quotaCost:0,quotaQuantity:0,quotaUnits:0,cashQuantity:3,cashSubtotalVnd:120000,...overrides});
 const order=(overrides={})=>({id:"11111111-1111-4111-8111-111111111111",referenceCode:"SO-1",workflowVersion:1,refundStatus:null,status:"payment_pending",paymentStatus:"unconfirmed",locale:"vi",lines:[line()],shippingAddress:{recipientName:"An",phoneNumber:"+84901234567",provinceCode:"66",wardCode:"22015",address:"Số 12"},subtotalVnd:120000,shippingFeeVnd:30000,shippingDiscountReason:null,totalVnd:150000,payment:{status:"unconfirmed",bankBin:"970436",bankName:"Vietcombank",accountNumber:"998877",accountName:"NFV",transferContent:"SO-1",qrPayload:{acqId:"970436",accountNo:"998877",accountName:"NFV",amount:150000,addInfo:"SO-1"},receivedAt:null,refundedAt:null,refundAmountVnd:null,refundNote:""},expiresAt:"2026-11-01T01:05:00Z",serverTime:"2026-11-01T01:00:00Z",transferReportedAt:null,approvedAt:null,deliveredAt:null,cancelledAt:null,cancellationReason:null,reconciliationNote:"",createdAt:"2026-11-01T01:00:00Z",updatedAt:"2026-11-01T01:00:00Z",...overrides});
 
-function presentation(){const exports={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports,URL,URLSearchParams,require:()=>({})});return exports}
+function presentation(){const exports={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports,URL,URLSearchParams,require:name=>loadStoreDependency(name)??{}});return exports}
 
 test("order totals separate goods value, CSA benefit, cash subtotal, shipping and transfer total from snapshots",()=>{
   const {storeOrderTotals}=presentation();
   const fixtures=[
-    {value:order(),want:{goodsValueVnd:120000,quotaValueVnd:0,cashSubtotalVnd:120000,shippingFeeVnd:30000,totalVnd:150000}},
-    {value:order({lines:[line({quotaQuantity:2,quotaUnits:2,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,totalVnd:70000}),want:{goodsValueVnd:120000,quotaValueVnd:80000,cashSubtotalVnd:40000,shippingFeeVnd:30000,totalVnd:70000}},
-    {value:order({lines:[line({quantity:2,quotaQuantity:2,quotaUnits:2,cashQuantity:0,cashSubtotalVnd:0})],subtotalVnd:0,shippingFeeVnd:0,shippingDiscountReason:"active_csa_with_csa_product",totalVnd:0,payment:null,paymentStatus:"not_required"}),want:{goodsValueVnd:80000,quotaValueVnd:80000,cashSubtotalVnd:0,shippingFeeVnd:0,totalVnd:0}},
+    {value:order(),want:{goodsValueVnd:120000n,quotaValueVnd:0,cashSubtotalVnd:120000,shippingFeeVnd:30000,totalVnd:150000}},
+    {value:order({lines:[line({quotaQuantity:2,quotaUnits:2,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,totalVnd:70000}),want:{goodsValueVnd:120000n,quotaValueVnd:80000,cashSubtotalVnd:40000,shippingFeeVnd:30000,totalVnd:70000}},
+    {value:order({lines:[line({quantity:2,quotaQuantity:2,quotaUnits:2,cashQuantity:0,cashSubtotalVnd:0})],subtotalVnd:0,shippingFeeVnd:0,shippingDiscountReason:"active_csa_with_csa_product",totalVnd:0,payment:null,paymentStatus:"not_required"}),want:{goodsValueVnd:80000n,quotaValueVnd:80000,cashSubtotalVnd:0,shippingFeeVnd:0,totalVnd:0}},
   ];
-  for(const fixture of fixtures)assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTotals(fixture.value))),fixture.want);
+  for(const fixture of fixtures)assert.deepEqual({...storeOrderTotals(fixture.value)},fixture.want);
+});
+
+test("order totals display exact goods value above the safe integer limit",()=>{
+  const {storeOrderTotals}=presentation();
+  const totals=storeOrderTotals(order({
+    lines:[line({unitPriceVnd:999999999,quantity:1,quotaQuantity:1,cashQuantity:0,cashSubtotalVnd:0})],
+    subtotalVnd:9007199000000000,totalVnd:9007199000030000,
+  }));
+  assert.equal(totals.goodsValueVnd,9007199999999999n);
+  assert.equal(totals.quotaValueVnd,999999999);
+  assert.equal(totals.totalVnd,9007199000030000);
 });
 
 test("known cancellation codes are localized while admin and unknown reasons remain truthful",()=>{
@@ -51,12 +63,12 @@ test("administrative resolver requests the active locale and falls back when a c
 function hooks(){let cursor=0,states=[];return {react:{useState(initial){const index=cursor++;if(!(index in states))states[index]=typeof initial==="function"?initial():initial;return [states[index],value=>{states[index]=typeof value==="function"?value(states[index]):value}]},useRef(initial){const index=cursor++;return states[index]??={current:initial}},useEffect(){cursor++},useLayoutEffect(){cursor++}},render(component,props){cursor=0;return component(props)}}}
 
 function detailModule(settings=null){
-  const h=hooks(),presentationExports=(()=>{const value={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports:value,URL,URLSearchParams,require:()=>({})});return value})(),exports={};
+  const h=hooks(),presentationExports=(()=>{const value={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports:value,URL,URLSearchParams,require:name=>loadStoreDependency(name)??{}});return value})(),exports={};
   const shared={},format={},primitives={},phoneNumber={},contact={};
   vm.runInNewContext(compile("src/lib/phone-number.ts"),{exports:phoneNumber});
   vm.runInNewContext(compile("src/lib/contact-settings.ts"),{exports:contact,require:()=>phoneNumber});
   vm.runInNewContext(compile("src/components/store/StorePrimitives.tsx"),{exports:primitives,require:name=>name==="react/jsx-runtime"?jsx:name==="@/lib/phone-number"?phoneNumber:{Icon:"Icon",MoneyLine:"MoneyLine"}});
-  vm.runInNewContext(compile("src/store/store-format.ts"),{exports:format,require:()=>({})});
+  vm.runInNewContext(compile("src/store/store-format.ts"),{exports:format,require:name=>loadStoreDependency(name)??{}});
   vm.runInNewContext(compile("src/components/BankTransferPanel.tsx"),{exports:shared,require:name=>name==="@/state/NFVContext"?{useNFV:()=>({copyToClipboard:async()=>true})}:name==="react"?h.react:name==="react/jsx-runtime"?jsx:name==="@/components/UI"?{Icon:"Icon"}:{copyTextToClipboard:async()=>{}}});
   vm.runInNewContext(compile("src/screens/store/StoreOrderDetail.tsx"),{exports,URL,URLSearchParams,Date,crypto,window:{setInterval:()=>1,clearInterval(){}},require:name=>{
     if(name==="@/lib/date-format"){const value={};vm.runInNewContext(compile("src/lib/date-format.ts"),{exports:value,Date,Intl});return value;}
@@ -78,7 +90,7 @@ function detailModule(settings=null){
     if(name==="@/account/administrative-units-service")return {resolveAdministrativeAddressNames:async()=>({provinceName:"Đắk Lắk",wardName:"Phường Tuy Hoà"})};
     if(name==="@/hooks/useSiteSettings")return {useSiteSettings:()=>settings};
     if(name==="@/lib/contact-settings")return contact;
-    return {};
+    return loadStoreDependency(name)??{};
   }});
   return {h,exports,shared};
 }

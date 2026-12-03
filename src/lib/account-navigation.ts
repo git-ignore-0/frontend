@@ -19,6 +19,7 @@ export function syncAccountRoute(browser: AccountBrowser, locale: Locale, tab: A
   const query = new URLSearchParams(browser.location.search ?? '');
   if (tab) query.set('tab', tab);
   else query.delete('tab');
+  if (tab !== 'address') query.delete('checkout');
   const search = query.toString();
   const href = `/account/${locale}${search ? `?${search}` : ''}`;
   const current = `${browser.location.pathname}${browser.location.search ?? ''}${browser.location.hash ?? ''}`;

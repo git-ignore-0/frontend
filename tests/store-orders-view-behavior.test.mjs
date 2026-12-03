@@ -1,3 +1,4 @@
+import {loadStoreModule,loadStoreDependency} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -28,7 +29,7 @@ function viewHarness(getStoreOrders,storage){
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,console,Date,...(storage?{window:{sessionStorage:storage,addEventListener(){},removeEventListener(){},matchMedia:()=>({matches:false})},document:{visibilityState:"visible"}}:{}),require:name=>{
     if(name==="@/store/store-delivery"){const exp={};vm.runInNewContext(ts.transpileModule(readFileSync("src/store/store-delivery.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,Intl,Date});return exp;}
     if(name==="@/lib/date-format"){const exp={};vm.runInNewContext(ts.transpileModule(readFileSync("src/lib/date-format.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,Intl,Date});return exp;}
-    if(name==="@/store/store-order-presentation"){const exp={};vm.runInNewContext(ts.transpileModule(readFileSync("src/store/store-order-presentation.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,URLSearchParams});return exp;}
+    if(name==="@/store/store-order-presentation")return loadStoreModule(new URL("../src/store/store-order-presentation.ts",import.meta.url));
     if(name==="@/store/use-buy-again")return {useBuyAgain:()=>({start(){},busy:null,error:""})};
     if(name==="@/account/orders-view-state"){
       const view={};vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../src/account/orders-view-state.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:view,window:storage?{sessionStorage:storage}:undefined});return view;
@@ -48,7 +49,7 @@ function viewHarness(getStoreOrders,storage){
     if(name==="@/store/store-format")return {formatUnitSize:value=>String(Number(value))};
     if(name==="@/lib/format")return {money:value=>String(value)};
     if(name==="@/account/account-api")return {AccountApiError:class extends Error{},isPublicAccessDenied:()=>false};
-    return {};
+    return loadStoreDependency(name)??{};
   }});
   let tree;
   const render=()=>tree=hooks.render(exports.OrdersView);

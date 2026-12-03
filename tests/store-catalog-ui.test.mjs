@@ -74,10 +74,10 @@ test("Store UI uses localized API states, native detail links and server paginat
 test("Store cards and product details format selling-unit quantities",()=>{
  const store=source("src/screens/Store.tsx");
  const detail=source("src/screens/store/ProductDetail.tsx");
- assert.match(store,/formatUnitSize\(product\.unit_size\)/);
- assert.match(detail,/formatUnitSize\(product\.unit_size\)/);
- assert.doesNotMatch(store,/className="unit">\/ \{product\.unit_size\}/);
- assert.doesNotMatch(detail,/className="detail-unit">\/ \{product\.unit_size\}/);
+ assert.match(store,/formatUnitSize\(displayProduct\.unit_size\)/);
+ assert.match(detail,/formatUnitSize\(displayProduct\.unit_size\)/);
+ assert.doesNotMatch(store,/className="unit">\/ \{(?:displayProduct|product)\.unit_size\}/);
+ assert.doesNotMatch(detail,/className="detail-unit">\/ \{(?:displayProduct|product)\.unit_size\}/);
 });
 
 test("Store list cards show the localized CSA quota group and point cost",()=>{
@@ -94,10 +94,10 @@ test("Store list cards show only the locale-resolved product name",()=>{
  assert.doesNotMatch(store,/className="card-en"/);
 });
 
-test("Store list card price and unit share one row separated by a slash",()=>{
+test("Store list cards keep the price and unit on one row",()=>{
  const store=source("src/screens/Store.tsx");
  const css=source("app/styles/00-foundation-and-store.css");
- assert.match(store,/className="card-price-line"><div className="price">\{money\(product\.retail_price_vnd\)\}<\/div><div className="unit">\/ \{formatUnitSize\(product\.unit_size\)\} \{product\.unit_label\}<\/div><\/div>/);
+ assert.match(store,/className="card-price-line"><div className="price">\{money\(displayProduct\.retail_price_vnd\)\}<\/div><div className="unit">\/ \{byWeight\?"kg":<>\{formatUnitSize\(displayProduct\.unit_size\)\} \{displayProduct\.unit_label\}<\/>\}<\/div><\/div>/);
  assert.match(css,/\.card-price-line\{[^}]*display:flex;[^}]*align-items:baseline;/);
 });
 

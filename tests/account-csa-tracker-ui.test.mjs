@@ -33,6 +33,7 @@ function component(buttons=[],{hooks=React,service={}}={}){
     if(id==="@/auth/public-session-context")return {browserSessionEpoch:()=>null};
     if(id==="@/screens/csa/csa-packages-model")return {csaMoney:value=>`${value} VND`};
     if(id==="@/lib/phone-number")return phoneNumber;
+    if(id==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
     throw new Error(`Unexpected import ${id}`);
   }});
   return exports;
@@ -112,7 +113,7 @@ test("tracker form only promises request-code lookup supported by Backend",()=>{
   assert.equal(copyText("en","csa.trackerRequestExpiresAt"),"Request expires at");
 });
 
-test("tracker rejects pasted invalid phones and sends the canonical number for local input",async()=>{
+test("tracker parent blocks rejected and composing retained digits and sends canonical historical landlines",async()=>{
   const state=[],lookups=[];
   let cursor=0;
   const hooks={
@@ -125,23 +126,15 @@ test("tracker rejects pasted invalid phones and sends the canonical number for l
   }});
   const nodes=node=>node?.props?[node,...[node.props.children].flat(Infinity).flatMap(nodes)]:[];
   const render=()=>{cursor=0;return nodes(AccountCsaTracker());};
-  const input=name=>render().find(node=>node.props.name===name).props;
-  const change=(name,value)=>input(name).onChange({target:{value}});
+  const phone=()=>render().find(node=>node.type==="PhoneInput").props;
   const submit=()=>render().find(node=>node.type==="form").props.onSubmit({preventDefault(){}});
-
-  change("reference_code","csa-001");
-  change("phone","0901234567");
-  const phone=input("phone");
-  let prevented=false;
-  phone.onPaste({clipboardData:{getData:()=>"090\n1234567"},currentTarget:{value:phone.value,selectionStart:0,selectionEnd:phone.value.length},preventDefault(){prevented=true;}});
-  assert.equal(prevented,true);
-  assert.equal(input("phone").value,"090 1234567");
-  submit();
-  assert.equal(input("phone")["aria-invalid"],true);
-  assert.deepEqual(lookups,[]);
-
-  change("phone","02412345678");
-  submit();
+  render().find(node=>node.props.name==="reference_code").props.onChange({target:{value:"csa-001"}});
+  assert.equal(phone().mode,"historical-lookup");
+  for(const entry of ["rejected","composing"]){
+    phone().onChange({value:"0901234567",entry});submit();
+    assert.deepEqual(lookups,[]);
+  }
+  phone().onChange({value:"02412345678",entry:"ready"});submit();
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(lookups,[["CSA-001","+842412345678"]]);
 });
@@ -156,7 +149,7 @@ test("tracker result uses a simple responsive summary",()=>{
 
 test("tracker screen has validation, duplicate-submit, retry, session-expiry and new-lookup handling",()=>{
   const tracker=source("src/screens/account-csa/AccountCsaTracker.tsx");
-  assert.match(tracker,/normalizeLocalVietnamPhone\(phone\)/);
+  assert.match(tracker,/normalizeEditablePhone\(phone,"historical-lookup"\)/);
   assert.match(tracker,/lookupInFlight\.current/);
   assert.match(tracker,/downloadsInFlight\.current\.get\(key\)===controller/);
   assert.match(tracker,/isTrackerSessionExpired/);

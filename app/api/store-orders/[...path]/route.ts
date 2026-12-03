@@ -1,3 +1,4 @@
+import {readStoreCommerceVersion,storeCommerceHeaders,STORE_COMMERCE_HEADER,STORE_SALE_CONFIGURATION_HEADER,STORE_SALE_CONFIGURATION_VERSION} from "@/store/store-contract";
 import {NextRequest,NextResponse} from "next/server";
 import {storeLookupIdentityHeaders} from "@/store/store-proxy-identity";
 import {storeOrderQueryAllowed,storeOrderTarget} from "@/store/order-bff";
@@ -16,6 +17,11 @@ function rewriteLookupCookie(value:string){if(!value.trimStart().startsWith(`${S
 async function handler(request:NextRequest,context:{params:Promise<{path:string[]}>}){
  const {path}=await context.params,method=request.method==="POST"?"POST":"GET",target=storeOrderTarget(path,method);
  if(!target)return error("not_found",404);
+ const version=readStoreCommerceVersion(request.headers.get(STORE_COMMERCE_HEADER));
+ if(version===null||(version===2&&!target.commerce))return error("invalid_request",400);
+ const requestedSaleConfiguration=request.headers.get(STORE_SALE_CONFIGURATION_HEADER);
+ if(requestedSaleConfiguration!==null&&(requestedSaleConfiguration!==String(STORE_SALE_CONFIGURATION_VERSION)||version!==2||!target.saleConfiguration))return error("invalid_request",400);
+ const saleConfigurationVersion=requestedSaleConfiguration===null?undefined:STORE_SALE_CONFIGURATION_VERSION;
  const requestUrl=new URL(request.url);if(!storeOrderQueryAllowed(requestUrl,target.query))return error("not_found",404);
  if(method==="POST"&&(request.headers.get("origin")!==publicSiteOrigin()||request.headers.get("x-nfv-public-request")!=="1"))return error("invalid_origin",403);
  const orderId=path[0]==="orders"?path[1]:null,guestOrders=readGuestOrders(cookieValue(request,STORE_GUEST_COOKIE)),guestToken=orderId?(readGuestOrderToken(cookieValue(request,guestOrderCookieName(orderId)),orderId)||guestOrders.orders[orderId]||""):"";
@@ -31,7 +37,7 @@ async function handler(request:NextRequest,context:{params:Promise<{path:string[
   if(stored&&!useGuestAuthority)try{session=await currentPublicSession(stored);if(sessionTokensChanged(stored,session))await writeSession(session)}catch(reason){if(reason instanceof AuthServiceUnavailableError){if(reason.rotatedSession)await writeSession(reason.rotatedSession);return error("upstream_unavailable",502)}await clearSession(stored);return error("session_expired",401)}
  }
  let body:BodyInit|undefined;
- if(method==="POST"&&path[0]==="checkout"){
+ if(method==="POST"&&target.saleConfiguration){
   const raw=await request.text().catch(()=>null);
   try{
    const parsed=raw===null?null:JSON.parse(raw);
@@ -48,7 +54,7 @@ async function handler(request:NextRequest,context:{params:Promise<{path:string[
  }
  const clientIdentity=target.lookupCookie&&method==="POST"?storeLookupIdentityHeaders(request.headers):{};
  if(clientIdentity===null)return error("upstream_unavailable",503);
- const headers:Record<string,string>={...clientIdentity,Accept:"application/json",...(session?{Authorization:`Bearer ${session.accessToken}`}:{})};
+ const headers:Record<string,string>={...clientIdentity,...storeCommerceHeaders(version,saleConfigurationVersion),Accept:"application/json",...(session?{Authorization:`Bearer ${session.accessToken}`}:{})};
  if(method==="POST")headers["Content-Type"]="application/json";
  if(useGuestAuthority&&method==="GET")headers["X-Store-Access-Token"]=guestToken;
  const lookup=cookieValue(request,STORE_LOOKUP_COOKIE);if(target.lookupCookie&&lookup)headers.Cookie=`${STORE_LOOKUP_COOKIE}=${lookup}`;

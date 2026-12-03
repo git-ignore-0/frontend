@@ -52,5 +52,5 @@ test("current and upcoming CSA plans share the same compact summary",()=>{
 test("legacy guest tracker Account deep link redirects to the public tracker",()=>{
  const source=read("app/account/[locale]/page.tsx");
  assert.match(source,/requested==="csa-tracker"/);
- assert.match(source,/redirect\(csaTrackerHref\(locale as Locale\)\)/);
+ assert.match(source,/redirect\(csaTrackerHref\(locale\)\)/);
 });

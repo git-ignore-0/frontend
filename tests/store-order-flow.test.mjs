@@ -1,3 +1,4 @@
+import {loadStoreDependency} from "./helpers/load-store-module.mjs";
 import {loadStoreService} from "./helpers/load-store-service.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +14,7 @@ const require=createRequire(import.meta.url);
 const ts=require("typescript");
 function load(path,stub=()=>({}),globals={}){
   const exp={};
-  vm.runInNewContext(ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,require:id=>id.endsWith("/csa-units.ts")?load("src/lib/csa-units.ts"):stub(id),URL,URLSearchParams,crypto,structuredClone,...globals});
+  vm.runInNewContext(ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,require:id=>id.endsWith("/csa-units.ts")?load("src/lib/csa-units.ts"):loadStoreDependency(id)??stub(id),URL,URLSearchParams,crypto,structuredClone,...globals});
   return exp;
 }
 const product=(id,group,cost,price=45000,stock=10)=>({id,slug:id,sku:id,name:id,alternate_name:null,short_description:"",retail_price_vnd:price,available_quantity:stock,unit_size:"1.000",unit_label:"kg",category:{id:"11111111-1111-4111-8111-111111111111",slug:"veg",name:"Veg"},primary_image:null,csa_quota_group:group?{id:group,name:"Group",cost}:null,suppliers:[],requested_locale:"vi",content_locale:"vi",available_locales:["vi"],is_fallback:false});
@@ -55,10 +56,10 @@ test("checkout payload carries exact expected values and user address version on
 
 test("Store order BFF allowlist is exact",()=>{
   const {storeOrderTarget}=load("src/store/order-bff.ts");
-  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["checkout"],"POST"))),{path:"/api/v1/public/store-checkouts",session:"optional",query:"none",guestOrder:true});
-  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["orders","11111111-1111-4111-8111-111111111111","report-transfer"],"POST"))),{path:"/api/v1/public/store-orders/11111111-1111-4111-8111-111111111111/report-transfer",session:"optional",query:"none",guestOrder:true});
-  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["user-orders"],"GET"))),{path:"/api/v1/store-orders",session:"required",query:"orders"});
-  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["lookup"],"POST"))),{path:"/api/v1/public/store-order-lookups",session:"none",query:"none",lookupCookie:true});
+  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["checkout"],"POST"))),{path:"/api/v1/public/store-checkouts",commerce:true,saleConfiguration:true,session:"optional",query:"none",guestOrder:true});
+  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["orders","11111111-1111-4111-8111-111111111111","report-transfer"],"POST"))),{path:"/api/v1/public/store-orders/11111111-1111-4111-8111-111111111111/report-transfer",commerce:true,session:"optional",query:"none",guestOrder:true});
+  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["user-orders"],"GET"))),{path:"/api/v1/store-orders",commerce:true,session:"required",query:"orders"});
+  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["lookup"],"POST"))),{path:"/api/v1/public/store-order-lookups",commerce:true,session:"none",query:"none",lookupCookie:true});
   assert.equal(storeOrderTarget(["orders","../secret"],"GET"),null);
   assert.equal(storeOrderTarget(["checkout"],"GET"),null);
 });

@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- v61 renders plain images with a sibling fallback; no fixed backend image sizes/domains are known. */
-import {useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode} from "react";
+import {useState, type AnchorHTMLAttributes, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode} from "react";
 import type {Locale} from "@/types";
 
 const paths: Record<string,ReactNode> = {
@@ -41,7 +41,7 @@ export function Icon({name,size=19}:{name:string;size?:number}) {
 function actionClasses(variant:"primary"|"outline"|"plain",small:boolean,loading:boolean,className:string){
   return `btn nfv-button ${variant==="outline"?"btn-outline":variant==="plain"?"btn-plain":""} ${small?"btn-small":""} ${loading?"is-loading":""} ${className}`.trim();
 }
-export function Button({variant="primary",small=false,loading=false,children,className="",...rest}:ButtonHTMLAttributes<HTMLButtonElement>&{variant?:"primary"|"outline"|"plain";small?:boolean;loading?:boolean}) {
+export function Button({variant="primary",small=false,loading=false,children,className="",...rest}:ComponentPropsWithRef<"button">&{variant?:"primary"|"outline"|"plain";small?:boolean;loading?:boolean}) {
   return <button type="button" {...rest} disabled={loading||rest.disabled} aria-busy={loading} className={actionClasses(variant,small,loading,className)}>
     <span className="nfv-button-content">{children}</span>{loading&&<span className="nfv-button-spinner" aria-hidden="true"/>}
   </button>;

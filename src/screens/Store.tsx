@@ -8,7 +8,8 @@ import {STORE_COPY} from "@/data/store-copy";
 import {money} from "@/lib/format";
 import {useNFV} from "@/state/NFVContext";
 import {formatCsaQuotaBadge,formatUnitSize} from "@/store/store-format";
-import {storePurchaseLimit} from "@/store/store-limits";
+import {cartRequiresProductReselection} from "@/store/cart-checkout";
+import {hasUnverifiedStoreSaleChange,isStorePurchaseQuantity,storeAdditionBounds,storePurchaseBounds,storePurchaseProduct} from "@/store/store-limits";
 import type {StoreCategory,StoreProductCard} from "@/store/store-model";
 import {DEFAULT_STORE_PAGE_SIZE,type StorePriceBand,type StoreSort} from "@/store/store-request";
 import {useStoreCatalog} from "@/store/useStoreCatalog";
@@ -28,18 +29,26 @@ function categoryTree(categories:StoreCategory[]):CategoryNode[]{
 }
 
 export const ProductCard=memo(function ProductCard({product,locale}:{product:StoreProductCard;locale:"vi"|"en"}){
- const {ui,storeAvailability,addCart}=useNFV(),copy=STORE_COPY[locale];
- const count=ui.cart[product.id]??0;
+ const {ui,data,storeAvailability,addCart}=useNFV(),copy=STORE_COPY[locale];
+ const entry=ui.cart[product.id],saleMode=product.sale_mode??"unit",byWeight=saleMode==="weight";
  const verifiedStock=storeAvailability[product.id];
- const max=storePurchaseLimit(verifiedStock===undefined?product.available_quantity:verifiedStock);
+ const cached=data.storeProducts[product.id];
+ const purchaseProduct=storePurchaseProduct(product,cached,verifiedStock);
+ const unavailable=verifiedStock===null||saleMode!==(purchaseProduct.sale_mode??"unit");
+ const displayProduct=unavailable?product:purchaseProduct;
+ const bounds=storePurchaseBounds(purchaseProduct,verifiedStock),{min,max}=bounds;
+ const modeConflict=cartRequiresProductReselection(entry,saleMode);
+ const canAdd=!modeConflict&&(!entry||!hasUnverifiedStoreSaleChange(product,cached,verifiedStock))&&
+  isStorePurchaseQuantity(min,storeAdditionBounds(bounds,entry?.quantity??0));
+ const stock=verifiedStock??product.available_quantity;
  const image=product.primary_image?.variants.find(variant=>variant.width>=400)?.url??product.primary_image?.url;
  return <article className="product-card">
   <a className="product-img" href={`/store/${product.slug}/${locale}`} aria-label={`${copy.view} ${product.name}`}>{product.csa_quota_group&&<span className="corner-tag">{formatCsaQuotaBadge(product.csa_quota_group,locale)}</span>}<Photo src={image??undefined} alt={product.name} locale={locale}/></a>
   <div className="card-copy"><a className="card-title" href={`/store/${product.slug}/${locale}`}>{product.name}</a>
-   <div className="card-bottom"><div className="card-price-line"><div className="price">{money(product.retail_price_vnd)}</div><div className="unit">/ {formatUnitSize(product.unit_size)} {product.unit_label}</div></div></div>
+   <div className="card-bottom"><div className="card-price-line"><div className="price">{money(displayProduct.retail_price_vnd)}</div><div className="unit">/ {byWeight?"kg":<>{formatUnitSize(displayProduct.unit_size)} {displayProduct.unit_label}</>}</div></div></div>
    <div className="card-cart-action">
-    {verifiedStock===null||max===0?<span className="status neutral">{verifiedStock===null?copy.unavailable:copy.outOfStock}</span>:
-     <Button small variant="outline" disabled={count>=max} aria-label={`${copy.addToCart} – ${product.name}`} onClick={()=>addCart(product,1,{openCart:false})}>
+    {modeConflict||unavailable||max===0?<span className="status neutral">{modeConflict?copy.saleModeChanged:unavailable?copy.unavailable:stock>0?copy.insufficientStock:copy.outOfStock}</span>:
+     <Button small variant="outline" disabled={!canAdd} aria-label={`${copy.addToCart} – ${product.name}`} onClick={()=>addCart(product,min,{openCart:false})}>
       <Icon name="plus" size={14}/>{copy.addToCart}
      </Button>}
    </div>
@@ -51,9 +60,9 @@ function CatalogSkeleton({label}:{label:string}){
  return <div role="status" aria-label={label} aria-busy="true"><div className="products-grid" aria-hidden="true">{Array.from({length:DEFAULT_STORE_PAGE_SIZE},(_,index)=><div className="product-card catalog-skeleton" key={index}><div className="product-img"/><div className="card-copy"><span className="catalog-skeleton-title"/><span className="catalog-skeleton-price"/><div className="card-cart-action"><span className="catalog-skeleton-action"/></div></div></div>)}</div></div>;
 }
 
-function CategoryTree({tree,selectedId,expanded,allLabel,onSelect,onToggle}:{tree:CategoryNode[];selectedId?:string;expanded:string[];allLabel:string;onSelect:(id?:string)=>void;onToggle:(id:string)=>void}){
+function CategoryTree({tree,selectedId,collapsed,allLabel,onSelect,onToggle}:{tree:CategoryNode[];selectedId?:string;collapsed:string[];allLabel:string;onSelect:(id?:string)=>void;onToggle:(id:string)=>void}){
  function list(nodes:CategoryNode[]):ReactNode{return <ul className="category-tree-list" role="group">{nodes.map(node=>{
-  const branch=node.children.length>0,open=expanded.includes(node.id),selected=selectedId===node.id;
+  const branch=node.children.length>0,open=!collapsed.includes(node.id),selected=selectedId===node.id;
   return <li className="category-tree-node" role="treeitem" aria-expanded={branch?open:undefined} aria-selected={selected} key={node.id}>
    <div className={`category-tree-row ${selected?"is-selected":""}`} style={{"--tree-depth":node.depth-1} as CSSProperties}>
     {branch?<button type="button" className={`category-tree-indicator branch category-tree-chevron ${open?"expanded":""}`} aria-label={node.name} aria-expanded={open} onClick={()=>onToggle(node.id)}><Icon name="chev" size={13}/></button>:<span className="category-tree-indicator leaf" aria-hidden="true"><span className="category-tree-dash">—</span></span>}
@@ -88,19 +97,10 @@ function DebouncedStoreSearch({initialValue,placeholder,onCommit}:{initialValue:
 export function Store(){
  const {ui,navigate,cacheStoreProducts}=useNFV(),locale=ui.locale,copy=STORE_COPY[locale];
  const catalog=useStoreCatalog(locale),{setQuery,hasMore,loadingMore,moreError,loadMore}=catalog;
- const [categoryOpen,setCategoryOpen]=useState(false),[filterOpen,setFilterOpen]=useState(false),[expanded,setExpanded]=useState<string[]>([]);
+ const [categoryOpen,setCategoryOpen]=useState(false),[filterOpen,setFilterOpen]=useState(false),[collapsedCategories,setCollapsedCategories]=useState<string[]>([]);
  const tree=useMemo(()=>categoryTree(catalog.categories),[catalog.categories]);
  const selectedCategory=catalog.categories.find(category=>category.id===catalog.query.categoryId);
  const active=Number(!!catalog.query.csaEligible)+Number(catalog.priceBand!=="all");
- const productList=useRef<HTMLDivElement|null>(null);
- const previousCategory=useRef(catalog.query.categoryId);
- useEffect(()=>{
-  if(previousCategory.current===catalog.query.categoryId)return;
-  previousCategory.current=catalog.query.categoryId;
-  // Wait for the category sheet to release its scroll lock and restore focus.
-  const frame=window.requestAnimationFrame(()=>productList.current?.scrollIntoView({block:"start",behavior:"instant"}));
-  return()=>window.cancelAnimationFrame(frame);
- },[catalog.query.categoryId]);
  const loadMoreTarget=useRef<HTMLDivElement|null>(null);
  useEffect(()=>{
   const target=loadMoreTarget.current;
@@ -114,9 +114,9 @@ export function Store(){
  const currentSearch=catalog.query.search??"";
  const commitSearch=useCallback((value:string)=>{if(value!==currentSearch)setQuery({search:value||undefined,page:1})},[currentSearch,setQuery]);
  const selectCategory=(id?:string)=>{setQuery({categoryId:id,page:1});setCategoryOpen(false)};
- const toggleCategory=(id:string)=>setExpanded(value=>value.includes(id)?value.filter(item=>item!==id):[...value,id]);
+ const toggleCategory=(id:string)=>setCollapsedCategories(value=>value.includes(id)?value.filter(item=>item!==id):[...value,id]);
  const clearFilters=()=>{setQuery({search:undefined,categoryId:undefined,csaEligible:undefined,priceBand:"all",sort:"default",page:1});setFilterOpen(false);};
- const categoryContent=catalog.categoryState==="loading"?<DataState kind="loading" compact title={copy.loading}/>:catalog.categoryState==="error"?<DataState kind="error" compact title={copy.categoriesError} action={{label:copy.retry,onClick:catalog.retryCategories}}/>:tree.length?<CategoryTree tree={tree} selectedId={catalog.query.categoryId} expanded={expanded} allLabel={copy.all} onSelect={selectCategory} onToggle={toggleCategory}/>:<p className="category-tree-empty">{copy.noCategories}</p>;
+ const categoryContent=catalog.categoryState==="loading"?<DataState kind="loading" compact title={copy.loading}/>:catalog.categoryState==="error"?<DataState kind="error" compact title={copy.categoriesError} action={{label:copy.retry,onClick:catalog.retryCategories}}/>:tree.length?<CategoryTree tree={tree} selectedId={catalog.query.categoryId} collapsed={collapsedCategories} allLabel={copy.all} onSelect={selectCategory} onToggle={toggleCategory}/>:<p className="category-tree-empty">{copy.noCategories}</p>;
  const filterPanel=<FilterPanel copy={copy} csaOnly={!!catalog.query.csaEligible} priceBand={catalog.priceBand} onCsa={()=>setQuery({csaEligible:catalog.query.csaEligible?undefined:true,page:1})} onPrice={priceBand=>setQuery({priceBand,page:1})}/>;
  return <main className="main-content"><div className="container">
   <section className="welcome"><div className="welcome-copy"><h1>{copy.title}</h1><p>{copy.intro}</p></div><div className="welcome-media"><Photo src="/images/harvest.webp" alt={copy.welcomeImageAlt} locale={locale}/></div></section>
@@ -127,7 +127,7 @@ export function Store(){
   </div></div>
   <section className="catalog" id="catalog" aria-label={copy.results}><div className="catalog-layout"><div className="catalog-rail"><aside className="category-sidebar" aria-label={copy.categories}><div className="category-tree-head"><strong>{copy.categories}</strong><span className="category-tree-subtitle">{copy.categoryHint}</span></div>{categoryContent}</aside>
    <section className="editorial catalog-csa-editorial" aria-label="CSA"><div><span className="eyebrow">CSA</span><h3>{copy.csaTitle}</h3><p>{copy.csaBody}</p></div><Button small variant="outline" onClick={()=>navigate("csa")}>{copy.csaLink} <Icon name="arrow" size={15}/></Button></section></div>
-   <div ref={productList} className="catalog-main"><div className="catalog-meta"><div className="catalog-breadcrumb" aria-label={copy.categories}><span>{copy.all}</span>{selectedCategory&&<span> / {selectedCategory.name}</span>}</div><span className="catalog-results-count" aria-live="polite">{catalog.state==="ready"?`${catalog.meta.total} ${copy.results}`:null}</span></div>
+   <div className="catalog-main"><div className="catalog-meta"><div className="catalog-breadcrumb" aria-label={copy.categories}><span>{copy.all}</span>{selectedCategory&&<span> / {selectedCategory.name}</span>}</div><span className="catalog-results-count" aria-live="polite">{catalog.state==="ready"?`${catalog.meta.total} ${copy.results}`:null}</span></div>
     {active>0&&<div className="facet-chips">{catalog.query.csaEligible&&<button className="facet-chip" onClick={()=>setQuery({csaEligible:undefined,page:1})}>{copy.csa} ×</button>}{catalog.priceBand!=="all"&&<button className="facet-chip" onClick={()=>setQuery({priceBand:"all",page:1})}>{({low:copy.priceLow,mid:copy.priceMid,high:copy.priceHigh} as Record<string,string>)[catalog.priceBand]} ×</button>}<button className="facet-clear" onClick={clearFilters}>{copy.clear}</button></div>}
     {catalog.state==="loading"&&!catalog.keepProducts?<CatalogSkeleton label={copy.loading}/>:catalog.state==="error"&&!catalog.keepProducts?<DataState kind="error" title={copy.error} action={{label:copy.retry,onClick:catalog.retryProducts}}/>:catalog.products.length?<>{catalog.keepProducts&&catalog.state==="error"&&<div className="catalog-sort-error"><span role="alert">{copy.error}</span><Button small variant="outline" onClick={catalog.retryProducts}>{copy.retry}</Button></div>}<div className="products-grid" aria-busy={catalog.keepProducts&&catalog.state==="loading"}>{catalog.products.map(product=><ProductCard product={product} locale={locale} key={product.id}/>)}</div><div ref={loadMoreTarget} className="catalog-load-more">{catalog.loadingMore&&<div className="catalog-load-status" role="status"><span className="catalog-load-spinner" aria-hidden="true"/><span>{copy.loadingMore}</span></div>}{catalog.moreError&&<div className="catalog-load-status"><span role="alert">{copy.error}</span><Button small variant="outline" onClick={()=>void catalog.loadMore()}>{copy.retry}</Button></div>}</div></>:<DataState icon="search" title={catalog.meta.total===0&&!catalog.query.search&&!catalog.query.categoryId&&!active?copy.empty:copy.noResult} description={catalog.meta.total===0&&!catalog.query.search&&!catalog.query.categoryId&&!active?copy.emptyBody:copy.noResultBody} action={catalog.query.search||catalog.query.categoryId||active?{label:copy.clear,onClick:clearFilters}:undefined}/>}
    </div>

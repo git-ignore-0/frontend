@@ -73,9 +73,10 @@ test("account BFF only allows the account endpoints used by v1", () => {
   assert.deepEqual(target(["csa-usage"], "GET"), {path:"/api/v1/memberships/usage",session:"required",query:"localized-page"});
   assert.deepEqual(target(["csa-voucher-preview"], "POST"), {path:"/api/v1/csa-voucher-preview",session:"required",query:"none"});
   assert.equal(target(["csa-voucher-preview"], "GET"), null);
-  assert.deepEqual(target(["csa-payment-quotes"], "POST"), {path:"/api/v1/public/csa-payment-quotes",session:"optional",query:"none"});
-  assert.deepEqual(target(["csa-confirm-transfer"], "POST"), {path:"/api/v1/public/csa-purchase-requests/confirm-transfer",session:"optional",query:"none"});
-  assert.deepEqual(target(["csa-purchase-status"], "POST"), {path:"/api/v1/public/csa-contract-tracker/lookup",session:"optional",query:"none",trackerCookie:true});
+  assert.deepEqual(target(["csa-payment-quotes"], "POST"), {path:"/api/v1/public/csa-payment-quotes",session:"required",query:"none"});
+  assert.deepEqual(target(["csa-confirm-transfer"], "POST"), {path:"/api/v1/public/csa-purchase-requests/confirm-transfer",session:"required",query:"none"});
+  assert.equal(target(["csa-purchase-status"], "POST"), null);
+  assert.deepEqual(target(["csa-contract-tracker","lookup"], "POST"), {path:"/api/v1/public/csa-contract-tracker/lookup",session:"none",query:"none",trackerCookie:true});
   const id="11111111-1111-4111-8111-111111111111";
   assert.deepEqual(target(["memberships",id,"contract"], "GET"), {path:`/api/v1/memberships/${id}/contract`,session:"required",query:"none"});
   assert.deepEqual(target(["memberships",id,"contract","pdf"], "GET"), {path:`/api/v1/memberships/${id}/contract/pdf`,session:"required",query:"localized"});
@@ -193,3 +194,14 @@ test("legacy CSA recovery is an authenticated, uncached GET by request code", as
   assert.equal(signedIn.calls[0].init.body, undefined);
 });
 
+
+test("CSA financial mutations reject anonymous sessions before forwarding upstream",async()=>{
+  for(const path of ["csa-payment-quotes","csa-confirm-transfer"]){
+    const guest=routeHarness();
+    const request=new Request(`http://localhost:3000/api/account/${path}`,{method:"POST",headers:{Origin:"http://localhost:3000","Content-Type":"application/json","X-NFV-Public-Request":"1","X-NFV-Public-Session":"guest"},body:JSON.stringify({quote_token:"token"})});
+    const response=await guest.route.POST(request,{params:Promise.resolve({path:[path]})});
+    assert.equal(response.status,401);
+    assert.equal(response.headers.get("Cache-Control"),"private, no-store");
+    assert.equal(guest.calls.length,0);
+  }
+});

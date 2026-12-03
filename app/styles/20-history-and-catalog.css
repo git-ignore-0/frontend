@@ -51,7 +51,6 @@
 
 
 /* v9 — Danh mục là navigation, Bộ lọc là thuộc tính bổ sung */
-.catalog-layout #catalogPanel{min-width:0}
 .catalog-filter-btn{display:inline-flex!important;align-items:center;gap:6px;min-height:34px;background:#fff;border-color:#ccd9cc;color:#345a3f}
 .catalog-filter-btn.has-filters{border-color:#80a888;background:#f0f6ed}
 .filter-count{background:#365a40;color:white;border-radius:9px;min-width:15px;height:15px;padding:0 4px;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
@@ -84,11 +83,8 @@
  .categories-row .cat-tile{flex:0 0 auto;width:auto;min-width:max-content;min-height:32px}
  .filter-sheet{align-items:flex-end;justify-content:center;padding:0}
  .filter-sheet .filter-sheet-inner{width:100%;max-width:100%;max-height:85vh;border-radius:12px 12px 0 0;padding:20px 18px max(18px,env(safe-area-inset-bottom));}
- .toolbar .left{min-width:0;flex-wrap:nowrap;gap:8px}
- .toolbar .left .muted{white-space:nowrap}
- .catalog-head h2{font-size:18px}
 }
-@media(max-width:340px){.catalog-filter-btn{padding:6px 9px;font-size:12px}.sort-wrap select{min-width:110px;max-width:120px}.toolbar .left .muted{font-size:11px}}
+@media(max-width:340px){.catalog-filter-btn{padding:6px 9px;font-size:12px}.sort-wrap select{min-width:110px;max-width:120px}}
 
 /* Shared order, CSA, rewards, and referral history styles. */
 /* v13: Shared StatusBadge / StatusFilter for order + referral histories. */

@@ -33,18 +33,18 @@ test("CSA purchase service binds the payment quote to the terms the buyer accept
   const confirmed=await service.confirmCsaTransfer(quote.quoteToken);assert.equal(confirmed.status,'payment_confirmed');assert.equal(confirmed.expiresAt,'2026-11-01T00:00:00Z');assert.deepEqual(calls[1].body,{quote_token:'signed'});
 `));
 
-test("CSA confirmation reads the saved recipient phone and supports older responses without it",()=>run(`
+test("CSA confirmation ignores unused recipient phone and supports responses without it",()=>run(`
   import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
   const confirmed={id:'purchase-1',request_code:'CSA-1',status:'payment_confirmed',package_snapshot:{name:'Gói Rau'},price_option_snapshot:{duration_months:1},amount:'500000',initial_payment_amount:'500000',expires_at:'2026-11-01T00:00:00Z'};
   for(const recipient_phone of ['+84922222222',undefined]){
     globalThis.fetch=async()=>Response.json({data:{...confirmed,recipient_phone}});
     const result=await service.confirmCsaTransfer('signed');
     assert.equal(result.status,'payment_confirmed');
-    assert.equal(result.recipientPhone,recipient_phone);
+    assert.equal("recipientPhone" in result,false);
   }
 `));
 
-test("CSA purchase service includes the same validated guest identity in quote and confirmation",()=>run(`
+test("CSA authenticated purchase ignores injected guest identity and sends only approved fields",()=>run(`
   import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});const calls=[];
   globalThis.fetch=async (path,options)=>{calls.push({path,body:JSON.parse(options.body)});const data=path.endsWith('csa-payment-quotes')?{quote_token:'signed',expires_at:'2026-10-25T01:00:00Z',request_code:'CSA-1',payment:{amount:'500000',bank_code:'970436',bank_name:'VCB',account_number:'123',account_name:'NFV',transfer_content:'CSA-1'},payment_summary:{payment_type:'full',total_amount:'500000',initial_payment_amount:'500000',installment_count:1,installments:[{sequence:1,amount:'500000',cycle_count:1}]},terms:{version:'v1',locale:'vi',hash:'abc'},qr_payload:{acqId:'970436',accountNo:'123',accountName:'NFV',amount:'500000',addInfo:'CSA-1',format:'text',template:'compact2'}}:{id:'purchase-1',request_code:'CSA-1',status:'payment_confirmed',package_snapshot:{name:'Gói Rau'},price_option_snapshot:{duration_months:1},amount:'500000',initial_payment_amount:'500000',expires_at:'2026-11-01T00:00:00Z'};return new Response(JSON.stringify({data}),{status:200,headers:{'Content-Type':'application/json'}})};
   const guestIdentity={name:'Nguyễn Văn An',phone:'+84901234567',province_code:'66',ward_code:'22015',address:'Số 12, ngõ 5'};
@@ -52,22 +52,25 @@ test("CSA purchase service includes the same validated guest identity in quote a
   assert.equal(quote.shippingAddressUpdatedAt,undefined);
   assert.equal(quote.shippingAddressVersion,undefined);
   await service.confirmCsaTransfer(quote.quoteToken,guestIdentity);
-  assert.deepEqual(calls[0].body.guest_identity,guestIdentity);
-  assert.deepEqual(calls[1].body,{quote_token:'signed',guest_identity:guestIdentity});
+  assert.equal(calls[0].body.guest_identity,undefined);
+  assert.deepEqual(calls[0].body,{package_id:'p',price_option_id:'o',terms_accepted:true,terms_locale:'vi',terms_version:'CSA_TERMS_V3',terms_hash:'${"b".repeat(64)}'});
+  assert.deepEqual(calls[1].body,{quote_token:'signed'});
 `));
 
-test("CSA purchase status is read back from the Backend tracker payload",()=>run(`
+test("CSA purchase status is read only from the authenticated owner endpoint",()=>run(`
   import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});const calls=[];
-  globalThis.fetch=async (path,options)=>{calls.push({path,body:JSON.parse(options.body)});return new Response(JSON.stringify({data:{reference_code:'CSA-001',status:'rejected',package_snapshot:{name:'Gói Rau'},duration_months:6,amount:'3000000',initial_payment_amount:'500000',expires_at:'2026-11-01T00:00:00Z',rejection_reason:'Không tìm thấy giao dịch'}}),{status:200,headers:{'Content-Type':'application/json'}})};
-  const result=await service.getCsaPurchaseStatus({requestCode:'CSA-001',phone:'0912345678'});
+  globalThis.fetch=async (path,options)=>{calls.push({path,options});return new Response(JSON.stringify({data:{reference_code:'CSA-001',status:'rejected',package_snapshot:{name:'Gói Rau'},duration_months:6,amount:'3000000',initial_payment_amount:'500000',expires_at:'2026-11-01T00:00:00Z',rejection_reason:'Không tìm thấy giao dịch'}}),{status:200,headers:{'Content-Type':'application/json'}})};
+  const result=await service.getOwnedCsaPurchaseStatus('CSA-001');
   assert.deepEqual(result,{requestCode:'CSA-001',status:'rejected',packageName:'Gói Rau',durationMonths:6,amount:'3000000',initialPaymentAmount:'500000',expiresAt:'2026-11-01T00:00:00Z',rejectionReason:'Không tìm thấy giao dịch'});
-  assert.deepEqual(calls[0],{path:'/api/account/csa-purchase-status',body:{reference_code:'CSA-001',phone:'0912345678'}});
+  assert.equal(calls[0].path,'/api/account/csa-purchase-requests/CSA-001');
+  assert.equal(calls[0].options.body,undefined);
+  assert.equal(service.getCsaPurchaseStatus,undefined);
 `));
 
 test("approved CSA purchase status preserves the scheduled membership dates",()=>run(`
   import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
   globalThis.fetch=async ()=>new Response(JSON.stringify({data:{reference_code:'CSA-002',status:'approved',package_snapshot:{name:'Gói Rau'},duration_months:6,amount:'3000000',initial_payment_amount:'3000000',expires_at:'2026-11-01T00:00:00Z',membership_start_date:'2026-12-01',membership_end_date:'2027-06-01'}}),{status:200,headers:{'Content-Type':'application/json'}});
-  const result=await service.getCsaPurchaseStatus({requestCode:'CSA-002',phone:'0912345678'});
+  const result=await service.getOwnedCsaPurchaseStatus('CSA-002');
   assert.equal(result.status,'approved');
   assert.equal(result.membershipStartDate,'2026-12-01');
   assert.equal(result.membershipEndDate,'2027-06-01');
@@ -140,4 +143,96 @@ test("My CSA preserves fractional points granted per cycle",()=>run(`
   return new Response(JSON.stringify(payload),{status:payload?200:404,headers:{'Content-Type':'application/json'}});
  };
  const result=await service.getCSA('en');assert.equal(result.active.quotas[0].total,4.25);assert.equal(result.active.quotas[0].remaining,3.75);
+`));
+
+
+test("narrow CSA overview discovers owned requests without contract quota or usage",()=>run(`
+  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)}),calls=[];
+  const membership={id:'member',package_name:'Existing',status:'active',start_date:'2026-01-01',end_date:'2026-12-01',duration_months:12,monthly_price_vnd:'500000',total_price_vnd:'6000000'};
+  const scheduled={kind:'membership',id:'scheduled',package_name:'Next',status:'scheduled',start_date:'2026-12-01',end_date:'2027-12-01',duration_months:12,total_price_vnd:'6000000'};
+  const open={kind:'purchase_request',id:'request',request_code:'CSA-OPEN',package_name:'Next',status:'pending',duration_months:6,amount:'3000000',currency:'VND',created_at:'2026-11-01T00:00:00Z'};
+  globalThis.fetch=async path=>{calls.push(path);return Response.json({data:{active_membership:membership,frozen_membership:null,upcoming:[scheduled,open]}})};
+  const overview=await service.getCsaOverview('vi');
+  assert.equal(overview.active.id,'member');assert.equal(overview.active.usage,undefined);assert.equal(overview.active.contract,undefined);assert.equal(overview.active.quotas,undefined);
+  assert.deepEqual(overview.upcoming.filter(item=>item.kind==='purchase_request').map(item=>item.requestCode),['CSA-OPEN']);
+  await service.getCSA('en',{overviewOnly:true});
+  assert.deepEqual(calls,['/api/account/csa-overview?locale=vi','/api/account/csa-overview?locale=en']);
+`));
+
+test("CSA overview shares only in-flight reads within a verified page session",()=>run(`
+  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
+  const session=await import(${JSON.stringify(new URL("../src/auth/public-session-context.ts",import.meta.url).href)});
+  globalThis.document={cookie:''};
+  assert.equal(session.verifyPageSession('11111111-1111-4111-8111-111111111111',session.browserSessionEpoch()),true);
+  let release;const calls=[];
+  globalThis.fetch=path=>{calls.push(path);return new Promise(resolve=>{release=()=>resolve(Response.json({data:{active_membership:null,upcoming:[]}}))})};
+  const first=service.getCsaOverview('vi'),second=service.getCsaOverview('vi');
+  assert.equal(first,second);assert.equal(calls.length,1);
+  release();await Promise.all([first,second]);
+  const current=service.getCSA('vi',{overviewOnly:true});assert.equal(calls.length,2);release();await current;
+  const stale=service.getCsaOverview('vi');session.retirePageSession();release();
+  await assert.rejects(()=>stale,error=>error.code==='session_changed');
+`));
+
+test("owned purchase 404 means absence only for the exact backend error",()=>run(`
+  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
+  globalThis.fetch=async()=>Response.json({errors:[{code:'csa_purchase_request_not_found'}]},{status:404});
+  assert.equal(await service.getOwnedCsaPurchaseStatus('CSA-MISSING'),null);
+  globalThis.fetch=async()=>Response.json({errors:[{code:'not_found'}]},{status:404});
+  await assert.rejects(()=>service.getOwnedCsaPurchaseStatus('CSA-MISSING'),error=>error.status===404&&error.code==='not_found');
+  globalThis.fetch=async()=>{throw Error('offline')};
+  await assert.rejects(()=>service.getOwnedCsaPurchaseStatus('CSA-MISSING'),error=>error.code==='network_error');
+  globalThis.fetch=async()=>Response.json({errors:[{code:'upstream_unavailable'}]},{status:502});
+  await assert.rejects(()=>service.getCsaOverview('vi'),error=>error.code==='upstream_unavailable');
+`));
+
+test("owned purchase lookup rejects a valid-shaped response for a different request code",()=>run(`
+ import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
+ globalThis.fetch=async()=>Response.json({data:{reference_code:'CSA-OTHER',status:'payment_confirmed',package_snapshot:{name:'Plan'},duration_months:6,amount:'3000000',initial_payment_amount:'500000',expires_at:null}});
+ await assert.rejects(()=>service.getOwnedCsaPurchaseStatus('CSA-EXPECTED'),error=>error.code==='invalid_response'&&error.status===502);
+`));
+
+test("authoritative recovery bypasses an overview read begun before confirmation",()=>run(`
+ import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
+ const session=await import(${JSON.stringify(new URL("../src/auth/public-session-context.ts",import.meta.url).href)});
+ globalThis.document={cookie:''};session.verifyPageSession('11111111-1111-4111-8111-111111111111',session.browserSessionEpoch());
+ let release,calls=0;
+ const item={kind:'purchase_request',id:'p',request_code:'CSA-COMMITTED',package_name:'Plan',status:'payment_confirmed',duration_months:6,amount:'3000000',currency:'VND',created_at:'2026-11-01'};
+ globalThis.fetch=()=>++calls===1?new Promise(resolve=>{release=()=>resolve(Response.json({data:{active_membership:null,upcoming:[]}}))}):Promise.resolve(Response.json({data:{active_membership:null,upcoming:[item]}}));
+ const old=service.getCsaOverview('vi'),same=service.getCsaOverview('vi');assert.equal(old,same);
+ const fresh=service.getCsaOverview('vi',{fresh:true});assert.notEqual(fresh,old);assert.equal(calls,2);
+ assert.equal((await fresh).upcoming[0].requestCode,'CSA-COMMITTED');release();assert.deepEqual((await old).upcoming,[]);
+`));
+
+test("C02 confirmation rejection classification uses Backend envelope, expected code/status, and first-dispatch evidence",()=>run(`
+ import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
+ const cases=[['csa_payment_quote_identity_mismatch',404,'account'],['csa_purchase_auth_account_incomplete',400,'account'],['coupon_invalid',400,'voucher'],['coupon_usage_exhausted',400,'voucher'],['coupon_scope_mismatch',400,'voucher'],['coupon_already_used',400,'voucher'],['csa_payment_quote_unavailable',404,'quote'],['csa_payment_quote_expired',409,'quote']];
+ for(const [code,status,correction] of cases){
+  globalThis.fetch=async()=>Response.json({errors:[{code}]},{status});
+  let error;try{await service.confirmCsaTransfer('signed')}catch(value){error=value}
+  assert.equal(error.source,'backend');assert.deepEqual(service.csaConfirmationRejection(error,false),{code,correction});assert.equal(service.csaConfirmationRejection(error,true),null);
+  globalThis.fetch=async()=>Response.json({error:code},{status});
+  try{await service.confirmCsaTransfer('signed');assert.fail('expected BFF error')}catch(value){assert.equal(value.source,'bff');assert.equal(service.csaConfirmationRejection(value,false),null)}
+ }
+ for(const [payload,status] of [[{errors:[{code:'csa_purchase_request_open_exists'}]},409],[{error:'session_changed'},409],[{errors:[{code:'validation_error'}]},400],[{errors:[{code:'csa_payment_quote_expired'}]},400],[{data:{}},200]]){
+  globalThis.fetch=async()=>Response.json(payload,{status});
+  await assert.rejects(()=>service.confirmCsaTransfer('signed'),value=>{assert.equal(service.csaConfirmationRejection(value,false),null);return true});
+ }
+ globalThis.fetch=async()=>{throw Error('offline')};
+ await assert.rejects(()=>service.confirmCsaTransfer('signed'),value=>{assert.equal(value.code,'network_error');assert.equal(service.csaConfirmationRejection(value,false),null);return true});
+`));
+
+test("C02 BFF-shaped 404 cannot establish exact owner absence",()=>run(`
+ import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
+ globalThis.fetch=async()=>Response.json({error:'csa_purchase_request_not_found'},{status:404});
+ await assert.rejects(()=>service.getOwnedCsaPurchaseStatus('CSA-EXACT'),error=>error.source==='bff'&&error.code==='csa_purchase_request_not_found');
+`));
+
+test("C02 retired page session takes precedence over a late deterministic Backend envelope",()=>run(`
+ import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
+ const session=await import(${JSON.stringify(new URL("../src/auth/public-session-context.ts",import.meta.url).href)});
+ globalThis.document={cookie:''};assert.equal(session.verifyPageSession('11111111-1111-4111-8111-111111111111',session.browserSessionEpoch()),true);
+ let release;globalThis.fetch=()=>new Promise(resolve=>{release=()=>resolve(Response.json({errors:[{code:'csa_payment_quote_identity_mismatch'}]},{status:404}))});
+ const confirmation=service.confirmCsaTransfer('signed');session.retirePageSession();release();
+ await assert.rejects(()=>confirmation,error=>{assert.equal(error.code,'session_changed');assert.equal(service.csaConfirmationRejection(error,false),null);return true});
 `));

@@ -61,13 +61,10 @@ export function accountUpstreamTarget(
     return {path:"/api/v1/csa-voucher-preview",session:"required",query:"none"};
   }
   if (path[0] === "csa-payment-quotes" && method === "POST") {
-    return {path:"/api/v1/public/csa-payment-quotes",session:"optional",query:"none"};
+    return {path:"/api/v1/public/csa-payment-quotes",session:"required",query:"none"};
   }
   if (path[0] === "csa-confirm-transfer" && method === "POST") {
-    return {path:"/api/v1/public/csa-purchase-requests/confirm-transfer",session:"optional",query:"none"};
-  }
-  if (path[0] === "csa-purchase-status" && method === "POST") {
-    return {path:"/api/v1/public/csa-contract-tracker/lookup",session:"optional",query:"none",trackerCookie:true};
+    return {path:"/api/v1/public/csa-purchase-requests/confirm-transfer",session:"required",query:"none"};
   }
   if (path[0] === "administrative-provinces" && method === "GET") {
     return {path:"/api/v1/administrative-units/provinces",session:"none",query:"none"};

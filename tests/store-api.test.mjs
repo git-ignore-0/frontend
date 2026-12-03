@@ -1,3 +1,4 @@
+import {loadStoreDependency,unitProductV2} from "./helpers/load-store-module.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -14,13 +15,14 @@ const compile=(path,jsx=false)=>ts.transpileModule(source(path),{compilerOptions
 
 function runModule(path,requireStub=()=>({}),extra={}){
  const exp={};
- vm.runInNewContext(compile(path,path.endsWith(".tsx")),{exports:exp,require:id=>id.endsWith("/csa-units.ts")?runModule("src/lib/csa-units.ts"):requireStub(id),URL,URLSearchParams,AbortSignal,fetch,process:{env:{NODE_ENV:"production"}},Error,...extra});
+ vm.runInNewContext(compile(path,path.endsWith(".tsx")),{exports:exp,require:id=>id.endsWith("/csa-units.ts")?runModule("src/lib/csa-units.ts"):loadStoreDependency(id)??requireStub(id),URL,URLSearchParams,AbortSignal,fetch,process:{env:{NODE_ENV:"production"}},Error,...extra});
  return exp;
 }
 
 function loadModel(){
  return runModule("src/store/store-model.ts",id=>{
   if(id==="@/config/site-brand")return {SITE_ORIGIN:"https://naturalfarmingvietnam.com"};
+  const dependency=loadStoreDependency(id);if(dependency)return dependency;
   throw new Error(`Unexpected import ${id}`);
  });
 }
@@ -29,6 +31,7 @@ function loadValidation(){
  const publicRequest=runModule("src/lib/public-request.ts");
  return runModule("app/api/store/validation.ts",id=>{
   if(id==="@/lib/public-request")return publicRequest;
+  const dependency=loadStoreDependency(id);if(dependency)return dependency;
   throw new Error(`Unexpected import ${id}`);
  });
 }
@@ -47,12 +50,13 @@ function loadService({origin="http://127.0.0.1:8000",result={data:[]},status=200
  const calls=[];
  const fetcher=async(url,init)=>{
   calls.push({url:String(url),init});
-  return {ok:status>=200&&status<300,status,json:async()=>typeof result==="function"?result(url):result};
+  return {ok:status>=200&&status<300,status,json:async()=>typeof result==="function"?result(url,init):result};
  };
  const service=runModule("src/store/store-service.ts",id=>{
   if(id==="@/lib/public-workshop")return {getPublicContentOrigin:()=>origin};
   if(id==="@/store/store-model")return model;
   if(id==="@/store/store-request")return request;
+  const dependency=loadStoreDependency(id);if(dependency)return dependency;
   throw new Error(`Unexpected import ${id}`);
  },{fetch:fetcher,process:{env:{NODE_ENV:"production"}}});
  return {service,calls};
@@ -81,6 +85,7 @@ function runRoute(path,{result={data:[]},error=null,upstream}={}){
   if(id==="next/server")return {NextResponse:{json:(body,init={})=>new Response(JSON.stringify(body),{...init,headers:{"Content-Type":"application/json",...(init.headers??{})}})}};
   if(id==="@/store/store-service")return upstream??service;
   if(id==="../validation"||id==="../../validation")return validation;
+  const dependency=loadStoreDependency(id);if(dependency)return dependency;
   throw new Error(`Unexpected import ${id}`);
  },URL,Response,Error});
  return {route:exp,calls};
@@ -216,7 +221,7 @@ test("a discontinued product's fresh detail response stays a 404 through the Sto
 });
 
 test("product page and metadata share a fresh request without sharing data across renders or locales",async()=>{
- const detail={...product,description:"Harvested today",suppliers:product.suppliers.map(supplier=>({...supplier,location:"Đà Lạt"}))};
+ const detail=unitProductV2({...product,description:"Harvested today",suppliers:product.suppliers.map(supplier=>({...supplier,location:"Đà Lạt"}))});
  const {service,calls}=loadService({result:url=>({data:{...detail,requested_locale:url.searchParams.get("locale"),is_fallback:url.searchParams.get("locale")!=="en"}})});
  const serverReact=require(join(dirname(require.resolve("react/package.json")),"cjs/react.react-server.development.js"));
  const internals=serverReact.__SERVER_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
@@ -335,4 +340,46 @@ test("Store BFF preserves zero and restored stock for the same Product across su
    }
   }
  }
+});
+
+test("Store catalog v1 and v2 use distinct request headers and shared invalidation tags",async()=>{
+ const {service,calls}=loadService({result:(_url,init)=>{
+  const v2=new Headers(init.headers).get("X-NFV-Commerce-Contract")==="2";
+  const weight={...unitProductV2(product),sale_mode:"weight",unit_size:"1.000",
+   csa_quota_group:null,price_basis_quantity:1000,min_order_quantity:100,max_order_quantity:2000,available_quantity:2000};
+  return {data:[v2?weight:product],meta:{page:1,page_size:12,total:1}};
+ }});
+ const query={locale:"en",sort:"default",page:1,pageSize:12};
+ const legacy=await service.fetchStoreProducts(query);
+ const v2=await service.fetchStoreProducts(query,{version:2});
+ assert.equal(legacy.data[0].sale_mode,undefined);
+ assert.equal(v2.data[0].sale_mode,"weight");
+ assert.equal(v2.data[0].max_order_quantity,2000);
+ assert.equal(calls[0].url,calls[1].url);
+ assert.deepEqual(Array.from(calls[0].init.next.tags),Array.from(calls[1].init.next.tags));
+});
+
+test("WEIGHT-only categories are loaded only with the v2 catalog projection",async()=>{
+ const {service,calls}=loadService({result:(_url,init)=>({
+  data:new Headers(init.headers).get("X-NFV-Commerce-Contract")==="2"?[{...category,slug:"seafood"}]:[],
+ })});
+ const route=runRoute("app/api/store/categories/route.ts",{upstream:service}).route;
+ const url="http://localhost/api/store/categories?locale=en";
+ const legacy=await route.GET(new Request(url));
+ const v2=await route.GET(new Request(url,{headers:{"X-NFV-Commerce-Contract":"2"}}));
+ assert.deepEqual((await legacy.json()).data,[]);
+ assert.equal((await v2.json()).data[0].slug,"seafood");
+ assert.match(v2.headers.get("vary"),/x-nfv-commerce-contract/i);
+ for(const call of calls)assert.deepEqual(Array.from(call.init.next.tags),["store-categories"]);
+});
+
+test("v2 price filters accept safe VND limits while v1 keeps the per-unit limit",async()=>{
+ const {route,calls}=runRoute("app/api/store/products/route.ts");
+ const url="http://localhost/api/store/products?locale=vi&price_min=1200000000&price_max=9007199254740991";
+ const headers={"X-NFV-Commerce-Contract":"2"};
+ assert.equal((await route.GET(new Request(url))).status,400);
+ assert.equal((await route.GET(new Request(url,{headers}))).status,200);
+ assert.equal(calls[0][1].priceMin,1200000000);
+ assert.equal(calls[0][1].priceMax,Number.MAX_SAFE_INTEGER);
+ assert.equal((await route.GET(new Request(url.replace("9007199254740991","9007199254740992"),{headers}))).status,400);
 });

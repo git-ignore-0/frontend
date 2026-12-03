@@ -67,3 +67,17 @@ test("CSA payable summary returns null for selections that no longer exist",()=>
   assert.equal(selection.csaSelectionSummary(packages,{packageId:'a',priceOptionId:'missing',paymentPlanId:null}),null);
  `);
 });
+
+test("exact continuation rejects cross-package options, cross-option plans and no-longer-legitimate null plans",()=>{
+ run(`${fixtures}
+  const packages=[pkg('a',[option('a-option',1,[plan('a-full','full','600000')]),option('a-legacy',2)]),pkg('b',[option('b-option',6,[plan('b-installment','installment','600000',6)])])];
+  for(const selected of [
+   {packageId:'a',priceOptionId:'b-option',paymentPlanId:'b-installment'},
+   {packageId:'a',priceOptionId:'a-option',paymentPlanId:'b-installment'},
+   {packageId:'a',priceOptionId:'a-option',paymentPlanId:null},
+   {packageId:'a',priceOptionId:'a-legacy',paymentPlanId:'a-full'},
+  ])assert.equal(selection.csaSelectionSummary(packages,selected),null);
+  assert.equal(selection.csaSelectionSummary(packages,{packageId:'b',priceOptionId:'b-option',paymentPlanId:'b-installment'}).paymentType,'installment');
+  assert.equal(selection.csaSelectionSummary(packages,{packageId:'a',priceOptionId:'a-legacy',paymentPlanId:null}).paymentType,'full');
+ `);
+});

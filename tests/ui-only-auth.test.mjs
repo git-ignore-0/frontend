@@ -24,6 +24,9 @@ test("guest Account and Drawer reuse links without local auth forms",()=>{
   assert.match(read("src/components/auth/AuthGate.tsx"),/<AuthEntry locale=\{ui.locale\}/);
   assert.match(read("src/components/navigation/MainNavigation.tsx"),/<GuestAuthActions locale=\{ui.locale\} variant="drawer"\/>/);
   const actions=read("src/components/auth/GuestAuthActions.tsx");
-  assert.match(actions,/href=\{siteAuthHref\("login",locale\)\}/);
-  assert.match(actions,/href=\{siteAuthHref\("register",locale\)\}/);
+  assert.match(actions,/<a className="btn" href=\{siteAuthHref\("login",locale,returnTo\)\}/);
+  assert.match(actions,/<a className="btn btn-outline" href=\{siteAuthHref\("register",locale,returnTo\)\}/);
+  for(const path of ["src/components/auth/AuthEntry.tsx","src/components/auth/GuestAuthActions.tsx"]){
+    assert.doesNotMatch(read(path),/<(?:form|input)\b|onSubmit=|onClick=/);
+  }
 });

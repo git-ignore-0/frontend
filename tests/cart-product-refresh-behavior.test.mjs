@@ -1,3 +1,4 @@
+import {loadStoreDependency,unitCartLine} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -13,7 +14,7 @@ const envelope=value=>({data:value});
 
 function loadCoordinator(fetcher,events){
   const storeModel={};vm.runInNewContext(compile("src/store/store-model.ts"),{exports:storeModel,URL,require:()=>({})});
-  const exports={};vm.runInNewContext(compile("src/store/cart-product-refresh.ts"),{exports,AbortController,fetch:fetcher,require:name=>name==="./store-model"?storeModel:{}});
+  const exports={};vm.runInNewContext(compile("src/store/cart-product-refresh.ts"),{exports,AbortController,fetch:fetcher,require:name=>name==="./store-model"?storeModel:loadStoreDependency(name)??{}});
   return exports.createCartProductRefreshCoordinator({
     fetcher,
     onState:(id,state)=>events.push({type:"state",id,state}),
@@ -94,18 +95,18 @@ test("a catalog slug that now belongs to another product cannot replace the cart
 
 test("cart drawer retry handler targets the failed row and keeps checkout blocked while loading",()=>{
   const jsx={jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})},calls=[];
-  const all=tree=>!tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(all)];
+  const all=tree=>!tree||typeof tree!=="object"?[]:typeof tree.type==="function"?all(tree.type(tree.props)):[tree,...[tree.props?.children].flat(Infinity).flatMap(all)];
   const label=node=>[node.props?.children].flat(Infinity).filter(value=>typeof value==="string").join("");
   const exports={};
   vm.runInNewContext(compile("src/screens/Checkout.tsx"),{exports,URL,URLSearchParams,console,require:name=>{
+    if(name==="react")return {useState:value=>[value,()=>{}]};
     if(name==="react/jsx-runtime")return jsx;
-    if(name==="@/state/NFVContext")return {useNFV:()=>({data:{storeProducts:{p:product({id:"p"}),other:product({id:"other",slug:"other"})}},ui:{locale:"vi",cartOpen:true,cart:{p:2,other:1},cartProductState:{p:"error",other:"ready"},cartProductNotice:{}},storeAvailability:{},cartHydrated:true,patch(){},updateCart(){},acknowledgeCartProduct(){},retryCartProduct:id=>calls.push(id),beginCheckout(){calls.push("checkout")}})};
-    if(name==="@/store/store-limits"){const limits={};vm.runInNewContext(compile("src/store/store-limits.ts"),{exports:limits});return limits}
+    if(name==="@/state/NFVContext")return {useNFV:()=>({data:{storeProducts:{p:product({id:"p"}),other:product({id:"other",slug:"other"})}},ui:{locale:"vi",cartOpen:true,cart:{p:unitCartLine(2),other:unitCartLine(1)},cartProductState:{p:"error",other:"ready"},cartProductNotice:{}},storeAvailability:{},cartHydrated:true,patch(){},updateCart(){},acknowledgeCartProduct(){},retryCartProduct:id=>calls.push(id),beginCheckout(){calls.push("checkout")}})};
     if(name==="@/components/UI")return Object.fromEntries(["Button","DataState","FormInput","FormSelect","Icon","MoneyLine","Photo","Quantity"].map(value=>[value,value]));
     if(name==="@/components/overlays/OverlayPrimitives")return {SideDrawer:"SideDrawer"};
-    if(name==="@/store/store-format")return {formatUnitSize:value=>String(Number(value))};
+    if(name==="@/data/store-copy")return {STORE_COPY:{vi:{}}};
     if(name==="@/lib/format")return {money:value=>String(value)};
-    return {};
+    return loadStoreDependency(name)??{};
   }});
   const tree=exports.CartDrawer(),retry=all(tree).find(node=>node.type==="Button"&&/Thử lại|Tải lại/.test(label(node))),checkout=all(tree).find(node=>node.type==="Button"&&label(node).includes("Tiến hành đặt hàng"));
   assert.ok(retry);

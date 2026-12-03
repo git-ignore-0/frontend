@@ -114,7 +114,7 @@ function tabHarness({getShippingAddress=async()=>null,saveShippingAddress=async 
   '@/account/account-api':{isPublicAccessDenied:()=>false},
   './initial-state':initial,
   '@/store/cart-product-refresh':{createCartProductRefreshCoordinator:()=>({})},
-  './cart-persistence':{loadCart:()=>({}),loadCartProducts:()=>({}),loadBlockedStoreProducts:()=>({}),saveCart(){},saveCartProducts(){},saveBlockedStoreProducts(){}},
+  './cart-persistence':{loadCart:()=>({cart:{},cartWeightDrafts:{}}),loadCartProducts:()=>({}),loadBlockedStoreProducts:()=>({}),saveCart(){},saveCartProducts(){},saveBlockedStoreProducts(){}},
   '@/account/shipping-service':{getShippingAddress,saveShippingAddress},
   '@/account/csa-service':{getCSA:async()=>null},
   '@/account/rewards-service':{getRewards:async()=>null},

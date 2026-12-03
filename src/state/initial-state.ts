@@ -1,13 +1,14 @@
 import type {AccountTab,CatalogData,FetchStatus,Locale,Recipient,Resource,Screen} from "@/types";
 import type {RedemptionIntent} from "@/account/redemption-intent";
 
+import type {StoreCart,StoreCartWeightDrafts} from "@/store/cart-checkout";
+
 export const ACCOUNT_SERVICE_RESOURCES=["csa","rewards","referrals"] as const;
 
 export interface UIState {
   page: Screen; productId: string; accountTab: AccountTab; accountHubOpen: boolean; locale: Locale;
-  query: string; sort: string; selectedCategoryId: string | null; expandedCategoryIds: string[];
-  csaOnly: boolean; priceBand: string; cart: Record<string,number>; cartOpen: boolean; checkoutLocked:boolean; filterOpen: boolean; categoryOpen: boolean;
-  detailQty: number; checkoutStep: 0|1; checkoutEditRecipient: boolean; checkoutEditFromReview: boolean;
+  cart: StoreCart; cartWeightDrafts: StoreCartWeightDrafts; cartOpen: boolean; checkoutLocked:boolean;
+  checkoutStep: 0|1; checkoutEditRecipient: boolean; checkoutEditFromReview: boolean;
   recipient: Recipient; couponDraft: string; couponCode: string; couponAmount: number; couponError: string; applyCSA: Record<string,boolean>;
   orderSearch: string; orderStatus: string; orderStart: string; orderEnd: string; orderDateOpen: boolean;
   visible: Record<string,number>; addressEditing: boolean;
@@ -18,7 +19,7 @@ export interface UIState {
 }
 export const recipientEmpty: Recipient = {name:"",phone:"",city:"",ward:"",detail:"",address:"",note:""};
 export const initialData: CatalogData = {
-  products:[],storeProducts:{},categories:[],provinces:[],wards:{},orders:[],addresses:[],shippingAddress:null,
+  storeProducts:{},provinces:[],wards:{},orders:[],addresses:[],shippingAddress:null,
   profile:{name:"",phone:"",email:"",dateOfBirth:null},authenticated:false,hasCSA:false,csa:null,rewards:null,referrals:null
 };
 function defaultDate(days:number) {
@@ -26,9 +27,8 @@ function defaultDate(days:number) {
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 }
 export const initialUI: UIState = {
-  page:"home",productId:"",accountTab:"orders",accountHubOpen:false,locale:"vi",query:"",sort:"featured",
-  selectedCategoryId:null,expandedCategoryIds:[],csaOnly:false,priceBand:"all",
-  cart:{},cartOpen:false,checkoutLocked:false,filterOpen:false,categoryOpen:false,detailQty:1,checkoutStep:0,
+  page:"home",productId:"",accountTab:"orders",accountHubOpen:false,locale:"vi",
+  cart:{},cartWeightDrafts:{},cartOpen:false,checkoutLocked:false,checkoutStep:0,
   checkoutEditRecipient:false,checkoutEditFromReview:false,recipient:recipientEmpty,
   couponDraft:"",couponCode:"",couponAmount:0,couponError:"",applyCSA:{},
   orderSearch:"",orderStatus:"all",orderStart:defaultDate(29),orderEnd:defaultDate(0),orderDateOpen:false,

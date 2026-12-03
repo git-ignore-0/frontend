@@ -1,3 +1,4 @@
+import {loadStoreDependency} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -16,6 +17,7 @@ function load(path){
   if(id==="@/components/workshops/WorkshopRichText")return load("src/components/workshops/WorkshopRichText.tsx");
   if(id==="../lib/csa-units.ts")return load("src/lib/csa-units.ts");
   if(id==="@/config/site-brand")return {SITE_ORIGIN:"https://naturalfarmingvietnam.com"};
+  const dependency=loadStoreDependency(id);if(dependency)return dependency;
   throw Error(id);
  }});return exports;
 }

@@ -1,6 +1,8 @@
 "use client";
 import {deliveryDateLabel} from "@/store/store-delivery";
-import {HISTORICAL_ORDER_DATES,storeOrderActions,storeOrderStatusSummary,storeOrderDeadlineLabel,storeOrderHasDeadline,storeShippingDiscountReason} from "@/store/store-order-presentation";
+import {isStoreContractUpgrade} from "@/store/store-contract";
+import {STORE_COPY} from "@/data/store-copy";
+import {storeOrderLineLabel,HISTORICAL_ORDER_DATES,storeOrderActions,storeOrderStatusSummary,storeOrderDeadlineLabel,storeOrderHasDeadline,storeShippingDiscountReason} from "@/store/store-order-presentation";
 
 import {ResponsiveDialog} from "@/components/overlays/OverlayPrimitives";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
@@ -14,7 +16,6 @@ import {useBuyAgain} from "@/store/use-buy-again";
 import {money} from "@/lib/format";
 import {formatDateTime} from "@/lib/date-format";
 import {BankTransferPanel} from "@/components/BankTransferPanel";
-import {formatUnitSize} from "@/store/store-format";
 import {resolveAdministrativeAddressNames} from "@/account/administrative-units-service";
 import {cancelStoreOrder,getStoreOrder,reportStoreTransfer,requestStoreRefund} from "@/store/store-order-service";
 import {storeCancellationReason,storeOrderAddressLine,storeOrderTotals,storePaymentQrUrl,type StoreOrderAddressNames} from "@/store/store-order-presentation";
@@ -60,7 +61,7 @@ export function StoreOrderDetail({id,locale,initialOrder,onLoaded,onRetired,load
   setOrder(undefined);setAddressNames(null);setDialog(null);intent.current=null;setRetryIntent(null);setUnresolved(false);setState("error");onRetired?.();
   return true;
  };
- const load=async(background=false)=>{if(activeRequest.current==="mutation"||background&&activeRequest.current)return;const seq=++requestSeq.current;activeRequest.current="load";if(!background)setState("loading");try{const value=await storeRequest(()=>loadOrder(id));if(seq===requestSeq.current)accept(value)}catch(reason){if(seq===requestSeq.current&&!retireOrder(reason))setState("error")}finally{if(seq===requestSeq.current)activeRequest.current=null}};
+ const load=async(background=false)=>{if(activeRequest.current==="mutation"||background&&activeRequest.current)return;const seq=++requestSeq.current;activeRequest.current="load";if(!background)setState("loading");try{const value=await storeRequest(()=>loadOrder(id));if(seq===requestSeq.current)accept(value)}catch(reason){if(seq===requestSeq.current&&!retireOrder(reason))setState(isStoreContractUpgrade(reason)?"upgrade":"error")}finally{if(seq===requestSeq.current)activeRequest.current=null}};
  // Pause during verification. A same-owner check keeps any unfinished mutation's exact key.
  useLayoutEffect(()=>{
   if(intentOwner.current!==key){intentOwner.current=key;intent.current=null;setDialog(null);}
@@ -138,6 +139,7 @@ export function StoreOrderDetail({id,locale,initialOrder,onLoaded,onRetired,load
  },[key,initialLoading,hasPaymentArea]);
  if(auth.status==="error")return <div className="container order-detail-page store-commerce"><DataState kind="error" title={locale==="vi"?"Không thể kiểm tra phiên đăng nhập":"Could not verify your session"} description={auth.error} action={{label:copy.retry,onClick:()=>void auth.refresh()}}/></div>;
  if(initialLoading)return <div className="container order-detail-page store-commerce"><div className="order-detail-initial-loading"><DataState kind="loading" title={copy.loading}/></div></div>;
+ if(state==="upgrade")return <div className="container order-detail-page store-commerce"><DataState kind="error" title={STORE_COPY[locale].contractUpgrade} action={{label:STORE_COPY[locale].reload,onClick:()=>window.location.reload()}}/></div>;
  if(!order)return <div className="container order-detail-page store-commerce"><div className="order-detail-initial-loading"><DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>{setState("loading");void load()}}}/></div></div>;
  const actions=storeOrderActions(order),qr=storePaymentQrUrl(order),totals=storeOrderTotals(order),events=order.isHistorical?[]:[{label:copy.created,time:order.createdAt},{label:copy.transfer,time:order.transferReportedAt},{label:copy.approved,time:order.approvedAt},{label:locale==="vi"?"Đã nhận tiền":"Payment received",time:order.paymentReceivedAt},{label:order.workflowVersion===2?(locale==="vi"?"Mở đối soát":"Reconciliation opened"):(locale==="vi"?"Yêu cầu hoàn tiền":"Refund requested"),time:order.refundRequestedAt},{label:locale==="vi"?"Kết thúc yêu cầu hoàn":"Refund request closed",time:order.refundRequestClosedAt},{label:locale==="vi"?"Đã hoàn tiền":"Refunded",time:order.refundedAt},{label:copy.delivered,time:order.deliveredAt},{label:copy.cancelled,time:order.cancelledAt}].filter(item=>item.time).sort((a,b)=>Date.parse(a.time!)-Date.parse(b.time!));
  const statusBadge=<Status status={["payment_pending","pending_review","payment_review"].includes(order.status)?"pending":order.status==="cancelled"?"cancelled":"confirmed"} label={storeOrderStatusSummary(order,locale)}/>;
@@ -179,7 +181,7 @@ export function StoreOrderDetail({id,locale,initialOrder,onLoaded,onRetired,load
     {order.refundRequestClosedReason&&<p className="store-status-note">{order.refundRequestClosedReason}</p>}
    </StoreSection>
    <StoreSection title={copy.recipient} className="store-order-address"><StoreRecipientSummary name={order.shippingAddress.recipientName} phone={order.shippingAddress.phoneNumber} address={storeOrderAddressLine(order.shippingAddress,resolvedAddress)}/></StoreSection>
-   <StoreSection title={copy.products} className="store-order-products">{order.lines.map(line=><StoreProductRow key={line.id} name={line.name} image={<Photo src={line.imageUrl??undefined} alt={line.name} locale={locale}/>} meta={<>{line.quantity} × {formatUnitSize(line.unitSize)} {line.unitLabel}</>} amount={money(line.quantity*line.unitPriceVnd)} actions={line.quotaQuantity>0?<span className="store-csa-usage">{locale==="vi"?`Dùng ${line.quotaUnits} điểm CSA`:`Use ${line.quotaUnits} CSA points`}</span>:undefined}/>)}</StoreSection>
+   <StoreSection title={copy.products} className="store-order-products">{order.lines.map(line=><StoreProductRow key={line.id} name={line.name} image={<Photo src={line.imageUrl??undefined} alt={line.name} locale={locale}/>} meta={storeOrderLineLabel(line,locale)} amount={money(line.saleMode==="weight"?line.cashSubtotalVnd:line.quantity*line.unitPriceVnd)} actions={line.quotaQuantity>0?<span className="store-csa-usage">{locale==="vi"?`Dùng ${line.quotaUnits} điểm CSA`:`Use ${line.quotaUnits} CSA points`}</span>:undefined}/>)}</StoreSection>
    {paymentPending&&<StoreSection title={copy.payment} className="store-order-transfer">
     <div ref={paymentAreaRef} className="order-detail-transfer-body">
     {paymentExpired?<DataState compact kind={state==="loading"?"loading":"error"} title={copy.expired} description={copy.paymentExpired} action={state==="loading"||busy?undefined:{label:copy.retry,onClick:()=>void load()}}/>:qr&&order.payment?<BankTransferPanel appearance="store" qrUrl={qr} bankName={order.payment!.bankName} accountNumber={order.payment!.accountNumber} accountName={order.payment!.accountName} transferContent={order.payment!.transferContent} amount={money(order.totalVnd)} busy={!!busy} labels={{bank:copy.bank,account:copy.account,name:copy.name,content:copy.content,amount:copy.amount,copyAccount:locale==="vi"?"Sao chép số tài khoản":"Copy account number",copyContent:locale==="vi"?"Sao chép nội dung chuyển khoản":"Copy transfer content",copied:copy.copied,qrAlt:copy.payment,qrFailed:copy.qrFailed}}/>:<><div className="callout" role="alert">{copy.paymentInvalid}</div>{contactLine}</>}
@@ -201,7 +203,7 @@ export function StoreOrderDetail({id,locale,initialOrder,onLoaded,onRetired,load
      {unresolved&&retryIntent&&!dialog&&<Button loading={!!busy} disabled={!!busy||!mutationReady} onClick={()=>void mutate(retryIntent.kind,retryIntent.refund)}>{copy.retry}</Button>}
      {canBuyAgain&&<Button variant="outline" className="store-buy-again" loading={!!buyAgain.busy} disabled={!!buyAgain.busy} onClick={()=>void buyAgain.start(order.id)}><Icon name="refresh" size={15}/>{locale==="vi"?"Mua lại":"Buy again"}</Button>}
     </div>}
-    {buyAgain.error&&<div className="callout" role="alert">{buyAgain.error}</div>}
+    {buyAgain.error&&<div className="callout" role="alert">{buyAgain.error} {buyAgain.chooseAgain&&<a className="inline-link" href={`/store/${locale}`}>{locale==="vi"?"Chọn lại ở Cửa hàng":"Choose products in the Store"}</a>}</div>}
     {state==="error"&&!paymentExpired?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>void load()}}/>:mutationError&&<p className="help-error" role="alert">{mutationError}</p>}
    </StoreSection>
   </div>

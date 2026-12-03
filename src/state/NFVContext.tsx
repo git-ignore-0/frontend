@@ -13,11 +13,13 @@ import * as csaService from "@/account/csa-service";
 import * as shippingService from "@/account/shipping-service";
 import {ACCOUNT_SERVICE_RESOURCES,initialData,initialUI,recipientEmpty,type UIState} from "./initial-state";
 import {loadBlockedStoreProducts,loadCart,loadCartProducts,saveBlockedStoreProducts,saveCart,saveCartProducts} from "./cart-persistence";
-import type {StoreProductCard} from "@/store/store-model";
+import {parseStoredStoreProduct,type StoreProductCard} from "@/store/store-model";
 import {copyWithFeedback,type ToastTone} from "@/lib/copy-feedback";
-import {mergeStoreProductSnapshots,type StoreProductSnapshot} from "@/store/store-product-snapshots";
+import {mergeStoreProductSnapshots} from "@/store/store-product-snapshots";
 import {createCartProductRefreshCoordinator} from "@/store/cart-product-refresh";
-import {isStorePurchaseQuantity,STORE_MAX_ORDER_LINES} from "@/store/store-limits";
+import {hasUnverifiedStoreSaleChange,isStorePurchaseQuantity,sameStorePurchaseFields,storeAdditionBounds,storePurchaseBounds,storePurchaseProduct,STORE_MAX_ORDER_LINES} from "@/store/store-limits";
+import {isPendingCartWeightDraft} from "@/store/cart-checkout";
+import {STORE_COMMERCE_VERSION} from "@/store/store-contract";
 import {STORE_COPY} from "@/data/store-copy";
 
 export {initialUI} from "./initial-state";
@@ -29,9 +31,9 @@ type Ctx = {
   patch: (update:Partial<UIState>)=>void; navigate:(page:Screen,opts?:{tab?:AccountTab;productId?:string;hub?:boolean;replace?:boolean})=>void;
   call: <T=unknown>(method:keyof Backend, arg?:unknown)=>Promise<T>;
   act: <T>(key:string, task:()=>Promise<T>, success?:string,onCurrentResult?:(result:T|undefined)=>void,expectedOwner?:string)=>Promise<T|undefined>;
-  toast: (message:string,tone?:ToastTone)=>void; copyToClipboard:(value:string)=>Promise<boolean>; addCart:(product:StoreProductCard,quantity?:number,options?:{openCart?:boolean})=>void; cacheStoreProducts:(products:StoreProductCard[],source?:"catalog"|"verified")=>void;
-  recheckStoreProducts:(products:StoreProductCard[])=>void;
-  updateCart:(id:string,delta:number)=>void; acknowledgeCartProduct:(id:string)=>void; retryCartProduct:(id:string)=>void; markCartProductsUnavailable:(ids:readonly string[])=>void; beginCheckout:()=>void;
+  toast: (message:string,tone?:ToastTone)=>void; copyToClipboard:(value:string)=>Promise<boolean>; addCart:(product:StoreProductCard,quantity?:number,options?:{openCart?:boolean})=>void; cacheStoreProducts:(products:StoreProductCard[])=>void;
+  recheckStoreProducts:(products:StoreProductCard[])=>void; refreshCheckoutProducts:(ids:readonly string[],isCurrent:()=>boolean)=>Promise<void>;
+  updateCart:(id:string,delta:number)=>void; setCartWeight:(id:string,grams:number)=>void; acknowledgeCartProduct:(id:string)=>void; retryCartProduct:(id:string)=>void; beginCheckout:()=>void;
   loadWards:(province:string,force?:boolean)=>Promise<void>; refreshResource:(resource:Resource)=>Promise<void>;
 };
 const privateResource:Partial<Record<keyof Backend,Resource>>={
@@ -59,7 +61,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   const [ui,setUI]=useState<UIState>(()=>({...initialUI,page:initialPage,locale:initialLocale,accountTab:initialAccountTab,accountHubOpen:initialPage==="account"&&initialAccountHubOpen,referrerDraft:initialReferrerCode}));
   const [cartReady,setCartReady]=useState(false);
   const [storeAvailability,setStoreAvailability]=useState<Record<string,number|null|undefined>>({});
-  const catalogRechecks=useRef(new Map<string,{stock:number;slug:string;time:number}>());
+  const catalogRechecks=useRef(new Map<string,{product:StoreProductCard;locale:Locale;time:number}>());
   const cartValidation=useRef<{locale:Locale;drawerOpen:boolean;slugs:Map<string,string|null>}|null>(null);
   const [accountSessionKey,setAccountSessionKey]=useState("checking");
   const [addressSession,setAddressSession]=useState<typeof auth.session>(null);
@@ -96,9 +98,17 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   const toast=useCallback((message:string,tone:ToastTone="success")=>setUI(s=>({...s,toast:message,toastTone:tone,toastSequence:s.toastSequence+1})),[]);
   const copyToClipboard=useCallback((value:string)=>copyWithFeedback(value,ui.locale,toast),[ui.locale,toast]);
   const cartRefresh=useMemo(()=>createCartProductRefreshCoordinator({
-    onState:(id,state)=>{
+    version:STORE_COMMERCE_VERSION,
+    onState:(id,state,confirmWithRequote)=>{
       if(state==="unavailable")setStoreAvailability(current=>({...current,[id]:null}));
-      setUI(current=>current.cart[id]?{...current,cartProductState:{...current.cartProductState,[id]:state}}:current);
+      setUI(current=>{
+        if(!current.cart[id])return current;
+        const cartProductState={...current.cartProductState,[id]:state};
+        if(state!=="unavailable"||!confirmWithRequote)return {...current,cartProductState};
+        const cartProductNotice={...current.cartProductNotice};
+        delete cartProductNotice[id];
+        return {...current,cartProductState,cartProductNotice};
+      });
     },
     onReady:(id,product,notice)=>{
       const validation=cartValidation.current;
@@ -114,14 +124,18 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     },
   }),[]);
   useEffect(()=>{
-    const cart=loadCart(window.sessionStorage),cached=loadCartProducts(window.sessionStorage) as Record<string,StoreProductSnapshot>;
-    setData(state=>({...state,storeProducts:cached}));setUI(state=>({...state,cart,cartProductState:Object.fromEntries(Object.keys(cart).map(id=>[id,"loading"]))}));
+    const {cart,cartWeightDrafts}=loadCart(window.sessionStorage);
+    const cached=Object.fromEntries(Object.entries(loadCartProducts(window.sessionStorage)).flatMap(([id,value])=>{
+      const product=parseStoredStoreProduct(value);
+      return product?.id===id?[[id,product] as const]:[];
+    }));
+    setData(state=>({...state,storeProducts:cached}));setUI(state=>({...state,cart,cartWeightDrafts,cartProductState:Object.fromEntries(Object.keys(cart).map(id=>[id,"loading"]))}));
     setStoreAvailability(loadBlockedStoreProducts(window.sessionStorage));
     setCartReady(true);
   },[]);
   useEffect(()=>{
-    if(cartReady)saveCart(window.sessionStorage,ui.cart);
-  },[cartReady,ui.cart]);
+    if(cartReady)saveCart(window.sessionStorage,ui.cart,ui.cartWeightDrafts);
+  },[cartReady,ui.cart,ui.cartWeightDrafts]);
   useEffect(()=>{if(cartReady)saveCartProducts(window.sessionStorage,data.storeProducts)},[cartReady,data.storeProducts]);
   const wantsCartValidation=ui.cartOpen||ui.page==="checkout";
   useEffect(()=>{
@@ -265,17 +279,17 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       const href=navigationHrefForPage(page,ui.locale,opts?.tab,opts?.productId);
       if(syncBrowserRoute(window,href,{replace:opts?.replace}))return;
     }
-    setUI(s=>({...s,page,cartOpen:false,filterOpen:false,categoryOpen:false,
+    setUI(s=>({...s,page,cartOpen:false,
       accountTab:opts?.tab??(page==="account"?"orders":s.accountTab),
       accountHubOpen:opts?.hub??(page==="account"&&!opts?.tab),
-      productId:opts?.productId??s.productId,detailQty:opts?.productId?1:s.detailQty,error:""}));
+      productId:opts?.productId??s.productId,error:""}));
     if(typeof window!=="undefined")window.scrollTo({top:0,behavior:"instant"});
   },[ui.locale]);
   useEffect(()=>{
     const handlePopState=()=>{
       const page=localScreenFromPath(window.location.pathname);
       if(page)setUI(s=>({...s,page,locale:localeFromPath(window.location.pathname),
-        accountHubOpen:page==="account",...accountRouteState(window.location),cartOpen:false,filterOpen:false,categoryOpen:false}));
+        accountHubOpen:page==="account",...accountRouteState(window.location),cartOpen:false}));
     };
     window.addEventListener("popstate",handlePopState);
     return ()=>window.removeEventListener("popstate",handlePopState);
@@ -285,86 +299,106 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     const now=Date.now();
     for(const product of products){
       const stock=storeAvailability[product.id];
-      if(stock===undefined||stock===product.available_quantity)continue;
-      const previous=catalogRechecks.current.get(product.id);
-      if(previous?.stock===product.available_quantity&&previous.slug===product.slug&&now-previous.time<CATALOG_RECHECK_INTERVAL_MS)continue;
-      catalogRechecks.current.set(product.id,{stock:product.available_quantity,slug:product.slug,time:now});
       const snapshot=data.storeProducts[product.id];
+      if(stock===undefined&&(!ui.cart[product.id]||!hasUnverifiedStoreSaleChange(product,snapshot,stock)))continue;
+      if(stock===product.available_quantity&&(!snapshot||sameStorePurchaseFields(snapshot,product)))continue;
+      const previous=catalogRechecks.current.get(product.id);
+      if(previous?.locale===ui.locale&&previous.product.slug===product.slug&&
+         sameStorePurchaseFields(previous.product,product)&&now-previous.time<CATALOG_RECHECK_INTERVAL_MS)continue;
+      catalogRechecks.current.set(product.id,{product,locale:ui.locale,time:now});
       const cached=snapshot&&snapshot.slug!==product.slug?{...snapshot,catalogSlug:product.slug}:snapshot??product;
-      void cartRefresh.refresh({id:product.id,cached,locale:ui.locale},{reusePending:true});
+      void cartRefresh.refresh({id:product.id,cached,locale:ui.locale});
     }
-  },[cartRefresh,data.storeProducts,storeAvailability,ui.locale,wantsCartValidation]);
-  const cacheStoreProducts=useCallback((products:StoreProductCard[],source:"catalog"|"verified"="catalog")=>{
-    if(source==="verified"){
-      for(const product of products)cartRefresh.cancel(product.id);
-      setStoreAvailability(current=>({...current,...Object.fromEntries(products.map(product=>[product.id,product.available_quantity]))}));
-      setUI(current=>({...current,cartProductState:{...current.cartProductState,...Object.fromEntries(products.filter(product=>current.cart[product.id]).map(product=>[product.id,"ready" as const]))}}));
-    }else{
-      const renamed=products.filter(product=>{
-        const cached=data.storeProducts[product.id];
-        return ui.cart[product.id]&&cached&&cached.slug!==product.slug&&cached.catalogSlug!==product.slug;
-      });
-      if(renamed.length){
-        for(const product of renamed)cartRefresh.cancel(product.id);
-        setUI(current=>({...current,cartProductState:{...current.cartProductState,...Object.fromEntries(renamed.map(product=>[product.id,"loading" as const]))}}));
-      }
-      recheckStoreProducts(products);
-    }
-    setData(state=>({...state,storeProducts:mergeStoreProductSnapshots(state.storeProducts,products,ui.cart,source)}));
-  },[cartRefresh,data.storeProducts,recheckStoreProducts,ui.cart]);
-  const markCartProductsUnavailable=useCallback((ids:readonly string[])=>{
-    for(const id of ids)cartRefresh.cancel(id);
-    setStoreAvailability(current=>({...current,...Object.fromEntries(ids.map(id=>[id,null]))}));
-    setUI(state=>{
-      const cartProductState={...state.cartProductState},cartProductNotice={...state.cartProductNotice};
-      for(const id of ids)if(state.cart[id]){cartProductState[id]="unavailable";delete cartProductNotice[id]}
-      return {...state,cartProductState,cartProductNotice};
+  },[cartRefresh,data.storeProducts,storeAvailability,ui.cart,ui.locale,wantsCartValidation]);
+  const refreshCheckoutProducts=useCallback(async(ids:readonly string[],isCurrent:()=>boolean)=>{
+    if(!isCurrent())return;
+    await Promise.all(ids.map(async id=>{
+      const cached=data.storeProducts[id];
+      if(!cached)return;
+      const result=await cartRefresh.refresh({id,cached,locale:ui.locale},{isCurrentRequote:isCurrent});
+      if(result==="error"&&isCurrent())throw Error("refresh_failed");
+    }));
+  },[cartRefresh,data.storeProducts,ui.locale]);
+  const cacheStoreProducts=useCallback((products:StoreProductCard[])=>{
+    const renamed=products.filter(product=>{
+      const cached=data.storeProducts[product.id];
+      return ui.cart[product.id]&&cached&&cached.slug!==product.slug&&cached.catalogSlug!==product.slug;
     });
-  },[cartRefresh]);
+    if(renamed.length){
+      for(const product of renamed)cartRefresh.cancel(product.id);
+      setUI(current=>({...current,cartProductState:{...current.cartProductState,...Object.fromEntries(renamed.map(product=>[product.id,"loading" as const]))}}));
+    }
+    recheckStoreProducts(products);
+    setData(state=>({...state,storeProducts:mergeStoreProductSnapshots(state.storeProducts,products,ui.cart,storeAvailability)}));
+  },[cartRefresh,data.storeProducts,recheckStoreProducts,storeAvailability,ui.cart]);
   const addCart=useCallback((product:StoreProductCard,quantity=1,{openCart=true}:{openCart?:boolean}={})=>{
+    if(!cartReady)return;
     const verified=storeAvailability[product.id];
-    if(verified===null){toast(ui.locale==="en"?"Product is no longer available":"Sản phẩm không còn bán","error");return}
-    const available=verified??product.available_quantity;
-    if(available<=0){toast(ui.locale==="en"?"This product is out of stock.":"Sản phẩm hiện đã hết hàng.","error");return}
-    setData(state=>({...state,storeProducts:mergeStoreProductSnapshots(state.storeProducts,[product],ui.cart)}));
+    const cached=data.storeProducts[product.id];
+    if(ui.cart[product.id]&&hasUnverifiedStoreSaleChange(product,cached,verified))return;
+    const purchaseProduct=storePurchaseProduct(product,cached,verified);
+    const saleMode=purchaseProduct.sale_mode??"unit";
+    if(verified===null||saleMode!==(product.sale_mode??"unit")){toast(ui.locale==="en"?"Product is no longer available":"Sản phẩm không còn bán","error");return}
+    const bounds=storePurchaseBounds(purchaseProduct,verified);
+    if(bounds.max===0){toast(ui.locale==="en"?"This product is out of stock.":"Sản phẩm hiện đã hết hàng.","error");return}
+    setData(state=>({...state,storeProducts:mergeStoreProductSnapshots(state.storeProducts,[product],ui.cart,storeAvailability)}));
     setUI(s=>{
-      const toastSequence=s.toastSequence+1,count=s.cart[product.id]??0;
+      if(s.checkoutLocked)return s;
+      const toastSequence=s.toastSequence+1,entry=s.cart[product.id],count=entry?.quantity??0;
       if(!count&&Object.keys(s.cart).length>=STORE_MAX_ORDER_LINES){
         const next={...s,toastSequence,toastTone:"error" as const,toast:ui.locale==="en"?`Your cart can contain up to ${STORE_MAX_ORDER_LINES} different products.`:`Giỏ hàng tối đa ${STORE_MAX_ORDER_LINES} sản phẩm khác nhau.`};
         return openCart&&!s.cartOpen?openCartForValidation(next):next;
       }
       const nextCount=count+quantity;
-      if(!isStorePurchaseQuantity(quantity,available)||!isStorePurchaseQuantity(nextCount,available)){
+      if((entry&&entry.saleMode!==saleMode)||!isStorePurchaseQuantity(quantity,storeAdditionBounds(bounds,count))){
         const next:UIState={...s,toastSequence,toastTone:"error",toast:STORE_COPY[ui.locale].cannotAddQuantity};
         return openCart&&!s.cartOpen?openCartForValidation(next):next;
       }
       const cartProductNotice={...s.cartProductNotice};
       if(!count)delete cartProductNotice[product.id];
+      let cartWeightDrafts=s.cartWeightDrafts;
+      const draft=cartWeightDrafts?.[product.id];
+      if(saleMode==="weight"&&draft&&!isPendingCartWeightDraft(draft,count)){
+        cartWeightDrafts={...cartWeightDrafts};
+        delete cartWeightDrafts[product.id];
+      }
       const next:UIState={...s,
-        cart:{...s.cart,[product.id]:nextCount},
+        cart:{...s.cart,[product.id]:{saleMode,quantity:nextCount}},
+        cartWeightDrafts,
         cartProductState:{...s.cartProductState,[product.id]:count?s.cartProductState[product.id]:"loading"},
         cartProductNotice,toastSequence,toastTone:"success",toast:ui.locale==="en"?"Added to cart":"Đã thêm vào giỏ",
       };
       return openCart&&!s.cartOpen?openCartForValidation(next):next;
     });
-  },[storeAvailability,ui.cart,toast,ui.locale]);
-  const updateCart=useCallback((id:string,delta:number)=>{
-    if(!Number.isSafeInteger(delta)||delta===0)return;
-    const count=ui.cart[id];
-    if(count&&count+delta<=0)cartRefresh.cancel(id);
-    const verified=storeAvailability[id];
-    const available=verified===undefined?data.storeProducts[id]?.available_quantity:verified;
+  },[cartReady,data.storeProducts,storeAvailability,ui.cart,toast,ui.locale]);
+  const changeCartQuantity=useCallback((id:string,value:number,operation:"unit_delta"|"weight_set"|"remove")=>{
+    if(!Number.isSafeInteger(value))return;
+    if(operation==="remove"&&!ui.checkoutLocked)cartRefresh.cancel(id);
+    const product=data.storeProducts[id],verified=storeAvailability[id];
     setUI(s=>{
-      const current=s.cart[id];
-      if(!current)return s;
-      const next=current+delta;
-      if(delta>0&&(s.cartProductState[id]!=="ready"||!isStorePurchaseQuantity(next,available)))return s;
-      if(next>0)return {...s,cart:{...s.cart,[id]:next}};
-      const cart={...s.cart},applyCSA={...s.applyCSA},cartProductNotice={...s.cartProductNotice},cartProductState={...s.cartProductState};
-      delete cart[id];delete applyCSA[id];delete cartProductNotice[id];delete cartProductState[id];
-      return {...s,cart,applyCSA,cartProductNotice,cartProductState};
+      const entry=s.cart[id];
+      if(!entry||s.checkoutLocked)return s;
+      if(operation==="weight_set"&&entry.saleMode!=="weight")return s;
+      if(operation==="unit_delta"&&entry.saleMode!=="unit")return s;
+      const next=operation==="remove"?0:operation==="weight_set"?value:entry.quantity+value;
+      if(next===entry.quantity)return s;
+      if(next>0){
+        if((operation==="weight_set"||value>0)&&(!product||(product.sale_mode??"unit")!==entry.saleMode||
+           s.cartProductState[id]!=="ready"||!isStorePurchaseQuantity(next,storePurchaseBounds(product,verified))))return s;
+        return {...s,cart:{...s.cart,[id]:{...entry,quantity:next}}};
+      }
+      if(operation==="weight_set")return s;
+      const cart={...s.cart},cartWeightDrafts={...s.cartWeightDrafts},applyCSA={...s.applyCSA},cartProductNotice={...s.cartProductNotice},cartProductState={...s.cartProductState};
+      delete cart[id];delete cartWeightDrafts[id];delete applyCSA[id];delete cartProductNotice[id];delete cartProductState[id];
+      return {...s,cart,cartWeightDrafts,applyCSA,cartProductNotice,cartProductState};
     });
-  },[cartRefresh,data.storeProducts,storeAvailability,ui.cart]);
+  },[cartRefresh,data.storeProducts,storeAvailability,ui.checkoutLocked]);
+  const updateCart=useCallback((id:string,delta:number)=>{
+    const entry=ui.cart[id];
+    if(!entry)return;
+    changeCartQuantity(id,delta,entry.quantity+delta<=0?"remove":"unit_delta");
+  },[changeCartQuantity,ui.cart]);
+  const setCartWeight=useCallback((id:string,grams:number)=>changeCartQuantity(id,grams,"weight_set"),[changeCartQuantity]);
   const acknowledgeCartProduct=useCallback((id:string)=>setUI(s=>{const cartProductNotice={...s.cartProductNotice};delete cartProductNotice[id];return {...s,cartProductNotice}}),[]);
   const retryCartProduct=useCallback((id:string)=>{
     const cached=data.storeProducts[id];
@@ -498,7 +532,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   // The old address can still be in React state before the new session effect runs.
   const visibleUI=useMemo(()=>auth.status==="authenticated"&&addressSession!==auth.session
     ? {...ui,accountFetchState:{...ui.accountFetchState,address:"loading" as const,csa:"loading" as const}} : ui,[ui,auth.status,auth.session,addressSession]);
-  const value=useMemo(()=>({cartHydrated:cartReady,accountSessionKey,storeAvailability,data,setData,ui:visibleUI,setUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,updateCart,acknowledgeCartProduct,retryCartProduct,markCartProductsUnavailable,beginCheckout,loadWards,refreshResource}),
-    [cartReady,accountSessionKey,storeAvailability,data,visibleUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,updateCart,acknowledgeCartProduct,retryCartProduct,markCartProductsUnavailable,beginCheckout,loadWards,refreshResource]);
+  const value=useMemo(()=>({cartHydrated:cartReady,accountSessionKey,storeAvailability,data,setData,ui:visibleUI,setUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,refreshCheckoutProducts,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout,loadWards,refreshResource}),
+    [cartReady,accountSessionKey,storeAvailability,data,visibleUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,refreshCheckoutProducts,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout,loadWards,refreshResource]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

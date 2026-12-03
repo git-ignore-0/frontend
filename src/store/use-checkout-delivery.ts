@@ -3,20 +3,22 @@ import {AccountApiError} from "@/account/account-api";
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {getStoreDeliveryDates,getStoreQuote,type StoreQuoteRequest,type StoreCheckoutQuote} from './store-order-service';
 import {vietnamDate,type StoreDeliveryCalendar} from './store-delivery.ts';
+import {STORE_COMMERCE_VERSION} from './store-contract';
 import {sameStoreCheckoutQuote} from './store-order-model';
 
-type Input={buyer:string;session:unknown;locale:'vi'|'en';enabled:boolean;ready:boolean;locked:boolean;request:Omit<StoreQuoteRequest,'delivery_date'>;context:string;run:<T>(work:()=>Promise<T>,onUnauthorized?:()=>void,isCurrent?:()=>boolean)=>Promise<T>};
+type Input={buyer:string;session:unknown;sessionScope:string;locale:'vi'|'en';enabled:boolean;ready:boolean;locked:boolean;request:Omit<StoreQuoteRequest,'delivery_date'>;context:string;run:<T>(work:()=>Promise<T>,onUnauthorized?:()=>void,isCurrent?:()=>boolean)=>Promise<T>};
 export function useCheckoutDelivery(input:Input){
- const {buyer,session,locale,enabled,ready,locked,run}=input;
+ const {buyer,session,sessionScope,locale,enabled,ready,locked,run}=input;
  const [selection,setSelection]=useState({buyer,date:''});
  const date=selection.buyer===buyer?selection.date:'';
  const [rejectedDate,setRejectedDate]=useState<{date:string;session:unknown}|null>(null);
  const [version,setVersion]=useState(0),[calendarVersion,setCalendarVersion]=useState(0);
- const [calendar,setCalendar]=useState<{key:string;identity:string;session:unknown;value:StoreDeliveryCalendar;receivedAt:number}|null>(null);
+ const [calendar,setCalendar]=useState<{identity:string;session:unknown;value:StoreDeliveryCalendar;receivedAt:number}|null>(null);
  const [calendarError,setCalendarError]=useState<{key:string;session:unknown;error:unknown}|null>(null);
  const [result,setResult]=useState<{key:object;presentationKey:string;session:unknown;value:StoreCheckoutQuote}|null>(null);
- const [quoteBuyer,setQuoteBuyer]=useState(buyer);
- if(quoteBuyer!==buyer){setQuoteBuyer(buyer);setResult(null);}
+ const quoteScope=JSON.stringify([buyer,sessionScope]);
+ const [previousScope,setPreviousScope]=useState(quoteScope);
+ if(enabled&&previousScope!==quoteScope){setPreviousScope(quoteScope);setResult(null);}
  const [pending,setPending]=useState<object|null>(null);
  const sequence=useRef(0);
  const [quoteError,setQuoteError]=useState<{key:object;session:unknown;error:unknown}|null>(null);
@@ -27,7 +29,7 @@ export function useCheckoutDelivery(input:Input){
  const calendarFailure=calendarError?.key===calendarKey&&calendarError.session===session?calendarError.error:null;
  const validDate=!!date&&!!currentCalendar?.dates.some(day=>day.date===date)&&!(rejectedDate?.date===date&&rejectedDate.session===session);
  const body=JSON.stringify({...input.request,delivery_date:date});
- const presentationKey=JSON.stringify({buyer,locale,request:input.request,context:input.context});
+ const presentationKey=JSON.stringify({quoteScope,locale,request:input.request,context:input.context});
  const keyText=JSON.stringify({identity,body,context:input.context,version,calendarKey,calendar:currentCalendar,enabled,ready});
  const key=useMemo(()=>({text:keyText,session}),[keyText,session]);
  const currentKey=useRef<typeof key|null>(key);
@@ -36,7 +38,7 @@ export function useCheckoutDelivery(input:Input){
  useEffect(()=>{
   if(!enabled)return;
   let active=true;
-  void run(getStoreDeliveryDates,undefined,()=>active).then(value=>{if(active)setCalendar({key:calendarKey,identity,session,value,receivedAt:performance.now()})}).catch(error=>{if(active)setCalendarError({key:calendarKey,session,error})});
+  void run(getStoreDeliveryDates,undefined,()=>active).then(value=>{if(active)setCalendar({identity,session,value,receivedAt:performance.now()})}).catch(error=>{if(active)setCalendarError({key:calendarKey,session,error})});
   return()=>{active=false};
  },[enabled,calendarKey,identity,session,run]);
  useEffect(()=>{
@@ -60,9 +62,8 @@ export function useCheckoutDelivery(input:Input){
   const current=()=>currentKey.current===key&&sequence.current===id;
   setPending(key);setQuoteError(null);
   try{
-   const value=await run(()=>getStoreQuote(request),undefined,current);
+   const value=await run(()=>getStoreQuote(request,STORE_COMMERCE_VERSION),undefined,current);
    if(!current())return null;
-   if(value.deliveryDate!==date||value.lines.length!==request.lines.length||value.lines.some(line=>!request.lines.some(item=>item.product_id===line.product_id&&item.quantity===line.quantity&&item.use_quota===line.use_quota))||request.coupon_code!==value.coupon?.code||!!request.guest!==!value.shippingAddressUpdatedAt)throw Error('invalid_response');
    if(value.lines.some(line=>line.quantity>line.expected_available_quantity))throw new AccountApiError('store_stock_changed',409,{reason:'stock_changed'});
    setResult(previous=>{
     const accepted=previous&&previous.session===session&&previous.presentationKey===presentationKey&&sameStoreCheckoutQuote(previous.value,value)?previous.value:value;

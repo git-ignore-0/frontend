@@ -1,10 +1,13 @@
 import {isStoreDeliveryDate} from "./store-delivery.ts";
 import type {checkoutPayload} from "./store-quote";
-import {STORE_MAX_LINE_QUANTITY,STORE_MAX_ORDER_LINES} from "./store-limits";
+import {storeQuantityCap,STORE_MAX_ORDER_LINES} from "./store-limits";
 import {isCanonicalVietnamPhone} from "../lib/phone-number.ts";
 
+import {isStoreSaleMode} from "./store-quantity.ts";
+import type {StoreCommerceVersion} from "./store-contract";
+
 export type StoreCheckoutPayload=ReturnType<typeof checkoutPayload>;
-export type StoreCheckoutIntent={owner:string;payload:StoreCheckoutPayload;buyAgain?:{orderId:string;sessionId:string}};
+export type StoreCheckoutIntent={contractVersion?:StoreCommerceVersion;owner:string;payload:StoreCheckoutPayload;buyAgain?:{orderId:string;sessionId:string}};
 type IntentStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">&Partial<Pick<Storage,"length"|"key">>;
 type RecordValue=Record<string,unknown>;
 const intentPrefix="nfv_store_checkout_intent_v1:";
@@ -17,8 +20,12 @@ const integer=(value:unknown,min=0,max=Number.MAX_SAFE_INTEGER):value is number=
 const text=(value:unknown,max:number):value is string=>typeof value==="string"&&!!value.trim()&&value.length<=max;
 const exactKeys=(value:RecordValue,keys:string[])=>Object.keys(value).every(key=>keys.includes(key));
 
+function normalizeCheckoutIntent({owner,payload,contractVersion,buyAgain}:StoreCheckoutIntent):StoreCheckoutIntent{
+ return {owner,payload,...(contractVersion===2?{contractVersion}:{}),...(buyAgain?{buyAgain}:{})};
+}
+
 /** Validate the full strict Backend request contract before replaying any stored request. */
-export function isCheckoutPayload(value:unknown,guest:boolean):value is StoreCheckoutPayload{
+export function isCheckoutPayload(value:unknown,guest:boolean,version:StoreCommerceVersion=1):value is StoreCheckoutPayload{
  if(!record(value)||!exactKeys(value,["delivery_date","idempotency_key","locale","lines","guest","expected_shipping_fee_vnd","expected_total_vnd","shipping_address_updated_at","shipping_address_version","coupon_code","expected_voucher_quote"]))return false;
  if(Object.hasOwn(value,"shipping_address_version")&&(guest||typeof value.shipping_address_version!=="string"||!/^[a-f0-9]{64}$/.test(value.shipping_address_version)))return false;
  const hasVoucher=Object.hasOwn(value,"coupon_code")||Object.hasOwn(value,"expected_voucher_quote");
@@ -28,9 +35,16 @@ export function isCheckoutPayload(value:unknown,guest:boolean):value is StoreChe
  if(!Array.isArray(value.lines)||!value.lines.length||value.lines.length>STORE_MAX_ORDER_LINES)return false;
  const products=new Set<string>();
  for(const line of value.lines){
-  if(!record(line)||!exactKeys(line,["product_id","quantity","use_quota","expected_unit_price_vnd","expected_available_quantity","expected_quota_quantity"]))return false;
-  if(!uuid(line.product_id)||products.has(line.product_id)||!integer(line.quantity,1,STORE_MAX_LINE_QUANTITY)||typeof line.use_quota!=="boolean"||!integer(line.expected_unit_price_vnd,1)||!integer(line.expected_available_quantity)||!integer(line.expected_quota_quantity,0,line.quantity))return false;
-  products.add(line.product_id);
+  if(!record(line)||!exactKeys(line,["product_id","quantity","use_quota","expected_unit_price_vnd","expected_available_quantity","expected_quota_quantity",
+    ...(version===2?["sale_mode"]:[])]))return false;
+  const mode=version===1?"unit":line.sale_mode;
+  if(!isStoreSaleMode(mode)||!uuid(line.product_id)||products.has(line.product_id.toLowerCase())||
+    !integer(line.quantity,1,storeQuantityCap(mode))||typeof line.use_quota!=="boolean"||
+    !integer(line.expected_unit_price_vnd,1)||!integer(line.expected_available_quantity)||
+    !integer(line.expected_quota_quantity,0,line.quantity))return false;
+  if(version===2&&(line.quantity>line.expected_available_quantity||(!line.use_quota&&line.expected_quota_quantity!==0)||
+    (mode==="weight"&&line.use_quota)))return false;
+  products.add(line.product_id.toLowerCase());
  }
  if(guest){
   const address=value.guest;
@@ -48,9 +62,9 @@ export function readCheckoutIntent(storage:IntentStorage,owner:string):StoreChec
   if(raw===null)continue;
   const value:unknown=JSON.parse(raw);
   if(record(value)&&record(value.payload)&&!Object.hasOwn(value.payload,"delivery_date"))throw Error("legacy_checkout_intent");
-  if(!record(value)||value.owner!==storedOwner||!isCheckoutPayload(value.payload,owner==="guest"))throw Error("invalid_checkout_intent");
+  if(!record(value)||value.owner!==storedOwner||(value.contractVersion!==undefined&&value.contractVersion!==1&&value.contractVersion!==2)||!isCheckoutPayload(value.payload,owner==="guest",value.contractVersion))throw Error("invalid_checkout_intent");
   if(value.buyAgain!==undefined&&(owner==="guest"||!record(value.buyAgain)||!uuid(value.buyAgain.orderId)||!uuid(value.buyAgain.sessionId)))throw Error("invalid_checkout_intent");
-  const next:StoreCheckoutIntent={owner,payload:value.payload,...(value.buyAgain?{buyAgain:value.buyAgain as StoreCheckoutIntent["buyAgain"]}:{})};
+  const next=normalizeCheckoutIntent({owner,payload:value.payload,contractVersion:value.contractVersion,buyAgain:value.buyAgain as StoreCheckoutIntent["buyAgain"]});
   // Never pick between different outstanding requests or different payloads sharing one key.
   if(intent&&JSON.stringify(intent)!==JSON.stringify(next))throw Error("conflicting_checkout_intents");
   intent=next;
@@ -90,12 +104,13 @@ export function pendingCheckoutOwner(storage:IntentStorage,currentOwner:string):
 
 export function saveCheckoutIntent(storage:IntentStorage,intent:StoreCheckoutIntent){
  if(intent.buyAgain&&(intent.owner==="guest"||!uuid(intent.buyAgain.orderId)||!uuid(intent.buyAgain.sessionId)))throw Error("invalid_checkout_intent");
- if(!intent.owner||!isCheckoutPayload(intent.payload,intent.owner==="guest"))throw Error("invalid_checkout_intent");
+ if(!intent.owner||!isCheckoutPayload(intent.payload,intent.owner==="guest",intent.contractVersion))throw Error("invalid_checkout_intent");
  const pending=pendingCheckoutOwner(storage,intent.owner);
  if(pending!==null&&pending!==intent.owner)throw Error("conflicting_checkout_intents");
  const existing=readCheckoutIntent(storage,intent.owner);
- if(existing&&JSON.stringify(existing)!==JSON.stringify(intent))throw Error("conflicting_checkout_intents");
- storage.setItem(storageKey(intent.owner),JSON.stringify(intent));
+ const serialized=JSON.stringify(normalizeCheckoutIntent(intent));
+ if(existing&&JSON.stringify(existing)!==serialized)throw Error("conflicting_checkout_intents");
+ storage.setItem(storageKey(intent.owner),serialized);
  storage.setItem(pendingOwnerKey,intent.owner);
 }
 
@@ -108,8 +123,8 @@ const checkoutCouponErrors=["coupon_invalid","coupon_invalid_value","coupon_scop
 
 /** Only service errors raised after the Backend's idempotency lookup prove rejection. */
 export function checkoutDefinitelyRejected(error:{status?:number;code?:string}):boolean{
- const conflicts=["store_requote_required","store_stock_changed","store_quota_changed","store_membership_frozen"];
- const rejected=["store_duplicate_product","store_product_changed","store_quota_unavailable","store_shipping_address_invalid","store_shipping_address_required","store_guest_address_required","store_shipping_area_unsupported","store_phone_invalid","store_delivery_date_invalid"];
+ const conflicts=["store_requote_required","store_stock_changed","store_quota_changed","store_membership_frozen","commerce_weight_disabled"];
+ const rejected=["store_duplicate_product","store_product_changed","store_quota_unavailable","store_shipping_address_invalid","store_shipping_address_required","store_guest_address_required","store_quantity_invalid","store_order_amount_out_of_range","store_shipping_area_unsupported","store_phone_invalid","store_delivery_date_invalid"];
  return error.status===409&&conflicts.includes(error.code??"")||error.status===400&&(rejected.includes(error.code??"")||checkoutCouponErrors.includes(error.code??""))||error.status===503&&error.code==="store_payment_unavailable";
 }
 
@@ -118,6 +133,7 @@ export function checkoutRequoteReason(error:{status?:number;code?:string;context
  const reasons:Record<string,string>={
   store_delivery_date_invalid:"delivery_date_invalid",
   store_product_changed:"product_changed",
+  store_quantity_invalid:"stock_changed",
   store_quota_unavailable:"quota_changed",
   store_shipping_area_unsupported:"shipping_area_unsupported",
   store_shipping_address_invalid:"shipping_address_changed",

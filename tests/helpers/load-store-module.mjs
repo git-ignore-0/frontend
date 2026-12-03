@@ -1,0 +1,37 @@
+import {readFileSync} from "node:fs";
+import {createRequire} from "node:module";
+import vm from "node:vm";
+
+const ts=createRequire(import.meta.url)("typescript");
+const src=new URL("../../src/",import.meta.url);
+const modules=new Map();
+
+export function loadStoreModule(url){
+ const file=new URL(url.href.endsWith(".ts")?url.href:`${url.href}.ts`);
+ if(modules.has(file.href))return modules.get(file.href);
+ const exports={};modules.set(file.href,exports);
+ const {outputText}=ts.transpileModule(readFileSync(file,"utf8"),{
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
+ });
+ vm.runInNewContext(outputText,{exports,URL,Intl,require(name){
+  if(name==="@/config/site-brand")return {SITE_ORIGIN:"https://naturalfarmingvietnam.com"};
+  return loadStoreModule(name.startsWith("@/")?new URL(name.slice(2),src):new URL(name,file));
+ }});
+ return exports;
+}
+
+export function loadStoreDependency(name){
+ const match=/^(?:@\/store\/|\.\.?\/(?:store\/)?)(store-contract|store-quantity|store-limits|store-format|cart-checkout)(?:\.ts)?$/.exec(name);
+ if(match)return loadStoreModule(new URL(`store/${match[1]}.ts`,src));
+ if(name==="../lib/format")return loadStoreModule(new URL("lib/format.ts",src));
+ return undefined;
+}
+
+export function unitCartLine(quantity){
+ return {saleMode:"unit",quantity};
+}
+
+export function unitProductV2(product){
+ return {sale_mode:"unit",min_order_quantity:1,price_basis_quantity:1,
+  max_order_quantity:Math.min(999,product.available_quantity),...product};
+}

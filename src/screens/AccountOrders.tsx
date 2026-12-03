@@ -1,4 +1,6 @@
 "use client";
+import {STORE_COPY} from "@/data/store-copy";
+import {isStoreContractUpgrade,STORE_CONTRACT_UPGRADE_REQUIRED} from "@/store/store-contract";
 import {deliveryDateLabel} from "@/store/store-delivery";
 import {useEffect,useRef,useState} from "react";
 import {Button,DataState,FormInput,Tabs,Status,Photo} from "@/components/UI";
@@ -10,10 +12,9 @@ import {useStoreSession} from "@/store/use-store-session";
 import {currentLookupStoreOrder,getStoreOrders,lookupStoreOrder} from "@/store/store-order-service";
 import type {StoreOrder,StoreOrderStatus} from "@/store/store-order-model";
 import {StoreOrderDetail} from "@/screens/store/StoreOrderDetail";
-import {HISTORICAL_ORDER_DATES,storeOrderStatusLabel,storeOrderStatusSummary} from "@/store/store-order-presentation";
+import {storeOrderLineLabel,HISTORICAL_ORDER_DATES,storeOrderStatusLabel,storeOrderStatusSummary} from "@/store/store-order-presentation";
 import {formatDate} from "@/lib/date-format";
 import {money} from "@/lib/format";
-import {formatUnitSize} from "@/store/store-format";
 import {normalizeEditablePhone,type EditablePhone} from "@/lib/phone-number";
 import {PhoneInput} from "@/components/PhoneInput";
 import {readOrdersView,saveOrdersView} from "@/account/orders-view-state";
@@ -62,7 +63,7 @@ export function OrdersView({active=true}:{active?:boolean}={}){
    restorePages.current=1;
    cache.current.set(cacheKey(status),{items:next,total:result.meta.total,page:lastPage,receivedAt:Date.now()});
    setItems(next);setTotal(result.meta.total);setPage(lastPage);setResultOwner(owner);setState("ready");setRefreshError(false);
-  }catch(error){if(current===seq.current){if(isPublicAccessDenied(error))retire();else{setResultOwner(owner);setState(page===1?"error":"more_error")}}}
+  }catch(error){if(current===seq.current){if(isPublicAccessDenied(error))retire();else{setResultOwner(owner);setState(isStoreContractUpgrade(error)?"upgrade":page===1?"error":"more_error")}}}
   finally{if(request.current===current)request.current=null}
  };
  const refresh=async()=>{
@@ -83,7 +84,7 @@ export function OrdersView({active=true}:{active?:boolean}={}){
    // A refreshed status can invalidate every filter projection. Publish loaded pages together.
    cache.current.clear();cache.current.set(cacheKey(status),{items:next,total:first.meta.total,page:lastPage,receivedAt:Date.now()});
    setItems(next);setTotal(first.meta.total);setPage(lastPage);setResultOwner(owner);setState("ready");setRefreshError(false);
-  }catch(error){if(current===seq.current){if(isPublicAccessDenied(error))retire();else setRefreshError(true)}}
+  }catch(error){if(current===seq.current){if(isPublicAccessDenied(error))retire();else if(isStoreContractUpgrade(error))setState("upgrade");else setRefreshError(true)}}
   finally{if(request.current===current)request.current=null}
  };
  const selectStatus=(next:StoreOrderStatus|undefined)=>{if(next===status)return;restorePages.current=1;seq.current+=1;request.current=null;const saved=cachedFor(next);if(saved)cache.current.set(cacheKey(next),saved);setStatus(next);setPage(saved?.page??1);setItems(saved?.items??[]);setTotal(saved?.total??0);setResultOwner(owner);setState(saved?"ready":"loading");setRefreshError(false)};
@@ -120,7 +121,7 @@ export function OrdersView({active=true}:{active?:boolean}={}){
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[active,owner,page,status,ui.accountHubOpen]);
  const viewState=resultOwner===owner&&auth.status==="authenticated"?state:"loading";
- return <StoreSection title={copy.title} className="store-commerce store-orders"><Tabs label={copy.title} value={status??"all"} items={[{value:"all",label:copy.all},...STATUSES.map(value=>({value,label:storeOrderStatusLabel({status:value,workflowVersion:2},ui.locale)}))]} onChange={value=>selectStatus(value==="all"?undefined:value as StoreOrderStatus)}/>{refreshError&&<DataState compact kind="error" title={copy.stale} action={{label:copy.retry,onClick:()=>void refresh()}}/>}{viewState==="loading"?<DataState kind="loading" title={copy.loading}/>:viewState==="error"?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>{setState("loading");void load()}}}/>:items.length?<><div className="store-order-list">{items.map(order=><article className="store-order-card" key={order.id} aria-labelledby={`store-order-${order.id}`}>
+ return <StoreSection title={copy.title} className="store-commerce store-orders"><Tabs label={copy.title} value={status??"all"} items={[{value:"all",label:copy.all},...STATUSES.map(value=>({value,label:storeOrderStatusLabel({status:value,workflowVersion:2},ui.locale)}))]} onChange={value=>selectStatus(value==="all"?undefined:value as StoreOrderStatus)}/>{refreshError&&<DataState compact kind="error" title={copy.stale} action={{label:copy.retry,onClick:()=>void refresh()}}/>}{viewState==="loading"?<DataState kind="loading" title={copy.loading}/>:viewState==="upgrade"?<DataState kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:viewState==="error"?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>{setState("loading");void load()}}}/>:items.length?<><div className="store-order-list">{items.map(order=><article className="store-order-card" key={order.id} aria-labelledby={`store-order-${order.id}`}>
  <a className="store-order-card-link" href={`/store/orders/${order.id}/${ui.locale}`} aria-label={`${copy.view} ${order.referenceCode}`} onClick={event=>{if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();navigate("order-detail",{productId:order.id,tab:"orders"})}}>
  <div className="store-order-top">
   <div className="store-order-identity">
@@ -130,7 +131,7 @@ export function OrdersView({active=true}:{active?:boolean}={}){
   </div>
   <Status status={order.status==="payment_pending"||order.status==="pending_review"||order.status==="payment_review"?"pending":order.status==="cancelled"?"cancelled":"confirmed"} label={storeOrderStatusSummary(order,ui.locale)}/>
  </div>
- <div className="store-order-body"><ul className="store-order-preview" aria-label={ui.locale==="vi"?"Sản phẩm trong đơn":"Order products"}>{order.lines.map(line=><li key={line.id}><span className="store-product-image"><Photo src={line.imageUrl??undefined} alt={line.name} locale={ui.locale}/></span><div><strong>{line.name}</strong><span>{line.quantity} × {formatUnitSize(line.unitSize)} {line.unitLabel}</span></div></li>)}</ul></div>
+ <div className="store-order-body"><ul className="store-order-preview" aria-label={ui.locale==="vi"?"Sản phẩm trong đơn":"Order products"}>{order.lines.map(line=><li key={line.id}><span className="store-product-image"><Photo src={line.imageUrl??undefined} alt={line.name} locale={ui.locale}/></span><div><strong>{line.name}</strong><span>{storeOrderLineLabel(line,ui.locale)}</span></div></li>)}</ul></div>
  <div className="store-order-footer">
   <div className="store-order-total-group"><span>{copy.total}</span><strong className="price store-order-total">{money(order.totalVnd)}</strong></div>
  </div>
@@ -143,12 +144,12 @@ export function GuestOrderLookup(){
  const [reference,setReference]=useState(""),[phone,setPhone]=useState<EditablePhone>({value:"",entry:"ready"}),[order,setOrder]=useState<StoreOrder|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const normalizedPhone=normalizeEditablePhone(phone,"historical-lookup");
  const sequence=useRef(0),submitting=useRef(false);
- useEffect(()=>{const request=++sequence.current;currentLookupStoreOrder().then(value=>{if(request===sequence.current)setOrder(value)}).catch(()=>{});return()=>{sequence.current+=1}},[]);
+ useEffect(()=>{const request=++sequence.current;currentLookupStoreOrder().then(value=>{if(request===sequence.current)setOrder(value)}).catch(reason=>{if(request===sequence.current&&isStoreContractUpgrade(reason))setError(STORE_CONTRACT_UPGRADE_REQUIRED)});return()=>{sequence.current+=1}},[]);
  const submit=async(event:React.FormEvent)=>{
   event.preventDefault();if(!reference.trim()||!normalizedPhone||submitting.current)return;
   const request=++sequence.current;submitting.current=true;setBusy(true);setError("");
   try{const value=await lookupStoreOrder(reference.trim().toUpperCase(),normalizedPhone);if(request===sequence.current)setOrder(value)}
-  catch(reason){if(request===sequence.current){setOrder(null);setError(reason instanceof AccountApiError&&reason.status===429?copy.limited:reason instanceof AccountApiError&&reason.status===404?copy.notFound:copy.failed)}}
+  catch(reason){if(request===sequence.current){setOrder(null);setError(isStoreContractUpgrade(reason)?STORE_CONTRACT_UPGRADE_REQUIRED:reason instanceof AccountApiError&&reason.status===429?copy.limited:reason instanceof AccountApiError&&reason.status===404?copy.notFound:copy.failed)}}
   finally{if(request===sequence.current){submitting.current=false;setBusy(false)}}
  };
  if(order)return <section className="account-guest-order-result"><Button variant="outline" onClick={()=>{sequence.current+=1;setOrder(null)}}>{copy.lookup}</Button><StoreOrderDetail key={order.id} id={order.id} locale={ui.locale} initialOrder={order} onLoaded={setOrder} onRetired={()=>{setOrder(null);setError(copy.session);}} loadOrder={async id=>{const current=await currentLookupStoreOrder();if(current.id!==id)throw new AccountApiError("lookup_session_changed",404);return current}} readOnly/></section>;
@@ -159,6 +160,6 @@ export function GuestOrderLookup(){
    <div><label className="label" htmlFor="guestOrderPhone">{copy.phone}</label><PhoneInput id="guestOrderPhone" locale={ui.locale} mode="historical-lookup" state={phone} onChange={setPhone} disabled={busy} required/></div>
    <div className="wide"><Button type="submit" loading={busy} disabled={busy||!reference.trim()||!normalizedPhone}>{copy.find}</Button></div>
   </form>
-  {error&&<p className="help-error" role="alert">{error}</p>}
+  {error===STORE_CONTRACT_UPGRADE_REQUIRED?<DataState compact kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:error&&<p className="help-error" role="alert">{error}</p>}
  </StoreSection>;
 }

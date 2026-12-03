@@ -1,10 +1,11 @@
+import {loadStoreDependency} from "./helpers/load-store-module.mjs";
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import vm from 'node:vm';
 import test from 'node:test';
 const require=createRequire(import.meta.url),ts=require('typescript');
-function load(file){const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Date,Intl,require:name=>name==='./store-delivery.ts'?load('src/store/store-delivery.ts'):name.includes('csa-units')?load('src/lib/csa-units.ts'):name.includes('csa-rounds-model')?{}:{}});return exports;}
+function load(file){const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Date,Intl,require:name=>name==='./store-delivery.ts'?load('src/store/store-delivery.ts'):name.includes('csa-units')?load('src/lib/csa-units.ts'):loadStoreDependency(name)??{}});return exports;}
 const plain=v=>JSON.parse(JSON.stringify(v));
 const days=['2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03','2027-01-04','2027-01-05'];
 const calendar=()=>({server_time:'2026-12-28T17:00:00Z',dates:days.map((delivery_date,i)=>({delivery_date,free_shipping:i===3}))});

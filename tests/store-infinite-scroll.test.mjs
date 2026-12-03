@@ -1,3 +1,4 @@
+import {loadStoreDependency} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -6,18 +7,56 @@ import test from "node:test";
 
 const ts=createRequire(import.meta.url)("typescript");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function harness(){
- const slots=[],pending=[],calls=[];let cursor=0,effects=[],dirty=false,value,params=new URLSearchParams();
+function harness(href="/store/vi"){
+ const slots=[],pending=[],calls=[],historyWrites=[];
+ let location=new URL(href,"https://nfv.test"),params=location.searchParams;
+ let cursor=0,effects=[],dirty=false,value;
  const state=initial=>{const i=cursor++;if(!(i in slots))slots[i]={value:initial};return [slots[i].value,next=>{slots[i].value=typeof next==="function"?next(slots[i].value):next;dirty=true;}];};
  const memo=(fn,deps)=>{const i=cursor++,before=slots[i];if(!before||deps.some((v,j)=>v!==before.deps[j]))slots[i]={deps,value:fn()};return slots[i].value;};
  const react={useState:state,useRef:initial=>state({current:initial})[0],useMemo:memo,useCallback:(fn,deps)=>memo(()=>fn,deps),useEffect:(fn,deps)=>{const i=cursor++,before=slots[i];if(!before||deps.some((v,j)=>v!==before.deps[j]))effects.push(()=>{before?.cleanup?.();slots[i]={deps,cleanup:fn()};});}};
- const router={replace(){},push(){}};
- function load(path){const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(path,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URLSearchParams,AbortController,fetch:(url,init)=>{calls.push({url,init});if(url.includes("categories"))return Promise.resolve({ok:true,json:async()=>[]});return new Promise(resolve=>pending.push(resolve));},require:id=>id==="react"?react:id==="next/navigation"?{useRouter:()=>router,usePathname:()=>"/store/vi",useSearchParams:()=>params}:id==="./store-model"?{parseStoreCategories:v=>v,parseStorePage:v=>v}:id==="./store-request"?load("src/store/store-request.ts"):{} });return exports;}
+ const move=url=>{location=new URL(url,location);params=location.searchParams;};
+ const writeHistory=(method)=>(_state,_title,url)=>{move(url);historyWrites.push({method,url:location.pathname+location.search+location.hash});};
+ const window={get location(){return location;},history:{pushState:writeHistory("push"),replaceState:writeHistory("replace")}};
+ const router={replace:()=>assert.fail("Catalog filters should update history without navigation"),push:()=>assert.fail("Catalog filters should update history without navigation")};
+ function load(path){const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(path,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URL,URLSearchParams,AbortController,queueMicrotask,window,fetch:(url,init)=>{calls.push({url,init});if(url.includes("categories"))return Promise.resolve({ok:true,json:async()=>[]});return new Promise(resolve=>pending.push(resolve));},require:id=>id==="react"?react:id==="next/navigation"?{useRouter:()=>router,usePathname:()=>location.pathname,useSearchParams:()=>params}:id==="./store-model"?{parseStoreCategories:v=>v,parseStorePage:v=>v}:id==="./store-request"?load("src/store/store-request.ts"):loadStoreDependency(id)??{} });return exports;}
  const hook=load("src/store/useStoreCatalog.ts").useStoreCatalog;
  function render(){let turns=0;do{dirty=false;cursor=0;value=hook("vi");const queue=effects;effects=[];queue.forEach(fn=>fn());if(++turns>20)throw Error("loop");}while(dirty);}
  render();
- return {render,calls,pending,get value(){return value;},query(text){params=new URLSearchParams(text);render();},async respond(page,ids,total){pending.shift()({ok:true,json:async()=>({data:ids.map(id=>({id})),meta:{page,page_size:24,total}})});await tick();render();},dispose(){slots.forEach(slot=>slot?.cleanup?.());}};
+ return {render,calls,pending,historyWrites,get value(){return value;},query(text){move(location.pathname+(text?"?"+text:"")+location.hash);render();},async respond(page,ids,total){pending.shift()({ok:true,json:async()=>({data:ids.map(id=>({id})),meta:{page,page_size:24,total}})});await tick();render();},dispose(){slots.forEach(slot=>slot?.cleanup?.());}};
 }
+
+test("category selection updates the same page and only requests new product results",async()=>{
+ const h=harness("/store/vi?search=rau#catalog"),id="e55e4778-0528-4594-a4bf-cab97007c50f";
+ await h.respond(1,["initial"],1);
+ const count=h.calls.length;
+ h.value.setQuery({categoryId:id,page:1});
+ h.render();
+ assert.deepEqual(h.historyWrites,[{method:"push",url:`/store/vi?search=rau&category_id=${id}#catalog`}]);
+ assert.equal(h.calls.length,count+1);
+ const request=new URL(h.calls.at(-1).url,"https://nfv.test");
+ assert.equal(request.pathname,"/api/store/products");
+ assert.equal(request.searchParams.get("category_id"),id);
+ assert.equal(request.searchParams.get("page"),"1");
+ h.value.setQuery({categoryId:id,page:1});
+ h.render();
+ assert.equal(h.historyWrites.length,1);
+ assert.equal(h.calls.length,count+1);
+ await h.respond(1,["filtered"],1);
+ h.query("search=rau");
+ assert.equal(h.value.query.categoryId,undefined);
+ await h.respond(1,["restored"],1);
+ h.dispose();
+});
+
+test("catalog URL cleanup replaces the current entry without navigation",async()=>{
+ const h=harness("/store/en?search=red%20rice&page=4&extra=1#catalog");
+ const count=h.calls.length;
+ await tick();
+ h.render();
+ assert.deepEqual(h.historyWrites,[{method:"replace",url:"/store/en?search=red+rice#catalog"}]);
+ assert.equal(h.calls.length,count);
+ h.dispose();
+});
 
 test("Store loads batches of 24, appends once, deduplicates and stops at the last page",async()=>{
  const h=harness();assert.match(h.calls[1].url,/page=1&page_size=24/);

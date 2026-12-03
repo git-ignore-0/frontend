@@ -1,3 +1,4 @@
+import {loadStoreDependency,unitCartLine,unitProductV2} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -34,7 +35,7 @@ const product={id:PRODUCT_ID,slug:"rau",name:"Rau",unit_size:"1.000",unit_label:
 const detailResponse=(value=product)=>({ok:true,status:200,json:async()=>({data:{
  sku:"RAU",alternate_name:null,short_description:"",description:"",
  category:{id:OTHER_PRODUCT_ID,slug:"rau",name:"Rau"},primary_image:null,suppliers:[],
- requested_locale:"vi",content_locale:"vi",available_locales:["vi"],is_fallback:false,...value,
+ requested_locale:"vi",content_locale:"vi",available_locales:["vi"],is_fallback:false,...unitProductV2(value),
 }})});
 const order=(id="A",overrides={})=>({id,referenceCode:id,workflowVersion:1,refundStatus:null,status:"pending_review",paymentStatus:"not_required",locale:"vi",lines:[],shippingAddress:{provinceCode:"66",wardCode:"1",recipientName:"Khách thử",phoneNumber:"0901234567",address:"12 Đường thử"},subtotalVnd:0,shippingFeeVnd:0,totalVnd:0,payment:null,expiresAt:null,serverTime:"2026-11-01T00:00:00Z",createdAt:"2026-11-01T00:00:00Z",...overrides});
 
@@ -85,7 +86,8 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/components/UI")return Object.fromEntries(uiNames.map(k=>[k,k]));
   if(name==="@/components/account/ListPaginationFooter")return load("src/components/account/ListPaginationFooter.tsx");
   if(name==="@/components/store/StorePrimitives")return {...load("src/components/store/StorePrimitives.tsx"),...primitives};
-  if(name==="@/components/overlays/OverlayPrimitives")return {ResponsiveDialog:"ResponsiveDialog"};
+  if(name==="@/components/overlays/OverlayPrimitives")return {ResponsiveDialog:"ResponsiveDialog",SideDrawer:"SideDrawer"};
+  if(name==="@/components/store/StoreWeightInput")return {StoreWeightInput:"StoreWeightInput"};
   if(name==="@/components/BankTransferPanel")return {BankTransferPanel:"BankTransferPanel",PaymentQr:"PaymentQr"};
   if(name==="@/store/use-store-session")return load("src/store/use-store-session.ts");
   if(name==="@/auth/site-auth")return load("src/auth/site-auth.ts");
@@ -95,7 +97,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name.endsWith("/csa-units.ts"))return load("src/lib/csa-units.ts");
   if(name==="@/store/store-quote")return load("src/store/store-quote.ts");
   if(name==="@/store/store-order-presentation")return load("src/store/store-order-presentation.ts");
-  if(name==="@/store/store-format")return {formatUnitSize:Number};
+  if(name==="@/store/store-format")return loadStoreDependency(name);
   if(name==="@/store/cart-product-refresh")return load("src/store/cart-product-refresh.ts");
   if(name==="@/store/store-model"||name==="./store-model")return load("src/store/store-model.ts");
   if(name==="@/account/shipping-service")return {getSupportedShippingAreas:services.getSupportedShippingAreas??(async()=>[{code:"66",wards:[{code:"1"}]}])};
@@ -106,14 +108,14 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/hooks/useSiteSettings")return {useSiteSettings:()=>null};
   if(name==="@/lib/contact-settings")return {contactPresentation:()=>({})};
   if(name==="@/lib/format")return {money:String};
-  return {};
+  return loadStoreDependency(name)??{};
  }});if(file==="src/auth/public-session-context.ts")pageSessionModule=exports;return exports};
  const exports=load(path,path.endsWith("AccountOrders.tsx")?{"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail",STORE_STATUS:Object.fromEntries(["payment_pending","pending_review","pending_delivery","delivered","cancelled"].map(s=>[s,{vi:s}])),PAYMENT_STATUS:{not_required:{vi:"Không cần thanh toán"}}}}:{});
  let component,props;
  const render=(name=component,next=props)=>{component=name;props=next;cursor=0;return tree=exports[name](next)};
  const flush=()=>{const pending=effects;effects=[];for(const {i,fn}of pending){cleanups[i]?.();cleanups[i]=fn()}};
  const dispatch=(name,event)=>{for(const fn of [...(listeners.get(name)??[])])fn(event)};
- return {auth,context,render,flush,document,HTMLElement,dispatch,get sessionContext(){return load("src/auth/public-session-context.ts")},pageShow:(persisted=true)=>dispatch("pageshow",{persisted}),setHref:href=>{const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;},get href(){return location.pathname+location.search},fireDueTimers:()=>{for(const [id,timer] of [...timers])if(timer.once&&timer.createdAt+timer.delay<=clock.now()){timers.delete(id);timer.fn()}},fireInterval:delay=>{for(const timer of [...timers.values()])if(timer.delay===delay){if(timer.once)timers.delete([...timers].find(([,v])=>v===timer)?.[0]);timer.fn()}},focus:()=>{for(const fn of [...(listeners.get("focus")??[])])fn()},async settle(){for(let i=0;i<8;i++){flush();await tick();render()}},get tree(){return tree},dispose(){cleanups.forEach(fn=>fn?.())}};
+ return {auth,context,render,flush,document,HTMLElement,dispatch,get sessionContext(){return load("src/auth/public-session-context.ts")},get productVerification(){return load("src/store/cart-product-refresh.ts")},pageShow:(persisted=true)=>dispatch("pageshow",{persisted}),setHref:href=>{const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;},get href(){return location.pathname+location.search},fireDueTimers:()=>{for(const [id,timer] of [...timers])if(timer.once&&timer.createdAt+timer.delay<=clock.now()){timers.delete(id);timer.fn()}},fireInterval:delay=>{for(const timer of [...timers.values()])if(timer.delay===delay){if(timer.once)timers.delete([...timers].find(([,v])=>v===timer)?.[0]);timer.fn()}},focus:()=>{for(const fn of [...(listeners.get("focus")??[])])fn()},async settle(){for(let i=0;i<8;i++){flush();await tick();render()}},get tree(){return tree},dispose(){cleanups.forEach(fn=>fn?.())}};
 }
 
 test("changing authenticated owner hides old orders immediately and loads the new owner's list",async()=>{
@@ -179,21 +181,45 @@ test("guest lookup locks both inputs until failure and retries with the new refe
 });
 
 function checkout(options={}){
- const context={data:{authenticated:false,storeProducts:{[PRODUCT_ID]:{...product}}},ui:{locale:"vi",cart:{[PRODUCT_ID]:1},applyCSA:{},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{}},storeAvailability:{},cartHydrated:true,accountSessionKey:"guest",refreshResource:async()=>{},retryCartProduct(){},acknowledgeCartProduct(){},updateCart(){},...options.context};
- context.markCartProductsUnavailable=ids=>{for(const id of ids)if(context.ui.cart[id])context.ui.cartProductState[id]="unavailable"};context.patch=update=>Object.assign(context.ui,update);context.setUI=update=>Object.assign(context.ui,typeof update==="function"?update(context.ui):update);context.cacheStoreProducts=ps=>ps.forEach(p=>context.data.storeProducts[p.id]=p);
+ const context={data:{authenticated:false,storeProducts:{[PRODUCT_ID]:{...product}}},ui:{locale:"vi",cart:{[PRODUCT_ID]:unitCartLine(1)},applyCSA:{},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{}},storeAvailability:{},cartHydrated:true,accountSessionKey:"guest",refreshResource:async()=>{},retryCartProduct(){},acknowledgeCartProduct(){},updateCart(){},...options.context};
+ context.markCartProductsUnavailable=ids=>{for(const id of ids)if(context.ui.cart[id])context.ui.cartProductState[id]="unavailable"};
+ context.patch=update=>Object.assign(context.ui,update);context.setUI=update=>Object.assign(context.ui,typeof update==="function"?update(context.ui):update);
  let buyAgainProducts=[],serverFee=30000;
  const defaultQuote=async input=>{
   if(input.coupon_code&&options.services?.previewStoreVoucher)return {...await options.services.previewStoreVoucher(input),deliveryDate:input.delivery_date,shippingDiscountReason:null};
   const lines=input.lines.map(line=>{
    const p=buyAgainProducts.find(p=>p?.id===line.product_id)??context.data.storeProducts[line.product_id]??product;
    const quotaQuantity=line.use_quota&&p.csa_quota_group?Math.min(line.quantity,2):0;
-   return {product_id:line.product_id,quantity:line.quantity,use_quota:line.use_quota,expected_unit_price_vnd:p.retail_price_vnd,expected_available_quantity:p.available_quantity,expected_quota_quantity:quotaQuantity};
+   const sale_mode=line.sale_mode??"unit",price_basis_quantity=sale_mode==="weight"?1000:1;
+   const cash_subtotal_vnd=Math.round((line.quantity-quotaQuantity)*p.retail_price_vnd/price_basis_quantity);
+   return {product_id:line.product_id,quantity:line.quantity,use_quota:line.use_quota,expected_unit_price_vnd:p.retail_price_vnd,
+    expected_available_quantity:p.available_quantity,expected_quota_quantity:quotaQuantity,sale_mode,price_basis_quantity,cash_subtotal_vnd};
   });
-  const subtotal=lines.reduce((sum,line)=>sum+(line.quantity-line.expected_quota_quantity)*line.expected_unit_price_vnd,0);
+  const subtotal=lines.reduce((sum,line)=>sum+line.cash_subtotal_vnd,0);
   const fee=serverFee;
   return {deliveryDate:input.delivery_date,shippingDiscountReason:null,subtotalVnd:subtotal,eligibleSubtotalVnd:subtotal,discountAmountVnd:0,shippingFeeVnd:fee,totalVnd:subtotal+fee,coupon:null,voucherQuote:null,shippingAddressUpdatedAt:input.guest?null:context.data.shippingAddress?.updatedAt,shippingAddressVersion:input.guest?undefined:context.data.shippingAddress?.shippingAddressVersion,lines};
  };
- const r=runtime("src/screens/Checkout.tsx",{...options,context,services:{getStoreDeliveryDates:async()=>({serverTime:"2026-11-01T00:00:00Z",dates:Array.from({length:8},(_,i)=>({date:`2026-11-0${i+1}`,freeShipping:false}))}),getStoreQuote:defaultQuote,getShippingQuote:async()=>({supported:true,shippingFeeVnd:30000}),getStoreQuota:async()=>({active:false,products:[]}),...options.services,getShippingQuote:async(...args)=>{const result=await (options.services?.getShippingQuote??(async()=>({supported:true,shippingFeeVnd:30000})))(...args);serverFee=result.shippingFeeVnd;return result},...(options.services?.prepareBuyAgain?{prepareBuyAgain:async(...args)=>{const rows=await options.services.prepareBuyAgain(...args);buyAgainProducts=rows.map(row=>row.product);return rows}}:{})}});
+ const r=runtime("src/screens/Checkout.tsx",{...options,context,services:{getStoreDeliveryDates:async()=>({serverTime:"2026-11-01T00:00:00Z",dates:Array.from({length:8},(_,i)=>({date:`2026-11-0${i+1}`,freeShipping:false}))}),getStoreQuote:defaultQuote,getShippingQuote:async()=>({supported:true,shippingFeeVnd:30000}),getStoreQuota:async()=>({active:false,products:[]}),...options.services,getStoreQuote:async(input,version)=>{
+  const quote=await (options.services?.getStoreQuote??defaultQuote)(input,version);
+  return {...quote,lines:quote.lines.map(line=>({
+   sale_mode:"unit",price_basis_quantity:1,...line,
+   cash_subtotal_vnd:Math.round((line.quantity-line.expected_quota_quantity)*line.expected_unit_price_vnd/(line.price_basis_quantity??1)),
+  }))};
+ },getShippingQuote:async(...args)=>{const result=await (options.services?.getShippingQuote??(async()=>({supported:true,shippingFeeVnd:30000})))(...args);serverFee=result.shippingFeeVnd;return result},...(options.services?.prepareBuyAgain?{prepareBuyAgain:async(...args)=>{const rows=await options.services.prepareBuyAgain(...args);buyAgainProducts=rows.map(row=>row.product);return rows}}:{})}});
+ const {verifyCartProduct}=r.productVerification;
+ context.refreshCheckoutProducts=async(ids,isCurrent)=>{
+  await Promise.all(ids.map(async id=>{
+   const cached=context.data.storeProducts[id];
+   if(!cached||!isCurrent())return;
+   const result=await verifyCartProduct({id,cached,locale:context.ui.locale},{isCurrent,version:2});
+   if(!result||!isCurrent())return;
+   if(result==="error")throw Error("refresh_failed");
+   if(result==="unavailable"){context.markCartProductsUnavailable([id]);return;}
+   context.data.storeProducts[id]=result;
+   context.storeAvailability[id]=result.available_quantity;
+   if(context.ui.cart[id])context.ui.cartProductState[id]="ready";
+  }));
+ };
  const settle=r.settle;
  r.settle=async()=>{await settle();if(options.autoSelect!==false){const radio=nodes(r.tree).find(n=>n.type==="input"&&n.props.name==="store-delivery-date");if(radio&&!nodes(r.tree).some(n=>n.type==="input"&&n.props.name==="store-delivery-date"&&n.props.checked)){radio.props.onChange();r.render();await settle();}}};
  return r;
@@ -234,10 +260,10 @@ test("checkout requotes changed stock and requires explicit confirmation before 
   },storeOrderHref:()=>"/done"},
  });
  try{
-  r.context.ui.cart[PRODUCT_ID]=2;
+  r.context.ui.cart[PRODUCT_ID]=unitCartLine(2);
   r.render("Checkout");await r.settle();
   await confirm(r).props.onClick();await r.settle();
-  assert.equal(r.context.ui.cart[PRODUCT_ID],2);
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,2);
   assert.equal(r.context.data.storeProducts[PRODUCT_ID].available_quantity,4);
   assert.match(text(r.tree),/Tồn kho vừa thay đổi/);
   assert.equal(confirm(r).props.disabled,true);
@@ -264,10 +290,10 @@ test("a stock rejection from the quote blocks creation and keeps the requested q
   services:{getStoreQuote:async()=>{quotes++;throw failure},createStoreCheckout:async()=>{submits++;return order()}},
  });
  try{
-  r.context.ui.cart[PRODUCT_ID]=2;
+  r.context.ui.cart[PRODUCT_ID]=unitCartLine(2);
   r.render("Checkout");await r.settle();
   await confirm(r).props.onClick();await r.settle();
-  assert.equal(r.context.ui.cart[PRODUCT_ID],2);
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,2);
   assert.equal(r.context.data.storeProducts[PRODUCT_ID].available_quantity,1);
   assert.equal(confirm(r).props.disabled,true);
   const accept=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới"));
@@ -287,10 +313,10 @@ test("a discontinued basket item discovered during quote can be removed before a
   services:{getStoreQuote:async()=>{quotes++;throw failure},createStoreCheckout:async()=>{submits++;return order()}},
  });
  try{
-  r.context.updateCart=(id,delta)=>{if(r.context.ui.cart[id]+delta===0)delete r.context.ui.cart[id]};
+  r.context.updateCart=(id,delta)=>{if(r.context.ui.cart[id].quantity+delta===0)delete r.context.ui.cart[id]};
   r.render("Checkout");await r.settle();
   await confirm(r).props.onClick();await r.settle();
-  assert.equal(r.context.ui.cart[PRODUCT_ID],1);
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,1);
   assert.equal(r.context.ui.cartProductState[PRODUCT_ID],"unavailable");
   const unavailable=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Sản phẩm không còn bán");
   assert.equal(confirm(r).props.disabled,true);
@@ -412,9 +438,9 @@ test("checkout keeps a known discontinued item removable when another product re
   },
  });
  r.context.data.storeProducts[other.id]=other;
- r.context.ui.cart[other.id]=1;
+ r.context.ui.cart[other.id]=unitCartLine(1);
  r.context.ui.cartProductState[other.id]="ready";
- r.context.updateCart=(id,delta)=>{if(r.context.ui.cart[id]+delta===0)delete r.context.ui.cart[id]};
+ r.context.updateCart=(id,delta)=>{if(r.context.ui.cart[id].quantity+delta===0)delete r.context.ui.cart[id]};
  const loadFailure=()=>nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Chưa thể tải dữ liệu checkout.");
  try{
   r.render("Checkout");await r.settle();
@@ -459,7 +485,7 @@ test("a late 404 from a failed requote cannot override a newer retry or start a 
  });
  r.context.data.storeProducts[PRODUCT_ID]={...product,catalogSlug:"rau-moi"};
  r.context.data.storeProducts[other.id]=other;
- r.context.ui.cart[other.id]=1;
+ r.context.ui.cart[other.id]=unitCartLine(1);
  r.context.ui.cartProductState[other.id]="ready";
  try{
   r.render("Checkout");await r.settle();
@@ -519,7 +545,7 @@ test("checkout does not publish a previous session's completed order or clear it
  const pending=deferred(),auth={status:"guest",session:null};let sent=0;
  const r=checkout({auth,services:{createStoreCheckout:()=>{sent++;return pending.promise}}});
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await tick();assert.equal(sent,1);auth.status="authenticated";auth.session={subject:"B"};r.render();r.flush();
- pending.resolve(order());await tick();r.render();assert.equal(r.context.ui.cart[PRODUCT_ID],1);r.dispose();
+ pending.resolve(order());await tick();r.render();assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,1);r.dispose();
 });
 
 test("changing checkout owner hides the old address and waits for the new owner's quota",async()=>{
@@ -726,7 +752,7 @@ test("an unknown checkout result replays its original payload after the product 
  first.dispose();
  let quotes=0;
  const next=checkout({storage,onNavigate:href=>navigated.push(href),services:{getStoreQuote:async()=>{quotes++;throw Error("unavailable")},createStoreCheckout:async payload=>{payloads.push(payload);return order("original",{locale:"vi"})},storeOrderHref:value=>`/store/orders/${value.id}/${value.locale}`}});
- next.context.data.storeProducts[PRODUCT_ID]={...product,retail_price_vnd:90000};next.context.ui.cart[PRODUCT_ID]=2;
+ next.context.data.storeProducts[PRODUCT_ID]={...product,retail_price_vnd:90000};next.context.ui.cart[PRODUCT_ID]=unitCartLine(2);
  next.context.ui.cartProductState[PRODUCT_ID]="unavailable";
  next.render("Checkout");await next.settle();
  assert.match(text(next.tree),/Chưa xác định/);
@@ -853,16 +879,16 @@ test("checkout success removes only purchased quantities and preserves later car
  const pending=deferred(),other="22222222-2222-4222-8222-222222222222",payloads=[];
  const r=checkout({services:{createStoreCheckout:payload=>{payloads.push(payload);return pending.promise},storeOrderHref:()=>"/store/orders/A/vi"}});
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await tick();assert.equal(payloads[0].lines[0].quantity,1);
- r.context.ui.cart={[PRODUCT_ID]:3,[other]:2};r.context.ui.applyCSA={[PRODUCT_ID]:true,[other]:true};r.context.ui.cartProductNotice={[other]:"price_changed"};r.render();
+ r.context.ui.cart={[PRODUCT_ID]:unitCartLine(3),[other]:unitCartLine(2)};r.context.ui.applyCSA={[PRODUCT_ID]:true,[other]:true};r.context.ui.cartProductNotice={[other]:"price_changed"};r.render();
  pending.resolve(order());await tick();r.render();
- assert.deepEqual({...r.context.ui.cart},{[PRODUCT_ID]:2,[other]:2});assert.equal(r.context.ui.applyCSA[other],true);assert.equal(r.context.ui.cartProductNotice[other],"price_changed");r.dispose();
+ assert.deepEqual(JSON.parse(JSON.stringify(r.context.ui.cart)),{[PRODUCT_ID]:unitCartLine(2),[other]:unitCartLine(2)});assert.equal(r.context.ui.applyCSA[other],true);assert.equal(r.context.ui.cartProductNotice[other],"price_changed");r.dispose();
 });
 
 test("resuming an unknown checkout keeps items added after the saved request",async()=>{
  const storage=new Map(),other="22222222-2222-4222-8222-222222222222";
  const first=checkout({storage,services:{createStoreCheckout:async()=>{throw new ApiError(0)}}});first.render("Checkout");await first.settle();await confirm(first).props.onClick();first.dispose();
- const next=checkout({storage,services:{createStoreCheckout:async()=>order(),storeOrderHref:()=>"/store/orders/A/vi"}});next.context.ui.cart={[PRODUCT_ID]:1,[other]:2};next.render("Checkout");await next.settle();await confirm(next).props.onClick();await tick();next.render();
- assert.deepEqual({...next.context.ui.cart},{[other]:2});assert.ok(!storage.has("nfv_store_checkout_intent_v1:guest"));next.dispose();
+ const next=checkout({storage,services:{createStoreCheckout:async()=>order(),storeOrderHref:()=>"/store/orders/A/vi"}});next.context.ui.cart={[PRODUCT_ID]:unitCartLine(1),[other]:unitCartLine(2)};next.render("Checkout");await next.settle();await confirm(next).props.onClick();await tick();next.render();
+ assert.deepEqual(JSON.parse(JSON.stringify(next.context.ui.cart)),{[other]:unitCartLine(2)});assert.ok(!storage.has("nfv_store_checkout_intent_v1:guest"));next.dispose();
 });
 
 test("CSA unavailable rejection requotes and allows a new cash request",async()=>{
@@ -878,7 +904,7 @@ test("CSA unavailable rejection requotes and allows a new cash request",async()=
 test("legacy carts over 50 products show a cart limit and can recover by removing extras",async()=>{
  let calls=0;const r=checkout({services:{createStoreCheckout:async()=>{calls++;return order()},storeOrderHref:()=>"/store/orders/A/vi"}});
  const products=Array.from({length:51},(_,i)=>({...product,id:`${String(i+1).padStart(8,"0")}-1111-4111-8111-111111111111`,slug:`p-${i}`}));
- r.context.data.storeProducts=Object.fromEntries(products.map(p=>[p.id,p]));r.context.ui.cart=Object.fromEntries(products.map(p=>[p.id,1]));r.context.ui.cartProductState=Object.fromEntries(products.map(p=>[p.id,"ready"]));
+ r.context.data.storeProducts=Object.fromEntries(products.map(p=>[p.id,p]));r.context.ui.cart=Object.fromEntries(products.map(p=>[p.id,unitCartLine(1)]));r.context.ui.cartProductState=Object.fromEntries(products.map(p=>[p.id,"ready"]));
  r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/50/);assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&/khôi phục/.test(n.props.title)));assert.equal(calls,0);
  delete r.context.ui.cart[products[50].id];r.render();await r.settle();assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();assert.equal(calls,1);r.dispose();
 });
@@ -940,10 +966,10 @@ test("mobile Account hub re-entry refreshes orders while the hidden hub does not
 test("member checkout submits only verified lines after removal and requote confirmation",async()=>{
  const other="22222222-2222-4222-8222-222222222222",payloads=[],fetched=[];const failure=new ApiError(400);failure.code="store_product_changed";
  const r=addressCheckout({fetcher:async url=>{fetched.push(url);return url.includes("/rau?")?{ok:false,status:404}:detailResponse({...product,id:other,slug:"other",retail_price_vnd:50000})},services:{createStoreCheckout:async payload=>{payloads.push(payload);if(payloads.length===1)throw failure;return order()},storeOrderHref:()=>"/store/orders/A/vi"}});
- r.context.data.storeProducts[other]={...product,id:other,slug:"other"};r.context.ui.cart[other]=1;r.context.ui.cartProductState[other]="ready";
- r.context.updateCart=(id,delta)=>{r.context.ui.cart[id]+=delta;if(r.context.ui.cart[id]<=0)delete r.context.ui.cart[id]};
+ r.context.data.storeProducts[other]={...product,id:other,slug:"other"};r.context.ui.cart[other]=unitCartLine(1);r.context.ui.cartProductState[other]="ready";
+ r.context.updateCart=(id,delta)=>{r.context.ui.cart[id].quantity+=delta;if(r.context.ui.cart[id].quantity<=0)delete r.context.ui.cart[id]};
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await r.settle();
- assert.equal(fetched.length,2);assert.equal(r.context.ui.cartProductState[PRODUCT_ID],"unavailable");assert.equal(r.context.ui.cart[PRODUCT_ID],1);assert.equal(r.context.data.storeProducts[other].retail_price_vnd,50000);assert.equal(confirm(r).props.disabled,true);
+ assert.equal(fetched.length,2);assert.equal(r.context.ui.cartProductState[PRODUCT_ID],"unavailable");assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,1);assert.equal(r.context.data.storeProducts[other].retail_price_vnd,50000);assert.equal(confirm(r).props.disabled,true);
  nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Sản phẩm không còn bán").props.action.onClick();r.render();await r.settle();
  await confirm(r).props.onClick();
  assert.equal(payloads.length,1);
@@ -1106,7 +1132,7 @@ test("payment-disabled rejection returns to editable checkout and creates a fres
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await tick();await r.settle();
  assert.ok(!text(r.tree).includes("Chưa xác định được kết quả"));
  assert.ok(nodes(r.tree).some(n=>n.type==="GuestBuyerFields"));
- r.context.ui.cart[PRODUCT_ID]=2;r.render();await r.settle();confirm(r).props.onClick();await tick();await r.settle();
+ r.context.ui.cart[PRODUCT_ID]=unitCartLine(2);r.render();await r.settle();confirm(r).props.onClick();await tick();await r.settle();
  assert.equal(payloads[1].lines[0].quantity,2);
  assert.notEqual(payloads[1].idempotency_key,payloads[0].idempotency_key);
  r.dispose();
@@ -1147,7 +1173,7 @@ test("legacy unresolved member attempt is discovered after reload under another 
 const SOURCE_ORDER="22222222-2222-4222-8222-222222222222",SOURCE_SESSION="33333333-3333-4333-8333-333333333333";
 function buyAgainCheckout(options={}){
  const storage=options.storage??new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION})]]);
- return checkout({...options,storage,search:options.search??"?source=buy-again",auth:options.auth??{status:"authenticated",session:{subject:"A"}},context:{accountSessionKey:"A",data:{shippingAddress:{...guest,detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION},storeProducts:{[PRODUCT_ID]:product}},ui:{locale:"vi",cart:{[PRODUCT_ID]:7},applyCSA:{[PRODUCT_ID]:true},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}},...options.context},services:{prepareBuyAgain:async()=>[{productId:PRODUCT_ID,quantity:2,name:"Old name",reason:null,product:{...product,name:"Fresh name",retail_price_vnd:50000}}],...options.services}});
+ return checkout({...options,storage,search:options.search??"?source=buy-again",auth:options.auth??{status:"authenticated",session:{subject:"A"}},context:{accountSessionKey:"A",data:{shippingAddress:{...guest,detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION},storeProducts:{[PRODUCT_ID]:product}},ui:{locale:"vi",cart:{[PRODUCT_ID]:unitCartLine(7)},applyCSA:{[PRODUCT_ID]:true},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}},...options.context},services:{prepareBuyAgain:async()=>[{productId:PRODUCT_ID,quantity:2,name:"Old name",reason:null,product:{...product,name:"Fresh name",retail_price_vnd:50000}}],...options.services}});
 }
 
 test("buy again reload prepares current data; completion leaves cart and CSA choices untouched",async()=>{
@@ -1157,7 +1183,7 @@ test("buy again reload prepares current data; completion leaves cart and CSA cho
  assert.ok(nodes(r.tree).some(n=>n.type==="StoreProductRow"&&n.props.name==="Fresh name"));
  await confirm(r).props.onClick();await tick();
  assert.equal(sent.lines[0].quantity,2);assert.equal(sent.lines[0].expected_unit_price_vnd,50000);assert.equal(sent.lines[0].use_quota,false);
- assert.equal(r.context.ui.cart[PRODUCT_ID],7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
+ assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
  assert.equal(storage.has("nfv_store_buy_again_v1"),false);r.dispose();
 });
 
@@ -1167,7 +1193,7 @@ test("buy again unknown result survives reload and replays same key without clea
  first.render("Checkout");await first.settle();await confirm(first).props.onClick();first.dispose();
  const next=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{payloads.push(payload);return order("new")},storeOrderHref:()=>"/new"}});
  next.render("Checkout");await next.settle();assert.match(text(next.tree),/Chưa xác định/);
- await confirm(next).props.onClick();await tick();assert.equal(JSON.stringify(payloads[0]),JSON.stringify(payloads[1]));assert.equal(next.context.ui.cart[PRODUCT_ID],7);next.dispose();
+ await confirm(next).props.onClick();await tick();assert.equal(JSON.stringify(payloads[0]),JSON.stringify(payloads[1]));assert.equal(next.context.ui.cart[PRODUCT_ID]?.quantity,7);next.dispose();
 });
 
 test("buy again discontinued, insufficient stock, and technical errors block checkout without reducing quantities",async()=>{
@@ -1178,7 +1204,7 @@ test("buy again discontinued, insufficient stock, and technical errors block che
   assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&message.test(n.props.title)));
   await confirm(r).props.onClick();
   assert.equal(submits,0);
-  assert.equal(r.context.ui.cart[PRODUCT_ID],7);r.dispose();
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);r.dispose();
  }
 });
 
@@ -1257,7 +1283,7 @@ test("changing checkout source marker returns to the untouched regular cart",asy
  r.render("Checkout");await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="StoreProductRow").props.name,"Fresh name");
  searchState.value="";r.render();await r.settle();
  assert.equal(nodes(r.tree).find(n=>n.type==="StoreProductRow").props.name,"Rau");
- assert.equal(r.context.ui.cart[PRODUCT_ID],7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);r.dispose();
+ assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);r.dispose();
 });
 
 
@@ -1271,7 +1297,7 @@ test("an unresolved cart intent owns recovery source even with a buy again query
  await confirm(r).props.onClick();await r.settle();assert.equal(prepares,0);
  assert.equal(nodes(r.tree).find(n=>n.type==="StoreProductRow").props.name,"Rau");
  assert.equal(nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới")).props.disabled,false);
- assert.equal(r.context.ui.cart[PRODUCT_ID],7);r.dispose();
+ assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);r.dispose();
 });
 
 test("detail buy again button requires backend ownership eligibility and an authenticated viewer",async()=>{
@@ -1288,7 +1314,7 @@ test("successful buy again replaces checkout history entry so Back returns to th
  const pushed=[],replaced=[],r=buyAgainCheckout({onNavigate:href=>pushed.push(href),onReplace:href=>replaced.push(href),services:{createStoreCheckout:async()=>order("new"),storeOrderHref:()=>"/store/orders/new/vi"}});
  r.render("Checkout");await r.settle();await confirm(r).props.onClick();await tick();
  assert.deepEqual(replaced,["/store/orders/new/vi"]);assert.deepEqual(pushed,[]);
- assert.equal(r.context.ui.cart[PRODUCT_ID],7);r.dispose();
+ assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);r.dispose();
 });
 
 test("returning to an already completed buy again URL shows an ended session without retries or cart checkout",async()=>{
@@ -1299,7 +1325,7 @@ test("returning to an already completed buy again URL shows an ended session wit
  assert.ok(state);assert.equal(state.props.kind,"empty");
  assert.equal(state.props.action.label,"Đơn hàng của tôi");assert.equal(confirm(r),undefined);
  assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&/Chưa thể kiểm tra sản phẩm/.test(n.props.title)));
- assert.equal(prepares,0);assert.equal(creates,0);assert.equal(r.context.ui.cart[PRODUCT_ID],7);r.dispose();
+ assert.equal(prepares,0);assert.equal(creates,0);assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);r.dispose();
 });
 
 test("buy again unknown intent still recovers when its prepared session was removed",async()=>{
@@ -1308,7 +1334,7 @@ test("buy again unknown intent still recovers when its prepared session was remo
  first.render("Checkout");await first.settle();await confirm(first).props.onClick();first.dispose();storage.delete("nfv_store_buy_again_v1");
  const next=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{payloads.push(payload);return order("new")},storeOrderHref:()=>"/new"}});
  next.render("Checkout");await next.settle();assert.match(text(next.tree),/Chưa xác định/);
- await confirm(next).props.onClick();await tick();assert.equal(JSON.stringify(payloads[0]),JSON.stringify(payloads[1]));assert.equal(next.context.ui.cart[PRODUCT_ID],7);next.dispose();
+ await confirm(next).props.onClick();await tick();assert.equal(JSON.stringify(payloads[0]),JSON.stringify(payloads[1]));assert.equal(next.context.ui.cart[PRODUCT_ID]?.quantity,7);next.dispose();
 });
 
 
@@ -1333,7 +1359,7 @@ test("buy again sign-in preserves checkout source before any order was submitted
  const resumed=buyAgainCheckout({storage,searchState:{value:new URL(returnTo,"https://example.test").search},services:{createStoreCheckout:async()=>order("new")}});
  resumed.render("Checkout");await resumed.settle();
  assert.ok(nodes(resumed.tree).some(n=>n.type==="StoreProductRow"&&n.props.name==="Fresh name"));
- assert.equal(resumed.context.ui.cart[PRODUCT_ID],7);resumed.dispose();
+ assert.equal(resumed.context.ui.cart[PRODUCT_ID]?.quantity,7);resumed.dispose();
 });
 
 
@@ -1347,7 +1373,7 @@ test("successful buy again stays locked while order navigation is pending",async
  assert.equal(confirm(r).props.disabled,true);
  await originalSubmit();await r.settle();
  assert.equal(payloads.length,1);assert.deepEqual(navigated,["/new"]);
- assert.equal(r.context.ui.cart[PRODUCT_ID],7);
+ assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);
  r.context.ui.locale="en";r.render();await r.settle();
  if(confirm(r))assert.equal(confirm(r).props.disabled,true);
  await originalSubmit();assert.equal(payloads.length,1);r.dispose();
@@ -1366,7 +1392,7 @@ test("successful buy again recovery cannot submit a new order before navigation"
 
 function voucherCheckout(options={}){
  const auth=options.auth??{status:"authenticated",session:{subject:"A"}};
- return checkout({...options,auth,context:{accountSessionKey:auth.session?.subject??"guest",ui:{locale:"vi",cart:{[PRODUCT_ID]:1},applyCSA:{},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}},data:{authenticated:true,storeProducts:{[PRODUCT_ID]:product},shippingAddress:{name:"A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true}},...options.context}});
+ return checkout({...options,auth,context:{accountSessionKey:auth.session?.subject??"guest",ui:{locale:"vi",cart:{[PRODUCT_ID]:unitCartLine(1)},applyCSA:{},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}},data:{authenticated:true,storeProducts:{[PRODUCT_ID]:product},shippingAddress:{name:"A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true}},...options.context}});
 }
 const voucherResponse=(code="SAVE",overrides={})=>({subtotalVnd:42000,eligibleSubtotalVnd:42000,discountAmountVnd:12000,shippingFeeVnd:30000,totalVnd:60000,voucherQuote:"a".repeat(40),shippingAddressUpdatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,coupon:{id:SOURCE_ORDER,code},lines:[{product_id:PRODUCT_ID,quantity:1,use_quota:false,expected_unit_price_vnd:42000,expected_available_quantity:8,expected_quota_quantity:0}],...overrides});
 const voucherInput=r=>nodes(r.tree).find(n=>n.type==="FormInput"&&n.props.id==="storeDiscountCode");
@@ -1402,7 +1428,7 @@ for(const change of ["quantity","quota","address","locale","account"]){
  test(`voucher context ${change} invalidates the old result before effects`,async()=>{
   const r=voucherCheckout({services:{previewStoreVoucher:async()=>voucherResponse()}});r.render("Checkout");await r.settle();await applyCode(r);
   assert.equal(confirm(r).props.disabled,false);
-  if(change==="quantity")r.context.ui.cart[PRODUCT_ID]=2;
+  if(change==="quantity")r.context.ui.cart[PRODUCT_ID]=unitCartLine(2);
   if(change==="quota")r.context.ui.applyCSA[PRODUCT_ID]=true;
   if(change==="address")r.context.data.shippingAddress={...r.context.data.shippingAddress,updatedAt:"2026-11-02T00:00:00Z"};
   if(change==="locale")r.context.ui.locale="en";
@@ -1438,7 +1464,7 @@ test("unknown voucher checkout survives reload and locale/live changes with iden
  const first=voucherCheckout({storage,services:{previewStoreVoucher:async()=>voucherResponse(),createStoreCheckout:async payload=>{payloads.push(payload);throw Error("timeout")}}});
  first.render("Checkout");await first.settle();await applyCode(first);await confirm(first).props.onClick();await tick();first.render();assert.match(text(first.tree),/Chưa xác định/);first.dispose();
  const next=voucherCheckout({storage,services:{previewStoreVoucher:async()=>{throw Error("must not preview pending")},createStoreCheckout:async payload=>{payloads.push(payload);return order()},storeOrderHref:()=>"/done"}});
- next.context.ui.locale="en";next.context.ui.cart[PRODUCT_ID]=4;next.context.data.shippingAddress.updatedAt="2026-11-02T00:00:00Z";
+ next.context.ui.locale="en";next.context.ui.cart[PRODUCT_ID]=unitCartLine(4);next.context.data.shippingAddress.updatedAt="2026-11-02T00:00:00Z";
  next.render("Checkout");await next.settle();
  const retry=nodes(next.tree).find(n=>n.type==="Button"&&text(n).includes("Check previous order"));await retry.props.onClick();
  assert.equal(JSON.stringify(payloads[0]),JSON.stringify(payloads[1]));assert.equal(payloads[1].expected_total_vnd,60000);next.dispose();
@@ -1447,8 +1473,8 @@ test("buy-again applies its own voucher and never changes the regular cart on re
  let sent;const result=voucherResponse("SAVE",{subtotalVnd:100000,discountAmountVnd:30000,totalVnd:100000,lines:[{product_id:PRODUCT_ID,quantity:2,use_quota:false,expected_unit_price_vnd:50000,expected_available_quantity:10,expected_quota_quantity:0}]});
  const r=buyAgainCheckout({services:{previewStoreVoucher:async()=>result,createStoreCheckout:async payload=>{sent=payload;return order()},storeOrderHref:()=>"/done"}});
  r.render("Checkout");await r.settle();assert.equal(voucherInput(r).props.value,"");await applyCode(r);
- nodes(r.tree).find(n=>n.type==="button"&&n.props["aria-label"]==="Bỏ mã").props.onClick();r.render();r.flush();assert.equal(r.context.ui.cart[PRODUCT_ID],7);await applyCode(r);
- await confirm(r).props.onClick();assert.equal(sent.coupon_code,"SAVE");assert.equal(sent.lines[0].quantity,2);assert.equal(r.context.ui.cart[PRODUCT_ID],7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);r.dispose();
+ nodes(r.tree).find(n=>n.type==="button"&&n.props["aria-label"]==="Bỏ mã").props.onClick();r.render();r.flush();assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);await applyCode(r);
+ await confirm(r).props.onClick();assert.equal(sent.coupon_code,"SAVE");assert.equal(sent.lines[0].quantity,2);assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);r.dispose();
 });
 test("a replacement session for the same UUID cannot reuse an earlier applied quote",async()=>{
  const r=voucherCheckout({services:{previewStoreVoucher:async()=>voucherResponse()}});r.render("Checkout");await r.settle();await applyCode(r);assert.equal(confirm(r).props.disabled,false);
@@ -1457,7 +1483,7 @@ test("a replacement session for the same UUID cannot reuse an earlier applied qu
 
 test("voucher checkout mixed quota uses BE quantities once and allows a zero total",async()=>{
  const p={...product,csa_quota_group:{id:"g",cost:.75}},preview=voucherResponse("SAVE",{subtotalVnd:84000,eligibleSubtotalVnd:84000,discountAmountVnd:84000,shippingFeeVnd:0,totalVnd:0,lines:[{product_id:PRODUCT_ID,quantity:3,use_quota:true,expected_unit_price_vnd:42000,expected_available_quantity:8,expected_quota_quantity:1}]});
- const r=voucherCheckout({services:{getStoreQuota:async()=>({active:true,products:[{productId:"g",availableUnits:2}]}),previewStoreVoucher:async()=>preview},context:{accountSessionKey:"A",data:{storeProducts:{[PRODUCT_ID]:p},shippingAddress:{name:"A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION}},ui:{locale:"vi",cart:{[PRODUCT_ID]:3},applyCSA:{[PRODUCT_ID]:true},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}}}});
+ const r=voucherCheckout({services:{getStoreQuota:async()=>({active:true,products:[{productId:"g",availableUnits:2}]}),previewStoreVoucher:async()=>preview},context:{accountSessionKey:"A",data:{storeProducts:{[PRODUCT_ID]:p},shippingAddress:{name:"A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION}},ui:{locale:"vi",cart:{[PRODUCT_ID]:unitCartLine(3)},applyCSA:{[PRODUCT_ID]:true},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}}}});
  r.render("Checkout");await r.settle();await applyCode(r);
  const values=nodes(r.tree).filter(n=>n.type==="MoneyLine");
  assert.equal(values.find(n=>n.props.label==="Tiền hàng").props.value,"126000");
@@ -1525,8 +1551,8 @@ test("failed voucher preview recovery offers a retry without losing the code",as
 for(const field of ["quantity","quota"]){
  test(`Store voucher never returns automatically after restoring ${field}`,async()=>{
   let calls=0;const r=voucherCheckout({services:{previewStoreVoucher:async()=>{calls++;return voucherResponse();}}});r.render("Checkout");await r.settle();await applyCode(r);assert.equal(confirm(r).props.disabled,false);
-  if(field==="quantity")r.context.ui.cart[PRODUCT_ID]=2;else r.context.ui.applyCSA[PRODUCT_ID]=true;r.render();r.flush();assert.equal(confirm(r).props.disabled,true);
-  if(field==="quantity")r.context.ui.cart[PRODUCT_ID]=1;else delete r.context.ui.applyCSA[PRODUCT_ID];r.render();r.flush();assert.equal(confirm(r).props.disabled,true);assert.equal(calls,1);
+  if(field==="quantity")r.context.ui.cart[PRODUCT_ID]=unitCartLine(2);else r.context.ui.applyCSA[PRODUCT_ID]=true;r.render();r.flush();assert.equal(confirm(r).props.disabled,true);
+  if(field==="quantity")r.context.ui.cart[PRODUCT_ID]=unitCartLine(1);else delete r.context.ui.applyCSA[PRODUCT_ID];r.render();r.flush();assert.equal(confirm(r).props.disabled,true);assert.equal(calls,1);
   await applyVoucher(r).props.onClick();await r.settle();assert.equal(calls,2);assert.equal(confirm(r).props.disabled,false);r.dispose();
  });
 }
@@ -1553,7 +1579,7 @@ test('Buy Again explains an order line above the Store limit even when current s
   const messages=nodes(r.tree).filter(n=>n.type==="DataState").map(n=>n.props.title);
   assert.ok(messages.some(message=>/999.*1[.,]?000/.test(message)));
   assert.equal(confirm(r).props.disabled,true);
-  assert.equal(r.context.ui.cart[PRODUCT_ID],7);
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);
  }finally{r.dispose()}
 });
 test('insufficient capacity in a quote requires stock review without creating an intent',async()=>{
@@ -1570,7 +1596,7 @@ test('insufficient capacity in a quote requires stock review without creating an
  try{
   r.render('Checkout');await r.settle();await confirm(r).props.onClick();await r.settle();
   assert.equal(quotes.length,1);
-  assert.equal(r.context.ui.cart[PRODUCT_ID],1);
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,1);
   assert.match(text(r.tree),/Tồn kho vừa thay đổi/);
   assert.equal(sent.length,0);
   assert.equal(storage.has('nfv_store_checkout_intent_v1:guest'),false);
@@ -1724,11 +1750,11 @@ test('returning from address keeps current cart quantities, date and quota but f
   previewStoreVoucher:async input=>{previewCalls.push(input);return voucherResponse('SAVE',{subtotalVnd:80000,eligibleSubtotalVnd:80000,discountAmountVnd:10000,totalVnd:100000,lines:[{product_id:PRODUCT_ID,quantity:4,use_quota:true,expected_unit_price_vnd:40000,expected_available_quantity:10,expected_quota_quantity:2}]});},
   createStoreCheckout:async()=>{submits++;return order()},
  }});
- r.context.ui.cart[PRODUCT_ID]=4;
+ r.context.ui.cart[PRODUCT_ID]=unitCartLine(4);
  r.context.data.storeProducts[PRODUCT_ID]={...product,csa_quota_group:{id:QUOTA_GROUP_ID,cost:1}};
  try{
   r.render('Checkout');await r.settle();
-  assert.equal(r.context.ui.cart[PRODUCT_ID],4);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,4);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
   assert.equal(dateInputs(r).find(node=>node.props.checked).props.value,'2026-11-03');
   assert.equal(nodes(r.tree).find(node=>node.props?.id==='storeDiscountCode').props.value,'SAVE');
   assert.equal(previewCalls.length,1);assert.equal(submits,0);
@@ -1779,7 +1805,7 @@ test('address action stores choices and a safe return URL while storage failure 
   failure.render('Checkout');await failure.settle();broken.set=()=>{throw Error('blocked storage')};
   nodes(failure.tree).find(node=>node.type==='Button'&&text(node).trim()==='Sửa địa chỉ').props.onClick();failure.render();
   assert.equal(next.length,0);assert.match(text(failure.tree),/Không thể giữ các lựa chọn/);
-  assert.equal(failure.context.ui.cart[PRODUCT_ID],1);
+  assert.equal(failure.context.ui.cart[PRODUCT_ID]?.quantity,1);
  }finally{failure.dispose()}
 });
 
@@ -1789,7 +1815,7 @@ test('buy-again continuation restores its date without changing the normal cart'
  const r=buyAgainCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?source=buy-again&resume='+CONTINUATION_ID,context:{accountSessionKey:CONTINUATION_OWNER}});
  try{
   r.render('Checkout');await r.settle();
-  assert.equal(r.context.ui.cart[PRODUCT_ID],7);
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);
   assert.equal(dateInputs(r).find(node=>node.props.checked).props.value,'2026-11-03');
   assert.match(text(r.tree),/Fresh name/);
  }finally{r.dispose()}
@@ -1841,7 +1867,7 @@ test('Continue detects changed CSA allocation even when total and shipping stay 
  },createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
  r.context.data.storeProducts[PRODUCT_ID]={...product,csa_quota_group:{id:'g',cost:1}};
  r.context.data.storeProducts[second]={...product,id:second,csa_quota_group:{id:'g',cost:1}};
- Object.assign(r.context.ui.cart,{[second]:1});Object.assign(r.context.ui.applyCSA,{[PRODUCT_ID]:true,[second]:true});r.context.ui.cartProductState[second]='ready';
+ Object.assign(r.context.ui.cart,{[second]:unitCartLine(1)});Object.assign(r.context.ui.applyCSA,{[PRODUCT_ID]:true,[second]:true});r.context.ui.cartProductState[second]='ready';
  try{
   r.render('Checkout');await r.settle();assert.equal(checkoutTotal(r),'70000');await confirm(r).props.onClick();await r.settle();
   assert.equal(reads,1);assert.equal(sent.length,0);assert.equal(checkoutTotal(r),'70000');assert.equal(confirm(r).props.disabled,true);
@@ -2502,7 +2528,7 @@ for(const failure of ['offline','unavailable','insufficient_stock'])test(`invali
   assert.ok(restart);assert.equal(restart.props.href,'/account/vi?tab=orders');
   assert.ok(nodes(r.tree).some(node=>node.type==='DataState'&&node.props.kind==='error'));
   await confirm(r).props.onClick();assert.equal(creates,0);assert.equal(quotes,0);
-  assert.equal(r.context.ui.cart[PRODUCT_ID],7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
   assert.equal([...storage.keys()].some(key=>key.startsWith('nfv_store_checkout_intent_v1:')),false);
  }finally{r.dispose()}
 });
@@ -2646,7 +2672,7 @@ test('C01 unavailable cart cannot submit but explicit address action uses owner 
   explicitMissingAddress(r).props.action.onClick();r.render();r.flush();nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();
   const saved=JSON.parse(storage.get(CONTINUATION_KEY));assert.equal(saved.owner,CONTINUATION_OWNER);assert.equal(saved.draft.kind,'store');assert.equal(saved.returnTo,'/store/checkout/vi');
   assert.equal(new URL(navigations[0],'https://site.test').searchParams.get('checkout'),saved.id);
-  assert.equal(r.context.ui.cart[PRODUCT_ID],1);
+  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,1);
  }finally{r.dispose()}
 });
 test('C01 explicit address action and dialog retire on owner change without submitting or navigating',async()=>{
@@ -2811,5 +2837,297 @@ test('Store guest draft reload blocks unfinished IME entry and lets a new valid 
   fields().onChange({...fields().value,phone:'0912345678',phoneEntry:'ready'});await r.settle();
   assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();assert.equal(sent.length,1);
   assert.equal(sent[0].guest.phone_number,'+84912345678');
+ }finally{r.dispose()}
+});
+
+const weightedFish={
+ ...product,id:OTHER_PRODUCT_ID,slug:"ca",name:"Cá",sale_mode:"weight",min_order_quantity:100,
+ price_basis_quantity:1000,retail_price_vnd:180500,available_quantity:2000,max_order_quantity:2000,
+};
+
+test("mixed checkout sends 535 grams, rounds once and replays the same v2 request after failure",async()=>{
+ const storage=new Map(),attempts=[];
+ const addMixed=r=>{
+  r.context.data.storeProducts[PRODUCT_ID]={...product,retail_price_vnd:25000};
+  r.context.data.storeProducts[OTHER_PRODUCT_ID]=weightedFish;
+  r.context.ui.cart={[PRODUCT_ID]:unitCartLine(2),[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535}};
+  r.context.ui.cartProductState[OTHER_PRODUCT_ID]="ready";
+ };
+ const first=checkout({storage,services:{createStoreCheckout:async(body,version)=>{
+  attempts.push({body,version});throw new ApiError("network_error",0);
+ }}});
+ addMixed(first);first.render("Checkout");await first.settle();
+ const fishRow=nodes(first.tree).find(node=>node.type==="StoreProductRow"&&node.props.name==="Cá");
+ assert.match(fishRow.props.meta,/0,535 kg × 180500\/kg/);
+ assert.equal(fishRow.props.amount,"96568");
+ await confirm(first).props.onClick();
+ assert.equal(attempts.length,1);
+ assert.equal(attempts[0].version,2);
+ assert.equal(attempts[0].body.expected_total_vnd,176568);
+ assert.deepEqual(JSON.parse(JSON.stringify(attempts[0].body.lines.map(line=>[line.sale_mode,line.quantity,line.use_quota]))),
+  [["unit",2,false],["weight",535,false]]);
+ first.dispose();
+ const next=checkout({storage,services:{getStoreQuote:async()=>assert.fail("replay must not requote"),createStoreCheckout:async(body,version)=>{
+  attempts.push({body,version});return order();
+ },storeOrderHref:()=>"/done"}});
+ addMixed(next);next.render("Checkout");await next.settle();await confirm(next).props.onClick();
+ assert.equal(attempts.length,2);
+ assert.equal(JSON.stringify(attempts[0]),JSON.stringify(attempts[1]));
+ next.dispose();
+});
+
+test("changed stock keeps 2 kg in the draft and blocks new checkout at a 1.5 kg maximum",async()=>{
+ const writes=[];
+ const r=checkout({
+  fetcher:async()=>detailResponse({...weightedFish,available_quantity:1500,max_order_quantity:1500}),
+  services:{
+   getStoreQuote:async input=>{
+    const [line]=input.lines;
+    if(line.quantity===2000)throw new ApiError("store_stock_changed",409,{product_id:OTHER_PRODUCT_ID,available_quantity:1500});
+    assert.equal(line.quantity,1500);
+    return {...authoritativeQuote(input,{fee:30000}),subtotalVnd:270750,eligibleSubtotalVnd:270750,totalVnd:300750,
+     lines:[{...line,price_basis_quantity:1000,expected_unit_price_vnd:180500,expected_available_quantity:1500,expected_quota_quantity:0}]};
+   },
+   createStoreCheckout:async body=>{writes.push(body);return order();},storeOrderHref:()=>"/done",
+  },
+ });
+ r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
+ r.context.ui.cart={[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:2000}};
+ r.context.ui.cartProductState={[OTHER_PRODUCT_ID]:"ready"};
+ r.render("Checkout");await r.settle();await confirm(r).props.onClick();await r.settle();
+ assert.equal(writes.length,0);
+ assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,2000);
+ assert.match(text(r.tree),/Bạn chọn 2 kg\. Hiện có thể đặt tối đa 1,5 kg/);
+ assert.equal(confirm(r).props.disabled,true);
+ r.context.setCartWeight=(id,quantity)=>{r.context.ui.cart[id]={saleMode:"weight",quantity};};
+ r.context.patch({cartOpen:true});
+ nodes(r.render("CartDrawer")).find(node=>node.type==="StoreWeightInput").props.onChange("1,5");
+ r.context.patch({cartOpen:false});
+ r.render("Checkout");await r.settle();
+ const accept=nodes(r.tree).find(node=>node.type==="Button"&&text(node).includes("Xác nhận thông tin mới"));
+ assert.equal(accept.props.disabled,false);
+ accept.props.onClick();r.render();await r.settle();
+ await confirm(r).props.onClick();
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].lines[0].quantity,1500);
+ assert.equal(writes[0].expected_total_vnd,300750);
+ r.dispose();
+});
+
+test("pausing weight sales while applying a voucher shows the checkout error outside the voucher field",async()=>{
+ const r=voucherCheckout({services:{getStoreQuote:async()=>{throw new ApiError("commerce_weight_disabled",409)}}});
+ r.context.data.storeProducts[OTHER_PRODUCT_ID]=weightedFish;
+ r.context.ui.cart={[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535}};
+ r.context.ui.cartProductState={[OTHER_PRODUCT_ID]:"ready"};
+ r.render("Checkout");await r.settle();await applyCode(r);await r.settle();
+ const children=nodes(r.tree);
+ assert.ok(children.some(node=>node.type==="DataState"&&node.props.title==="Cửa hàng tạm ngừng nhận đơn bán theo cân."));
+ assert.equal(voucherInput(r).props["aria-invalid"],false);
+ assert.equal(confirm(r).props.disabled,true);
+ r.dispose();
+});
+
+test("cart keeps an invalid weight edit uncommitted and lets the buyer correct it in place",()=>{
+ const r=checkout();
+ r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
+ r.context.ui.cartOpen=true;
+ r.context.ui.cart={[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535}};
+ r.context.ui.cartProductState={[OTHER_PRODUCT_ID]:"ready"};
+ let proceeded=0;
+ r.context.setCartWeight=(id,quantity)=>{r.context.ui.cart[id]={saleMode:"weight",quantity};};
+ r.context.beginCheckout=()=>proceeded++;
+ const render=()=>nodes(r.render("CartDrawer"));
+ const input=tree=>tree.find(node=>node.type==="StoreWeightInput");
+ const button=tree=>tree.find(node=>node.type==="Button"&&node.props["aria-label"]==="Tiến hành đặt hàng");
+ let tree=render();
+ assert.equal(input(tree).props.value,"0,535");
+ assert.equal(button(tree).props.disabled,false);
+ input(tree).props.onChange("0,05");tree=render();
+ assert.equal(input(tree).props.value,"0,05");
+ assert.equal(input(tree).props.invalid,true);
+ assert.equal(input(tree).props.error,undefined);
+ assert.ok(!tree.some(node=>node.type==="Button"&&text(node).includes("Bỏ thay đổi khối lượng")));
+ assert.equal(button(tree).props.disabled,true);
+ assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,535);
+ assert.equal(proceeded,0);
+ for(const invalid of ["0,5359","2,001"]){
+  input(tree).props.onChange(invalid);tree=render();
+  assert.equal(input(tree).props.value,invalid);
+  assert.equal(input(tree).props.invalid,true);
+  assert.equal(button(tree).props.disabled,true);
+  assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,535);
+ }
+ assert.ok(tree.some(node=>node.props.role==="status"&&text(node).includes("2,001 kg")));
+ input(tree).props.onChange("1,25");tree=render();
+ assert.equal(input(tree).props.invalid,false);
+ assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,1250);
+ assert.equal(button(tree).props.disabled,false);
+});
+
+test("closing the cart with an invalid weight edit cannot submit the old quantity from checkout",async()=>{
+ let quotes=0;
+ const r=checkout({services:{getStoreQuote:async()=>{quotes++;throw Error("must validate draft first");}}});
+ r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
+ r.context.ui.cart={[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535}};
+ r.context.ui.cartProductState={[OTHER_PRODUCT_ID]:"ready"};
+ r.context.ui.cartOpen=true;
+ const drawer=nodes(r.render("CartDrawer"));
+ drawer.find(node=>node.type==="StoreWeightInput").props.onChange("0,5359");
+ r.context.patch({cartOpen:false});
+ r.render("Checkout");await r.settle();
+ assert.equal(confirm(r).props.disabled,true);
+ const row=nodes(r.tree).find(node=>node.type==="StoreProductRow");
+ assert.equal(row.props.amount,"—");
+ assert.doesNotMatch(row.props.meta,/0,535/);
+ const edit=nodes(row).find(node=>node.type==="DataState"&&node.props.action?.label==="Giỏ đi chợ");
+ assert.ok(edit);
+ edit.props.action.onClick();
+ assert.equal(r.context.ui.cartOpen,true);
+ await confirm(r).props.onClick();
+ assert.equal(quotes,0);
+ r.context.ui.cartWeightDrafts={};
+ r.render();await r.settle();
+ assert.equal(confirm(r).props.disabled,false);
+ r.dispose();
+});
+
+test("switching languages translates the decimal separator of a pending cart edit",()=>{
+ const r=checkout();
+ Object.assign(r.context.ui,{locale:"en",cartOpen:true,cart:{[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535}},
+  cartProductState:{[OTHER_PRODUCT_ID]:"ready"},cartWeightDrafts:{[OTHER_PRODUCT_ID]:{value:"0,05",locale:"vi"}}});
+ r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
+ r.context.setCartWeight=(id,quantity)=>{r.context.ui.cart[id]={saleMode:"weight",quantity};};
+ const input=()=>nodes(r.render("CartDrawer")).find(node=>node.type==="StoreWeightInput");
+ assert.equal(input().props.value,"0.05");
+ assert.equal(input().props.invalid,true);
+ input().props.onChange("0.5");
+ assert.equal(input().props.invalid,false);
+ assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,500);
+ r.dispose();
+});
+
+test("cart loading reserves the wrapped stock warning from the verified snapshot",()=>{
+ const r=checkout();
+ Object.assign(r.context.ui,{cartOpen:true,cart:{[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:2000}},cartProductState:{[OTHER_PRODUCT_ID]:"ready"}});
+ r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
+ r.context.storeAvailability={[OTHER_PRODUCT_ID]:1500};
+ const warning="Bạn chọn 2 kg. Hiện có thể đặt tối đa 1,5 kg.";
+ const spans=()=>nodes(r.render("CartDrawer")).filter(node=>node.type==="span");
+ assert.ok(spans().some(span=>span.props.role==="status"&&text(span)===warning));
+ r.context.ui.cartProductState[OTHER_PRODUCT_ID]="loading";
+ const loading=spans();
+ assert.ok(loading.some(span=>span.props.role==="status"&&text(span)==="Đang làm mới sản phẩm…"));
+ assert.ok(loading.some(span=>span.props.className==="cart-availability-space"&&span.props["aria-hidden"]&&text(span)===warning));
+ r.dispose();
+});
+
+test("cart and checkout allow a safe cash subtotal when CSA covers the amount above the safe integer limit",async()=>{
+ const writes=[];
+ const r=voucherCheckout({services:{getStoreQuota:async()=>({active:true,products:[{productId:QUOTA_GROUP_ID,availableUnits:2}]}),
+  createStoreCheckout:async body=>{writes.push(body);return order();},storeOrderHref:()=>"/done"}});
+ const products=[{...product,retail_price_vnd:999999999,csa_quota_group:{id:QUOTA_GROUP_ID,name:"Rau",cost:1}}];
+ const quantities={[PRODUCT_ID]:unitCartLine(1)};
+ for(const [index,grams] of [2147483647,2147483647,2147483647,2147483647,417264412].entries()){
+  const id=`22222222-2222-4222-8222-${String(index+1).padStart(12,"0")}`;
+  products.push({...weightedFish,id,available_quantity:grams,max_order_quantity:grams,retail_price_vnd:1_000_000_000});
+  quantities[id]={saleMode:"weight",quantity:grams};
+ }
+ r.context.data.storeProducts=Object.fromEntries(products.map(item=>[item.id,item]));
+ Object.assign(r.context.ui,{cartOpen:true,cart:quantities,cartProductState:Object.fromEntries(products.map(item=>[item.id,"ready"]))});
+ const cart=nodes(r.render("CartDrawer"));
+ assert.equal(cart.find(node=>node.type==="Button"&&node.props["aria-label"]==="Tiến hành đặt hàng").props.disabled,false);
+ assert.equal(cart.find(node=>node.type==="MoneyLine"&&node.props.label==="Tiền hàng").props.value,"9007199999999999");
+ r.context.ui.cartOpen=false;
+ r.render("Checkout");await r.settle();
+ assert.equal(checkoutTotal(r),"—");
+ r.context.patch({applyCSA:{[PRODUCT_ID]:true}});
+ r.render();await r.settle();
+ assert.equal(confirm(r).props.disabled,false);
+ await confirm(r).props.onClick();
+ assert.equal(writes[0].expected_total_vnd,9007199000030000);
+ r.dispose();
+});
+
+for(const limit of ["cash subtotal","payable total"])test(`Core can refresh an over-limit local ${limit} before checkout`,async()=>{
+ const requests=[],writes=[];
+ const serverSubtotal=limit==="cash subtotal"?9007199000000000:40000;
+ const serverTotal=serverSubtotal+30000;
+ const r=checkout({services:{
+  getShippingQuote:async()=>({supported:true,shippingFeeVnd:limit==="cash subtotal"?30000:Number.MAX_SAFE_INTEGER}),
+  getStoreQuote:async input=>{
+   requests.push(input);
+   const lines=input.lines.map(line=>{
+    const current=r.context.data.storeProducts[line.product_id];
+    return {...line,expected_unit_price_vnd:line.product_id===PRODUCT_ID&&limit==="cash subtotal"?40000:current.retail_price_vnd,
+      expected_available_quantity:current.available_quantity,expected_quota_quantity:0,
+      price_basis_quantity:line.sale_mode==="weight"?1000:1};
+   });
+   return {...authoritativeQuote(input,{fee:30000,subtotal:serverSubtotal}),lines};
+  },
+  createStoreCheckout:async body=>{writes.push(body);return order();},storeOrderHref:()=>"/done",
+ }});
+ if(limit==="cash subtotal"){
+  const products=[{...product,retail_price_vnd:999999999}];
+  const cart={[PRODUCT_ID]:unitCartLine(1)};
+  for(const [index,grams] of [2147483647,2147483647,2147483647,2147483647,417264372].entries()){
+   const id=`22222222-2222-4222-8222-${String(index+1).padStart(12,"0")}`;
+   products.push({...weightedFish,id,available_quantity:grams,max_order_quantity:grams,retail_price_vnd:1_000_000_000});
+   cart[id]={saleMode:"weight",quantity:grams};
+  }
+  r.context.data.storeProducts=Object.fromEntries(products.map(item=>[item.id,item]));
+  Object.assign(r.context.ui,{cart,cartProductState:Object.fromEntries(products.map(item=>[item.id,"ready"]))});
+ }
+ try{
+  r.render("Checkout");await r.settle();
+  assert.equal(checkoutTotal(r),"—");
+  assert.equal(confirm(r).props.disabled,false);
+  await confirm(r).props.onClick();await r.settle();
+  assert.equal(requests.length,1);
+  assert.equal(writes.length,0);
+  assert.equal(checkoutTotal(r),String(serverTotal));
+  const accept=nodes(r.tree).find(node=>node.type==="Button"&&text(node).includes("Xác nhận thông tin mới"));
+  assert.ok(accept);
+  accept.props.onClick();r.render();await r.settle();
+  await confirm(r).props.onClick();
+  assert.equal(requests.length,2);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].expected_total_vnd,serverTotal);
+ }finally{r.dispose()}
+});
+
+test("a new binding for the same buyer requires a fresh voucher application",async()=>{
+ const auth={status:"authenticated",session:{subject:"A",binding:"original"}};
+ let reads=0;
+ const r=voucherCheckout({auth,services:{previewStoreVoucher:async()=>{reads++;return voucherResponse()}}});
+ try{
+  r.render("Checkout");await r.settle();await applyCode(r);
+  assert.equal(checkoutTotal(r),"60000");
+  auth.session={subject:"A",binding:"replacement"};
+  r.render();await r.settle();
+  assert.equal(checkoutTotal(r),"—");
+  assert.equal(confirm(r).props.disabled,true);
+  assert.equal(voucherInput(r).props.value,"SAVE");
+  assert.equal(reads,1);
+  await applyVoucher(r).props.onClick();await r.settle();
+  assert.equal(reads,2);
+  assert.equal(checkoutTotal(r),"60000");
+ }finally{r.dispose()}
+});
+
+test("verifying the same binding preserves the displayed voucher",async()=>{
+ const session={subject:"A",binding:"current"};
+ const auth={status:"authenticated",session,lastConfirmedSubject:"A"};
+ let reads=0;
+ const r=voucherCheckout({auth,services:{previewStoreVoucher:async()=>{reads++;return voucherResponse()}}});
+ try{
+  r.render("Checkout");await r.settle();await applyCode(r);
+  assert.equal(checkoutTotal(r),"60000");
+  Object.assign(auth,{status:"checking",session:null});
+  r.render();await r.settle();
+  Object.assign(auth,{status:"authenticated",session:{...session}});
+  r.render();await r.settle();
+  assert.equal(checkoutTotal(r),"60000");
+  assert.equal(confirm(r).props.disabled,false);
+  assert.equal(reads,1);
  }finally{r.dispose()}
 });

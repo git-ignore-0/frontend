@@ -46,3 +46,7 @@ test('Search filtering, category picker, sort, facet chips, and CTA navigation r
   assert.match(store,/active>0&&<div className="facet-chips"/);
   assert.match(store,/onClick=\{\(\)=>navigate\("csa"\)\}/);
 });
+
+test('Switching Store categories does not force a page scroll',()=>{
+  assert.doesNotMatch(store,/scrollIntoView/,'Store should keep the current viewport when the category changes');
+});

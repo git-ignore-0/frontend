@@ -8,6 +8,10 @@ import {parseStoreOrder,parseStoreCheckoutQuote,storeOrderUuid,type StoreCheckou
 import type {StoreCheckoutPayload} from "./checkout-intent";
 import type {StoreQuotaAvailability} from "./store-quote";
 
+import {STORE_COMMERCE_VERSION,storeCommerceHeaders,type StoreCommerceVersion} from "./store-contract";
+import {storeQuantityCap} from "./store-limits";
+import {isStoreSaleMode,storePriceBasis,type StoreSaleMode} from "./store-quantity";
+
 type R=Record<string,unknown>;
 const invalid=()=>new AccountApiError("invalid_response",502);
 function record(value:unknown):R{
@@ -15,19 +19,20 @@ function record(value:unknown):R{
  return value as R;
 }
 
-function api(path:string,init?:RequestInit){
+function api(path:string,init?:RequestInit,version:StoreCommerceVersion=1){
  const target=storeOrderTarget(path.split("?",1)[0].split("/"),init?.method==="POST"?"POST":"GET");
- return publicJson(`/api/store-orders/${path}`,init,!!target&&target.session!=="none");
+ const request=version===2?{...init,headers:storeCommerceHeaders(version)}:init;
+ return publicJson(`/api/store-orders/${path}`,request,!!target&&target.session!=="none");
 }
 
 function validate<T>(read:()=>T):T{
  try{return read();}catch{throw invalid();}
 }
 
-async function orderResponse(path:string,init?:RequestInit,expectedId?:string){
- const {data}=await api(path,init);
+async function orderResponse(path:string,init?:RequestInit,expectedId?:string,version:StoreCommerceVersion=STORE_COMMERCE_VERSION){
+ const {data}=await api(path,init,version);
  return validate(()=>{
-   const order=parseStoreOrder(data);
+   const order=parseStoreOrder(data,version);
    if(expectedId!==undefined&&order.id!==expectedId.toLowerCase())throw invalid();
    return order;
  });
@@ -36,14 +41,15 @@ async function orderResponse(path:string,init?:RequestInit,expectedId?:string){
 const orderPath=(id:string)=>`orders/${encodeURIComponent(id.toLowerCase())}`;
 const post=(body:unknown):RequestInit=>({method:"POST",body:JSON.stringify(body)});
 
-export async function createStoreCheckout(body:StoreCheckoutPayload){
- const order=await orderResponse("checkout",post(body));
+export async function createStoreCheckout(body:StoreCheckoutPayload,version:StoreCommerceVersion=1){
+ const order=await orderResponse("checkout",post(body),undefined,version);
  const lines=new Map(body.lines.map(line=>[line.product_id.toLowerCase(),line]));
  if(order.locale!==body.locale||order.shippingFeeVnd!==body.expected_shipping_fee_vnd||order.totalVnd!==body.expected_total_vnd||
     (body.delivery_date!==undefined&&order.deliveryDate!==body.delivery_date)||order.lines.length!==lines.size||
     order.lines.some(line=>{
       const expected=lines.get(line.productId);
-      return !expected||line.quantity!==expected.quantity||line.unitPriceVnd!==expected.expected_unit_price_vnd||line.quotaQuantity!==expected.expected_quota_quantity;
+      return !expected||(line.saleMode??"unit")!==(expected.sale_mode??"unit")||
+        (line.priceBasisQuantity??1)!==storePriceBasis(expected.sale_mode??"unit")||line.quantity!==expected.quantity||line.unitPriceVnd!==expected.expected_unit_price_vnd||line.quotaQuantity!==expected.expected_quota_quantity;
     }))throw invalid();
  return order;
 }
@@ -65,11 +71,11 @@ export async function getStoreOrders(input:{page:number;status?:StoreOrderStatus
  const pageSize=20;
  const query=new URLSearchParams({page:String(input.page),page_size:String(pageSize)});
  if(input.status)query.set("status",input.status);
- const payload=await api(`user-orders?${query}`,{signal}),meta=record(payload.meta),total=meta.total;
+ const payload=await api(`user-orders?${query}`,{signal},STORE_COMMERCE_VERSION),meta=record(payload.meta),total=meta.total;
  if(!Array.isArray(payload.data)||payload.data.length>pageSize||meta.page!==input.page||meta.page_size!==pageSize||
     typeof total!=="number"||!Number.isSafeInteger(total)||total<0)throw invalid();
  const rows=payload.data;
- const items=validate(()=>rows.map(parseStoreOrder));
+ const items=validate(()=>rows.map(row=>parseStoreOrder(row,STORE_COMMERCE_VERSION)));
  if(new Set(items.map(order=>order.id)).size!==items.length)throw invalid();
  return {items,meta:{page:input.page,pageSize,total}};
 }
@@ -102,42 +108,44 @@ export async function getShippingQuote(provinceCode:string,wardCode:string){
 }
 export function storeOrderHref(order:Pick<StoreOrder,"id"|"locale">){return `/store/orders/${order.id}/${order.locale}`;}
 
-export type BuyAgainLine={productId:string;quantity:number;name:string;reason:"unavailable"|"out_of_stock"|"insufficient_stock"|null;product:StoreProductDetail|null};
+export type BuyAgainLine={saleMode:StoreSaleMode;productId:string;quantity:number;name:string;reason:"unavailable"|"out_of_stock"|"insufficient_stock"|"quantity_out_of_range"|null;product:StoreProductDetail|null};
 export async function prepareBuyAgain(id:string,locale:Locale):Promise<BuyAgainLine[]>{
- const payload=await api(`user-orders/${encodeURIComponent(id.toLowerCase())}/buy-again?locale=${locale}`);
+ const payload=await api(`user-orders/${encodeURIComponent(id.toLowerCase())}/buy-again?locale=${locale}`,undefined,STORE_COMMERCE_VERSION);
  return validate(()=>{
    const data=record(payload.data);
    if(storeOrderUuid(data.order_id)!==id.toLowerCase()||!Array.isArray(data.lines)||!data.lines.length)throw invalid();
    const seen=new Set<string>();
    return data.lines.map(row=>{
-     const {product_id,quantity,name,reason,product:rawProduct}=record(row);
+     const {product_id,quantity,name,reason,sale_mode,product:rawProduct}=record(row);
      const productId=storeOrderUuid(product_id);
-     if(seen.has(productId)||typeof quantity!=="number"||!Number.isSafeInteger(quantity)||quantity<1||
+     if(!isStoreSaleMode(sale_mode)||seen.has(productId)||typeof quantity!=="number"||!Number.isSafeInteger(quantity)||quantity<1||
         typeof name!=="string"||!name.trim()||
-        (reason!==null&&reason!=="unavailable"&&reason!=="out_of_stock"&&reason!=="insufficient_stock"))throw invalid();
+        (reason!==null&&reason!=="unavailable"&&reason!=="out_of_stock"&&reason!=="insufficient_stock"&&reason!=="quantity_out_of_range"))throw invalid();
      seen.add(productId);
-     const product=rawProduct===null?null:parseStoreProductDetail({data:rawProduct},{locale});
-     if(product&&product.id.toLowerCase()!==productId)throw invalid();
-     const stock=product?.available_quantity;
-     const expectedReason=stock===undefined?"unavailable":stock===0?"out_of_stock":stock<quantity?"insufficient_stock":null;
+     const product=rawProduct===null?null:parseStoreProductDetail({data:rawProduct},{locale},STORE_COMMERCE_VERSION);
+     if(product&&(product.id.toLowerCase()!==productId||product.sale_mode!==sale_mode))throw invalid();
+     const expectedReason=!product?"unavailable":
+       sale_mode==="weight"&&(quantity<(product.min_order_quantity??1)||quantity>storeQuantityCap(sale_mode))?"quantity_out_of_range":
+       product.available_quantity===0?"out_of_stock":product.available_quantity<quantity?"insufficient_stock":null;
      if(reason!==expectedReason)throw invalid();
-     return {productId,quantity,name,reason,product};
+     return {productId,quantity,name,reason,product,saleMode:sale_mode};
    });
  });
 }
 
 export type {StoreCheckoutQuote,StoreCouponSnapshot,StoreVoucherExpectedLine} from "./store-order-model";
-export type StoreQuoteRequest={delivery_date:string;locale:Locale;coupon_code?:string;guest?:{recipient_name:string;phone_number:string;province_code:string;ward_code:string;address:string};lines:{product_id:string;quantity:number;use_quota:boolean}[]};
-export async function getStoreQuote(input:StoreQuoteRequest):Promise<StoreCheckoutQuote>{
- const {data}=await api("quote",post(input));
+export type StoreQuoteRequest={delivery_date:string;locale:Locale;coupon_code?:string;guest?:{recipient_name:string;phone_number:string;province_code:string;ward_code:string;address:string};lines:{product_id:string;sale_mode?:StoreSaleMode;quantity:number;use_quota:boolean}[]};
+export async function getStoreQuote(input:StoreQuoteRequest,version:StoreCommerceVersion=1):Promise<StoreCheckoutQuote>{
+ const {data}=await api("quote",post(input),version);
  return validate(()=>{
-   const quote=parseStoreCheckoutQuote(data);
+   const quote=parseStoreCheckoutQuote(data,version);
    const lines=new Map(input.lines.map(line=>[line.product_id.toLowerCase(),line]));
-   if(quote.deliveryDate!==input.delivery_date||quote.lines.length!==lines.size||
-      (quote.coupon?.code??undefined)!==(input.coupon_code?.trim().toUpperCase()??undefined)||
+   if(quote.deliveryDate!==input.delivery_date||quote.lines.length!==input.lines.length||
+      quote.coupon?.code!==input.coupon_code?.trim().toUpperCase()||
+      Boolean(input.guest)!==(quote.shippingAddressUpdatedAt===null)||
       quote.lines.some(line=>{
-       const requested=lines.get(line.product_id.toLowerCase());
-       return !requested||line.quantity!==requested.quantity||line.use_quota!==requested.use_quota;
+       const requested=lines.get(line.product_id);
+       return !requested||line.sale_mode!==requested.sale_mode||line.quantity!==requested.quantity||line.use_quota!==requested.use_quota;
       }))throw invalid();
    return quote;
  });

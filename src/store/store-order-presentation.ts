@@ -1,4 +1,6 @@
-import type {StoreOrder} from "./store-order-model";
+import {formatStoreWeightKg,formatUnitSize} from "./store-format";
+import {money} from "../lib/format";
+import type {StoreOrder,StoreOrderLine} from "./store-order-model";
 import type {StoreLocale} from "./store-model";
 
 export type StoreOrderAddressNames={provinceName:string;wardName:string};
@@ -9,9 +11,10 @@ export const HISTORICAL_ORDER_DATES={
 } as const;
 
 export function storeOrderTotals(order:StoreOrder){
+  const quotaValueVnd=order.lines.reduce((sum,line)=>sum+BigInt(line.quotaQuantity)*BigInt(line.unitPriceVnd),BigInt(0));
   return {
-    goodsValueVnd:order.lines.reduce((sum,line)=>sum+line.quantity*line.unitPriceVnd,0),
-    quotaValueVnd:order.lines.reduce((sum,line)=>sum+line.quotaQuantity*line.unitPriceVnd,0),
+    goodsValueVnd:BigInt(order.subtotalVnd)+quotaValueVnd,
+    quotaValueVnd:Number(quotaValueVnd),
     cashSubtotalVnd:order.subtotalVnd,
     shippingFeeVnd:order.shippingFeeVnd,
     totalVnd:order.totalVnd,
@@ -66,3 +69,9 @@ export function storeOrderStatusSummary(order:Pick<StoreOrder,"status"|"workflow
 }
 export function storeOrderHasDeadline(order:Pick<StoreOrder,"status"|"expiresAt"|"csa">){return !order.csa&&!!order.expiresAt&&["pending_review","payment_pending","payment_review"].includes(order.status)}
 export function storeOrderDeadlineLabel(order:Pick<StoreOrder,"status"|"workflowVersion">,locale:StoreLocale){if(order.status==="pending_review")return order.workflowVersion===2?(locale==="vi"?"Hạn xác nhận đơn":"Order confirmation deadline"):(locale==="vi"?"Hạn duyệt":"Review deadline");return order.status==="payment_review"?(locale==="vi"?"Hạn xác nhận thanh toán":"Payment confirmation deadline"):(locale==="vi"?"Hạn thanh toán":"Payment deadline")}
+
+export function storeOrderLineLabel(line:StoreOrderLine,locale:"vi"|"en"){
+ return line.saleMode==="weight"
+  ?`${formatStoreWeightKg(line.quantity,locale)} × ${money(line.unitPriceVnd)}/kg`
+  :`${line.quantity} × ${formatUnitSize(line.unitSize)} ${line.unitLabel}`;
+}

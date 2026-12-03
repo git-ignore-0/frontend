@@ -1,3 +1,4 @@
+import {loadStoreDependency} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -16,8 +17,7 @@ function module(path,stub=()=>({}),globals={}){
   if(name==="@/components/auth/AuthEntry")return {AuthEntry:"AuthEntry"};
   if(name==="@/lib/phone-number"||name.endsWith("/phone-number.ts"))return module("src/lib/phone-number.ts");
   if(name==="./store-delivery.ts"||name==="../store/store-delivery.ts")return module("src/store/store-delivery.ts");
-  if(name==="./store-limits"||name==="../store/store-limits.ts")return module("src/store/store-limits.ts");
-  return stub(name);
+  return loadStoreDependency(name)??stub(name);
  },...globals});
  return exports;
 }
@@ -332,14 +332,17 @@ test("two members can confirm and later recover their own CSA orders on the same
  }
 });
 
-test("catalog merge preserves cart price/stock while verified refresh is allowed to replace it",()=>{
+test("catalog merge preserves cart and verified purchase fields",()=>{
  const {mergeStoreProductSnapshots}=module("src/store/store-product-snapshots.ts");
  const fresh={id:"p",retail_price_vnd:50000,available_quantity:2},old={...fresh,retail_price_vnd:40000,available_quantity:8};
- assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{p:1}).p,fresh);
- assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{p:1},"verified").p,old);
+ assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{p:{saleMode:"unit",quantity:1}}).p,fresh);
  assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{}).p,old);
- assert.match(read("src/state/NFVContext.tsx"),/mergeStoreProductSnapshots\(state.storeProducts,products,ui.cart,source\)/);
- assert.match(read("src/screens/Checkout.tsx"),/cacheStoreProducts\([\s\S]*?,"verified"\)/);
+ assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{},{p:2}).p,fresh);
+ const translated={...fresh,name:"Fresh produce"};
+ assert.equal(mergeStoreProductSnapshots({p:fresh},[translated],{},{p:2}).p,translated);
+ const verifiedWeight={...fresh,sale_mode:"weight",min_order_quantity:500};
+ const staleWeight={...verifiedWeight,min_order_quantity:100};
+ assert.equal(mergeStoreProductSnapshots({p:verifiedWeight},[staleWeight],{},{p:2}).p,verifiedWeight);
 });
 
 test("guest validator rejects names beyond the shared CSA-compatible limit",()=>{

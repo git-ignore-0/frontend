@@ -1,3 +1,4 @@
+import {loadStoreDependency,unitCartLine} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -7,13 +8,51 @@ const require=createRequire(import.meta.url),React=require("react"),jsx=require(
 const root=new URL("../",import.meta.url);
 const read=path=>readFileSync(new URL(path,root),"utf8");
 const product={id:"p",name:"Rau cải",unit_size:"1.000",unit_label:"kg",retail_price_vnd:40000,available_quantity:10,primary_image:null,csa_quota_group:{id:"g",cost:1,name:"Rau"}};
+
+test("the shared weight input passes invalid attempts to the draft owner for validation",()=>{
+ const exports={};
+ const source=ts.transpileModule(read("src/components/store/StoreWeightInput.tsx"),{
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
+ }).outputText;
+ vm.runInNewContext(source,{exports,require:name=>{
+  if(name==="react/jsx-runtime")return jsx;
+  if(name==="@/components/UI")return {FormInput:"input"};
+  if(name==="@/data/store-copy")return {STORE_COPY:{vi:{weight:"Khối lượng"},en:{weight:"Weight"}}};
+  return loadStoreDependency(name)??{};
+ }});
+ for(const [locale,separator,otherSeparator] of [["vi",",","."],["en",".",","]]){
+  const changes=[];
+  const tree=exports.StoreWeightInput({id:"weight",locale,value:"1",invalid:true,onChange:value=>changes.push(value)});
+  const [input,suffix]=tree.props.children;
+  assert.equal(input.props["aria-label"],locale==="vi"?"Khối lượng (kg)":"Weight (kg)");
+  assert.equal(suffix.props.children,"kg");
+  const edit=value=>input.props.onChange({target:{value},currentTarget:{value}});
+  const rejected=["abc","1kg","1e3","-1","+1","1 000",`0${otherSeparator}5`,`0${separator}${separator}5`,`0${separator}5359`,`1${separator}501`,"2"];
+  for(const attempt of rejected)edit(attempt);
+  assert.deepEqual(changes,rejected);
+  const drafts=["",separator,`${separator}5`,`0${separator}`,`0${separator}535`,`1${separator}500`];
+  for(const draft of drafts)edit(draft);
+  assert.deepEqual(changes,[...rejected,...drafts]);
+  let pasteCancelled=false;
+  input.props.onPaste({
+   currentTarget:{value:"1",selectionStart:0,selectionEnd:1},
+   clipboardData:{getData:()=>`0${separator}53\n5`},
+   preventDefault:()=>{pasteCancelled=true;},
+  });
+  assert.equal(pasteCancelled,true);
+  assert.equal(changes.at(-1),`0${separator}53 5`);
+  assert.equal(input.props["aria-invalid"],true);
+  assert.doesNotMatch(renderToStaticMarkup(tree),/<label|help-error/);
+ }
+});
+
 export function renderStoreFixture({authenticated=false,active=false,useQuota=false,cart=false,quotaCost=1,pending=null,presented=false,failed=false,cartState="ready",availableQuantity=10,cartNotice}={}){
  let hook=0;
  const session=authenticated?{subject:"test-user"}:null;
  // Render the settled checkout, after quote, shipping and pending-intent ownership hydrate.
  const seeds=[[],{name:"Khách thử",phone:"0901234567",provinceCode:"66",wardCode:"1",address:"12 Đường thử"},{active,products:[{productId:"g",availableUnits:2}]},30000,true,pending==="quote"];
  const data={authenticated,storeProducts:{p:{...product,available_quantity:availableQuantity,csa_quota_group:{...product.csa_quota_group,cost:quotaCost}}},shippingAddress:authenticated?{name:"Khách thử",phone:"0901234567",detail:"12 Đường thử",ward:"Phường thử",city:"Tỉnh thử",provinceCode:"66",wardCode:"1",updatedAt:"2026-11-01",shippingAddressVersion:"a".repeat(64)}:null};
- const ui={locale:"vi",cartOpen:true,cart:{p:3},applyCSA:{p:useQuota},cartProductState:{p:pending==="product"?"loading":cartState},cartProductNotice:{p:cartNotice},accountFetchState:{address:pending==="address"?"loading":failed?"error":"ready"}};
+ const ui={locale:"vi",cartOpen:true,cart:{p:unitCartLine(3)},applyCSA:{p:useQuota},cartProductState:{p:pending==="product"?"loading":cartState},cartProductNotice:{p:cartNotice},accountFetchState:{address:pending==="address"?"loading":failed?"error":"ready"}};
  const cache=new Map();
  function load(path){
   if(cache.has(path))return cache.get(path);
@@ -35,6 +74,7 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="next/navigation")return {useRouter:()=>({push(){}}),useSearchParams:()=>new URLSearchParams()};
    if(name==="@/state/NFVContext")return {useNFV:()=>({data,ui,storeAvailability:{},cartHydrated:true,accountSessionKey:authenticated?"test-user":"guest",patch(){},updateCart(){},acknowledgeCartProduct(){},retryCartProduct(){},beginCheckout(){}})};
    if(name==="@/components/overlays/OverlayPrimitives")return {SideDrawer:({title,children})=>React.createElement("div",{className:"side-drawer"},React.createElement("h2",{},title),children)};
+   if(name==="@/components/store/StoreWeightInput")return load("src/components/store/StoreWeightInput.tsx");
    if(name==="@/components/store/StorePrimitives")return load("src/components/store/StorePrimitives.tsx");
    if(name==="@/components/account/GuestBuyerFields")return load("src/components/account/GuestBuyerFields.tsx");
    if(name==="@/components/account/ShippingAddressFields")return load("src/components/account/ShippingAddressFields.tsx");
@@ -48,10 +88,11 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="@/store/store-format")return load("src/store/store-format.ts");
    if(name.endsWith("/csa-units.ts"))return load("src/lib/csa-units.ts");
    if(name==="@/store/store-quote")return load("src/store/store-quote.ts");
+   if(name==="@/store/cart-checkout")return load("src/store/cart-checkout.ts");
    if(name==="@/auth/site-auth")return load("src/auth/site-auth.ts");
    if(name==="@/lib/format")return {money:value=>`${Number(value).toLocaleString("vi-VN")}đ`};
    if(name==="@/account/shipping-address-model")return load("src/account/shipping-address-model.ts");
-   return {};
+   return loadStoreDependency(name)??{};
   }});return exports;
  }
  const screens=load("src/screens/Checkout.tsx");
@@ -88,6 +129,18 @@ test("the proceed button shows its shared loading state while cart products are 
  const html=renderStoreFixture({cart:true,pending:"product"});
  assert.match(html,/<button[^>]+disabled=""[^>]+aria-busy="true"[^>]*>.*?Tiến hành đặt hàng/);
  assert.match(html,/nfv-button-spinner/);
+});
+
+test("cart rows reserve space for the refresh status after the message clears",()=>{
+ const loading=renderStoreFixture({cart:true,pending:"product"});
+ const ready=renderStoreFixture({cart:true});
+ const slot=/<div class="cart-availability"><span class="cart-availability-space" aria-hidden="true">Đang làm mới sản phẩm…<\/span><span[^>]+role="status">([^<]*)<\/span><\/div>/;
+ assert.equal(loading.match(slot)?.[1],"Đang làm mới sản phẩm…");
+ assert.equal(ready.match(slot)?.[1],"");
+ const css=read("app/styles/81-store-commerce.css");
+ assert.match(css,/\.cart-availability\{[^}]*display:grid/);
+ assert.match(css,/\.cart-availability>span\{[^}]*grid-area:1\/1/);
+ assert.match(css,/\.cart-availability-space\{[^}]*visibility:hidden/);
 });
 
 for(const [cartState,availableQuantity,message] of [["unavailable",10,"Sản phẩm không còn bán"],["ready",0,"Hết hàng"],["error",10,"Chưa thể làm mới sản phẩm"]]){

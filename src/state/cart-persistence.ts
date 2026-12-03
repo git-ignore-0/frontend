@@ -1,37 +1,70 @@
-import {STORE_MAX_LINE_QUANTITY} from "../store/store-limits";
+import {STORE_MAX_LINE_QUANTITY,storeQuantityCap} from "../store/store-limits";
+import {isStoreSaleMode} from "../store/store-quantity";
+import {isPendingCartWeightDraft,type StoreCart,type StoreCartWeightDraft,type StoreCartWeightDrafts,type StoredCartState} from "../store/cart-checkout";
 
-export const CART_STORAGE_KEY="nfv-cart-v1";
+const LEGACY_CART_STORAGE_KEY="nfv-cart-v1";
+export const CART_STORAGE_KEY="nfv-cart-v2";
 export const CART_PRODUCT_STORAGE_KEY="nfv-cart-products-v1";
 const BLOCKED_STORE_STORAGE_KEY="nfv-store-blocked-v1";
 const CART_PRODUCT_ID=/^[A-Za-z0-9_-]{1,100}$/;
 
 type CartStorage=Pick<Storage,"getItem"|"setItem"|"removeItem">;
 
-function validCart(value:unknown):Record<string,number>{
-  if(!value||typeof value!=="object"||Array.isArray(value))return {};
-  const cart:Record<string,number>={};
-  for(const [id,count] of Object.entries(value)){
-    if(!CART_PRODUCT_ID.test(id)||!Number.isInteger(count)||Number(count)<=0)continue;
-    cart[id]=Math.min(STORE_MAX_LINE_QUANTITY,Number(count));
-  }
-  return cart;
+function isRecord(value:unknown):value is Record<string,unknown>{
+ return !!value&&typeof value==="object"&&!Array.isArray(value);
 }
 
-export function loadCart(storage:CartStorage):Record<string,number>{
-  try{
-    const raw=storage.getItem(CART_STORAGE_KEY);
-    return raw?validCart(JSON.parse(raw)):{};
-  }catch{return {};}
+function validCart(value:unknown,legacy=false):StoreCart{
+ if(!isRecord(value))return {};
+ const entries=Object.entries(value).flatMap(([id,row])=>{
+  if(!CART_PRODUCT_ID.test(id))return [];
+  if(legacy){
+   if(typeof row!=="number"||!Number.isInteger(row)||row<=0)return [];
+   return [[id,{saleMode:"unit" as const,quantity:Math.min(STORE_MAX_LINE_QUANTITY,row)}] as const];
+  }
+  if(!isRecord(row)||!isStoreSaleMode(row.saleMode)||typeof row.quantity!=="number"||
+     !Number.isSafeInteger(row.quantity)||row.quantity<=0||row.quantity>storeQuantityCap(row.saleMode))return [];
+  return [[id,{saleMode:row.saleMode,quantity:row.quantity}] as const];
+ });
+ return Object.fromEntries(entries);
 }
 
-export function saveCart(storage:CartStorage,cart:Record<string,number>):void{
-  try{
-    const safe=validCart(cart);
-    if(Object.keys(safe).length===0)storage.removeItem(CART_STORAGE_KEY);
-    else storage.setItem(CART_STORAGE_KEY,JSON.stringify(safe));
-  }catch{
-    // Storage may be unavailable in hardened/private browser contexts.
+function pendingWeightDraft(value:unknown,quantity:number){
+ if(!isRecord(value)||typeof value.value!=="string"||(value.locale!=="vi"&&value.locale!=="en"))return null;
+ const draft:StoreCartWeightDraft={value:value.value.slice(0,128),locale:value.locale};
+ return isPendingCartWeightDraft(draft,quantity)?draft:null;
+}
+
+export function loadCart(storage:CartStorage):StoredCartState{
+ try{
+  const current=storage.getItem(CART_STORAGE_KEY);
+  if(current!==null){
+   const raw:unknown=JSON.parse(current),cart=validCart(raw),cartWeightDrafts:StoreCartWeightDrafts={};
+   if(isRecord(raw))for(const [id,line] of Object.entries(cart)){
+    const row=raw[id];
+    if(line.saleMode!=="weight"||!isRecord(row))continue;
+    const draft=pendingWeightDraft(row.weightDraft,line.quantity);
+    if(draft)cartWeightDrafts[id]=draft;
+   }
+   return {cart,cartWeightDrafts};
   }
+  const legacy=storage.getItem(LEGACY_CART_STORAGE_KEY);
+  return {cart:legacy===null?{}:validCart(JSON.parse(legacy),true),cartWeightDrafts:{}};
+ }catch{return {cart:{},cartWeightDrafts:{}};}
+}
+
+export function saveCart(storage:CartStorage,cart:StoreCart,cartWeightDrafts:StoreCartWeightDrafts):void{
+ try{
+  // Keep the committed quantity and its pending edit in the same write.
+  const rows=Object.entries(validCart(cart)).map(([id,line])=>{
+   const draft=line.saleMode==="weight"?pendingWeightDraft(cartWeightDrafts[id],line.quantity):null;
+   return [id,draft?{...line,weightDraft:draft}:line] as const;
+  });
+  // An empty v2 record prevents a cleared basket from falling back to the old one.
+  storage.setItem(CART_STORAGE_KEY,JSON.stringify(Object.fromEntries(rows)));
+ }catch{
+  // Storage may be unavailable in hardened/private browser contexts.
+ }
 }
 
 export function loadCartProducts(storage:CartStorage):Record<string,unknown>{

@@ -1,3 +1,4 @@
+import {loadStoreDependency} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -16,6 +17,7 @@ function routeHarness({cookieJar={},guestOrders={},storedSession=null,currentSes
   const exports={},calls=[],clears=[];
   const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   vm.runInNewContext(compiled,{exports,URL,Headers,Response,AbortSignal,DOMException,process:{env:{NODE_ENV:"test"}},fetch:async(url,init)=>{calls.push({url:String(url),init});return upstream?upstream(url,init):new Response(JSON.stringify({data:{id:UUID}}),{status:200,headers:{"content-type":"application/json"}})},require:name=>{
+    const dependency=loadStoreDependency(name);if(dependency)return dependency;
     if(name==="next/server")return {NextResponse:TestNextResponse};
     if(name==="@/store/order-bff"){
       const helpers={};
@@ -38,10 +40,10 @@ function routeHarness({cookieJar={},guestOrders={},storedSession=null,currentSes
     }
     return {};
   }});
-  const request=(path,{method="GET",body,raw,origin=true,marker=true,binding=storedSession?.sessionId??(storedSession?"member":"guest"),query="",cookie=JSON.stringify({orders:guestOrders})}={})=>({
+  const request=(path,{method="GET",body,raw,origin=true,marker=true,binding=storedSession?.sessionId??(storedSession?"member":"guest"),query="",version,cookie=JSON.stringify({orders:guestOrders})}={})=>({
     url:`https://site.test/api/store-orders/${path.join("/")}${query}`,
     method,signal:new AbortController().signal,
-    headers:new Headers({...(origin&&method==="POST"?{origin:"https://site.test",...(marker?{"x-nfv-public-request":"1"}:{})}:{}),...(binding?{"x-nfv-public-session":binding}:{})}),
+    headers:new Headers({...(version?{"X-NFV-Commerce-Contract":version}:{}),...(origin&&method==="POST"?{origin:"https://site.test",...(marker?{"x-nfv-public-request":"1"}:{})}:{}),...(binding?{"x-nfv-public-session":binding}:{})}),
     cookies:{get:name=>cookieJar[name]?{value:cookieJar[name]}:name==="nfv_store_guest_orders"&&cookie?{value:cookie}:undefined},
     json:async()=>raw===undefined?body??{}:JSON.parse(raw),
     text:async()=>raw??JSON.stringify(body??{}),
@@ -248,5 +250,19 @@ test("old cancellation payload omits optional refund flag and reaches upstream u
   assert.equal(response.status,200);assert.equal(h.calls.length,1);
   assert.deepEqual(JSON.parse(h.calls[0].init.body),guest?{...body,access_token:"guest-secret"}:body);
   assert.equal(h.calls[0].init.headers.Authorization,guest?undefined:"Bearer owner-token");
+ }
+});
+
+test("Commerce v2 leaves quote and checkout numbers to Core and rejects combined versions",async()=>{
+ const raw='{"lines":[{"sale_mode":"weight","quantity":535,"expected_available_quantity":9007199254740990.6}]}';
+ for(const route of ["quote","checkout"]){
+  const h=routeHarness({upstream:()=>Response.json({errors:[{code:"invalid_request"}]},{status:400})});
+  const response=await h.call([route],{method:"POST",raw,version:"2"});
+  assert.equal(response.status,400);
+  assert.equal(h.calls[0].init.headers["X-NFV-Commerce-Contract"],"2");
+  assert.equal(h.calls[0].init.body,raw);
+  const invalid=await h.call([route],{method:"POST",raw,version:"2, 1"});
+  assert.equal(invalid.status,400);
+  assert.equal(h.calls.length,1);
  }
 });

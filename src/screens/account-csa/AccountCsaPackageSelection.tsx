@@ -56,6 +56,29 @@ type ViewProps={
 
 type PurchaseStep="choose"|"account"|"terms"|"payment"|"pending";
 
+function useCsaQuoteExpiry(expiresAt?:string){
+  const expired=useCallback(()=>expiresAt!==undefined&&csaQuoteExpired(expiresAt),[expiresAt]);
+  const subscribe=useCallback((changed:()=>void)=>{
+    if(expiresAt===undefined||expired())return ()=>{};
+    const expiry=Date.parse(expiresAt);
+    let timer:number|undefined;
+    const refresh=()=>{
+      window.clearTimeout(timer);
+      if(expired())changed();
+      else timer=window.setTimeout(refresh,Math.min(expiry-Date.now(),2_147_483_647));
+    };
+    refresh();
+    window.addEventListener("focus",refresh);
+    window.addEventListener("pageshow",refresh);
+    return()=>{
+      window.clearTimeout(timer);
+      window.removeEventListener("focus",refresh);
+      window.removeEventListener("pageshow",refresh);
+    };
+  },[expiresAt,expired]);
+  return useSyncExternalStore(subscribe,expired,()=>false);
+}
+
 function Steps({locale,current}:{locale:Locale;current:PurchaseStep}){
   const L=(key:string)=>copyText(locale,key),steps:PurchaseStep[]=["choose","account","terms","payment"];
   const active=Math.max(0,steps.indexOf(current==="pending"?"payment":current));
@@ -191,6 +214,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   const voucher=useCsaVoucher(current,ui.locale);
   const [step,setStep]=useState<PurchaseStep>("choose");
   const [quote,setQuote]=useState<CsaQuote|null>(null);
+  const quoteExpired=useCsaQuoteExpiry(step==="payment"?quote?.expiresAt:undefined);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [editableGeneration,setEditableGeneration]=useState(0);
@@ -243,7 +267,8 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
     });return()=>{active=false;};
   },[auth.status,auth.session,transitionAttempt]);
   const L=(key:string)=>copyText(ui.locale,key);
-  const officialRequest=pending.open??pending.current??pending.lastKnown??pending.value??confirmation;
+  const currentRequest=pending.open??pending.current??pending.lastKnown;
+  const officialRequest=currentRequest??pending.value??confirmation;
   const visibleRequest=officialRequest&&!isCsaOpen(officialRequest)&&retired?.has(canonicalCsaRequestCode(officialRequest.requestCode)??"")?null:officialRequest;
   const hasPersistedRequest=!!subject&&!pending.ready;
   const clearRejectedResume=useCallback(()=>{
@@ -744,6 +769,8 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   const rejected=pending.rejected;
   const recoveryCodes=[...new Set([...unresolvedCodes,...prepared.map(item=>item.requestCode),...pending.rejections.map(item=>item.requestCode),...(memoryPrepared?[memoryPrepared.requestCode]:[])])].filter(code=>!knownCodes.has(code));
   const effective=pending.attempts.find(item=>item.requestCode===quote?.requestCode);
+  const currentRecovery=pending.reconciled&&pending.storageAvailable===true&&!pending.error&&!pending.cleanupError&&
+    storageSnapshot===pending.snapshot;
   const replayAttempt=durableAttempt;
   const replayQuote=!resumeProblem&&submitted?.phase==="unresolved"&&submitted.operationId&&
     replayAttempt?.operationId===submitted.operationId&&replayAttempt.requestCode===submitted.requestCode&&
@@ -757,11 +784,11 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   const recoveryStorageError=!!pending.storageProblem||pending.storageAvailable===false;
   const storageActionError=["payment_storage_unavailable","payment_reference_conflict","payment_coordination_unavailable","payment_attempt_busy"].includes(error);
   const actionSyncError=storageActionError||error==="payment_authority_unavailable";
-  const exposedPayment=!storageActionError&&currentExposure&&step==="payment"&&quote&&submitted?.phase==="exposed"&&effective?.phase==="exposed"&&!effective.legacy&&pending.reconciled&&pending.storageAvailable&&!pending.error&&!pending.cleanupError&&!pending.open&&!rejected&&!unresolvedCodes.length&&prepared.every(item=>item.requestCode===quote.requestCode)&&!csaQuoteExpired(quote.expiresAt);
+  const exposedQuote=step==="payment"&&quote&&current&&status==="ready"&&currentExposure&&
+    submitted?.phase==="exposed"&&effective?.phase==="exposed"&&!effective.legacy&&currentRecovery&&
+    !pending.open&&!rejected&&!unresolvedCodes.length&&prepared.every(item=>item.requestCode===quote.requestCode)?quote:null;
   const proof=repairableReservation;
   const canRestore=!!proof&&proof.binding===auth.session?.binding&&!knownCodes.has(proof.requestCode)&&!pending.open&&storageSnapshot===proof.expectedSnapshot&&!!window.navigator?.locks;
-  const currentRecovery=pending.reconciled&&pending.storageAvailable===true&&!pending.error&&!pending.cleanupError&&
-    storageSnapshot===pending.snapshot;
   const canCancel=cancellation&&!inFlight&&!unresolvedCodes.length&&
     (currentRecovery||["preparing","storage_blocked"].includes(cancellation.phase));
   const recovery=<AccountCsaRecoveryStep locale={ui.locale} requestCodes={recoveryCodes}
@@ -780,19 +807,43 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
       onApply={()=>void voucher.apply()}/>:undefined} csaHref={csaHref}/>;
   const showPackagesWhileChecking=rechecking&&step==="choose"&&!confirmation&&!pending.value&&!submitted;
   if(feedback&&!showPackagesWhileChecking)return feedback;
-  // A single presentation decision: exact open authority wins; terminal history cannot obscure blockers.
-  if(visibleRequest&&(isCsaOpen(visibleRequest)||!recoveryCodes.length||pending.error||pending.cleanupError||actionSyncError))return <AccountCsaPendingStep
+  // Current results keep their evidence. An older history entry yields to unresolved work.
+  if(visibleRequest&&(visibleRequest===currentRequest||visibleRequest===confirmation||!recoveryCodes.length||pending.error||pending.cleanupError||actionSyncError))return <AccountCsaPendingStep
     locale={ui.locale} confirmation={visibleRequest} csaHref={csaHref} recovery={recoveryCodes.length?recovery:undefined}
     error={error==="payment_cleanup_failed"?L("csa.recoveryActionFailed"):undefined} busy={busy}
     onRetrySync={pending.error||pending.cleanupError||recoveryStorageError||actionSyncError||error==="payment_cleanup_failed"
       ?()=>{if(actionSyncError)setError("");pending.retry();}:undefined}
     onDismiss={!isCsaOpen(visibleRequest)&&currentRecovery&&!actionSyncError&&!inFlight&&!recoveryCodes.length
       ?()=>void dismissRequest(visibleRequest.requestCode):undefined}/>;
-  if(subject&&(pending.error||pending.cleanupError))return recoveryCodes.length?recovery:<AccountCsaPendingSyncError locale={ui.locale} onRetry={pending.retry} storageError={recoveryStorageError}/>;
-  if(inFlight||submitted?.phase==="preparing"&&busy)return <Section title={L("csa.pendingRequestTitle")} className="benefit-section csa-account-package-selection"><DataState kind="loading" title={L("state.loadingTitle")}/></Section>;
-  if((recoveryCodes.length||submitted?.phase==="storage_blocked")&&!exposedPayment)return recovery;
-  if(hasPersistedRequest&&!showPackagesWhileChecking&&!exposedPayment)return <Section title={L("csa.pendingRequestTitle")} className="benefit-section csa-account-package-selection"><DataState kind="loading" title={L("state.loadingTitle")}/></Section>;
-  if(uncertain)return <Section title={L("csa.pendingRequestTitle")} className="benefit-section csa-account-package-selection"><DataState kind="error" title={L("state.failedTitle")} description={L("state.failedDesc")} action={{label:L("common.retry"),onClick:pending.retry}}/>{pending.ready&&!submitted&&quote&&!csaQuoteExpired(quote.expiresAt)&&<Button onClick={()=>{setUncertain(false);setStep("payment");}}>{L("csa.confirmTransfer")}</Button>}{pending.ready&&!submitted&&(!quote||csaQuoteExpired(quote.expiresAt))&&<Button onClick={()=>{setUncertain(false);setQuote(null);setStep("account");setTermsAcceptance({documentKey:"",keys:[],submitted:false});}}>{L("csa.back")}</Button>}</Section>;
+  if(inFlight||busy&&(submitted?.phase==="preparing"||step==="payment"&&submitted?.phase==="exposed"))return <Section title={L("csa.pendingRequestTitle")} className="benefit-section csa-account-package-selection"><DataState kind="loading" title={L(inFlight||step==="payment"?"csa.confirmingTransfer":"state.loadingTitle")}/></Section>;
+  if(exposedQuote){
+    const openCancellation=()=>{
+      if(!actionCurrent()||activeQuote.current!==exposedQuote||confirmingRef.current||cancellationRef.current||preparationRef.current)return;
+      setEditableGeneration(++generation.current);activeQuote.current=null;
+      setStep("account");pending.retry();
+    };
+    if(quoteExpired)return <div className="benefits-page csa-account-package-selection">
+      <Steps locale={ui.locale} current="payment"/>
+      <Section title={L("csa.paymentTitle")} className="benefit-section csa-purchase-step">
+        <DataState kind="error" title={L("csa.quoteExpiredError")} action={{label:L("csa.back"),onClick:openCancellation}}/>
+      </Section>
+    </div>;
+    if(!error||error==="csa_payment_quote_identity_mismatch"){
+      if(addressState==="loading")return <DataState kind="loading" title={L("state.loadingTitle")}/>;
+      if(!quoteMatchesAddress(exposedQuote,{address,addressState})||error==="csa_payment_quote_identity_mismatch")return <Section title={L("csa.paymentTitle")} className="benefit-section csa-purchase-step">
+        <DataState kind="error" title={L("csa.quoteAddressChanged")} action={{label:L("csa.reviewDeliveryAddress"),onClick:()=>openAccount(!data.profile.name.trim()||!data.profile.phone.trim())}}/>
+        <div className="csa-purchase-actions"><Button variant="outline" onClick={openCancellation}>{L("csa.back")}</Button></div>
+      </Section>;
+      return <AccountCsaPaymentStep locale={ui.locale} quote={exposedQuote} onBack={openCancellation} onConfirm={()=>confirmTransfer(exposedQuote)}/>;
+    }
+  }
+  if(recoveryCodes.length||submitted?.phase==="storage_blocked")return recovery;
+  if(subject&&(pending.error||pending.cleanupError))return <AccountCsaPendingSyncError locale={ui.locale} onRetry={pending.retry} storageError={recoveryStorageError}/>;
+  if(hasPersistedRequest&&!showPackagesWhileChecking)return <Section title={L("csa.pendingRequestTitle")} className="benefit-section csa-account-package-selection"><DataState kind="loading" title={L("state.loadingTitle")}/></Section>;
+  if(uncertain)return <Section title={L("csa.pendingRequestTitle")} className="benefit-section csa-account-package-selection">
+    <DataState kind="error" title={L("state.failedTitle")} description={L("state.failedDesc")} action={{label:L("common.retry"),onClick:pending.retry}}/>
+    {pending.ready&&!submitted&&<Button onClick={()=>{setUncertain(false);setQuote(null);setStep("account");setTermsAcceptance({documentKey:"",keys:[],submitted:false});}}>{L("csa.back")}</Button>}
+  </Section>;
   if(resumeProblem)return <DataState kind="error" title={continuationError||CHECKOUT_CONTINUATION_COPY[ui.locale].expired} action={{label:CHECKOUT_CONTINUATION_COPY[ui.locale].restart,onClick:()=>{
     if(!continuationOwnerCurrent()||navigation.epoch!==navigationEpoch.current||window.location.pathname+window.location.search!==currentHref)return;
     clearRejectedResume();setResumeProblem(false);setContinuationError("");
@@ -801,7 +852,7 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
   if(status==="error")return <Section title={L("csa.selectionTitle")} className="benefit-section csa-account-package-selection"><DataState kind="error" title={L("state.failedTitle")} description={L("state.failedDesc")} action={{label:L("common.retry"),onClick:retry}}/></Section>;
   if(!packages?.length)return <Section title={L("csa.selectionTitle")} className="benefit-section csa-account-package-selection"><DataState title={L("csa.noPackagesAvailable")} description={L("csa.noPackagesAvailableDesc")} icon="leaf"/></Section>;
 
-  const back=()=>{setEditableGeneration(++generation.current);preparationRef.current=null;quoteSubmitting.current=false;activeQuote.current=null;setBusy(confirmingRef.current);if(step==="payment"){setStep("account");pending.retry();return;}setError("");setStep(step==="account"?"choose":step==="terms"?"account":"terms");};
+  const back=()=>{setEditableGeneration(++generation.current);preparationRef.current=null;quoteSubmitting.current=false;activeQuote.current=null;setBusy(confirmingRef.current);setError("");setStep(step==="account"?"choose":"account");};
   const discounts=<DiscountCodeField id="csaDiscountCode" locale={ui.locale} value={guestMode||feedback?"":voucher.code} disabled={guestMode||!!feedback} loading={!feedback&&voucher.loading} applyDisabled={!current} error={feedback?undefined:voucher.error} signInHref={guestMode?siteAuthHref("login",ui.locale,exactHref):undefined} onChange={voucher.change} onClear={voucher.clear} onApply={()=>void voucher.apply()}/>;
   if(step==="account")return <><AccountCsaAccountStep locale={ui.locale} profile={data.profile} address={address} addressLoading={addressState!=="ready"&&addressState!=="error"} addressError={addressState==="error"} addressEditRef={addressEditRef} onRetryAddress={()=>void refreshResource("address")} onEditAddress={openAddressDialog} onEditProfile={()=>openAccount(true)} discounts={continuationReady&&voucher.code?discounts:undefined} canContinue={voucher.ready&&!voucher.loading} error={continuationError||(error?L(csaPurchaseErrorKey(error)):"")} onBack={back} onContinue={()=>{
     const latest=pendingBoundary.current,boundary=actionBoundary.current;
@@ -859,18 +910,6 @@ export function CsaPurchaseSession({initialPackageId,initialPackagePage=1,initia
       }
     };
     return <AccountCsaTermsStep locale={ui.locale} status={terms.status} document={document} acceptedTerms={acceptedTerms} submitted={termsSubmitted} busy={busy} error={error} onToggle={toggle} onToggleAll={checked=>{setError("");updateAcceptance(()=>checked&&document?document.content.sections.map(section=>section.key):[]);}} onBack={back} onRetry={terms.retry} onCreatePayment={()=>void createQuote()}/>;
-  }
-  if(step==="payment"&&quote&&current){
-      if(addressState==="loading")return <DataState kind="loading" title={L("state.loadingTitle")}/>;
-      const addressMatches=quoteMatchesAddress(quote,{address,addressState});
-      if(!addressMatches||error==="csa_payment_quote_identity_mismatch")return <Section title={L("csa.paymentTitle")} className="benefit-section csa-purchase-step">
-        <DataState kind="error" title={L("csa.quoteAddressChanged")} action={busy?undefined:{label:L("csa.reviewDeliveryAddress"),onClick:()=>{
-          if(financialAttempt.current)openAccount(!data.profile.name.trim()||!data.profile.phone.trim());
-          else{setQuote(null);setError("");setStep("account");void refreshResource("address");}
-        }}}/>
-      </Section>;
-    if(!exposedPayment)return recovery;
-    return <AccountCsaPaymentStep locale={ui.locale} quote={quote} busy={busy} error={error} onBack={back} onConfirm={()=>confirmTransfer(quote)} recovery={recovery}/>;
   }
   return <><Steps locale={ui.locale} current="choose"/><AccountCsaPackageSelectionView
     locale={ui.locale}
@@ -1033,17 +1072,34 @@ export function csaVietQrImageUrl(quote:CsaQuote):string{
   return `https://img.vietqr.io/image/${path}?${query}`;
 }
 
-export function AccountCsaPaymentStep({locale,quote,busy,error,onBack,onConfirm,recovery}:{locale:Locale;quote:CsaQuote;busy:boolean;error:string;onBack:()=>void;onConfirm:()=>void;recovery?:ReactNode}){
-  const L=(key:string,vars?:Record<string,string|number>)=>copyText(locale,key,vars);
-  const [now,setNow]=useState(()=>Date.now());
-  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer);},[]);
-  const expired=csaQuoteExpired(quote.expiresAt,now);
-  if(expired)return <div className="benefits-page csa-account-package-selection"><Steps locale={locale} current="payment"/><Section title={L("csa.paymentTitle")} className="benefit-section csa-purchase-step">
-    <DataState kind="error" title={L("csa.quoteExpiredError")} action={busy?undefined:{label:L("csa.back"),onClick:onBack}}/>{recovery}
-  </Section></div>;
-  const qrUrl=csaVietQrImageUrl(quote);
-  const transferReady=Boolean(quote.payment.bankName&&quote.payment.accountNumber&&quote.payment.accountName&&quote.payment.transferContent&&quote.payment.amount===quote.summary.initialPaymentAmount);
-  return <div className="benefits-page csa-account-package-selection"><Steps locale={locale} current="payment"/><Section title={L("csa.paymentTitle")} className="benefit-section csa-purchase-step"><BankTransferPanel qrUrl={qrUrl} bankName={quote.payment.bankName} accountNumber={quote.payment.accountNumber} accountName={quote.payment.accountName} transferContent={quote.payment.transferContent} amount={csaMoney(quote.payment.amount,locale)} busy={busy} total={quote.summary.paymentType==="installment"?{label:quote.coupon?(locale==="vi"?"Tổng cần thanh toán":"Total payable"):L("csa.contractTotal"),value:csaMoney(quote.coupon?.customerPayableTotal??quote.summary.totalAmount,locale)}:undefined} labels={{bank:L("csa.bank"),account:L("csa.accountNumber"),name:L("csa.accountName"),content:L("csa.transferContent"),amount:L(quote.summary.paymentType==="installment"?"csa.firstPayment":"csa.paymentAmount"),copyAccount:L("csa.copyAccountNumber"),copyContent:L("csa.copyTransferContent"),copied:L("csa.copied"),qrAlt:L("csa.qrAlt"),qrFailed:L("csa.qrUnavailable")}}/><p className="csa-quote-expiry">{L("csa.quoteExpires")}: {formatDateTime(quote.expiresAt)}</p>{error&&<p className="help-error" role="alert">{error.startsWith("coupon_")?couponErrorMessage(error,locale,"csa"):L(csaPurchaseErrorKey(error))}</p>}<div className="csa-purchase-actions"><Button variant="outline" disabled={busy} onClick={onBack}><Icon name="back" size={16}/>{L("csa.back")}</Button><Button loading={busy} disabled={busy||!transferReady} onClick={onConfirm}>{L("csa.confirmTransfer")}</Button></div>{recovery}</Section></div>;
+export function AccountCsaPaymentStep({locale,quote,onBack,onConfirm}:{
+  locale:Locale;quote:CsaQuote;onBack:()=>void;onConfirm:()=>void;
+}){
+  const L=(key:string)=>copyText(locale,key);
+  const {payment,summary,coupon}=quote;
+  const installment=summary.paymentType==="installment";
+  const transferReady=Boolean(payment.bankName&&payment.accountNumber&&payment.accountName&&payment.transferContent&&payment.amount===summary.initialPaymentAmount);
+  return <div className="benefits-page csa-account-package-selection">
+    <Steps locale={locale} current="payment"/>
+    <Section title={L("csa.paymentTitle")} className="benefit-section csa-purchase-step">
+      <BankTransferPanel qrUrl={csaVietQrImageUrl(quote)} bankName={payment.bankName} accountNumber={payment.accountNumber}
+        accountName={payment.accountName} transferContent={payment.transferContent} amount={csaMoney(payment.amount,locale)}
+        total={installment?{
+          label:coupon?(locale==="vi"?"Tổng cần thanh toán":"Total payable"):L("csa.contractTotal"),
+          value:csaMoney(coupon?.customerPayableTotal??summary.totalAmount,locale),
+        }:undefined}
+        labels={{
+          bank:L("csa.bank"),account:L("csa.accountNumber"),name:L("csa.accountName"),content:L("csa.transferContent"),
+          amount:L(installment?"csa.firstPayment":"csa.paymentAmount"),copyAccount:L("csa.copyAccountNumber"),
+          copyContent:L("csa.copyTransferContent"),copied:L("csa.copied"),qrAlt:L("csa.qrAlt"),qrFailed:L("csa.qrUnavailable"),
+        }}/>
+      <p className="csa-quote-expiry">{L("csa.quoteExpires")}: {formatDateTime(quote.expiresAt)}</p>
+      <div className="csa-purchase-actions">
+        <Button variant="outline" onClick={onBack}><Icon name="back" size={16}/>{L("csa.back")}</Button>
+        <Button disabled={!transferReady} onClick={onConfirm}>{L("csa.confirmTransfer")}</Button>
+      </div>
+    </Section>
+  </div>;
 }
 
 export function AccountCsaRecoveryStep({locale,requestCodes,rejectionCode,storageError=false,prepared=false,undispatched=false,busy=false,error,cancellationCode,cancellationExposed=false,onCancel,onRetry,onReplay,onCorrectAccount,discounts,csaHref}:{locale:Locale;requestCodes:string[];rejectionCode?:string;storageError?:boolean;prepared?:boolean;undispatched?:boolean;busy?:boolean;error?:string;cancellationCode?:string;cancellationExposed?:boolean;onCancel?:(noTransfer:boolean)=>void;onRetry:()=>void;onReplay?:()=>void;onCorrectAccount?:()=>void;discounts?:ReactNode;csaHref?:string}){

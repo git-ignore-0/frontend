@@ -68,7 +68,7 @@ function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map(),options={}){
   useEffect(fn,next){queueEffect(effects,fn,next)},
   useCallback(fn,next){const i=cursor++;if(!deps[i]||next.some((v,j)=>v!==deps[i][j])){deps[i]=next;states[i]=fn}return states[i]},useSyncExternalStore(_subscribe,get){cursor++;return get()},
  };
- const doc={version:"v1",hash:"h",content:{sections:[]}},selection={packageId:PACKAGE_A,priceOptionId:OPTION_A,paymentPlanId:null};
+ const doc=options.termsDocument??{version:"v1",hash:"h",content:{sections:[]}},selection={packageId:PACKAGE_A,priceOptionId:OPTION_A,paymentPlanId:null};
  const document={activeElement:null,cookie:""};
  const pageSession=module("src/auth/public-session-context.ts",undefined,{document});
  if(options.verifiedBinding)assert.equal(pageSession.verifyPageSession(options.verifiedBinding,pageSession.browserSessionEpoch()),true);
@@ -106,7 +106,7 @@ function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map(),options={}){
   if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
   if(name==="@/auth/public-session-context")return pageContext;
   if(name==="@/state/NFVContext")return {useNFV:()=>context};
-  if(name==="@/components/UI")return {DataState:"DataState",Button:"Button",Section:"Section"};
+  if(name==="@/components/UI")return {DataState:"DataState",Button:"Button",Section:"Section",Icon:"Icon"};
   if(name==="@/lib/voucher-copy")return {VOUCHER_COPY:{vi:{changed:"changed"},en:{changed:"changed"}},couponErrorMessage:code=>code};
   if(name==="@/lib/csa-navigation")return csaNavigation;
   if(name==="@/auth/site-auth")return module("src/auth/site-auth.ts",undefined,{URLSearchParams});
@@ -993,10 +993,30 @@ for(const action of ['login','register'])test(`F06 explicit guest ${action} retu
   const href=authUrl.searchParams.get('returnTo');
   assert.equal(href,f06ExactHref+'&continue=1');
   const returned=f06Csa({href});
+  if(action==='register')returned.context.data.shippingAddress=null;
   try{
    await settleCsa(returned);assert.equal(typeof returned.tree.props.onRetryAddress,'function');
    assert.equal(returned.window.location.pathname+returned.window.location.search,f06ExactHref);
    assert.equal(returned.sessionValues.has(f06StorageKey),false);f06NoPayment(returned);
+   if(action==='register'){
+    const addressDialog=nodes(returned.rawTree).find(node=>node.type==='ShippingAddressRequiredDialog');
+    assert.ok(addressDialog);addressDialog.props.onEditAddress();await settleCsa(returned);
+    const saved=continuationModel.readCheckoutContinuation(cStorage(returned.sessionValues),cOwner);
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.draft.selection)),f06Selection);
+    assert.equal(returned.navigations.at(-1),continuationModel.checkoutAddressHref(saved));f06NoPayment(returned);
+    const resumed=f06Csa({href:continuationModel.checkoutResumeHref(saved),sessionValues:returned.sessionValues,realRecovery:true,
+     termsDocument:{version:'v1',hash:'h',content:{sections:[{key:'terms'}]}}});
+    try{
+     await settleCsa(resumed);assert.equal(resumed.tree.props.address.detail,shippingAddress.detail);
+     resumed.tree.props.onContinue();await settleCsa(resumed);
+     resumed.tree.props.onCreatePayment();assert.equal(resumed.quoteInputs.length,0);
+     resumed.tree.props.onToggleAll(true);await settleCsa(resumed);resumed.tree.props.onCreatePayment();
+     assert.equal(resumed.quoteInputs.length,1);assert.equal(resumed.quoteInputs[0].paymentPlanId,cSecondPlan);
+     resumed.quoteRequest.resolve(csaBankQuote);await settleCsa(resumed);
+     assert.match(csaPresentationMarkup(resumed.tree),/QA Bank.*100000001.*CSA-A/);
+     assert.equal(resumed.confirmInputs.length,0);
+    }finally{resumed.dispose()}
+   }
   }finally{returned.dispose()}
   f06NoPayment(guest);
  }finally{guest.dispose()}
@@ -1236,7 +1256,8 @@ test('C01 a newer unresolved reference written while the original HTTP is pendin
   r.recovery.lookup=async code=>code==='CSA-A'?{...csaConfirmation,status:'approved'}:null;
   r.confirmRequest.resolve({...csaConfirmation,status:'approved'});await confirmation;await settleCsa(r);
   assert.equal(JSON.parse(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A))).submitted.requestCode,'CSA-NEWER');
-  assert.ok(r.tree.props.requestCodes.includes('CSA-NEWER'));assert.equal(r.tree.props.onDismiss,undefined);assert.equal(r.tree.props.onReplay,undefined);assert.equal(typeof r.tree.props.onRetry,'function');
+  assert.equal(r.tree.props.confirmation.status,'approved');assert.equal(r.tree.props.onDismiss,undefined);
+  const recovery=c03Recovery(r);assert.ok(recovery.requestCodes.includes('CSA-NEWER'));assert.equal(recovery.onReplay,undefined);assert.equal(typeof recovery.onRetry,'function');
   actions.create();await actions.confirm();assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,1);
  }finally{r.dispose()}
 });
@@ -1491,11 +1512,64 @@ test('C03 already expired quote response returns to review without a durable pre
 // C03 integration keeps the real component/recovery/storage pipeline; only remote APIs/native locks are fixtures.
 const c03Recovery=r=>r.tree.props.recovery?.props??r.tree.props;
 const c03AssertNoDispatch=r=>{assert.equal(r.confirmInputs.length,0);assert.equal(r.tree.props.onConfirm,undefined)};
+
+// Mount the selected presentation with real React and the common UI components.
+function csaPresentationMarkup(tree){
+ const React=require('react'),jsxRuntime=require('react/jsx-runtime');
+ const {renderToStaticMarkup}=require('react-dom/server');
+ const reactImports=name=>name==='react'?React:name==='react/jsx-runtime'?jsxRuntime:undefined;
+ const ui=module('src/components/UI.tsx',reactImports);
+ const copy=module('src/data/account-copy.ts');
+ const bank=module('src/components/BankTransferPanel.tsx',name=>reactImports(name)??{
+  '@/components/UI':ui,'@/state/NFVContext':{useNFV:()=>({copyToClipboard:async()=>true})},
+ }[name]);
+ const dependencies={
+  '@/components/UI':ui,'@/components/BankTransferPanel':bank,'@/lib/csa-navigation':csaNavigation,
+  '@/data/account-copy':copy,'@/lib/date-format':module('src/lib/date-format.ts'),
+  '@/screens/csa/csa-packages-model':module('src/screens/csa/csa-packages-model.ts'),
+ };
+ const view=module('src/screens/account-csa/AccountCsaPackageSelection.tsx',name=>reactImports(name)??dependencies[name],{URLSearchParams});
+ const element=(node,index)=>{
+  if(Array.isArray(node))return node.map(element);
+  if(!node?.props)return node;
+  const {children,recovery,title,...props}=node.props;
+  if(node.type?.name==='Steps')return element(node.type(node.props),index);
+  const type=typeof node.type==='function'?view[node.type.name]:ui[node.type]??node.type;
+  const translatedTitle=typeof title==='string'?copy.copyText('vi',title):title;
+  return React.createElement(type,{...props,title:translatedTitle,...(recovery?{recovery:element(recovery)}:{}),key:node.key??index},element(children));
+ };
+ return renderToStaticMarkup(element(tree));
+}
+
+const csaBankQuote={...memberQuote,
+ payment:{bankCode:'970422',bankName:'QA Bank',accountNumber:'100000001',accountName:'QA NFV',transferContent:'CSA-A',amount:'500000'},
+ qr:{acqId:'970422',accountNo:'100000001',accountName:'QA NFV',amount:'500000',addInfo:'CSA-A'},
+ summary:{paymentType:'full',initialPaymentAmount:'500000',totalAmount:'500000'},
+};
+
+async function openCsaCancellation(r){
+ assert.equal(r.tree.type.name,'AccountCsaPaymentStep');
+ r.tree.props.onBack();await settleCsa(r);
+ assert.equal(r.tree.type.name,'AccountCsaRecoveryStep');
+ assert.equal(typeof r.tree.props.onCancel,'function');
+ return r.tree.props.onCancel;
+}
 test('C03 exposed QR cannot be cancelled without no-transfer acknowledgement; explicit cancellation returns to review',async()=>{
  const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
  try{
-  const actions=await c01Payment(r);assert.equal(r.tree.props.quote.quoteToken,'A');assert.equal(c02Stored(r).submitted.phase,'exposed');
-  const cancel=c03Recovery(r).onCancel;assert.equal(typeof cancel,'function');cancel(false);await settleCsa(r);
+  const actions=await c01Payment(r,csaBankQuote);assert.equal(r.tree.props.quote.quoteToken,'A');assert.equal(c02Stored(r).submitted.phase,'exposed');
+  assert.equal(r.tree.props.recovery,undefined);assert.ok(!r.tree.props.error);
+  const qr=csaPresentationMarkup(r.tree);
+  assert.match(qr,/Chuyển khoản CSA.*csa-qr-code.*500\.000.*QA Bank.*100000001.*QA NFV.*CSA-A/);
+  assert.doesNotMatch(qr,/role="alert"|type="checkbox"|Thử lại|Hủy lần chuẩn bị/);
+  const raw=r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A));
+  const cancel=await openCsaCancellation(r);
+  assert.equal(r.tree.type.name,'AccountCsaRecoveryStep');assert.equal(r.tree.props.quote,undefined);
+  const cancellation=csaPresentationMarkup(r.tree);
+  assert.match(cancellation,/CSA-A.*type="checkbox".*disabled=""[^>]*>.*Hủy/);
+  assert.doesNotMatch(cancellation,/csa-qr-code|QA Bank|100000001/);
+  assert.equal(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)),raw);
+  cancel(false);await settleCsa(r);
   assert.equal(c02Stored(r).submitted.phase,'exposed');assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,0);
   c03Recovery(r).onCancel(true);await settleCsa(r);
   assert.equal(c02Stored(r).submitted.phase,'cancelled');assert.equal(typeof r.tree.props.onRetryAddress,'function');assert.equal(r.tree.props.quote,undefined);
@@ -1505,19 +1579,69 @@ test('C03 exposed QR cannot be cancelled without no-transfer acknowledgement; ex
   assert.equal(r.quoteInputs.length,2);assert.equal(r.tree.props.quote.requestCode,'CSA-NEW');assert.equal(c02Stored(r).submitted.requestCode,'CSA-NEW');assert.equal(r.confirmInputs.length,0);
  }finally{r.dispose()}
 });
+
+test('FE-CSA-04 an exposed quote that expires shows an expiry screen before safe cancellation',async()=>{
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true}),quote={...memberQuote};
+ try{
+  const actions=await c01Payment(r,quote);const raw=r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A));
+  quote.expiresAt='2000-01-01';await settleCsa(r);
+  const expiry=nodes(r.tree).find(node=>node.props?.title==='csa.quoteExpiredError');
+  assert.ok(expiry);assert.equal(r.tree.props.quote,undefined);assert.equal(r.tree.props.onCancel,undefined);
+  const expired=csaPresentationMarkup(r.tree);assert.match(expired,/role="alert".*đã hết hạn/);
+  assert.doesNotMatch(expired,/bank-transfer|csa-qr-code|I have transferred|Tôi đã chuyển khoản/);
+  await actions.confirm();assert.equal(r.confirmInputs.length,0);
+  expiry.props.action.onClick();await settleCsa(r);
+  assert.deepEqual([...r.tree.props.requestCodes],['CSA-A']);assert.equal(typeof r.tree.props.onCancel,'function');
+  assert.equal(r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A)),raw);
+  assert.equal(r.quoteInputs.length,1);
+ }finally{r.dispose()}
+});
+
+for(const result of ['payment_confirmed','timeout']){
+ test(`FE-CSA-04 confirmation leaves the QR for processing, then ${result}`,async()=>{
+  const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+  try{
+   const {confirm}=await c01Payment(r,csaBankQuote),back=r.tree.props.onBack;
+   const confirmation=confirm();await confirm();back();await settleCsa(r);
+   const processing=csaPresentationMarkup(r.tree);
+   assert.match(processing,/aria-busy="true".*Đang xác nhận chuyển khoản CSA/);
+   assert.doesNotMatch(processing,/bank-transfer|type="checkbox"|Tôi đã chuyển khoản/);
+   assert.equal(r.confirmInputs.length,1);
+   if(result==='timeout')r.confirmRequest.reject(new DOMException('Request timed out','TimeoutError'));
+   else r.confirmRequest.resolve(csaConfirmation);
+   await confirmation;await settleCsa(r);
+   const outcome=csaPresentationMarkup(r.tree);
+   assert.match(outcome,/CSA-A/);
+   assert.doesNotMatch(outcome,/bank-transfer|100000001|type="checkbox"/);
+   if(result==='timeout'){
+    assert.equal(r.tree.type.name,'AccountCsaRecoveryStep');
+    assert.match(outcome,/Thử lại/);assert.equal(c02Stored(r).submitted.phase,'submitted');
+   }else{
+    assert.equal(r.tree.props.confirmation.status,result);
+    assert.match(outcome,/Xem CSA của tôi/);
+   }
+   assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,1);
+  }finally{r.dispose()}
+ });
+}
 for(const transition of ['Back','expiry','reload','locale','session-refresh','address-correction']){
  test(`C03 ${transition} preserves explicit cancellation and never creates a replacement transfer`,async()=>{
   const local=new Map(),quote={...memberQuote};let r=csaRuntime(defaultCsaVoucher,local,{realRecovery:true});
   try{
    const actions=await c01Payment(r,quote);
    if(transition==='Back')r.tree.props.onBack();
-   if(transition==='expiry')quote.expiresAt='2000-01-01';
+   if(transition==='expiry'){
+    quote.expiresAt='2000-01-01';await settleCsa(r);
+    const expiry=nodes(r.tree).find(node=>node.props?.title==='csa.quoteExpiredError');assert.ok(expiry);
+    expiry.props.action.onClick();
+   }
    if(transition==='reload'||transition==='locale'){r.dispose();r=csaRuntime(defaultCsaVoucher,local,{realRecovery:true,locale:transition==='locale'?'en':'vi'})}
    if(transition==='session-refresh'){Object.assign(r.auth,{status:'checking',session:null});await settleCsa(r);Object.assign(r.auth,{status:'authenticated',session:{subject:MEMBER_A}})}
    if(transition==='address-correction')r.context.data.shippingAddress={...shippingAddress,shippingAddressVersion:'b'.repeat(64)};
    await settleCsa(r);
    // Address correction can open the existing editor; cancellation is available after Back/reload too.
    if(transition==='address-correction'){nodes(r.tree).find(node=>node.props?.action).props.action.onClick();assert.equal(r.navigations.length,1);r.popState(r.window.location.search);await settleCsa(r)}
+   if(transition==='session-refresh')await openCsaCancellation(r);
    const recovery=c03Recovery(r);assert.equal(typeof recovery.onCancel,'function');assert.equal(recovery.onReplay,undefined);recovery.onCancel(true);await settleCsa(r);
    assert.equal(c02Stored(r).submitted.phase,'cancelled');assert.equal(typeof r.tree.props.onRetryAddress,'function');assert.equal(r.tree.props.quote,undefined);assert.equal(r.confirmInputs.length,0);
    await actions.confirm();assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,transition==='reload'||transition==='locale'?0:1);
@@ -1525,19 +1649,24 @@ for(const transition of ['Back','expiry','reload','locale','session-refresh','ad
  });
 }
 test('C03 submitted or ambiguous attempt cannot use a captured prepared cancellation',async()=>{
- const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
+ const values=new Map(),r=csaRuntime(defaultCsaVoucher,values,{realRecovery:true});
  try{
-  const actions=await c01Payment(r),cancel=c03Recovery(r).onCancel,confirmation=actions.confirm();await settleCsa(r);
-  cancel(true);await settleCsa(r);assert.equal(c02Stored(r).submitted.phase,'submitted');assert.equal(r.confirmInputs.length,1);
-  r.confirmRequest.reject(Error('lost response'));await confirmation;await settleCsa(r);assert.equal(r.tree.props.onCancel,undefined);
-  cancel(true);await settleCsa(r);assert.equal(c02Stored(r).submitted.phase,'submitted');assert.equal(r.quoteInputs.length,1);
+  const actions=await c01Payment(r),cancel=await openCsaCancellation(r);
+  const key=pendingStorage.csaPendingStorageKey(MEMBER_A),raw=values.get(key);
+  // A second document reserves dispatch after this page has opened its cancellation screen.
+  assert.equal(pendingStorage.saveCsaSubmitted(r.window.localStorage,MEMBER_A,'CSA-A',raw,'submitted',undefined,crypto.randomUUID()),true);
+  const submitted=values.get(key);
+  cancel(true);await settleCsa(r);assert.equal(values.get(key),submitted);assert.equal(r.tree.props.onCancel,undefined);
+  assert.deepEqual([...r.tree.props.requestCodes],['CSA-A']);
+  cancel(true);await actions.confirm();await settleCsa(r);
+  assert.equal(values.get(key),submitted);assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,0);
  }finally{r.dispose()}
 });
 for(const conflict of ['owner','newer-record']){
  test(`C03 captured cancellation preserves ${conflict}`,async()=>{
   const r=csaRuntime(defaultCsaVoucher,new Map(),{realRecovery:true});
   try{
-   await c01Payment(r);const cancel=c03Recovery(r).onCancel,previous=r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A));
+   await c01Payment(r);const cancel=await openCsaCancellation(r),previous=r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A));
    const newer=JSON.stringify({version:7,owner:{subject:MEMBER_A},submitted:{requestCode:'CSA-NEWER',phase:'submitted'}});
    if(conflict==='owner'){Object.assign(r.auth,{status:'authenticated',session:{subject:MEMBER_B},lastConfirmedSubject:MEMBER_B});r.context.accountSessionKey=MEMBER_B;await settleCsa(r)}
    else r.localValues.set(pendingStorage.csaPendingStorageKey(MEMBER_A),newer);
@@ -1619,7 +1748,9 @@ test('C03 a newer durable submission written during terminal dismissal survives 
   delayed=true;r.tree.props.onDismiss();await tick();
   r.localValues.set(pendingStorage.csaPendingStorageKey(MEMBER_A),JSON.stringify({version:7,owner:{subject:MEMBER_A},submitted:{requestCode:'CSA-NEWER',phase:'submitted'}}));
   finish.resolve({...csaConfirmation,status:'approved'});await settleCsa(r);
-  assert.equal(c02Stored(r).submitted.requestCode,'CSA-NEWER');assert.equal(c02Stored(r).submitted.phase,'submitted');assert.equal(r.tree.props.onDismiss,undefined);assert.ok(r.tree.props.requestCodes.includes('CSA-NEWER'));
+  assert.equal(c02Stored(r).submitted.requestCode,'CSA-NEWER');assert.equal(c02Stored(r).submitted.phase,'submitted');
+  assert.equal(r.tree.props.confirmation.status,'approved');assert.equal(r.tree.props.onDismiss,undefined);
+  assert.ok(c03Recovery(r).requestCodes.includes('CSA-NEWER'));
  }finally{finish.resolve({...csaConfirmation,status:'approved'});r.dispose()}
 });
 test('C03 an actually open owned request is never hidden by an earlier terminal dismissal',async()=>{
@@ -1715,7 +1846,7 @@ for(const readNumber of [1,2]){
    assert.equal(c02Stored(r).submitted.phase,'exposed');assert.equal(r.tree.props.quote.quoteToken,'A');assert.equal(r.tree.props.quote.requestCode,'CSA-A');
    assert.equal(r.confirmInputs.length,0);assert.equal(r.quoteInputs.length,1);
    // Existing exact exposed/no-transfer cancellation is still required after restoring the reservation.
-   const cancel=c03Recovery(r);assert.equal(cancel.cancellationExposed,true);cancel.onCancel(true);await settleCsa(r);
+   const cancel=await openCsaCancellation(r);assert.equal(r.tree.props.cancellationExposed,true);cancel(true);await settleCsa(r);
    assert.equal(c02Stored(r).submitted.phase,'cancelled');assert.equal(r.confirmInputs.length,0);
   }finally{r.dispose()}
  });
@@ -1789,7 +1920,7 @@ test('C04 preparation retry is locally single-flight while its fresh exact looku
   const reads=r.recoveryCalls.length;retry();retry();retry();await tick();r.render();r.flush();
   assert.equal(r.recoveryCalls.slice(reads).filter(value=>value==='overview').length,1);assert.equal(r.recoveryCalls.slice(reads).filter(value=>value==='CSA-A').length,1);
   assert.equal(r.tree.props.onConfirm,undefined);assert.equal(r.confirmInputs.length,0);
-  lookup.resolve(null);await settleCsa(r);assert.equal(r.tree.props.quote.quoteToken,'A');assert.equal(r.tree.props.busy,false);assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,0);
+  lookup.resolve(null);await settleCsa(r);assert.equal(r.tree.props.quote.quoteToken,'A');assert.equal(typeof r.tree.props.onConfirm,'function');assert.equal(r.quoteInputs.length,1);assert.equal(r.confirmInputs.length,0);
  }finally{lookup.resolve(null);r.dispose()}
 });
 test('C04 preparation lock contention leaves retry available without mutating durable evidence',async()=>{
@@ -1811,7 +1942,7 @@ for(const direction of ['Back','Forward']){
    r.tree.props.onCreatePayment();r.render();r.flush();assert.equal(r.tree.props.busy,true);assert.equal(r.quoteInputs.length,2);
    lookup.resolve(null);await settleCsa(r);assert.equal(r.tree.props.busy,true);assert.equal(typeof r.tree.props.onCreatePayment,'function');assert.equal(r.tree.props.quote,undefined);assert.equal(r.localValues.size,0);
    r.recovery.lookup=async()=>null;r.nextQuoteRequest.resolve({...memberQuote,requestCode:'CSA-NEW',quoteToken:'NEW'});await settleCsa(r);
-   assert.equal(r.tree.props.quote.quoteToken,'NEW');assert.equal(r.tree.props.busy,false);assert.equal(c02Stored(r).submitted.requestCode,'CSA-NEW');assert.equal(r.confirmInputs.length,0);
+   assert.equal(r.tree.props.quote.quoteToken,'NEW');assert.equal(typeof r.tree.props.onConfirm,'function');assert.equal(c02Stored(r).submitted.requestCode,'CSA-NEW');assert.equal(r.confirmInputs.length,0);
   }finally{lookup.resolve(null);r.dispose()}
  });
 }

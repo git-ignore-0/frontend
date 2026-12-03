@@ -520,35 +520,42 @@ test("VietQR URL uses only a validated Backend payment payload",()=>{
 test("payment step keeps Backend totals, installments and transfer fallback when QR is unavailable",()=>{
  const component=loadComponent();
  const quote={quoteToken:"signed",expiresAt:"2099-10-25T01:00:00Z",requestCode:"CSA-1",payment:{amount:"500000",bankCode:"970422",bankName:"MB",accountNumber:"123456789",accountName:"NFV",transferContent:"CSA-1"},summary:{paymentType:"installment",totalAmount:"3000000",initialPaymentAmount:"500000",installmentCount:2,installments:[{sequence:1,amount:"500000",cycleCount:1},{sequence:2,amount:"2500000",cycleCount:5}]},terms:{version:"v1",locale:"vi",hash:"abc"},qr:{acqId:"970422",accountNo:"123456789",accountName:"NFV",amount:"1",addInfo:"CSA-1",format:"text",template:"compact2"}};
- const html=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote,busy:false,error:"",onBack:()=>{},onConfirm:()=>{}}));
+ const html=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote,onBack:()=>{},onConfirm:()=>{}}));
  assert.match(html,/csa\.contractTotal/);
  assert.match(html,/csa\.firstPayment/);
+ assert.match(html,/500\.000.*3\.000\.000/);
  assert.doesNotMatch(html,/csa-bank-details|csa\.installmentSchedule/);
  assert.match(html,/csa\.copyAccountNumber/);
  assert.match(html,/csa\.copyTransferContent/);
  assert.match(html,/csa\.qrUnavailable/);
+ assert.match(html,/>MB<.*>123456789<.*>NFV<.*>CSA-1</);
  assert.match(html,/25\/10\/2099 08:00/);
  assert.doesNotMatch(html,/csa\.paymentDescription/);
  assert.equal((html.match(/csa\.firstPayment/g)||[]).length,1);
  assert.equal((html.match(/csa\.contractTotal/g)||[]).length,1);
  assert.doesNotMatch(html,/disabled=""/);
+ const discounted={...quote,coupon:{customerPayableTotal:"2700000"},payment:{...quote.payment,amount:"200000"},summary:{...quote.summary,initialPaymentAmount:"200000"},qr:{...quote.qr,amount:"200000"}};
+ const discountedHtml=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote:discounted,onBack:()=>{},onConfirm:()=>{}}));
+ assert.match(discountedHtml,/200\.000.*Tổng cần thanh toán.*2\.700\.000/);
+ assert.match(discountedHtml,/amount=200000/);
+ assert.doesNotMatch(discountedHtml,/3\.000\.000|csa\.contractTotal|role="alert"/);
 });
 
 test("payment step presents a branded QR and compact accessible copy actions",()=>{
  const component=loadComponent();
  const quote={quoteToken:"signed",expiresAt:"2099-10-25T01:00:00Z",requestCode:"CSA-1",payment:{amount:"500000",bankCode:"970422",bankName:"MB",accountNumber:"123456789",accountName:"NFV",transferContent:"CSA-1"},summary:{paymentType:"full",totalAmount:"500000",initialPaymentAmount:"500000",installmentCount:1,installments:[{sequence:1,amount:"500000",cycleCount:1}]},terms:{version:"v1",locale:"vi",hash:"abc"},qr:{acqId:"970422",accountNo:"123456789",accountName:"NFV",amount:"500000",addInfo:"CSA-1",format:"text",template:"compact2"}};
- const html=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote,busy:false,error:"",onBack:()=>{},onConfirm:()=>{}}));
+ const html=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote,onBack:()=>{},onConfirm:()=>{}}));
  assert.match(html,/class="csa-qr-frame"/);
  assert.match(html,/class="csa-qr-image"/);
  assert.match(html,/class="csa-qr-logo" src="\/images\/logo-mark\.png"/);
  assert.equal((html.match(/class="csa-copy-button"/g)||[]).length,2);
  assert.match(html,/aria-label="csa\.copyAccountNumber"[^>]*><span data-icon="copy"><\/span><\/button>/);
  assert.match(html,/aria-label="csa\.copyTransferContent"[^>]*><span data-icon="copy"><\/span><\/button>/);
- assert.doesNotMatch(html,/csa\.paymentDescription|csa\.contractTotal/);
+ assert.match(html,/>MB<.*>123456789<.*>NFV<.*>CSA-1</);
+ assert.match(html,/aria-current="step".*csa\.step\.payment/);
+ assert.match(html,/csa\.back.*csa\.confirmTransfer/);
+ assert.doesNotMatch(html,/role="alert"|type="checkbox"|csa\.(paymentDescription|contractTotal|preparedTitle|submittedUnresolved|confirmNoTransfer|cancelPrepared)|common\.retry/);
  assert.equal((html.match(/csa\.paymentAmount/g)||[]).length,1);
- const expired=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote:{...quote,expiresAt:"2000-01-01T00:00:00Z"},busy:false,error:"",onBack:()=>{},onConfirm:()=>{}}));
- assert.match(expired,/csa\.quoteExpiredError/);
- assert.doesNotMatch(expired,/csa-qr-frame|123456789|csa\.confirmTransfer/);
 });
 
 test("payment detail rows reserve the same value height with or without a copy action",()=>{

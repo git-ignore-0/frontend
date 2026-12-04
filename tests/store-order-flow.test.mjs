@@ -59,7 +59,7 @@ test("Store order BFF allowlist is exact",()=>{
   assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["checkout"],"POST"))),{path:"/api/v1/public/store-checkouts",commerce:true,saleConfiguration:true,session:"optional",query:"none",guestOrder:true});
   assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["orders","11111111-1111-4111-8111-111111111111","report-transfer"],"POST"))),{path:"/api/v1/public/store-orders/11111111-1111-4111-8111-111111111111/report-transfer",commerce:true,session:"optional",query:"none",guestOrder:true});
   assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["user-orders"],"GET"))),{path:"/api/v1/store-orders",commerce:true,session:"required",query:"orders"});
-  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["lookup"],"POST"))),{path:"/api/v1/public/store-order-lookups",commerce:true,session:"none",query:"none",lookupCookie:true});
+  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["lookup"],"POST"))),{path:"/api/v1/public/store-order-lookups",commerce:true,session:"none",query:"none",lookupCookie:true,signedClientIdentity:true});
   assert.equal(storeOrderTarget(["orders","../secret"],"GET"),null);
   assert.equal(storeOrderTarget(["checkout"],"GET"),null);
 });

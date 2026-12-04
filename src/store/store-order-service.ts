@@ -3,6 +3,7 @@ import {parseStoreProductDetail,type StoreProductDetail} from "./store-model";
 import {csaUnits} from "../lib/csa-units.ts";
 import {AccountApiError,publicJson} from "../account/account-api.ts";
 import {storeOrderTarget} from "./order-bff.ts";
+import {isStoreOrderShareToken} from "./store-order-share-token.ts";
 import type {Locale} from "@/types";
 import {parseStoreOrder,parseStoreCheckoutQuote,storeOrderUuid,type StoreCheckoutQuote,type StoreOrder,type StoreOrderStatus} from "./store-order-model";
 import type {StoreCheckoutPayload} from "./checkout-intent";
@@ -24,7 +25,7 @@ function api(path:string,init?:OrderRequestInit,version:StoreCommerceVersion=1,s
  const target=storeOrderTarget(path.split("?",1)[0].split("/"),init?.method==="POST"?"POST":"GET");
  const {isCurrent,...options}=init??{};
  const request=version===2||saleConfigurationVersion!==undefined?{...options,headers:storeCommerceHeaders(version,saleConfigurationVersion)}:options;
- return publicJson(`/api/store-orders/${path}`,request,!!target&&target.session!=="none",isCurrent);
+ return publicJson(`/api/store-orders/${path}`,request,!!target&&target.session!=="none",isCurrent,target?.share?"share-bearer":undefined);
 }
 
 function validate<T>(read:()=>T):T{
@@ -69,6 +70,12 @@ export async function lookupStoreOrder(referenceCode:string,phoneNumber:string){
  return order;
 }
 export function currentLookupStoreOrder(signal?:AbortSignal){return orderResponse("lookup/current",{signal});}
+async function sharedOrderResponse(action:"lookup"|"report-transfer",token:string,signal?:AbortSignal){
+ if(!isStoreOrderShareToken(token))throw new AccountApiError("invalid_request",400);
+ return orderResponse(`share/${action}`,{...post({share_token:token}),signal});
+}
+export function lookupSharedStoreOrder(token:string,signal?:AbortSignal){return sharedOrderResponse("lookup",token,signal);}
+export function reportSharedStoreTransfer(token:string){return sharedOrderResponse("report-transfer",token);}
 export async function getStoreOrders(input:{page:number;status?:StoreOrderStatus},signal?:AbortSignal){
  const pageSize=20;
  const query=new URLSearchParams({page:String(input.page),page_size:String(pageSize)});

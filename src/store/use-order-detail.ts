@@ -3,7 +3,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from "react";
 import {resolveAdministrativeAddressNames} from "@/account/administrative-units-service";
 import type {Locale} from "@/types";
-import {OrderDetailController,canSubmitOrder,orderDetailActions} from "./order-detail-controller";
+import {ORDER_DETAIL_REFRESH_INTERVAL,OrderDetailController,canSubmitOrder,orderDetailActions} from "./order-detail-controller";
 import type {OrderAccessAdapter,OrderMutation} from "./store-order-access";
 import type {StoreOrder} from "./store-order-model";
 import type {StoreOrderAddressNames} from "./store-order-presentation";
@@ -15,18 +15,18 @@ export function useOrderDetail(
  onInitialOrderConsumed?:()=>void,
  onRetired?:()=>void,
 ){
- const {identity,revision,verification,orderId,mode,read,mutate,capabilities}=access;
+ const {identity,revision,verification,orderId,mode,read,mutate,capabilities,isCurrent:accessIsCurrent}=access;
  const [controller]=useState(()=>new OrderDetailController(access,initialOrder));
  const detail=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
- const current=verification==="ready"&&detail.scope.identity===identity&&detail.scope.revision===revision;
+ const current=verification==="ready"&&detail.scope.identity===identity&&detail.scope.revision===revision&&accessIsCurrent?.()!==false;
  const resource=current?detail.resource:null;
  const snapshot=resource?.snapshot;
  const order=snapshot?.order;
  const retired=resource?.status==="retired";
  const consumed=useRef(false);
 
- useLayoutEffect(()=>controller.connect({identity,revision,verification,orderId,mode,read,mutate,capabilities}),
-  [controller,identity,revision,verification,orderId,mode,read,mutate,capabilities]);
+ useLayoutEffect(()=>controller.connect({identity,revision,verification,orderId,mode,read,mutate,capabilities,isCurrent:accessIsCurrent}),
+  [controller,identity,revision,verification,orderId,mode,read,mutate,capabilities,accessIsCurrent]);
 
  useEffect(()=>{
   if(snapshot?.supplied&&onInitialOrderConsumed&&!consumed.current){
@@ -46,13 +46,16 @@ export function useOrderDetail(
   const refresh=()=>{
    if(document.visibilityState!=="hidden")void controller.refresh({identity,revision});
   };
-  const timer=polling?window.setInterval(refresh,30_000):null;
+  const timer=polling?window.setInterval(refresh,ORDER_DETAIL_REFRESH_INTERVAL):null;
+  const restore=(event:PageTransitionEvent)=>{if(event.persisted)refresh()};
   window.addEventListener("focus",refresh);
+  if(mode==="share")window.addEventListener("pageshow",restore);
   return ()=>{
    if(timer!==null)window.clearInterval(timer);
    window.removeEventListener("focus",refresh);
+   if(mode==="share")window.removeEventListener("pageshow",restore);
   };
- },[active,polling,controller,identity,revision]);
+ },[active,polling,controller,identity,revision,mode]);
 
  const [address,setAddress]=useState<{identity:string;revision:unknown;key:string;names:StoreOrderAddressNames|null}|null>(null);
  if(address&&(address.identity!==identity||address.revision!==revision||retired||resource?.status==="upgrade"))setAddress(null);

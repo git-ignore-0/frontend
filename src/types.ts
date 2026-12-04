@@ -1,5 +1,5 @@
 export type Locale = "vi" | "en";
-export type Screen = "home" | "about" | "workshops" | "plants" | "animals" | "tracker" | "testimonials" | "store" | "product" | "checkout" | "account" | "csa" | "csa-round-selection" | "order-detail" | "success";
+export type Screen = "home" | "about" | "workshops" | "plants" | "animals" | "tracker" | "testimonials" | "store" | "product" | "checkout" | "account" | "csa" | "csa-round-selection" | "order-detail" | "order-share" | "success";
 export type AccountTab = "orders" | "address" | "profile" | "csa" | "rewards" | "redeem" | "referrals";
 export type Resource = "address" | "csa" | "rewards" | "referrals";
 export type FetchStatus = "loading" | "ready" | "error";

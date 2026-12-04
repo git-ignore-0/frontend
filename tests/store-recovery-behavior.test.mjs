@@ -3643,3 +3643,107 @@ test("Buy Again without an accepted baseline asks for acknowledgement instead of
  const r=buyAgainCheckout({storage});r.render("Checkout");await r.settle();
  assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/Cấu hình bán đã thay đổi/);r.dispose();
 });
+
+test("Share Detail renders a Store parent, coalesces focus/poll and uses the generic retired state",async()=>{
+ let elapsed=0,reads=0,reports=0;
+ const credential="b".repeat(64),next=deferred();
+ const snapshot=order("A",{referenceCode:"CHECK-1",workflowVersion:2,csa:{round:{id:"round",name:"CSA round",deliveryDate:"2026-12-05"},selection:{state:"reselecting"}}});
+ const auth={status:"checking"};
+ const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>elapsed},auth,services:{
+  lookupSharedStoreOrder:token=>{assert.equal(token,credential);return ++reads===1?Promise.resolve(snapshot):next.promise},
+  reportSharedStoreTransfer:()=>{reports++;throw Error("unexpected report")},
+ }});
+ try{
+  const props={access:{mode:"share",entryId:1,token:credential,isCurrent:()=>true},locale:"en"};
+  r.render("StoreOrderDetail",props);
+  assert.ok(nodes(r.tree).some(node=>node.type==="DataState"&&node.props.kind==="loading"));
+  assert.equal(nodes(r.tree).find(node=>node.type==="StorePageHeading")?.props.parent.href,"/store/en");
+  await r.settle();
+  assert.equal(reads,1);
+  assert.match(text(r.tree),/Order CHECK-1|CSA round/);
+  assert.doesNotMatch(JSON.stringify(r.tree),/account\/csa-rounds|Buy again|Sign in|Look up another order|b{64}/);
+  auth.status="error";
+  r.render("StoreOrderDetail",props);await r.settle();
+  r.focus();await r.settle();
+  assert.equal(reads,1);
+  elapsed=30000;r.document.visibilityState="hidden";
+  r.focus();r.fireInterval(30000);await r.settle();assert.equal(reads,1);
+  r.document.visibilityState="visible";
+  r.pageShow(false);await r.settle();assert.equal(reads,1);
+  r.pageShow();r.focus();r.focus();r.fireInterval(30000);await r.settle();assert.equal(reads,2);
+  next.reject(Object.assign(new ApiError("store_order_not_found",404),{source:"backend"}));await r.settle();
+  assert.doesNotMatch(text(r.tree),/CHECK-1/);
+  assert.match(text(r.tree),/Order unavailable This share link is invalid or no longer available/);
+  assert.equal(nodes(r.tree).find(node=>node.type==="StorePageHeading")?.props.parent.href,"/store/en");
+  elapsed=70000;r.focus();r.fireInterval(30000);await r.settle();
+  assert.equal(reads,2);assert.equal(reports,0);
+ }finally{r.dispose()}
+});
+
+test("Share retries transient failures and only retires on confirmed backend denial",async()=>{
+ const snapshot=order("A",{referenceCode:"SHARED-1"});
+ const outcomes=[new ApiError("not_found",404),new ApiError("invalid_origin",403),new ApiError("network_error",0),new ApiError("throttled",429),snapshot,Object.assign(new ApiError("permission_denied",403),{source:"backend"})];
+ let elapsed=0,reads=0;
+ const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>elapsed},services:{
+  lookupSharedStoreOrder:async()=>{reads++;const value=outcomes.shift();if(value instanceof Error)throw value;return value},
+ }});
+ try{
+  r.render("StoreOrderDetail",{access:{mode:"share",entryId:1,token:"1".repeat(64),isCurrent:()=>true},locale:"en"});
+  for(let i=0;i<4;i++){
+   await r.settle();
+   const feedback=nodes(r.tree).find(node=>node.type==="DataState");
+   assert.equal(feedback.props.title,"Order could not be loaded");
+   assert.equal(feedback.props.action.label,"Try again");
+   assert.equal(reads,i+1);
+   feedback.props.action.onClick();
+  }
+  await r.settle();assert.match(text(r.tree),/SHARED-1/);
+  elapsed=29999;r.focus();await r.settle();assert.equal(reads,5);
+  elapsed=30000;r.fireInterval(30000);await r.settle();assert.equal(reads,6);
+  assert.match(text(r.tree),/Order unavailable/);
+  assert.doesNotMatch(text(r.tree),/SHARED-1/);
+ }finally{r.dispose()}
+});
+
+for(const version of [1,2])test(`Share workflow v${version} reports via the existing button and reconciles only on an explicit retry`,async()=>{
+ let reads=0,reports=0;
+ const token="c".repeat(64),first=deferred();
+ const payable=order("A",{workflowVersion:version,status:"payment_pending",paymentStatus:"unconfirmed",approvedAt:"2026-11-01T00:00:00Z",totalVnd:40000,
+  payment:{bankBin:"970436",bankName:"Bank",accountNumber:"123",accountName:"NFV",transferContent:"A",qrPayload:{acqId:"970436",accountNo:"123",accountName:"NFV",amount:40000,addInfo:"A"}},expiresAt:"2026-11-01T00:05:00Z"});
+ const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>0},services:{
+  lookupSharedStoreOrder:async received=>{assert.equal(received,token);reads++;return payable;},
+  reportSharedStoreTransfer:received=>{assert.equal(received,token);return ++reports===1?first.promise:Promise.resolve({...payable,status:version===2?"payment_review":"pending_review",transferReportedAt:"2026-11-01T00:00:00Z",expiresAt:null})},
+ }});
+ const button=label=>nodes(r.tree).find(node=>node.type==="Button"&&node.props.children===label);
+ try{
+  r.render("StoreOrderDetail",{access:{mode:"share",entryId:1,token,isCurrent:()=>true},locale:"en"});await r.settle();
+  assert.ok(nodes(r.tree).some(node=>node.type==="BankTransferPanel"));
+  assert.equal(nodes(r.tree).filter(node=>node.type==="Button").length,1);
+  const report=button(version===2?"Report bank transfer":"I have transferred");
+  assert.equal(report.props.disabled,false);
+  report.props.onClick();report.props.onClick();await r.settle();assert.equal(reports,1);
+  first.reject(new ApiError("upstream_timeout",504));await r.settle();
+  assert.match(text(r.tree),/The action result is unknown/);
+  assert.equal(reports,1);assert.equal(reads,1);
+  button("Try again").props.onClick();await r.settle();
+  assert.equal(reports,2);assert.equal(reads,1);
+  assert.match(text(r.tree),/You reported the transfer/);
+  assert.equal(nodes(r.tree).some(node=>node.type==="BankTransferPanel"),false);
+ }finally{r.dispose()}
+});
+
+for(const [status,refundStatus,hasPolling] of [["delivered",null,false],["cancelled","refunded",false],["cancelled","pending",true]]){
+ test(`Share ${status} with refund ${refundStatus} preserves terminal polling and cleanup policy`,async()=>{
+  const snapshot=order("A",{status,refundStatus,isHistorical:status==="delivered"});
+  let now=0,reads=0;
+  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>now},services:{lookupSharedStoreOrder:async()=>{reads++;return snapshot}}});
+  try{
+   r.render("StoreOrderDetail",{access:{mode:"share",entryId:1,token:"d".repeat(64),isCurrent:()=>true},locale:"vi"});
+   await r.settle();assert.equal(reads,1);
+   assert.ok(!nodes(r.tree).some(node=>node.type==="BankTransferPanel"||node.type==="Button"));
+   now=30_000;r.fireInterval(30000);await r.settle();assert.equal(reads,hasPolling?2:1);
+   r.dispose();now=60_000;r.fireInterval(30000);r.focus();r.pageShow();await tick();
+   assert.equal(reads,hasPolling?2:1);
+  }finally{r.dispose()}
+ });
+}

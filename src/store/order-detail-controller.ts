@@ -6,7 +6,7 @@ import type {StoreOrder} from "./store-order-model";
 import {storeOrderActions} from "./store-order-presentation";
 
 type Scope = Pick<OrderAccessAdapter,"identity"|"revision">;
-type Connection = Pick<OrderAccessAdapter,"identity"|"revision"|"verification"|"orderId"|"mode"|"read"|"mutate"|"capabilities">;
+type Connection = Pick<OrderAccessAdapter,"identity"|"revision"|"verification"|"orderId"|"mode"|"read"|"mutate"|"capabilities"|"isCurrent">;
 type TimingAnchors = {deadline:OrderDeadline|null;reselection:OrderDeadline|null};
 type Snapshot = TimingAnchors & {order:StoreOrder;supplied:boolean};
 type ReadTrigger = "initial"|"manual"|"background"|"deadline"|"conflict";
@@ -25,6 +25,7 @@ type Timing = {expired:boolean;canReselect:boolean};
 const idle:Mutation={status:"idle",failed:false};
 const loading:Resource={status:"loading",snapshot:null};
 const noTiming:Timing={expired:false,canReselect:false};
+export const ORDER_DETAIL_REFRESH_INTERVAL=30_000;
 const sameScope=(left:Scope,right:Scope)=>left.identity===right.identity&&left.revision===right.revision;
 const clampDeadline=(next:OrderDeadline|null,previous?:OrderDeadline|null)=>next&&previous?.key===next.key
  ?{key:next.key,at:Math.min(next.at,previous.at)}:next;
@@ -65,10 +66,12 @@ export class OrderDetailController {
  private anchors:TimingAnchors|null=null;
  private reconciledDeadline:string|null=null;
  private nextAutomaticRead=0;
+ private nextShareBackgroundRead=0;
+ private shareOrderId:string|null=null;
  private readonly listeners=new Set<()=>void>();
 
  constructor(access:Connection,initialOrder?:StoreOrder){
-  const seeded=access.verification==="ready"&&initialOrder?.id.toLowerCase()===access.orderId.toLowerCase()
+  const seeded=access.verification==="ready"&&access.orderId!==null&&initialOrder?.id.toLowerCase()===access.orderId.toLowerCase()
    ?this.snapshot(initialOrder,true):null;
   this.state={
    scope:{identity:access.identity,revision:access.revision},
@@ -93,6 +96,8 @@ export class OrderDetailController {
    this.anchors=null;
    this.reconciledDeadline=null;
    this.nextAutomaticRead=0;
+   this.nextShareBackgroundRead=0;
+   this.shareOrderId=null;
   }
   const reuse=sameScope(scope,connection)&&connection.verification==="ready";
   const terminal=previous.status==="retired"||previous.status==="upgrade";
@@ -105,13 +110,17 @@ export class OrderDetailController {
    const resource=this.state.resource;
    if(resource.status==="loading")void this.load(connection,"initial");
    else if((resource.status==="ready"||resource.status==="error")&&resource.interruptedTrigger){
-    void this.load(connection,resource.interruptedTrigger);
+    void this.load(connection,resource.interruptedTrigger,true);
    }
    else this.checkDeadline();
   });
   return ()=>{
    if(this.connection!==connection)return;
    this.connection=null;
+   if(connection.isCurrent?.()===false){
+    this.retire();
+    return;
+   }
    this.abortRead();
    this.mutationOperation=null;
    this.clearBoundary();
@@ -192,7 +201,7 @@ export class OrderDetailController {
 
  private current(scope:Scope){
   const connection=this.connection;
-  return connection?.verification==="ready"&&sameScope(connection,scope)&&
+  return connection?.verification==="ready"&&sameScope(connection,scope)&&connection.isCurrent?.()!==false&&
    this.state.resource.status!=="retired"&&this.state.resource.status!=="upgrade"
    ?connection:null;
  }
@@ -207,6 +216,7 @@ export class OrderDetailController {
   this.abortRead();
   this.mutationOperation=null;
   this.anchors=null;
+  this.shareOrderId=null;
   this.update({status:"retired",snapshot:null},idle);
  }
 
@@ -216,7 +226,11 @@ export class OrderDetailController {
  }
 
  private accept(order:StoreOrder,connection:Connection){
-  if(order.id.toLowerCase()!==connection.orderId.toLowerCase()){
+  const id=order.id.toLowerCase();
+  if(connection.mode==="share"){
+   if(this.shareOrderId!==null&&this.shareOrderId!==id)throw new AccountApiError("share_order_changed",502);
+   this.shareOrderId=id;
+  }else if(id!==connection.orderId?.toLowerCase()){
    throw connection.mode==="lookup"
     ?new AccountApiError("lookup_session_changed",404)
     :new AccountApiError("invalid_response",502);
@@ -224,18 +238,22 @@ export class OrderDetailController {
   return {status:"ready" as const,snapshot:this.snapshot(order,this.state.resource.snapshot?.supplied??false)};
  }
 
- private async load(scope:Scope,trigger:ReadTrigger){
+ private async load(scope:Scope,trigger:ReadTrigger,replacing=false){
   const connection=this.current(scope);
   if(!connection||this.readOperation||this.mutationOperation)return;
-  const automatic=trigger==="background"||trigger==="deadline";
-  if(automatic&&orderClock()<this.nextAutomaticRead)return;
+  const share=connection.mode==="share",now=orderClock();
+  const deadline=this.anchors?.deadline;
+  const deadlineAtDispatch=deadline&&deadline.at<=now?deadline.key:null;
+  if(share&&trigger==="background"&&deadlineAtDispatch&&this.reconciledDeadline!==deadlineAtDispatch)trigger="deadline";
+  const automatic=trigger==="background"||trigger==="deadline"||share&&trigger==="conflict";
+  if(automatic&&now<this.nextAutomaticRead)return;
+  if(share&&trigger==="background"&&!replacing&&now<this.nextShareBackgroundRead)return;
+  if(share)this.nextShareBackgroundRead=now+ORDER_DETAIL_REFRESH_INTERVAL;
 
   const operation={abort:new AbortController()};
   this.readOperation=operation;
-  const isCurrent=()=>this.connection===connection&&this.readOperation===operation;
+  const isCurrent=()=>this.connection===connection&&this.readOperation===operation&&connection.isCurrent?.()!==false;
   const previous=this.state.resource,snapshot=previous.snapshot;
-  const deadline=this.anchors?.deadline;
-  const deadlineAtDispatch=deadline&&deadline.at<=orderClock()?deadline.key:null;
 
   if(snapshot){
    const blocking=trigger!=="background"||previous.status==="error";
@@ -247,15 +265,15 @@ export class OrderDetailController {
   try{
    const order=await connection.read(operation.abort.signal,isCurrent);
    if(isCurrent()){
-    this.nextAutomaticRead=0;
+    if(!share)this.nextAutomaticRead=0;
     this.update(this.accept(order,connection),this.state.mutation.status==="idle"?idle:this.state.mutation);
    }
   }catch(reason){
    if(!isCurrent())return;
-   if(isOrderAccessLost(reason))this.retire();
+   if(isOrderAccessLost(reason,connection.mode))this.retire();
    else if(isStoreContractUpgrade(reason))this.requireUpgrade();
    else{
-    if(reason instanceof AccountApiError&&reason.status===429)this.nextAutomaticRead=orderClock()+30_000;
+    if(reason instanceof AccountApiError&&reason.status===429)this.cooldown(reason,share);
     this.update({status:"error",snapshot});
    }
   }finally{
@@ -265,6 +283,11 @@ export class OrderDetailController {
     this.checkDeadline();
    }
   }
+ }
+
+ private cooldown(reason:AccountApiError,share:boolean){
+  const next=orderClock()+(share?reason.retryAfterMs??ORDER_DETAIL_REFRESH_INTERVAL:ORDER_DETAIL_REFRESH_INTERVAL);
+  this.nextAutomaticRead=share?Math.max(this.nextAutomaticRead,next):next;
  }
 
  async submit(scope:Scope,action:OrderMutation):Promise<boolean>{
@@ -283,7 +306,7 @@ export class OrderDetailController {
   this.abortRead();
   const operation={},intent=retry??{action,key:action==="report"?"":crypto.randomUUID()};
   this.mutationOperation=operation;
-  const isCurrent=()=>this.connection===connection&&this.mutationOperation===operation;
+  const isCurrent=()=>this.connection===connection&&this.mutationOperation===operation&&connection.isCurrent?.()!==false;
   this.update({status:"ready",snapshot:resource.snapshot},{status:"pending",intent,replaying:!!retry});
   try{
    const value=await connection.mutate(action,intent.key,isCurrent);
@@ -292,7 +315,7 @@ export class OrderDetailController {
    return true;
   }catch(reason){
    if(!isCurrent())return false;
-   if(isOrderAccessLost(reason)){
+   if(isOrderAccessLost(reason,connection.mode)){
     this.retire();
     return false;
    }
@@ -301,6 +324,7 @@ export class OrderDetailController {
     return false;
    }
    const status=reason instanceof AccountApiError?reason.status:0;
+   if(connection.mode==="share"&&reason instanceof AccountApiError&&status===429)this.cooldown(reason,true);
    const replayBlocked=!!retry&&reason instanceof AccountApiError&&(status===429||reason.source==="bff");
    if(!status||status===408||status>=500||replayBlocked){
     this.update(this.state.resource,{status:"uncertain",intent});
@@ -309,6 +333,10 @@ export class OrderDetailController {
    this.update(this.state.resource,{status:"idle",failed:true});
    if(status!==409)return false;
    this.mutationOperation=null;
+   if(connection.mode==="share"&&orderClock()<this.nextAutomaticRead){
+    this.update({status:"error",snapshot:resource.snapshot});
+    return false;
+   }
    void this.load(scope,"conflict");
    return true;
   }finally{

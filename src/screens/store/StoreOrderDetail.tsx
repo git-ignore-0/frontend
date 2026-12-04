@@ -38,6 +38,15 @@ type Props={
 };
 type Dialog="cancel"|"claim"|"request";
 
+export function StoreOrderShareUnavailable({locale}:{locale:Locale}){
+ const vi=locale==="vi";
+ return <div className="container order-detail-page store-commerce">
+  <StorePageHeading title={COPY[locale].order} locale={locale} parent={{href:`/store/${locale}`,label:vi?"Về Cửa hàng":"Back to Store"}}/>
+  <DataState kind="error" title={vi?"Không thể mở đơn hàng":"Order unavailable"}
+   description={vi?"Liên kết chia sẻ không hợp lệ hoặc không còn khả dụng.":"This share link is invalid or no longer available."}/>
+ </div>;
+}
+
 export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsumed,onRetired,returnTo="orders",headingRef}:Props){
  const context=useOrderAccess(access);
  const ownedFocus=useRef(false);
@@ -50,7 +59,8 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
  const {order,actions,addressNames,initialLoading,deadline,expired,mutation}=detail;
  const {copyToClipboard}=useNFV();
  const copy=COPY[locale],settings=useSiteSettings(locale),contact=contactPresentation(settings);
- const parent:StorePageNavigation=typeof returnTo==="object"?returnTo:returnTo==="csa"
+ const share=access.mode==="share";
+ const parent:StorePageNavigation=share?{href:`/store/${locale}`,label:locale==="vi"?"Cửa hàng":"Store"}:typeof returnTo==="object"?returnTo:returnTo==="csa"
   ?{href:`/account/${locale}?tab=csa#csa-points-history`,label:locale==="vi"?"Lịch sử điểm":"Points history"}
   :{href:`/account/${locale}?tab=orders`,label:locale==="vi"?"Đơn hàng của tôi":"My orders"};
  const buyAgain=useBuyAgain(locale,!!actions?.buyAgain,context.identity);
@@ -91,10 +101,11 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
  const retiredWithCallback=state==="retired"&&!!onRetired;
  const feedback=(children:ReactNode)=><div className="container order-detail-page store-commerce"
   key={retiredWithCallback?"retired":undefined} ref={onRetired&&!retiredWithCallback?captureFocusOnDetach:undefined}>
-  {parent.onClick&&<StorePageHeading title={copy.order} locale={locale} parent={parent} headingRef={headingRef}/>}
+  {(parent.onClick||share)&&<StorePageHeading title={copy.order} locale={locale} parent={parent} headingRef={headingRef}/>}
   {children}
  </div>;
  if(context.verification==="error")return feedback(<DataState kind="error" title={locale==="vi"?"Không thể kiểm tra phiên đăng nhập":"Could not verify your session"} description={context.verificationError} action={{label:copy.retry,onClick:()=>void context.refreshVerification()}}/>);
+ if(share&&state==="retired")return <StoreOrderShareUnavailable locale={locale}/>;
  if(initialLoading)return feedback(<div className="order-detail-initial-loading"><DataState kind="loading" title={copy.loading}/></div>);
  if(state==="upgrade")return feedback(<DataState kind="error" title={STORE_COPY[locale].contractUpgrade} action={{label:STORE_COPY[locale].reload,onClick:()=>window.location.reload()}}/>);
  if(!order||!actions)return feedback(<div className="order-detail-initial-loading"><DataState kind="error" title={copy.failed} action={state==="retired"?undefined:{label:copy.retry,onClick:()=>void detail.retry()}}/></div>);
@@ -126,7 +137,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
      {deadline&&<div className="store-info-row"><dt>{storeOrderDeadlineLabel(order,locale)}</dt><dd><StoreOrderCountdown at={deadline.at} expiredLabel={copy.expired}/></dd></div>}
     </dl>
     {order.csa&&<div className="store-order-csa">
-     <div className="store-order-round"><strong>{order.csa.round.name}</strong><a className="acc-text-link" href={`/account/csa-rounds/${order.csa.round.id}/${locale}`}>{detail.canReselect?(locale==="vi"?"Chọn lại":"Choose again"):(locale==="vi"?"Xem đợt CSA":"View CSA round")}</a></div>
+     <div className="store-order-round"><strong>{order.csa.round.name}</strong>{!share&&<a className="acc-text-link" href={`/account/csa-rounds/${order.csa.round.id}/${locale}`}>{detail.canReselect?(locale==="vi"?"Chọn lại":"Choose again"):(locale==="vi"?"Xem đợt CSA":"View CSA round")}</a>}</div>
      {order.csa.selection.state==="reselecting"&&order.csa.selection.reopenUntil&&<p className="store-status-note">{locale==="vi"?"Hạn chọn lại":"Choose again by"}: <time dateTime={order.csa.selection.reopenUntil}>{formatDateTime(order.csa.selection.reopenUntil)}</time></p>}
     </div>}
     {order.cancellationReason&&<p className="store-status-note"><strong>{copy.reason}:</strong> {storeCancellationReason(order.cancellationReason,locale)}</p>}

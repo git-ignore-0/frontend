@@ -14,7 +14,7 @@ function deferred(){
  return {promise,resolve,reject};
 }
 class AccountApiError extends Error{
- constructor(code,status){super(code);this.code=code;this.status=status}
+ constructor(code,status,retryAfterMs){super(code);this.code=code;this.status=status;this.retryAfterMs=retryAfterMs}
 }
 const upgrade=()=>new AccountApiError("commerce_contract_upgrade_required",409);
 
@@ -49,7 +49,7 @@ function harness(initialOrder=retail,options={}){
    exports,performance:{now:()=>elapsed},window,AbortController,crypto,queueMicrotask,
    require(path){
     if(path==="@/account/account-api")return {AccountApiError};
-    if(path==="./store-order-access")return {isOrderAccessLost:reason=>reason instanceof AccountApiError&&reason.code==="store_order_not_found"};
+    if(path==="./store-order-access")return {isOrderAccessLost:reason=>reason instanceof AccountApiError&&["store_order_not_found","share_order_changed"].includes(reason.code)};
     if(path==="./store-order-deadline")return load("store-order-deadline");
     return loadStoreModule(new URL(path,file));
    },
@@ -500,5 +500,203 @@ test("disconnect makes the dispatched mutation uncertain and old settlement cann
  assert.equal(await h.controller.submit(h.state().scope,"cancelRefund"),false);
  h.writes[1].resolve({...cancelOrder,status:"cancelled",expiresAt:null});await replay;
  assert.equal(h.state().resource.snapshot.order.status,"cancelled");
+ h.disconnect();
+});
+
+const shareCapabilities={viewPayment:true,report:true,cancel:false,cancelRefund:false,requestRefund:false,buyAgain:false,manageCsa:false};
+const shareAccess={mode:"share",identity:"share:1",revision:null,orderId:null,capabilities:shareCapabilities,isCurrent:()=>true};
+const payableShare={...retail,expiresAt:"2026-12-04T17:10:00Z"};
+
+for(const operation of ["read","report"]){
+ test(`Share binds the first authoritative ID and retires on cross-order ${operation}`,async()=>{
+  const h=harness({...payableShare,id:"OBSOLETE_SEED"},shareAccess);
+  h.connect();await tick();
+  assert.equal(h.reads.length,1);
+  assert.equal(h.state().resource.snapshot,null);
+  h.reads[0].resolve(payableShare);await tick();
+  assert.equal(h.state().resource.snapshot.order.id,"A");
+  assert.equal(await h.controller.submit(h.state().scope,"cancel"),false);
+  if(operation==="read"){
+   const read=h.controller.retry(h.state().scope);
+   h.reads[1].resolve({...payableShare,id:"B"});await read;
+  }else{
+   const report=h.controller.submit(h.state().scope,"report");
+   assert.equal(await h.controller.submit(h.state().scope,"report"),false);
+   assert.equal(h.writes.length,1);
+   assert.equal(h.writes[0].key,"");
+   h.writes[0].resolve({...payableShare,id:"B"});
+   assert.equal(await report,false);
+  }
+  assert.equal(h.state().resource.status,"retired");
+  assert.equal(h.state().resource.snapshot,null);
+  await h.controller.retry(h.state().scope);
+  assert.equal(h.reads.length,operation==="read"?2:1);
+  h.disconnect();
+ });
+}
+
+test("Share A → B → A isolates old reads, reports and cleanup",async()=>{
+ let live=true;
+ const h=harness(undefined,{...shareAccess,isCurrent:()=>live});
+ const cleanup=h.connect();await tick();
+ const firstRead=h.reads[0];
+ firstRead.resolve(payableShare);await tick();
+ const firstScope=h.state().scope;
+ const firstReport=h.controller.submit(firstScope,"report");
+ assert.equal(h.writes.length,1);
+ live=false;
+ assert.equal(h.controller.canView(firstScope),false);
+ h.connect({...h.access,identity:"share:2",isCurrent:()=>true});await tick();
+ const readB=h.reads[1];
+ h.connect({...h.access,identity:"share:3",isCurrent:()=>true});await tick();
+ cleanup();
+ assert.equal(readB.signal.aborted,true);
+ assert.equal(h.reads[2].signal.aborted,false);
+ readB.resolve({...payableShare,id:"B"});await tick();
+ assert.equal(h.state().resource.snapshot,null);
+ h.reads[2].resolve(payableShare);await tick();
+ const report=h.controller.submit(h.state().scope,"report");
+ h.writes[0].reject(new AccountApiError("store_order_not_found",404));
+ assert.equal(await firstReport,false);
+ assert.equal(h.state().mutation.status,"pending");
+ assert.equal(await h.controller.submit(h.state().scope,"report"),false);
+ h.writes[1].resolve({...payableShare,status:"payment_review"});assert.equal(await report,true);
+ assert.equal(h.state().resource.snapshot.order.status,"payment_review");
+ assert.equal(h.reads.length,3);
+ h.disconnect();
+ assert.equal(h.timers.size,0);
+});
+
+test("Share focus cadence and Retry-After survive reconnect and preserve manual recovery",async()=>{
+ const h=harness(undefined,shareAccess);
+ h.connect();await tick();h.reads[0].resolve(payableShare);await tick();
+ await h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,1);
+ h.now(30_000);
+ const bg=h.controller.refresh(h.state().scope);
+ await h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,2);
+ h.reads[1].reject(new AccountApiError("throttled",429,75_000));await bg;
+ h.connect();h.disconnect();h.connect();await tick();
+ h.now(104_999);await h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,2);
+ const manual=h.controller.retry(h.state().scope);
+ assert.equal(h.reads.length,3);
+ h.reads[2].resolve(payableShare);await manual;
+ h.now(134_998);await h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,3);
+ h.now(134_999);
+ const next=h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,4);
+ h.reads[3].resolve(payableShare);await next;
+ h.disconnect();
+});
+
+test("Share rate-limited replay retains the report intent and stops automatic reads at the deadline",async()=>{
+ const h=harness(undefined,shareAccess);
+ h.connect();await tick();h.reads[0].resolve(retail);await tick();
+ h.writes.length=0;
+ const submit=h.controller.submit(h.state().scope,"report");
+ h.writes[0].reject(new AccountApiError("request_timeout",408));assert.equal(await submit,false);
+ const intent=h.state().mutation.intent;
+ const retry=h.controller.submit(h.state().scope,"report");
+ h.writes[1].reject(new AccountApiError("throttled",429,60_000));assert.equal(await retry,false);
+ assert.equal(h.state().mutation.intent,intent);
+ h.now(5000);await tick();
+ assert.equal(h.state().timing.expired,true);
+ assert.equal(h.reads.length,1);
+ h.now(59_999);await h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,1);
+ assert.equal(h.writes.length,2);
+ const recovered=h.controller.submit(h.state().scope,"report");
+ h.writes[2].resolve({...retail,status:"payment_review",expiresAt:null});
+ assert.equal(await recovered,true);
+ assert.equal(h.reads.length,1);
+ h.disconnect();
+});
+
+test("Share conflict reconciles through one read and upgrade preserves an unresolved report",async()=>{
+ const h=harness(undefined,shareAccess);
+ h.connect();await tick();h.reads[0].resolve(payableShare);await tick();
+ const report=h.controller.submit(h.state().scope,"report");
+ h.writes[0].reject(new AccountApiError("store_order_state_conflict",409));
+ assert.equal(await report,true);
+ assert.equal(h.reads.length,2);
+ assert.equal(h.state().resource.status,"refreshing");
+ assert.equal(h.state().resource.blocking,true);
+ h.reads[1].resolve(payableShare);await tick();
+ assert.equal(h.state().resource.status,"ready");
+ const lost=h.controller.submit(h.state().scope,"report");
+ h.writes[1].reject(new AccountApiError("upstream_unavailable",502));assert.equal(await lost,false);
+ const intent=h.state().mutation.intent;
+ const retry=h.controller.submit(h.state().scope,"report");
+ h.writes[2].reject(upgrade());assert.equal(await retry,false);
+ assert.equal(h.state().resource.status,"upgrade");
+ assert.equal(h.state().resource.snapshot,null);
+ assert.equal(h.state().mutation.intent,intent);
+ h.connect();await tick();h.now(120_000);
+ await h.controller.refresh(h.state().scope);
+ assert.equal(await h.controller.submit(h.state().scope,"report"),false);
+ assert.equal(h.writes.length,3);
+ assert.equal(h.reads.length,2);
+ h.disconnect();
+});
+
+test("Share reconnect replaces interrupted background reads without bypassing server cooldown",async()=>{
+ const h=harness(undefined,shareAccess);
+ h.connect();await tick();h.reads[0].resolve(payableShare);await tick();
+ h.now(30_000);
+ const bg=h.controller.refresh(h.state().scope);
+ const old=h.reads[1];
+ h.connect();h.disconnect();h.connect();await tick();
+ assert.equal(old.signal.aborted,true);
+ assert.equal(h.reads.length,3);
+ assert.equal(h.state().resource.blocking,false);
+ old.resolve({...payableShare,id:"WRONG"});await bg;
+ h.reads[2].reject(new AccountApiError("throttled",429,75_000));await tick();
+ h.connect();h.disconnect();h.connect();await tick();
+ h.now(104_999);await h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,3);
+ h.now(105_000);
+ const next=h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,4);
+ h.reads[3].resolve(payableShare);await next;
+ assert.equal(h.state().resource.status,"ready");
+ h.disconnect();
+});
+
+test("Share cleanup retires a revoked entry instead of retaining a snapshot or recovery intent",async()=>{
+ let live=true;
+ const h=harness(undefined,{...shareAccess,isCurrent:()=>live});
+ h.connect();await tick();h.reads[0].resolve(payableShare);await tick();
+ const report=h.controller.submit(h.state().scope,"report");
+ live=false;
+ h.disconnect();
+ assert.equal(h.state().resource.status,"retired");
+ assert.equal(h.state().resource.snapshot,null);
+ assert.equal(h.state().mutation.status,"idle");
+ h.writes[0].resolve({...payableShare,status:"payment_review"});assert.equal(await report,false);
+ assert.equal(h.timers.size,0);
+});
+
+test("Share focus reconciles an overdue deadline once the server cooldown ends, even inside the focus cadence",async()=>{
+ const snapshot={...retail,expiresAt:"2026-12-04T17:00:05Z"};
+ const h=harness(undefined,shareAccess);
+ h.connect();await tick();h.reads[0].resolve(snapshot);await tick();
+ h.now(8000);
+ const report=h.controller.submit(h.state().scope,"report");
+ h.writes[0].reject(new AccountApiError("throttled",429,10_000));assert.equal(await report,false);
+ h.now(10_000);await tick();
+ assert.equal(h.state().timing.expired,true);
+ h.now(17_999);await h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,1);
+ h.now(18_000);
+ const recovery=h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,2);
+ assert.equal(h.state().resource.blocking,true);
+ h.reads[1].resolve(snapshot);await recovery;
+ assert.equal(h.state().timing.expired,true);
+ await h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,2);
  h.disconnect();
 });

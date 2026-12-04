@@ -9,7 +9,7 @@ const compile=path=>ts.transpileModule(readFileSync(new URL(`../${path}`,import.
 const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail});return {promise,resolve,reject}};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function providerHarness({authenticated=false,initialResources=[],initialPage="home",storage,shippingService}={}){
+function providerHarness({authenticated=false,initialResources=[],initialPage="home",storage,shippingService,location,writeClipboard}={}){
  let cursor=0,states=[],memos=[],deps=[],effects=[],layoutEffects=[];
  const jsx={jsx:(type,props)=>({type,props})};
  const react={createContext:()=>({Provider:"Provider"}),useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==="function"?initial():initial;return [states[i],value=>{states[i]=typeof value==="function"?value(states[i]):value}]},useRef(initial){const i=cursor++;return states[i]??={current:initial}},useEffect(fn){cursor++;effects.push(fn)},useMemo(fn,next){const i=cursor++;if(!deps[i]||next.some((value,j)=>value!==deps[i][j])){deps[i]=next;memos[i]=fn()}return memos[i]},useCallback(fn,next){return react.useMemo(()=>fn,next)}};
@@ -18,7 +18,7 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
  const responses=[],resourceRequests=[],redemptions=[];
  const auth={status:authenticated?"authenticated":"guest",session:authenticated?{subject:"owner"}:null};
  const sessionStorage=storage?{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}:{};
- const load=(path,stub)=>{const exports={};vm.runInNewContext(compile(path),{exports,AbortController,window:{NFV_BACKEND:{},sessionStorage},fetch:(url,options)=>{const response=deferred();responses.push({...response,url,signal:options.signal});return response.promise},require:stub});return exports};
+ const load=(path,stub)=>{const exports={};vm.runInNewContext(compile(path),{exports,AbortController,window:{NFV_BACKEND:{},sessionStorage,location},fetch:(url,options)=>{const response=deferred();responses.push({...response,url,signal:options.signal});return response.promise},require:stub});return exports};
  const snapshots=load("src/store/store-product-snapshots.ts",name=>loadStoreDependency(name)??{});
  const coordinator=load("src/store/cart-product-refresh.ts",name=>loadStoreDependency(name)??{parseStoreProductDetail:value=>value});
  const persistence=storage?load("src/state/cart-persistence.ts",name=>loadStoreDependency(name)??{}):null;
@@ -26,6 +26,7 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
  const provider=load("src/state/NFVContext.tsx",name=>{
   const dependency=loadStoreDependency(name);if(dependency)return dependency;
   if(name==="@/data/store-copy")return load("src/data/store-copy.ts",()=>({}));
+  if(name==="@/lib/copy-feedback")return load("src/lib/copy-feedback.ts",()=>({copyTextToClipboard:writeClipboard}));
   if(name==="react")return react;
   if(name==="react/jsx-runtime")return jsx;
   if(name==="@/account/rewards-service")return {redeemGift:input=>{const response=deferred();redemptions.push({...response,input});return response.promise}};
@@ -50,6 +51,27 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
  };
  return {auth,render,responses,original,resourceRequests,redemptions,seedVerified,hydrateCart:()=>effects[0](),persistCart:()=>effects[1](),validateCart:()=>effects[3](),persistAvailability:()=>effects[5](),startAccountLoad:()=>effects.at(-1)()};
 }
+
+test("Share suppresses bank clipboard feedback as soon as the URL changes, before cleanup",async()=>{
+ const origin="https://site.test/store/orders/share/vi",start=`${origin}#token=${"a".repeat(64)}`;
+ const location={href:start},values=[],copies=[];
+ const h=providerHarness({initialPage:"order-share",location,writeClipboard:value=>{
+  values.push(value);const pending=deferred();copies.push(pending);return pending.promise;
+ }});
+ for(const failure of [false,true]){
+  location.href=start;
+  const result=h.render().copyToClipboard("TRANSFER-REFERENCE",()=>true);
+  location.href=`${origin}#token=${"b".repeat(64)}`;
+  const pending=copies.at(-1);
+  if(failure)pending.reject(Error("denied"));else pending.resolve();
+  assert.equal(await result,false);
+  assert.equal(h.render().ui.toastSequence,0);
+ }
+ const result=h.render().copyToClipboard("BANK-ACCOUNT",()=>true);
+ copies.at(-1).resolve();assert.equal(await result,true);
+ assert.equal(h.render().ui.toastSequence,1);
+ assert.deepEqual(values,["TRANSFER-REFERENCE","TRANSFER-REFERENCE","BANK-ACCOUNT"]);
+});
 
 test("closed cart adds no detail requests and opening immediately marks rows as loading",async()=>{
  const h=providerHarness(),second={...h.original,id:"second",slug:"second"};

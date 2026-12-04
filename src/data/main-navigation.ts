@@ -92,6 +92,7 @@ export function localScreenFromPath(pathname:string):Screen|null {
   if(/^\/testimonials\/(vi|en)\/?$/.test(pathname))return "testimonials";
   if(/^\/store\/(vi|en)\/?$/.test(pathname))return "store";
   if(/^\/store\/checkout\/(vi|en)\/?$/.test(pathname))return "checkout";
+  if(/^\/store\/orders\/share\/(vi|en)\/?$/.test(pathname))return "order-share";
   if(/^\/store\/orders\/[0-9a-f-]+\/(vi|en)\/?$/i.test(pathname))return "order-detail";
   if(/^\/csa\/(vi|en)\/?$/.test(pathname))return "csa";
   if(/^\/account\/(vi|en)\/?$/.test(pathname))return "account";

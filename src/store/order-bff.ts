@@ -1,5 +1,5 @@
 export type StoreOrderQueryPolicy="none"|"orders"|"quota"|"locale";
-export type StoreOrderTarget={path:string;session:"none"|"optional"|"required";query:StoreOrderQueryPolicy;commerce?:true;saleConfiguration?:true;guestOrder?:boolean;lookupCookie?:boolean};
+export type StoreOrderTarget={path:string;session:"none"|"optional"|"required";query:StoreOrderQueryPolicy;commerce?:true;saleConfiguration?:true;guestOrder?:boolean;lookupCookie?:boolean;signedClientIdentity?:true;share?:true};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function storeOrderTarget(path:string[],method:"GET"|"POST"):StoreOrderTarget|null{
  if(path.length===1&&path[0]==="delivery-dates"&&method==="GET")return {path:"/api/v1/public/store-delivery-dates",session:"optional",query:"none"};
@@ -11,8 +11,11 @@ export function storeOrderTarget(path:string[],method:"GET"|"POST"):StoreOrderTa
  if(path.length===1&&path[0]==="user-orders"&&method==="GET")return {path:"/api/v1/store-orders",commerce:true,session:"required",query:"orders"};
  if(path.length===3&&path[0]==="user-orders"&&UUID.test(path[1])&&path[2]==="buy-again"&&method==="GET")return {path:`/api/v1/store-orders/${path[1]}/buy-again`,commerce:true,session:"required",query:"locale"};
  if(path.length===2&&path[0]==="user-orders"&&UUID.test(path[1])&&method==="GET")return {path:`/api/v1/store-orders/${path[1]}`,commerce:true,session:"required",query:"none"};
- if(path.length===1&&path[0]==="lookup"&&method==="POST")return {path:"/api/v1/public/store-order-lookups",commerce:true,session:"none",query:"none",lookupCookie:true};
+ if(path.length===1&&path[0]==="lookup"&&method==="POST")return {path:"/api/v1/public/store-order-lookups",commerce:true,session:"none",query:"none",lookupCookie:true,signedClientIdentity:true};
  if(path.length===2&&path[0]==="lookup"&&path[1]==="current"&&method==="GET")return {path:"/api/v1/public/store-order-lookups/current",commerce:true,session:"none",query:"none",lookupCookie:true};
+ if(path.length===2&&path[0]==="share"&&method==="POST"&&(path[1]==="lookup"||path[1]==="report-transfer")){
+  return {path:`/api/v1/public/store-order-shares/${path[1]}`,commerce:true,session:"none",query:"none",signedClientIdentity:true,share:true};
+ }
  if(path.length>=2&&path[0]==="orders"&&UUID.test(path[1])){
   if(path.length===2&&method==="GET")return {path:`/api/v1/public/store-orders/${path[1]}`,commerce:true,session:"optional",query:"none",guestOrder:true};
   if(path.length===3&&method==="POST"&&(path[2]==="report-transfer"||path[2]==="cancel"||path[2]==="request-refund"))return {path:`/api/v1/public/store-orders/${path[1]}/${path[2]}`,commerce:true,session:"optional",query:"none",guestOrder:true};

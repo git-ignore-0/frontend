@@ -350,3 +350,42 @@ test("access loss requires authorization or a semantic order denial",()=>{
   assert.equal(h.isOrderAccessLost(new h.AccountApiError(code,status)),want,code);
  }
 });
+
+test("Share is unbound to auth and only dispatches the two Share operations",async()=>{
+ const h=runtime();h.verifyBinding(binding);
+ const token="a".repeat(64),access={mode:"share",entryId:1,token,isCurrent:()=>true};
+ const first=h.render(access);
+ const denied=["cancel","cancelRefund","requestRefund"];
+ for(const auth of [guest,{status:"checking"},{status:"error"},{status:"expired"},{...authenticated(),session:{subject:"OTHER",binding:"other"}},authenticated()]){
+  h.setAuth(auth);
+  const adapter=h.render(access);
+  assert.equal(adapter.verification,"ready");
+  assert.equal(adapter.orderId,null);
+  assert.equal(adapter.identity,first.identity);
+  assert.equal(adapter.revision,first.revision);
+  assert.equal(adapter.read,first.read);
+  assert.equal(adapter.mutate,first.mutate);
+  assert.ok(!adapter.identity.includes(token));
+  assert.deepEqual({...adapter.capabilities},{viewPayment:true,report:true,cancel:false,cancelRefund:false,requestRefund:false,buyAgain:false,manageCsa:false});
+  for(const action of denied)await assert.rejects(adapter.mutate(action,"never",()=>true));
+ }
+ assert.equal(h.requests.length,0);
+ const signal=new AbortController().signal;
+ const read=first.read(signal,()=>true);
+ assert.equal(h.requests[0].init.signal,signal);
+ h.requests[0].resolve(Response.json({data:orderPayload(orderId)}));
+ assert.equal((await read).id,orderId);
+ const report=first.mutate("report","never-forward",()=>true);
+ h.requests[1].resolve(unauthorized());
+ await assert.rejects(report,{status:401});
+ for(const [index,action] of ["lookup","report-transfer"].entries()){
+  const {path,init}=h.requests[index];
+  assert.equal(path,`/api/store-orders/share/${action}`);
+  assert.equal(init.credentials,"omit");
+  assert.equal(init.headers.has("X-NFV-Public-Session"),false);
+  assert.deepEqual(JSON.parse(init.body),{share_token:token});
+ }
+ assert.equal(h.expires(),0);
+ assert.equal(h.refreshes(),0);
+ assert.notEqual(h.render({...access,entryId:2}).identity,first.identity);
+});

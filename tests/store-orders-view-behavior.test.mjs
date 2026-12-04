@@ -137,17 +137,63 @@ test("a restored lookup hands off its seed, and reopening the same order creates
     assert.notEqual(second.key,first.key);
     first.props.onInitialOrderConsumed();first.props.onRetired();h.render();
     assert.equal(detail().props.initialOrder,lookedUp);
-    second.props.onRetired();h.render();
+    second.props.onRetired(true);h.render();
     assert.equal(detail(),undefined);
     assert.ok(all(h.tree).includes(welcome));
     assert.match(label(all(h.tree).find(node=>node.props?.role==="alert")),/Phiên tra cứu đã hết hạn/);
     const form=all(h.tree).find(node=>node.type==="form");
     let focused=false;
-    form.props.ref({querySelector:()=>({focus:()=>{focused=true},scrollIntoView(){}})});
+    const body={};
+    form.props.ref({ownerDocument:{body,activeElement:body},closest:()=>null,querySelector:()=>({focus:()=>{focused=true},scrollIntoView(){}})});
     assert.equal(focused,true);
     await h.settle();
     assert.deepEqual(calls,["restore","lookup"]);
   }finally{h.dispose()}
+});
+
+test("passive lookup retirement hands off focus only from the replaced Detail",async(t)=>{
+  for(const [name,ownedFocus,externalFocus,inert] of [
+    ["Detail owned focus",true,false,false],
+    ["focus was outside Detail",false,true,false],
+    ["focus moved outside before the form mounted",true,true,false],
+    ["an overlay made the form inert before it mounted",true,false,true],
+  ])await t.test(name,async()=>{
+    const calls=[],focus=[];
+    const welcome=jsx.jsx("a",{href:"/api/auth/login",children:"Sign in"});
+    const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",props:{children:welcome},services:{
+      currentLookupStoreOrder:async()=>{calls.push("restore");return null},
+      lookupStoreOrder:async(reference,phone)=>{calls.push([reference,phone]);return order("SO-2")},
+    }});
+    const form=()=>all(h.tree).find(node=>node.type==="form");
+    const input=id=>all(h.tree).find(node=>node.props?.id===id).props;
+    try{
+      h.render();await h.settle();
+      input("guestOrderReference").onChange({target:{value:"SO-2"}});
+      input("guestOrderPhone").onChange({value:"0901234567",entry:"ready"});h.render();
+      await form().props.onSubmit({preventDefault(){}});h.render();
+      h.tree.props.headingRef({focus(){},scrollIntoView(){}});
+      h.tree.props.onRetired(ownedFocus);h.render();
+      await h.settle();
+
+      assert.ok(all(h.tree).includes(welcome));
+      assert.ok(!all(h.tree).some(node=>node.type==="StoreOrderDetail"));
+      assert.match(label(all(h.tree).find(node=>node.props?.role==="alert")),/Phiên tra cứu đã hết hạn/);
+      assert.equal(input("guestOrderReference").value,"SO-2");
+      assert.equal(input("guestOrderPhone").state.value,"0901234567");
+      assert.deepEqual(calls,["restore",["SO-2","+84901234567"]]);
+
+      const body={},document={body,activeElement:externalFocus?{}:body};
+      const node={ownerDocument:document,closest:selector=>selector==="[inert]"&&inert?{}:null,querySelector:()=>({
+        focus:()=>focus.push("reference"),scrollIntoView:()=>focus.push("reveal"),
+      })};
+      form().props.ref(node);
+      assert.deepEqual(focus,ownedFocus&&!externalFocus&&!inert?["reference","reveal"]:[]);
+      node.closest=()=>null;
+      document.activeElement=body;
+      form().props.ref(null);form().props.ref(node);
+      assert.deepEqual(focus,ownedFocus&&!externalFocus&&!inert?["reference","reveal"]:[]);
+    }finally{h.dispose()}
+  });
 });
 
 test("cookie restoration hands off focus only when the departing guest entry owns it",async()=>{

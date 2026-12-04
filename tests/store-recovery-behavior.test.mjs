@@ -7,7 +7,7 @@ import vm from "node:vm";
 
 const require=createRequire(import.meta.url),ts=require("typescript");
 const compile=path=>ts.transpileModule(readFileSync(path,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
-const jsx={jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})};
+const jsx={jsx:(type,props,key)=>({type,props,key}),jsxs:(type,props,key)=>({type,props,key})};
 const nodes=t=>!t||typeof t!=="object"?[]:typeof t.type==="function"?nodes(t.type(t.props)):[t,...[t.props?.children].flat(Infinity).flatMap(nodes)];
 // These Foundation primitives are string stubs in this harness; include the
 // visible props that their real renderers display alongside children.
@@ -875,6 +875,41 @@ test("lookup consumes its seed once, ignores account verification and retires on
   r.focus();r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
  }finally{r.dispose()}
+});
+
+test("a retired lookup reports whether its Detail owned focus before the DOM was removed",async(t)=>{
+ for(const [name,inside,inert] of [["Detail control",true,false],["Header control",false,false],["overlay control",false,true],["inert Detail",true,true]])await t.test(name,async()=>{
+  const pending=deferred(),retirements=[];let reads=0;
+  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{
+   currentLookupStoreOrder:()=>{reads++;return pending.promise},
+  }});
+  try{
+   r.render("StoreOrderDetail",{access:{mode:"lookup",orderId:"A",entryId:1},locale:"vi",initialOrder:order(),onRetired:ownedFocus=>retirements.push(ownedFocus)});
+   await r.settle();
+   assert.equal(reads,0);
+   assert.match(text(r.tree),/Đơn hàng A/);
+   const ready=r.tree,control={},body={},document={body,activeElement:body};
+   const detach=ready.props.ref?.({
+    ownerDocument:document,contains:element=>element===control,
+    closest:selector=>selector==="[inert]"&&inert?{}:null,
+   });
+   r.focus();
+   assert.equal(reads,1);
+   document.activeElement=inside?control:{};
+   pending.reject(new ApiError("lookup_session_changed",404));await tick();
+   const retired=r.render();
+   assert.deepEqual(retirements,[]);
+   assert.doesNotMatch(text(retired),/Đơn hàng A/);
+   assert.notEqual(retired.key,ready.key,"the old DOM root must detach before its children are removed");
+   detach();
+   document.activeElement=body;
+   r.flush();
+   assert.deepEqual(retirements,[inside&&!inert]);
+   r.focus();r.fireInterval(30000);await r.settle();
+   assert.equal(reads,1);
+   assert.deepEqual(retirements,[inside&&!inert]);
+  }finally{r.dispose()}
+ });
 });
 
 test("order refresh stays single-flight with stable address inputs and backs off automatic 429 retries",async()=>{

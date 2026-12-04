@@ -4,7 +4,7 @@ import {STORE_COPY} from "@/data/store-copy";
 import {storeOrderLineLabel,HISTORICAL_ORDER_DATES,storeOrderStatusSummary,storeOrderDeadlineLabel,storeShippingDiscountReason} from "@/store/store-order-presentation";
 
 import {ResponsiveDialog} from "@/components/overlays/OverlayPrimitives";
-import {useEffect,useRef,useState,type ReactNode,type Ref} from "react";
+import {useCallback,useEffect,useRef,useState,type ReactNode,type Ref} from "react";
 import {useNFV} from "@/state/NFVContext";
 import {useOrderAccess,type OrderAccess,type OrderMutation} from "@/store/store-order-access";
 import {useOrderDetail} from "@/store/use-order-detail";
@@ -32,7 +32,7 @@ type Props={
  locale:Locale;
  initialOrder?:StoreOrder;
  onInitialOrderConsumed?:()=>void;
- onRetired?:()=>void;
+ onRetired?:(ownedFocus:boolean)=>void;
  returnTo?:"csa"|"orders"|StorePageNavigation;
  headingRef?:Ref<HTMLHeadingElement>;
 };
@@ -40,7 +40,13 @@ type Dialog="cancel"|"claim"|"request";
 
 export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsumed,onRetired,returnTo="orders",headingRef}:Props){
  const context=useOrderAccess(access);
- const detail=useOrderDetail(context,locale,initialOrder,onInitialOrderConsumed,onRetired);
+ const ownedFocus=useRef(false);
+ const captureFocusOnDetach=useCallback((node:HTMLDivElement|null)=>{
+  if(!node)return;
+  return ()=>{ownedFocus.current=node.contains(node.ownerDocument.activeElement)&&!node.closest("[inert]")};
+ },[]);
+ const notifyRetired=useCallback(()=>onRetired?.(ownedFocus.current),[onRetired]);
+ const detail=useOrderDetail(context,locale,initialOrder,onInitialOrderConsumed,onRetired?notifyRetired:undefined);
  const {order,actions,addressNames,initialLoading,deadline,expired,mutation}=detail;
  const {copyToClipboard}=useNFV();
  const copy=COPY[locale],settings=useSiteSettings(locale),contact=contactPresentation(settings);
@@ -81,7 +87,10 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
   });
   return()=>cleanups.forEach(cleanup=>cleanup());
  },[context.identity,initialLoading,hasPaymentArea]);
- const feedback=(children:ReactNode)=><div className="container order-detail-page store-commerce">
+ // Detach the whole root on retirement so its ref can check focus before its controls are removed.
+ const retiredWithCallback=state==="retired"&&!!onRetired;
+ const feedback=(children:ReactNode)=><div className="container order-detail-page store-commerce"
+  key={retiredWithCallback?"retired":undefined} ref={onRetired&&!retiredWithCallback?captureFocusOnDetach:undefined}>
   {parent.onClick&&<StorePageHeading title={copy.order} locale={locale} parent={parent} headingRef={headingRef}/>}
   {children}
  </div>;
@@ -97,7 +106,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
  const paymentPending=actions.showPayment,paymentExpired=paymentPending&&expired;
  const mutationError=unresolved?copy.unknownMutation:mutation?.status==="idle"&&mutation.failed?copy.failed:"";
  const cancelRefundLabel=order.workflowVersion===2?(locale==="vi"?"Hủy đơn và yêu cầu hoàn tiền":"Cancel order and request refund"):(locale==="vi"?"Hủy và yêu cầu hoàn tiền":"Cancel and request refund");
- return <div className="container order-detail-page store-commerce">
+ return <div className="container order-detail-page store-commerce" ref={onRetired?captureFocusOnDetach:undefined}>
   <StorePageHeading title={`${copy.order} ${order.referenceCode}`} locale={locale} parent={parent} headingRef={headingRef} titleAction={<button type="button" className="icon-btn" aria-label={locale==="vi"?"Sao chép mã đơn hàng":"Copy order code"} title={locale==="vi"?"Sao chép mã đơn hàng":"Copy order code"} onClick={()=>void copyToClipboard(order.referenceCode,detail.isViewCurrent)}><Icon name="copy" size={15}/></button>}/>
   <div className="store-order-flow">
    <StoreSection title={copy.status} className="store-order-status">

@@ -154,7 +154,7 @@ export function GuestOrderLookup({children}:{children?:ReactNode}={}){
  const normalizedPhone=normalizeEditablePhone(phone,"historical-lookup");
  const sequence=useRef(0),submitting=useRef(false),restoration=useRef<AbortController|null>(null);
  const formShell=useRef<HTMLDivElement>(null);
- const nextFocus=useRef<"detail"|"form"|null>(null);
+ const nextFocus=useRef<"detail"|"form"|"retired"|null>(null);
  useEffect(()=>{
   const request=++sequence.current,controller=new AbortController();
   restoration.current=controller;
@@ -185,16 +185,16 @@ export function GuestOrderLookup({children}:{children?:ReactNode}={}){
  };
  if(entry){
   const {entryId,orderId,initialOrder}=entry;
-  const leave=(retired:boolean)=>{
+  const leave=(retired:boolean,restoreFocus:boolean)=>{
    if(sequence.current!==entryId)return;
-   nextFocus.current="form";
+   nextFocus.current=restoreFocus?(retired?"retired":"form"):null;
    sequence.current+=1;setEntry(null);
    if(retired)setError(copy.session);
   };
   return <StoreOrderDetail key={entryId} access={{mode:"lookup",orderId,entryId}} locale={ui.locale}
    initialOrder={initialOrder} onInitialOrderConsumed={()=>setEntry(current=>current?.entryId===entryId&&current.initialOrder?{entryId,orderId}:current)}
-   onRetired={()=>leave(true)}
-   returnTo={{label:ui.locale==="vi"?"Tra cứu đơn hàng khác":"Look up another order",onClick:()=>leave(false)}}
+   onRetired={ownedFocus=>leave(true,ownedFocus)}
+   returnTo={{label:ui.locale==="vi"?"Tra cứu đơn hàng khác":"Look up another order",onClick:()=>leave(false,true)}}
    headingRef={node=>{
     if(!node||nextFocus.current!=="detail")return;
     nextFocus.current=null;
@@ -206,8 +206,10 @@ export function GuestOrderLookup({children}:{children?:ReactNode}={}){
   <StoreSection title={copy.lookup} className="store-commerce account-order-lookup">
    <p>{copy.lookupIntro}</p>
    <form className="form-grid" onSubmit={submit} ref={node=>{
-    if(!node||nextFocus.current!=="form")return;
+    const focus=nextFocus.current;
+    if(!node||(focus!=="form"&&focus!=="retired"))return;
     nextFocus.current=null;
+    if(focus==="retired"&&(node.ownerDocument.activeElement!==node.ownerDocument.body||node.closest("[inert]")))return;
     const input=node.querySelector<HTMLInputElement>("#guestOrderReference");
     if(input)focusLookupTarget(input);
    }}>

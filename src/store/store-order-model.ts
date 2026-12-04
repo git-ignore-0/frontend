@@ -50,13 +50,7 @@ function parseOrderLine(value:unknown,version:StoreCommerceVersion):StoreOrderLi
 
 type StorePayment=NonNullable<StoreOrder["payment"]>;
 export function validStorePaymentQr(payment:StorePayment,totalVnd:number):boolean{
- return matchesBankTransferQr(payment.qrPayload,{
-   acqId:payment.bankBin,
-   accountNo:payment.accountNumber,
-   accountName:payment.accountName,
-   amount:totalVnd,
-   addInfo:payment.transferContent,
- });
+ return matchesBankTransferQr(payment.qrPayload,{...payment,amount:totalVnd});
 }
 function parseOrderPayment(value:unknown,paymentStatus:StorePaymentStatus,totalVnd:number):StorePayment|null{
  if(value===null)return null;

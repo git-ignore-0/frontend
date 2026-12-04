@@ -91,7 +91,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/components/store/StorePrimitives")return {...load("src/components/store/StorePrimitives.tsx"),...primitives};
   if(name==="@/components/overlays/OverlayPrimitives")return {ResponsiveDialog:"ResponsiveDialog",SideDrawer:"SideDrawer"};
   if(name==="@/components/store/StoreWeightInput")return {StoreWeightInput:"StoreWeightInput"};
-  if(name==="@/components/BankTransferPanel")return {BankTransferPanel:"BankTransferPanel",PaymentQr:"PaymentQr"};
+  if(name==="@/components/BankTransferPanel")return {BankTransferPanel:"BankTransferPanel"};
   if(name==="@/store/use-store-session")return load("src/store/use-store-session.ts");
   if(name==="@/auth/site-auth")return load("src/auth/site-auth.ts");
   if(name==="@/auth/auth-service")return {isUnauthorized:error=>error?.status===401};

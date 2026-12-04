@@ -7,30 +7,43 @@ export type BankTransferQr = {
   addInfo: string;
 };
 
+type BankTransferSnapshot<Amount extends number | string> = {
+  bankBin: string;
+  accountNumber: string;
+  accountName: string;
+  transferContent: string;
+  amount: Amount;
+};
+
+export type BankTransferPresentation<Amount extends number | string> = BankTransferSnapshot<Amount> & {
+  bankName: string;
+  qr: BankTransferQr | null;
+};
+
 const digits = (value: string) => value.length > 0 && !/[^0-9]/.test(value);
 
 function validVietQrFields(qr: BankTransferQr): boolean {
   const wholeAmount = typeof qr.amount === "number"
     ? Number.isSafeInteger(qr.amount) && qr.amount > 0
-    : digits(qr.amount);
+    : digits(qr.amount) && /[1-9]/.test(qr.amount);
   return wholeAmount
     && qr.acqId.length === 6 && digits(qr.acqId)
     && digits(qr.accountNo)
     && Boolean(qr.accountName.trim()) && Boolean(qr.addInfo.trim());
 }
 
-/** Compare wire values exactly. The consumer supplies the authoritative amount and bank details. */
-export function matchesBankTransferQr(qr: BankTransferQr, snapshot: BankTransferQr): boolean {
-  return qr.acqId === snapshot.acqId
-    && qr.accountNo === snapshot.accountNo
+/** Compare the QR payload to the authoritative transfer fields without converting wire values. */
+export function matchesBankTransferQr(qr: BankTransferQr, snapshot: BankTransferSnapshot<number | string>): boolean {
+  return qr.acqId === snapshot.bankBin
+    && qr.accountNo === snapshot.accountNumber
     && qr.accountName === snapshot.accountName
     && qr.amount === snapshot.amount
-    && qr.addInfo === snapshot.addInfo
+    && qr.addInfo === snapshot.transferContent
     && validVietQrFields(qr);
 }
 
-export function vietQrImageUrl(qr: BankTransferQr | null): string {
-  if (!qr || !validVietQrFields(qr)) return "";
+export function vietQrImageUrl({qr, ...snapshot}: BankTransferPresentation<number | string>): string {
+  if (!qr || !matchesBankTransferQr(qr, snapshot)) return "";
   const query = new URLSearchParams({
     amount: String(qr.amount),
     addInfo: qr.addInfo,

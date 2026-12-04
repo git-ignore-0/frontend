@@ -18,7 +18,6 @@ import {CHECKOUT_CONTINUATION_COPY} from "@/data/checkout-continuation-copy";
 import type {CsaPurchaseConfirmation,CsaPurchaseStatus,CsaQuote,CsaVoucherPreview} from "@/account/csa-service";
 import {AccountApiError,confirmCsaTransfer,createCsaPaymentQuote,csaConfirmationRejection} from "@/account/csa-service";
 import {BankTransferPanel} from "@/components/BankTransferPanel";
-import {matchesBankTransferQr} from "@/lib/payment-presentation";
 import {csaMoney,csaQuantity,type CsaPackage} from "@/screens/csa/csa-packages-model";
 import {useCsaPackages} from "@/screens/csa/useCsaPackages";
 import {useNFV} from "@/state/NFVContext";
@@ -1065,29 +1064,19 @@ export function csaQuoteExpired(expiresAt:string,now=Date.now()):boolean{
   return !Number.isFinite(expiry)||expiry<=now;
 }
 
-function csaPaymentQr({qr,payment,summary}:CsaQuote){
-  if(payment.amount!==summary.initialPaymentAmount)return null;
-  return matchesBankTransferQr(qr,{
-    acqId:payment.bankCode,
-    accountNo:payment.accountNumber,
-    accountName:payment.accountName,
-    amount:payment.amount,
-    addInfo:payment.transferContent,
-  })?qr:null;
-}
-
 export function AccountCsaPaymentStep({locale,quote,onBack,onConfirm}:{
   locale:Locale;quote:CsaQuote;onBack:()=>void;onConfirm:()=>void;
 }){
   const L=(key:string)=>copyText(locale,key);
   const {payment,summary,coupon}=quote;
   const installment=summary.paymentType==="installment";
-  const transferReady=Boolean(payment.bankName&&payment.accountNumber&&payment.accountName&&payment.transferContent&&payment.amount===summary.initialPaymentAmount);
+  const amountMatches=payment.amount===summary.initialPaymentAmount;
+  const transferReady=Boolean(payment.bankName&&payment.accountNumber&&payment.accountName&&payment.transferContent&&amountMatches);
   return <div className="benefits-page csa-account-package-selection">
     <Steps locale={locale} current="payment"/>
     <Section title={L("csa.paymentTitle")} className="benefit-section csa-purchase-step">
-      <BankTransferPanel qr={csaPaymentQr(quote)} bankName={payment.bankName} accountNumber={payment.accountNumber}
-        accountName={payment.accountName} transferContent={payment.transferContent} amount={csaMoney(payment.amount,locale)}
+      <BankTransferPanel payment={{...payment,bankBin:payment.bankCode,qr:amountMatches?quote.qr:null}}
+        formatAmount={amount=>csaMoney(amount,locale)}
         total={installment?{
           label:coupon?(locale==="vi"?"Tổng cần thanh toán":"Total payable"):L("csa.contractTotal"),
           value:csaMoney(coupon?.customerPayableTotal??summary.totalAmount,locale),

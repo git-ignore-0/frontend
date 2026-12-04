@@ -4,7 +4,7 @@
 import {useCallback, useLayoutEffect, useRef, useState} from "react";
 import {useNFV} from "@/state/NFVContext";
 import {Icon} from "@/components/UI";
-import {vietQrImageUrl, type BankTransferQr} from "@/lib/payment-presentation";
+import {vietQrImageUrl, type BankTransferPresentation} from "@/lib/payment-presentation";
 
 type QrLabels = {alt: string; fallback: string};
 type BankTransferLabels = {
@@ -62,19 +62,7 @@ function PaymentQrImage({url, alt, fallback}: QrLabels & {url: string}) {
   );
 }
 
-export function PaymentQr({qr, alt, fallback}: QrLabels & {qr: BankTransferQr | null}) {
-  const url = vietQrImageUrl(qr);
-  return url
-    ? <PaymentQrImage key={url} url={url} alt={alt} fallback={fallback}/>
-    : <QrFallback message={fallback}/>;
-}
-
-type BankTransferDetailsProps = {
-  bankName: string;
-  accountNumber: string;
-  accountName: string;
-  transferContent: string;
-  amount: string;
+type BankTransferViewOptions = {
   total?: {label: string; value: string};
   labels: BankTransferLabels;
   busy?: boolean;
@@ -85,7 +73,9 @@ type CopyField = "account" | "content";
 
 function BankTransferDetails({
   bankName, accountNumber, accountName, transferContent, amount, total, labels, busy, appearance,
-}: BankTransferDetailsProps) {
+}: BankTransferViewOptions & Pick<BankTransferPresentation<string>,
+  "bankName" | "accountNumber" | "accountName" | "transferContent" | "amount"
+>) {
   const {copyToClipboard} = useNFV();
   const [copied, setCopied] = useState<CopyField | null>(null);
   const sequence = useRef(0);
@@ -134,15 +124,22 @@ function BankTransferDetails({
   );
 }
 
-/** Renders the consumer's payment snapshot after it has decided to show transfer instructions. */
-export function BankTransferPanel({qr, ...details}: BankTransferDetailsProps & {qr: BankTransferQr | null}) {
-  const {bankName, accountNumber, accountName, transferContent, amount, labels} = details;
-  const detailsKey = JSON.stringify([bankName, accountNumber, accountName, transferContent, amount, qr?.acqId]);
+export function BankTransferPanel<Amount extends number | string>({
+  payment, formatAmount, ...view
+}: BankTransferViewOptions & {payment: BankTransferPresentation<Amount>; formatAmount: (amount: Amount) => string}) {
+  const {bankBin, bankName, accountNumber, accountName, transferContent, amount} = payment;
+  const detailsKey = JSON.stringify([bankBin, bankName, accountNumber, accountName, transferContent, amount]);
+  const url = vietQrImageUrl(payment);
   return (
     <div className="bank-transfer">
       <div className="csa-qr-area">
-        <div className="csa-qr-panel"><PaymentQr qr={qr} alt={labels.qrAlt} fallback={labels.qrFailed}/></div>
-        <BankTransferDetails key={detailsKey} {...details}/>
+        <div className="csa-qr-panel">
+          {url
+            ? <PaymentQrImage key={url} url={url} alt={view.labels.qrAlt} fallback={view.labels.qrFailed}/>
+            : <QrFallback message={view.labels.qrFailed}/>}
+        </div>
+        <BankTransferDetails key={detailsKey} {...view} bankName={bankName} accountNumber={accountNumber}
+          accountName={accountName} transferContent={transferContent} amount={formatAmount(amount)}/>
       </div>
     </div>
   );

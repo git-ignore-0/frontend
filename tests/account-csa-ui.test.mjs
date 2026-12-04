@@ -71,7 +71,6 @@ const transferPanel=runModule("src/components/BankTransferPanel.tsx",id=>{
  if(id==="react")return React;
  if(id==="react/jsx-runtime")return jsxRuntime;
  if(id==="@/components/UI")return UI;
- if(id==="@/account/referral-share")return {copyTextToClipboard:async()=>{}};
  throw Error(`Unexpected transfer import ${id}`);
 });
 const shippingFields=runModule("src/components/account/ShippingAddressFields.tsx",id=>{
@@ -129,7 +128,6 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
   if(id==="@/components/DiscountCodeField")return discountField;
   if(id==="@/lib/voucher-copy")return voucherCopy;
   if(id==="@/components/BankTransferPanel")return transferPanel;
-  if(id==="@/lib/payment-presentation")return paymentPresentation;
   if(id==="react")return hooks;
   if(id==="react/jsx-runtime")return jsxRuntime;
   if(id==="@/components/UI")return UI;
@@ -144,7 +142,6 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
   if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};
   if(id==="@/auth/public-session-context")return publicSession;
   if(id==="@/account/csa-service")return {AccountApiError:class extends Error{},csaConfirmationRejection:()=>null,confirmCsaTransfer:async()=>({}),createCsaPaymentQuote:async()=>({}),...csaService};
-  if(id==="@/account/referral-share")return {copyTextToClipboard:async()=>{}};
   if(id==="./useCsaTerms")return {useCsaTerms:()=>termsHookState};
   if(id==="./csa-terms-model")return termsModel;
   if(id==="@/screens/csa/csa-packages-model")return packageModel;
@@ -521,6 +518,10 @@ test("VietQR URL uses only a validated Backend payment payload",()=>{
  const invalid=html({...quote,qr:{...quote.qr,amount:"1"}});
  assert.doesNotMatch(invalid,/img\.vietqr\.io/);
  assert.match(invalid,/csa\.qrUnavailable/);
+ const inconsistent=html({...quote,summary:{initialPaymentAmount:"1"}});
+ assert.doesNotMatch(inconsistent,/img\.vietqr\.io/);
+ assert.match(inconsistent,/>MB<.*>123456789<.*>NFV<.*>CSA-1</);
+ assert.match(inconsistent,/<button[^>]*disabled=""[^>]*>csa\.confirmTransfer<\/button>/);
 });
 
 test("payment step keeps Backend totals, installments and transfer fallback when QR is unavailable",()=>{
@@ -545,6 +546,13 @@ test("payment step keeps Backend totals, installments and transfer fallback when
  assert.match(discountedHtml,/200\.000.*Tổng cần thanh toán.*2\.700\.000/);
  assert.match(discountedHtml,/amount=200000/);
  assert.doesNotMatch(discountedHtml,/3\.000\.000|csa\.contractTotal|role="alert"/);
+ const zero={...discounted,coupon:{customerPayableTotal:"2500000"},payment:{...quote.payment,amount:"0"},
+  summary:{...quote.summary,initialPaymentAmount:"0",installments:[{...quote.summary.installments[0],amount:"0"},quote.summary.installments[1]]},
+  qr:{...quote.qr,amount:"0"}};
+ const zeroHtml=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote:zero,onBack:()=>{},onConfirm:()=>{}}));
+ assert.doesNotMatch(zeroHtml,/img\.vietqr\.io|disabled=""/);
+ assert.match(zeroHtml,/csa\.qrUnavailable/);
+ assert.match(zeroHtml,/csa\.confirmTransfer/);
 });
 
 test("payment step presents a branded QR and compact accessible copy actions",()=>{

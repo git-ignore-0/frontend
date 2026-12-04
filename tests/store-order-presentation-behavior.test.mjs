@@ -84,7 +84,6 @@ function detailModule(settings=null){
     if(name==="@/auth/AuthProvider")return {useAuth:()=>({status:"authenticated",session:{subject:"test-user"}})};
     if(name==="@/components/UI")return Object.fromEntries(["Button","DataState","Icon","MoneyLine","Photo","Status"].map(value=>[value,value]));
     if(name==="@/lib/format")return {money:value=>`${value}đ`};
-    if(name==="@/account/referral-share")return {copyTextToClipboard:async()=>{}};
     if(name==="@/store/store-order-service")return {getStoreOrder:async()=>{throw Error()},cancelStoreOrder:async()=>{throw Error()},reportStoreTransfer:async()=>{throw Error()}};
     if(name==="@/store/store-order-presentation")return presentationExports;
     if(name==="@/account/administrative-units-service")return {resolveAdministrativeAddressNames:async()=>({provinceName:"Đắk Lắk",wardName:"Phường Tuy Hoà"})};
@@ -92,15 +91,17 @@ function detailModule(settings=null){
     if(name==="@/lib/contact-settings")return contact;
     return loadStoreDependency(name)??{};
   }});
-  return {h,exports,shared};
+  return {h,exports};
 }
 
 test("QR image failure has an explicit fallback while manual snapshot instructions remain available",()=>{
-  const {h,shared}=detailModule(),props={qr:order().payment.qrPayload,alt:"QR",fallback:"Không thể tải mã QR. Bạn vẫn có thể chuyển khoản bằng thông tin bên cạnh."};
-  let tree=h.render(shared.PaymentQr,props),image=all(tree).find(node=>node.type==="img");
-  assert.ok(image);image.props.onError();tree=h.render(shared.PaymentQr,props);
-  assert.match(text(tree),/Không thể tải mã QR/);
-  const detailRuntime=detailModule(),detail=detailRuntime.h.render(detailRuntime.exports.StoreOrderDetail,{id:order().id,locale:"vi",initialOrder:order()});
+  const {h,exports}=detailModule(),initialOrder=order();
+  const render=()=>h.render(exports.StoreOrderDetail,{id:initialOrder.id,locale:"vi",initialOrder});
+  const image=all(render()).find(node=>node.type==="img"&&node.props.className==="csa-qr-code");
+  assert.ok(image);
+  image.props.onError();
+  const detail=render();
+  assert.match(text(detail),/Không thể tải mã QR/);
   assert.match(text(detail),/998877/);
   assert.match(text(detail),/150000đ/);
   assert.match(text(detail),/SO-1/);

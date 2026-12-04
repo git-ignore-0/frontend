@@ -113,7 +113,7 @@ function detailModule(settings=null,authStatus="authenticated"){
     return loadStoreDependency(name)??{};
   }
   load("src/screens/store/StoreOrderDetail.tsx",exports);
-  return {h,exports};
+  return {h,exports,primitives};
 }
 
 test("QR image failure has an explicit fallback while manual snapshot instructions remain available",()=>{
@@ -191,8 +191,9 @@ test("order shares the checkout recipient and totals layout and renders the API 
 test("order breadcrumbs return to the entry source instead of the Store catalogue",()=>{
  for(const [returnTo,href,label] of [["csa","/account/vi?tab=csa#csa-points-history","Lịch sử điểm"],["orders","/account/vi?tab=orders","Đơn hàng của tôi"]]){
   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale:"vi",initialOrder:order(),returnTo});
-  const link=all(tree).find(node=>node.type==="a"&&node.props.href===href&&node.props.className!=="mobile-order-back");
-  assert.ok(link);assert.equal(link.props.children,label);
+  const breadcrumb=all(tree).find(node=>node.type==="nav");
+  const link=all(breadcrumb).find(node=>node.type==="a"&&node.props.href===href);
+  assert.ok(link);assert.equal(text(link).trim(),label);
  }
 });
 
@@ -294,11 +295,84 @@ test('automatic CSA cancellation explains the reselection deadline in both local
 });
 
 
-test('mobile order parent remains an explicit localized link for both origins',()=>{
- for(const locale of ['vi','en'])for(const returnTo of ['orders','csa']){
+test("desktop breadcrumb and mobile back share one localized link and one Order Detail heading",()=>{
+ const destinations={
+  vi:{orders:"Đơn hàng của tôi",csa:"Lịch sử điểm"},
+  en:{orders:"My orders",csa:"Points history"},
+ };
+ for(const locale of ["vi","en"])for(const returnTo of ["orders","csa"]){
   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale,initialOrder:order(),returnTo});
-  const link=all(tree).find(n=>n.type==='a'&&n.props.className==='mobile-order-back');
-  assert.ok(link);assert.equal(link.props.href,returnTo==='csa'?`/account/${locale}?tab=csa#csa-points-history`:`/account/${locale}?tab=orders`);
+  const heading=all(tree).filter(node=>node.type==="h1");
+  assert.equal(heading.length,1);
+  assert.match(heading[0].props.children,/SO-1/);
+  const href=returnTo==="csa"?`/account/${locale}?tab=csa#csa-points-history`:`/account/${locale}?tab=orders`;
+  const links=all(tree).filter(node=>node.type==="a"&&node.props.href===href);
+  assert.equal(links.length,1);
+  assert.equal(text(links[0]).trim(),destinations[locale][returnTo]);
+  const navigation=all(tree).find(node=>node.type==="nav");
+  assert.ok(all(navigation).includes(links[0]));
+  assert.ok(all(links[0]).some(node=>node.type==="Icon"&&node.props.name==="back"));
+  assert.ok(all(navigation).some(node=>node.props["aria-current"]==="page"));
+ }
+});
+
+for(const locale of ["vi","en"]){
+ test(`lookup uses one native local back button for both viewport presentations in ${locale}`,()=>{
+  const {h,exports}=detailModule(null,"guest");
+  const headingRef=()=>{},label=locale==="vi"?"Tra cứu đơn hàng khác":"Look up another order";
+  let returned=0;
+  const initialOrder=order(),props={
+   access:lookup(initialOrder.id),locale,headingRef,
+   returnTo:{label,onClick:()=>{returned++}},
+  };
+  const tree=h.render(exports.StoreOrderDetail,{...props,initialOrder});
+  const navigation=all(tree).find(node=>node.type==="nav");
+  const buttons=all(navigation).filter(node=>node.type==="button");
+  assert.equal(buttons.length,1);
+  assert.equal(buttons[0].props.type,"button");
+  assert.equal(text(buttons[0]).trim(),label);
+  assert.equal(all(navigation).some(node=>node.type==="a"),false);
+  const headings=all(tree).filter(node=>node.type==="h1");
+  assert.equal(headings.length,1);
+  assert.equal(headings[0].props.ref,headingRef);
+  assert.equal(headings[0].props.tabIndex,-1);
+  buttons[0].props.onClick();
+  assert.equal(returned,1);
+  assert.deepEqual(all(tree).filter(node=>node.type==="h2").map(node=>node.props.children),
+   locale==="vi"?["Trạng thái đơn hàng","Giao đến","Sản phẩm","Đơn hàng của bạn"]
+    :["Order status","Deliver to","Products","Your order"]);
+  assert.ok(all(tree).some(node=>node.type==="button"&&node.props["aria-label"]===
+   (locale==="vi"?"Sao chép mã đơn hàng":"Copy order code")));
+ });
+
+ test(`lookup keeps its local back action during initial loading in ${locale}`,()=>{
+  const {h,exports}=detailModule(null,"guest");
+  const label=locale==="vi"?"Tra cứu đơn hàng khác":"Look up another order";
+  let returned=0;
+  const tree=h.render(exports.StoreOrderDetail,{
+   access:lookup(order().id),locale,returnTo:{label,onClick:()=>{returned++}},
+  });
+  assert.equal(all(tree).filter(node=>node.type==="DataState"&&node.props.kind==="loading").length,1);
+  const button=all(tree).find(node=>node.type==="button"&&text(node).trim()===label);
+  assert.ok(button);
+  assert.doesNotMatch(text(tree),/SO-1/);
+  button.props.onClick();
+  assert.equal(returned,1);
+ });
+}
+
+test("Common heading preserves the default Store and existing explicit link contracts",()=>{
+ const {h,primitives}=detailModule();
+ for(const locale of ["vi","en"]){
+  for(const parent of [undefined,{href:`/account/${locale}?tab=csa`,label:"CSA"}]){
+   const tree=h.render(primitives.StorePageHeading,{title:"Current page",locale,parent});
+   const navigation=all(tree).find(node=>node.type==="nav");
+   const links=all(navigation).filter(node=>node.type==="a");
+   assert.equal(links.length,1);
+   assert.equal(links[0].props.href,parent?.href??`/store/${locale}`);
+   assert.equal(text(links[0]).trim(),parent?.label??(locale==="vi"?"Cửa hàng":"Store"));
+   assert.equal(all(tree).filter(node=>node.type==="h1").length,1);
+  }
  }
 });
 

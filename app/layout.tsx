@@ -11,7 +11,6 @@ import "./styles/30-account-navigation.css";
 import "./styles/40-form-controls-and-chips.css";
 import "./styles/50-date-range-and-actions.css";
 import "./styles/60-data-states.css";
-import "./styles/70-order-detail-layout.css";
 import "./styles/80-checkout-flow.css";
 import "./styles/17-bank-transfer.css";
 import "./styles/81-store-commerce.css";

@@ -14,6 +14,7 @@ const all=tree=>!tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children]
 const label=node=>[node.props?.children].flat(Infinity).filter(value=>typeof value==="string").join("");
 const order=(id,status="payment_pending")=>({id,referenceCode:id,status,workflowVersion:2,refundStatus:null,paymentStatus:"unconfirmed",createdAt:"2026-10-31T00:00:00Z",totalVnd:100000,lines:[{id:"line-1",name:id,quantity:1,unitSize:"1.000",unitLabel:"kg",imageUrl:"https://example.com/produce.webp"}]});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const {AccountApiError,isPublicAccessDenied}=loadStoreModule(new URL("../src/account/account-api.ts",import.meta.url));
 
 function hookHarness(){
   let cursor=0,states=[],dependencies=[],effects=[],cleanups=[];
@@ -25,7 +26,7 @@ function hookHarness(){
   return {react,render(component){cursor=0;return component()},flush(){const pending=effects;effects=[];for(const {index,effect} of pending){cleanups[index]?.();cleanups[index]=effect()}},dispose(){cleanups.forEach(cleanup=>cleanup?.())}};
 }
 
-function viewHarness(getStoreOrders,storage,{screen="OrdersView",services={}}={}){
+function viewHarness(getStoreOrders,storage,{screen="OrdersView",services={},locale="vi",props}={}){
   const hooks=hookHarness(),exports={};
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,console,Date,AbortController,...(storage?{window:{sessionStorage:storage,addEventListener(){},removeEventListener(){},matchMedia:()=>({matches:false})},document:{visibilityState:"visible"}}:{}),require:name=>{
     if(name==="@/store/store-delivery"){const exp={};vm.runInNewContext(ts.transpileModule(readFileSync("src/store/store-delivery.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,Intl,Date});return exp;}
@@ -43,36 +44,82 @@ function viewHarness(getStoreOrders,storage,{screen="OrdersView",services={}}={}
       const footer={};vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../src/components/account/ListPaginationFooter.tsx",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports:footer,require:id=>id==="react/jsx-runtime"?jsx:{Button:"Button"}});return footer;
     }
     if(name==="@/components/store/StorePrimitives")return {StoreSection:"StoreSection"};
-    if(name==="@/state/NFVContext")return {useNFV:()=>({ui:{locale:"vi"},navigate(){}})};
+    if(name==="@/state/NFVContext")return {useNFV:()=>({ui:{locale},navigate(){}})};
     if(name==="@/store/store-order-service")return {getStoreOrders,currentLookupStoreOrder:async()=>{throw Error()},lookupStoreOrder:async()=>{throw Error()},...services};
     if(name==="@/screens/store/StoreOrderDetail")return {StoreOrderDetail:"StoreOrderDetail",STORE_STATUS:Object.fromEntries(statuses.map(value=>[value,{vi:value,en:value}])),PAYMENT_STATUS:{unconfirmed:{vi:"Chưa xác nhận",en:"Unconfirmed"}}};
     if(name==="@/components/UI")return {Button:"Button",DataState:"DataState",FormInput:"FormInput",Status:"Status",Photo:"Photo",Tabs:({items,value,onChange})=>jsx.jsxs("div",{children:items.map(item=>jsx.jsx("button",{children:item.label,onClick:()=>onChange(item.value),"aria-pressed":value===item.value}))})};
     if(name==="@/store/store-format")return {formatUnitSize:value=>String(Number(value))};
     if(name==="@/lib/format")return {money:value=>String(value)};
-    if(name==="@/account/account-api")return {AccountApiError:class extends Error{},isPublicAccessDenied:()=>false};
+    if(name==="@/account/account-api")return {AccountApiError,isPublicAccessDenied};
     if(name==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
     if(name==="@/lib/phone-number")return loadStoreModule(new URL("../src/lib/phone-number.ts",import.meta.url));
     return loadStoreDependency(name)??{};
   }});
   let tree;
-  const render=()=>tree=hooks.render(exports[screen]);
+  const render=()=>tree=hooks.render(()=>exports[screen](props));
   const settle=async()=>{hooks.flush();await tick();render()};
   const button=text=>all(tree).find(node=>(node.type==="button"||node.type==="Button")&&label(node)===text);
   const dataState=()=>all(tree).find(node=>node.type==="DataState");
   return {render,settle,button,dataState,get tree(){return tree},dispose:hooks.dispose};
 }
 
+test("the lookup switches between the guest shell and standalone detail, with focus following explicit actions",async()=>{
+  for(const [locale,returnLabel,submitLabel] of [["vi","Tra cứu đơn hàng khác","Tra cứu"],["en","Look up another order","Look up"]]){
+    const calls=[],focus=[];
+    const welcome=jsx.jsx("section",{children:[jsx.jsx("h1",{children:"Account"}),jsx.jsx("a",{href:"/api/auth/login",children:"Sign in"})]});
+    const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",locale,props:{children:welcome},services:{
+      currentLookupStoreOrder:async()=>{calls.push("restore");return null},
+      lookupStoreOrder:async(reference,phone)=>{calls.push([reference,phone]);return order("SO-2")},
+    }});
+    const form=()=>all(h.tree).find(node=>node.type==="form");
+    const input=id=>all(h.tree).find(node=>node.props?.id===id).props;
+    const formNode={querySelector(selector){
+      assert.equal(selector,"#guestOrderReference");
+      return {focus:({preventScroll})=>focus.push(["reference",preventScroll]),scrollIntoView:({block})=>focus.push(["reference-scroll",block])};
+    }};
+    try{
+      h.render();await h.settle();
+      assert.ok(all(h.tree).includes(welcome));
+      assert.ok(h.button(submitLabel).props.disabled);
+      form().props.ref?.(formNode);
+      assert.deepEqual(focus,[]);
+      input("guestOrderReference").onChange({target:{value:" so-2 "}});
+      input("guestOrderPhone").onChange({value:"0901234567",entry:"ready"});h.render();
+      assert.equal(h.button(submitLabel).props.disabled,false);
+      await form().props.onSubmit({preventDefault(){}});h.render();
+      assert.equal(h.tree.type,"StoreOrderDetail");
+      assert.equal(h.tree.props.returnTo.label,returnLabel);
+      assert.ok(all(h.tree).every(node=>node!==welcome&&node.type!=="form"));
+      h.tree.props.headingRef({focus:({preventScroll})=>focus.push(["heading",preventScroll]),scrollIntoView:({block})=>focus.push(["heading-scroll",block])});
+      h.tree.props.returnTo.onClick();h.render();
+      assert.ok(all(h.tree).includes(welcome));
+      assert.equal(input("guestOrderReference").value," SO-2 ");
+      assert.equal(input("guestOrderPhone").state.value,"0901234567");
+      form().props.ref(null);
+      form().props.ref(formNode);
+      assert.deepEqual(focus,[["heading",true],["heading-scroll","nearest"],["reference",true],["reference-scroll","nearest"]]);
+      await h.settle();
+      assert.deepEqual(calls,["restore",["SO-2","+84901234567"]]);
+    }finally{h.dispose()}
+  }
+});
+
 test("a restored lookup hands off its seed, and reopening the same order creates a new lookup entry",async()=>{
   const restored=order("SO-1","pending_review"),lookedUp={...restored,status:"delivered"};
-  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
-    currentLookupStoreOrder:async()=>restored,
-    lookupStoreOrder:async()=>lookedUp,
+  const calls=[];
+  const welcome=jsx.jsx("h1",{children:"Account"});
+  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",props:{children:welcome},services:{
+    currentLookupStoreOrder:async()=>{calls.push("restore");return restored},
+    lookupStoreOrder:async()=>{calls.push("lookup");return lookedUp},
   }});
   const detail=()=>all(h.tree).find(node=>node.type==="StoreOrderDetail");
   const input=id=>all(h.tree).find(node=>node.props?.id===id).props;
   try{
     h.render();await h.settle();
     const first=detail();
+    assert.equal(h.tree,first);
+    assert.ok(!all(h.tree).includes(welcome));
+    first.props.headingRef({focus(){assert.fail("restoration should not steal focus")}});
     assert.equal(first.props.access?.mode,"lookup");
     assert.equal(first.props.access.orderId,"SO-1");
     assert.equal(first.props.initialOrder,restored);
@@ -80,7 +127,8 @@ test("a restored lookup hands off its seed, and reopening the same order creates
     assert.equal(detail().props.initialOrder,undefined);
     assert.equal(detail().props.access.entryId,first.props.access.entryId);
 
-    h.button("Kiểm tra đơn hàng").props.onClick();h.render();
+    first.props.returnTo.onClick();h.render();
+    assert.ok(all(h.tree).includes(welcome));
     input("guestOrderReference").onChange({target:{value:"SO-1"}});
     input("guestOrderPhone").onChange({value:"0901234567",entry:"ready"});h.render();
     await all(h.tree).find(node=>node.type==="form").props.onSubmit({preventDefault(){}});h.render();
@@ -91,8 +139,79 @@ test("a restored lookup hands off its seed, and reopening the same order creates
     assert.equal(detail().props.initialOrder,lookedUp);
     second.props.onRetired();h.render();
     assert.equal(detail(),undefined);
+    assert.ok(all(h.tree).includes(welcome));
     assert.match(label(all(h.tree).find(node=>node.props?.role==="alert")),/Phiên tra cứu đã hết hạn/);
+    const form=all(h.tree).find(node=>node.type==="form");
+    let focused=false;
+    form.props.ref({querySelector:()=>({focus:()=>{focused=true},scrollIntoView(){}})});
+    assert.equal(focused,true);
+    await h.settle();
+    assert.deepEqual(calls,["restore","lookup"]);
   }finally{h.dispose()}
+});
+
+test("cookie restoration hands off focus only when the departing guest entry owns it",async()=>{
+  for(const entryOwnsFocus of [true,false]){
+    const focus=[];
+    let restore;
+    const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+      currentLookupStoreOrder:()=>new Promise(resolve=>{restore=resolve}),
+    }});
+    try{
+      const entry=h.render();
+      const activeElement={};
+      entry.props.ref.current={ownerDocument:{activeElement},contains:node=>node===activeElement&&entryOwnsFocus};
+      const settling=h.settle();
+      restore(order("SO-1"));await settling;
+      h.tree.props.headingRef({focus:()=>focus.push("heading"),scrollIntoView:()=>focus.push("reveal")});
+      assert.deepEqual(focus,entryOwnsFocus?["heading","reveal"]:[]);
+    }finally{h.dispose()}
+  }
+});
+
+test("invalid lookup inputs cannot send a request",async()=>{
+  let calls=0;
+  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+    currentLookupStoreOrder:async()=>null,
+    lookupStoreOrder:async()=>{calls++;return order("SO-2")},
+  }});
+  const input=id=>all(h.tree).find(node=>node.props?.id===id).props;
+  try{
+    h.render();await h.settle();
+    for(const [reference,phone] of [["  ","0901234567"],["SO-2","012"]]){
+      input("guestOrderReference").onChange({target:{value:reference}});
+      input("guestOrderPhone").onChange({value:phone,entry:"ready"});h.render();
+      assert.ok(h.button("Tra cứu").props.disabled);
+      await all(h.tree).find(node=>node.type==="form").props.onSubmit({preventDefault(){}});
+    }
+    assert.equal(calls,0);
+  }finally{h.dispose()}
+});
+
+test("lookup failures leave the form and the appropriate feedback visible",async()=>{
+  for(const [error,message] of [
+    [new AccountApiError("not_found",404),"Không tìm thấy đơn hàng với thông tin này."],
+    [new AccountApiError("rate_limited",429),"Bạn đã thử quá nhiều lần. Vui lòng chờ rồi thử lại."],
+    [new AccountApiError("network_error",0),"Không thể tải đơn hàng"],
+  ]){
+    const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+      currentLookupStoreOrder:async()=>null,
+      lookupStoreOrder:async()=>{throw error},
+    }});
+    const input=id=>all(h.tree).find(node=>node.props?.id===id).props;
+    const form=()=>all(h.tree).find(node=>node.type==="form");
+    try{
+      h.render();await h.settle();
+      input("guestOrderReference").onChange({target:{value:"SO-2"}});
+      input("guestOrderPhone").onChange({value:"0901234567",entry:"ready"});h.render();
+      const submitting=form().props.onSubmit({preventDefault(){}});h.render();
+      assert.ok(h.button("Tra cứu").props.loading);
+      await submitting;h.render();
+      assert.ok(form());
+      assert.equal(h.button("Tra cứu").props.disabled,false);
+      assert.equal(label(all(h.tree).find(node=>node.props?.role==="alert")),message);
+    }finally{h.dispose()}
+  }
 });
 
 test("manual lookup aborts a pending restoration and keeps the accepted result if it resolves anyway",async()=>{

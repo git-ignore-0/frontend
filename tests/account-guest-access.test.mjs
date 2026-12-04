@@ -20,7 +20,7 @@ function loadModule(path){
   return exports;
 }
 
-function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true}={}){
+function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true,lookupHasResult=false}={}){
   const code=ts.transpileModule(source("src/screens/Account.tsx"),{
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
   }).outputText;
@@ -40,7 +40,9 @@ function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true}={
     if(id==="@/data/account-copy")return loadModule("src/data/account-copy.ts");
     if(id==="@/state/NFVContext")return {useNFV:()=>({accountSessionKey:auth.status==="authenticated"?auth.session?.subject:"guest",ui:{locale,accountTab,accountHubOpen},patch:()=>{}})};
     if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};
-    if(id==="@/screens/AccountOrders")return {OrdersView:()=>null,GuestOrderLookup:()=>React.createElement("div",null,"guest-order-lookup")};
+    if(id==="@/screens/AccountOrders")return {OrdersView:()=>null,GuestOrderLookup:({children})=>lookupHasResult
+      ?React.createElement("h1",null,"SO-1")
+      :React.createElement(React.Fragment,null,children,React.createElement("div",null,"guest-order-lookup"))};
     if(id==="@/screens/AccountProfile")return {AddressView:()=>null,ProfileView:()=>null};
     if(id==="@/screens/AccountBenefits")return {BenefitsView:()=>null};
     if(id==="@/components/auth/LogoutButton")return {LogoutButton:({variant})=>React.createElement("button",{"data-logout":variant})};
@@ -100,11 +102,17 @@ test("signed-in Account keeps the hub and sidebar logout actions",()=>{
 
 test("guest Account explains the CSA sign-in requirement and keeps order lookup available",()=>{
   const guest={status:"guest",session:null};
-  for(const [locale,signIn] of [["vi",/Đăng nhập để mua CSA/],["en",/Sign in to purchase CSA/]]){
+  for(const [locale,heading,signIn] of [["vi","Tài khoản",/Đăng nhập để mua CSA/],["en","Account",/Sign in to purchase CSA/]]){
     const html=renderAccount(guest,{locale});
+    assert.ok(html.includes(`<h1>${heading}</h1>`));
     assert.match(html,signIn);
     assert.match(html,/guest-order-lookup/);
     assert.match(html,new RegExp(`data-return-to="/account/${locale}\\?tab=csa"`));
     assert.doesNotMatch(html,/data-logout|account-mobile-hub/);
   }
+});
+
+test("guest Account leaves the result as the only page presentation when lookup already has a result",()=>{
+  const html=renderAccount({status:"guest",session:null},{lookupHasResult:true});
+  assert.equal(html,'<main class="main-content"><h1>SO-1</h1></main>');
 });

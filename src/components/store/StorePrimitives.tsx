@@ -1,4 +1,4 @@
-import type {ReactNode} from "react";
+import type {ReactNode,Ref} from "react";
 import {Icon,MoneyLine} from "@/components/UI";
 import {formatVietnamPhone} from "@/lib/phone-number";
 import type {Locale} from "@/types";
@@ -7,8 +7,27 @@ export function StoreSection({title,children,className="",as:Tag="section"}:{tit
  return <Tag className={`store-panel ${className}`}><h2 className="store-panel-title">{title}</h2>{children}</Tag>;
 }
 
-export function StorePageHeading({title,locale,children,titleAction,parent}:{title:string;locale:Locale;children?:ReactNode;titleAction?:ReactNode;parent?:{href:string;label:string}}){
- return <><nav className="breadcrumbs" aria-label={locale==="vi"?"Cửa hàng":"Store"}><a href={parent?.href??`/store/${locale}`}>{parent?.label??(locale==="vi"?"Cửa hàng":"Store")}</a><Icon name="chev" size={13}/><span>{title}</span></nav><div className="store-page-heading">{titleAction?<div className="store-page-title"><h1>{title}</h1>{titleAction}</div>:<h1>{title}</h1>}{children}</div></>;
+export type StorePageNavigation=
+ | {href:string;label:string;onClick?:never}
+ | {onClick:()=>void;label:string;href?:never};
+
+export function StorePageHeading({title,locale,children,titleAction,parent,headingRef}:{
+ title:string;locale:Locale;children?:ReactNode;titleAction?:ReactNode;parent?:StorePageNavigation;headingRef?:Ref<HTMLHeadingElement>;
+}){
+ const destination:StorePageNavigation=parent??{href:`/store/${locale}`,label:locale==="vi"?"Cửa hàng":"Store"};
+ const parentLabel=<><span className="store-page-parent-back"><Icon name="back" size={16}/></span>{destination.label}</>;
+ const heading=<h1 ref={headingRef} tabIndex={headingRef?-1:undefined}>{title}</h1>;
+ return <>
+  <nav className="breadcrumbs store-page-breadcrumb" aria-label={locale==="vi"?"Đường dẫn điều hướng":"Breadcrumb"}>
+   {destination.onClick
+    ?<button className="store-page-parent" type="button" onClick={destination.onClick}>{parentLabel}</button>
+    :<a className="store-page-parent" href={destination.href}>{parentLabel}</a>}
+   <span className="store-page-breadcrumb-current" aria-current="page"><Icon name="chev" size={13}/><span>{title}</span></span>
+  </nav>
+  <div className="store-page-heading">
+   {titleAction?<div className="store-page-title">{heading}{titleAction}</div>:heading}{children}
+  </div>
+ </>;
 }
 
 export function StoreProductRow({name,image,meta,amount,actions,children}:{name:string;image:ReactNode;meta:ReactNode;amount:string;actions?:ReactNode;children?:ReactNode}){

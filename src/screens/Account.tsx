@@ -69,14 +69,13 @@ export function Account() {
     const checkoutReturnTo=typeof window!=="undefined"?accountCheckoutReturnTo(ui.locale,window.location.search):null;
     const returnTo=checkoutReturnTo??(activeTab==="csa"?csaAccountHref(ui.locale):undefined);
     return <main className="main-content">
-      <div className="container">
+      <GuestOrderLookup>
         <div className="account-title"><h1>{translate("account.titleMobile")}</h1></div>
         <Section title={translate("guestAccount.noticeTitle")} className="account-guest-notice">
           <p>{translate("guestAccount.noticeBody")}</p>
           <GuestAuthActions locale={ui.locale} returnTo={returnTo}/>
         </Section>
-        <GuestOrderLookup/>
-      </div>
+      </GuestOrderLookup>
     </main>;
   }
 

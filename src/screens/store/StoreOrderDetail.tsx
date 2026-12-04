@@ -4,12 +4,12 @@ import {STORE_COPY} from "@/data/store-copy";
 import {storeOrderLineLabel,HISTORICAL_ORDER_DATES,storeOrderStatusSummary,storeOrderDeadlineLabel,storeShippingDiscountReason} from "@/store/store-order-presentation";
 
 import {ResponsiveDialog} from "@/components/overlays/OverlayPrimitives";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type ReactNode,type Ref} from "react";
 import {useNFV} from "@/state/NFVContext";
 import {useOrderAccess,type OrderAccess,type OrderMutation} from "@/store/store-order-access";
 import {useOrderDetail} from "@/store/use-order-detail";
 import {Button,DataState,Icon,MoneyLine,Status,Photo} from "@/components/UI";
-import {StoreSection,StorePageHeading,StoreProductRow,StoreRecipientSummary,StoreSummaryAmounts} from "@/components/store/StorePrimitives";
+import {StoreSection,StorePageHeading,StoreProductRow,StoreRecipientSummary,StoreSummaryAmounts,type StorePageNavigation} from "@/components/store/StorePrimitives";
 import {useBuyAgain} from "@/store/use-buy-again";
 import {money} from "@/lib/format";
 import {formatDateTime} from "@/lib/date-format";
@@ -33,16 +33,20 @@ type Props={
  initialOrder?:StoreOrder;
  onInitialOrderConsumed?:()=>void;
  onRetired?:()=>void;
- returnTo?:"csa"|"orders";
+ returnTo?:"csa"|"orders"|StorePageNavigation;
+ headingRef?:Ref<HTMLHeadingElement>;
 };
 type Dialog="cancel"|"claim"|"request";
 
-export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsumed,onRetired,returnTo="orders"}:Props){
+export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsumed,onRetired,returnTo="orders",headingRef}:Props){
  const context=useOrderAccess(access);
  const detail=useOrderDetail(context,locale,initialOrder,onInitialOrderConsumed,onRetired);
  const {order,actions,addressNames,initialLoading,deadline,expired,mutation}=detail;
  const {copyToClipboard}=useNFV();
  const copy=COPY[locale],settings=useSiteSettings(locale),contact=contactPresentation(settings);
+ const parent:StorePageNavigation=typeof returnTo==="object"?returnTo:returnTo==="csa"
+  ?{href:`/account/${locale}?tab=csa#csa-points-history`,label:locale==="vi"?"Lịch sử điểm":"Points history"}
+  :{href:`/account/${locale}?tab=orders`,label:locale==="vi"?"Đơn hàng của tôi":"My orders"};
  const buyAgain=useBuyAgain(locale,!!actions?.buyAgain,context.identity);
  const [dialogState,setDialogState]=useState<{identity:string;value:Dialog}|null>(null);
  if(dialogState&&(dialogState.identity!==context.identity||detail.status==="retired"||detail.status==="upgrade"))setDialogState(null);
@@ -77,10 +81,14 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
   });
   return()=>cleanups.forEach(cleanup=>cleanup());
  },[context.identity,initialLoading,hasPaymentArea]);
- if(context.verification==="error")return <div className="container order-detail-page store-commerce"><DataState kind="error" title={locale==="vi"?"Không thể kiểm tra phiên đăng nhập":"Could not verify your session"} description={context.verificationError} action={{label:copy.retry,onClick:()=>void context.refreshVerification()}}/></div>;
- if(initialLoading)return <div className="container order-detail-page store-commerce"><div className="order-detail-initial-loading"><DataState kind="loading" title={copy.loading}/></div></div>;
- if(state==="upgrade")return <div className="container order-detail-page store-commerce"><DataState kind="error" title={STORE_COPY[locale].contractUpgrade} action={{label:STORE_COPY[locale].reload,onClick:()=>window.location.reload()}}/></div>;
- if(!order||!actions)return <div className="container order-detail-page store-commerce"><div className="order-detail-initial-loading"><DataState kind="error" title={copy.failed} action={state==="retired"?undefined:{label:copy.retry,onClick:()=>void detail.retry()}}/></div></div>;
+ const feedback=(children:ReactNode)=><div className="container order-detail-page store-commerce">
+  {parent.onClick&&<StorePageHeading title={copy.order} locale={locale} parent={parent} headingRef={headingRef}/>}
+  {children}
+ </div>;
+ if(context.verification==="error")return feedback(<DataState kind="error" title={locale==="vi"?"Không thể kiểm tra phiên đăng nhập":"Could not verify your session"} description={context.verificationError} action={{label:copy.retry,onClick:()=>void context.refreshVerification()}}/>);
+ if(initialLoading)return feedback(<div className="order-detail-initial-loading"><DataState kind="loading" title={copy.loading}/></div>);
+ if(state==="upgrade")return feedback(<DataState kind="error" title={STORE_COPY[locale].contractUpgrade} action={{label:STORE_COPY[locale].reload,onClick:()=>window.location.reload()}}/>);
+ if(!order||!actions)return feedback(<div className="order-detail-initial-loading"><DataState kind="error" title={copy.failed} action={state==="retired"?undefined:{label:copy.retry,onClick:()=>void detail.retry()}}/></div>);
  const totals=storeOrderTotals(order),events=order.isHistorical?[]:[{label:copy.created,time:order.createdAt},{label:copy.transfer,time:order.transferReportedAt},{label:copy.approved,time:order.approvedAt},{label:locale==="vi"?"Đã nhận tiền":"Payment received",time:order.paymentReceivedAt},{label:order.workflowVersion===2?(locale==="vi"?"Mở đối soát":"Reconciliation opened"):(locale==="vi"?"Yêu cầu hoàn tiền":"Refund requested"),time:order.refundRequestedAt},{label:locale==="vi"?"Kết thúc yêu cầu hoàn":"Refund request closed",time:order.refundRequestClosedAt},{label:locale==="vi"?"Đã hoàn tiền":"Refunded",time:order.refundedAt},{label:copy.delivered,time:order.deliveredAt},{label:copy.cancelled,time:order.cancelledAt}].filter(item=>item.time).sort((a,b)=>Date.parse(a.time!)-Date.parse(b.time!));
  const statusBadge=<Status status={["payment_pending","pending_review","payment_review"].includes(order.status)?"pending":order.status==="cancelled"?"cancelled":"confirmed"} label={storeOrderStatusSummary(order,locale)}/>;
  const deliveryDate=order.csa?.round.deliveryDate??order.deliveryDate;
@@ -90,8 +98,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
  const mutationError=unresolved?copy.unknownMutation:mutation?.status==="idle"&&mutation.failed?copy.failed:"";
  const cancelRefundLabel=order.workflowVersion===2?(locale==="vi"?"Hủy đơn và yêu cầu hoàn tiền":"Cancel order and request refund"):(locale==="vi"?"Hủy và yêu cầu hoàn tiền":"Cancel and request refund");
  return <div className="container order-detail-page store-commerce">
-  <a className="mobile-order-back" href={returnTo==="csa"?`/account/${locale}?tab=csa#csa-points-history`:`/account/${locale}?tab=orders`}><Icon name="back" size={16}/>{returnTo==="csa"?(locale==="vi"?"Lịch sử điểm":"Points history"):(locale==="vi"?"Đơn hàng của tôi":"My orders")}</a>
-  <StorePageHeading title={`${copy.order} ${order.referenceCode}`} locale={locale} parent={{href:returnTo==="csa"?`/account/${locale}?tab=csa#csa-points-history`:`/account/${locale}?tab=orders`,label:returnTo==="csa"?(locale==="vi"?"Lịch sử điểm":"Points history"):(locale==="vi"?"Đơn hàng của tôi":"My orders")}} titleAction={<button type="button" className="icon-btn" aria-label={locale==="vi"?"Sao chép mã đơn hàng":"Copy order code"} title={locale==="vi"?"Sao chép mã đơn hàng":"Copy order code"} onClick={()=>void copyToClipboard(order.referenceCode,detail.isViewCurrent)}><Icon name="copy" size={15}/></button>}/>
+  <StorePageHeading title={`${copy.order} ${order.referenceCode}`} locale={locale} parent={parent} headingRef={headingRef} titleAction={<button type="button" className="icon-btn" aria-label={locale==="vi"?"Sao chép mã đơn hàng":"Copy order code"} title={locale==="vi"?"Sao chép mã đơn hàng":"Copy order code"} onClick={()=>void copyToClipboard(order.referenceCode,detail.isViewCurrent)}><Icon name="copy" size={15}/></button>}/>
   <div className="store-order-flow">
    <StoreSection title={copy.status} className="store-order-status">
     {order.isHistorical?<div className="store-order-current-status">{statusBadge}</div>:<details className="store-order-history-toggle">

@@ -186,11 +186,64 @@ test("guest lookup locks both inputs until failure and retries with the new refe
  edit("guestOrderReference","retry");edit("guestOrderPhone","02412345678");r.render();
  await submit();r.render();
  assert.deepEqual(calls,[["FIRST","+84901234567"],["RETRY","+842412345678"]]);
- assert.equal(nodes(r.tree).find(node=>node.type==="Detail").props.access.orderId,"RETRY");
- nodes(r.tree).find(node=>node.type==="Button").props.onClick();r.render();
+ const detail=nodes(r.tree).find(node=>node.type==="Detail");
+ assert.equal(detail.props.access.orderId,"RETRY");
+ assert.equal(detail.props.returnTo.label,"Tra cứu đơn hàng khác");
+ detail.props.returnTo.onClick();r.render();
  assert.equal(input("guestOrderReference").disabled,false);
  assert.equal(input("guestOrderPhone").disabled,false);
  r.dispose();
+});
+
+test("return to lookup drops the Detail entry and aborts its pending read without restoring again",async()=>{
+ const pending=deferred();let restores=0,reads=0,posts=0,readSignal;
+ const chrome={type:"h1",props:{children:"Guest account"}};
+ const shell=runtime("src/screens/AccountOrders.tsx",{services:{
+  currentLookupStoreOrder:async()=>{restores++;return order()},
+  lookupStoreOrder:async()=>{posts++;return order()},
+ }});
+ const detail=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{
+  currentLookupStoreOrder:signal=>{reads++;readSignal=signal;return pending.promise},
+ }});
+ try{
+  shell.render("GuestOrderLookup",{children:chrome});await shell.settle();
+  const initial=nodes(shell.tree).find(node=>node.type==="Detail");
+  assert.equal(shell.tree,initial);
+  detail.render("StoreOrderDetail",initial.props);await detail.settle();
+  assert.equal(reads,0);
+  detail.focus();await detail.settle();
+  assert.equal(reads,1);
+  const entry=nodes(detail.tree).find(node=>node.type==="StorePageHeading");
+  entry.props.parent.onClick();shell.render();
+  assert.ok(nodes(shell.tree).some(node=>node.type==="form"));
+  detail.dispose();
+  assert.equal(readSignal.aborted,true);
+  pending.resolve(order());await shell.settle();
+  assert.ok(nodes(shell.tree).includes(chrome));
+  assert.ok(!nodes(shell.tree).some(node=>node.type==="Detail"));
+  assert.equal(restores,1);
+  assert.equal(reads,1);
+  assert.equal(posts,0);
+ }finally{detail.dispose();shell.dispose()}
+});
+
+test("copy order reference remains guarded by the current shared Detail view",async()=>{
+ const copies=[],snapshot=order("A",{referenceCode:"SO-001"});
+ const detail=runtime("src/screens/store/StoreOrderDetail.tsx",{context:{
+  copyToClipboard:async(value,isCurrent)=>{copies.push({value,isCurrent});return true;},
+ }});
+ try{
+  detail.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"en",initialOrder:snapshot});
+  await detail.settle();
+  const copyButton=nodes(detail.tree).find(node=>node.type==="StorePageHeading").props.titleAction;
+  assert.equal(copyButton.type,"button");
+  assert.equal(copyButton.props["aria-label"],"Copy order code");
+  copyButton.props.onClick();
+  assert.equal(copies[0].value,"SO-001");
+  assert.equal(copies[0].isCurrent(),true);
+  detail.dispose();
+  assert.equal(copies[0].isCurrent(),false);
+ }finally{detail.dispose()}
 });
 
 function checkout(options={}){

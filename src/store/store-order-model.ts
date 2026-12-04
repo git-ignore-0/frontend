@@ -1,6 +1,7 @@
 import {isStoreDeliveryDate} from "./store-delivery.ts";
 import {parseCsaRound,parseCsaSelection,type CsaRound,type CsaSelection} from "../account/csa-rounds-model.ts";
 import {csaHundredths} from "../lib/csa-units.ts";
+import {matchesBankTransferQr} from "../lib/payment-presentation";
 import type {StoreLocale} from "./store-model";
 import {isStoreSaleConfigurationFingerprint,type StoreCommerceVersion,type StoreSaleConfigurationVersion} from "./store-contract";
 import {storeQuantityCap,STORE_MAX_ORDER_LINES} from "./store-limits";
@@ -49,10 +50,13 @@ function parseOrderLine(value:unknown,version:StoreCommerceVersion):StoreOrderLi
 
 type StorePayment=NonNullable<StoreOrder["payment"]>;
 export function validStorePaymentQr(payment:StorePayment,totalVnd:number):boolean{
- const q=payment.qrPayload;
- return totalVnd>0&&q.amount===totalVnd&&q.acqId===payment.bankBin&&q.accountNo===payment.accountNumber&&
-   q.accountName===payment.accountName&&q.addInfo===payment.transferContent&&
-   /^[0-9]{6}$/.test(q.acqId)&&/^[0-9]+$/.test(q.accountNo)&&!!q.accountName.trim()&&!!q.addInfo.trim();
+ return matchesBankTransferQr(payment.qrPayload,{
+   acqId:payment.bankBin,
+   accountNo:payment.accountNumber,
+   accountName:payment.accountName,
+   amount:totalVnd,
+   addInfo:payment.transferContent,
+ });
 }
 function parseOrderPayment(value:unknown,paymentStatus:StorePaymentStatus,totalVnd:number):StorePayment|null{
  if(value===null)return null;

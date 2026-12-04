@@ -1,39 +1,149 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- Validated VietQR payment snapshot. */
-import {useState} from "react";
+import {useCallback, useLayoutEffect, useRef, useState} from "react";
 import {useNFV} from "@/state/NFVContext";
 import {Icon} from "@/components/UI";
+import {vietQrImageUrl, type BankTransferQr} from "@/lib/payment-presentation";
 
-type Labels={bank:string;account:string;name:string;content:string;amount:string;copyAccount:string;copyContent:string;copied:string;qrAlt:string;qrFailed:string};
+type QrLabels = {alt: string; fallback: string};
+type BankTransferLabels = {
+  bank: string;
+  account: string;
+  name: string;
+  content: string;
+  amount: string;
+  copyAccount: string;
+  copyContent: string;
+  copied: string;
+  qrAlt: string;
+  qrFailed: string;
+};
 
-export function PaymentQr({url,alt,fallback}:{url:string;alt:string;fallback:string}){
- const [failed,setFailed]=useState(false);
- return failed||!url
-  ?<div className="csa-qr-frame csa-qr-unavailable" role="status"><Icon name="alert" size={25}/><span>{fallback}</span></div>
-  :<div className="csa-qr-frame"><div className="csa-qr-image"><img className="csa-qr-code" src={url} alt={alt} onError={()=>setFailed(true)}/><img className="csa-qr-logo" src="/images/logo-mark.png" alt="" aria-hidden="true"/></div></div>;
+function QrFallback({message}: {message: string}) {
+  return (
+    <div className="csa-qr-frame csa-qr-unavailable" role="status">
+      <Icon name="alert" size={25}/>
+      <span>{message}</span>
+    </div>
+  );
 }
 
-/** Shared bank-transfer presentation from the CSA purchase flow. */
-export function BankTransferPanel({qrUrl,bankName,accountNumber,accountName,transferContent,amount,total,labels,busy=false,appearance="csa"}:{qrUrl:string;bankName:string;accountNumber:string;accountName:string;transferContent:string;amount:string;total?:{label:string;value:string};labels:Labels;busy?:boolean;appearance?:"csa"|"store"}){
- const {copyToClipboard}=useNFV();
- const [copied,setCopied]=useState<"account"|"content"|null>(null);
- const copy=async(kind:"account"|"content",value:string)=>{setCopied(null);if(await copyToClipboard(value))setCopied(kind)};
- const copyButton=(kind:"account"|"content",value:string)=>{
-  const label=copied===kind?labels.copied:kind==="account"?labels.copyAccount:labels.copyContent;
-  return <button type="button" className={appearance==="store"?"icon-btn":"csa-copy-button"} aria-label={label} title={label} disabled={busy} onClick={()=>void copy(kind,value)}><Icon name={copied===kind?"check":"copy"} size={15}/></button>;
- };
- return <div className="bank-transfer"><div className="csa-qr-area">
-  <div className="csa-qr-panel"><PaymentQr key={qrUrl} url={qrUrl} alt={labels.qrAlt} fallback={labels.qrFailed}/></div>
-  <div className="csa-payment-information">
-   <div className="csa-payment-primary"><span>{labels.amount}</span><strong>{amount}</strong></div>
-   {total&&<div className="csa-payment-total"><span>{total.label}</span><strong>{total.value}</strong></div>}
-   <dl className="csa-transfer-details">
-    <div className="csa-transfer-row"><dt>{labels.bank}</dt><dd><strong>{bankName}</strong></dd></div>
-    <div className="csa-transfer-row"><dt>{labels.account}</dt><dd><strong>{accountNumber}</strong>{copyButton("account",accountNumber)}</dd></div>
-    <div className="csa-transfer-row"><dt>{labels.name}</dt><dd><strong>{accountName}</strong></dd></div>
-    <div className="csa-transfer-row csa-transfer-content"><dt>{labels.content}</dt><dd><strong>{transferContent}</strong>{copyButton("content",transferContent)}</dd></div>
-   </dl>
-  </div>
- </div></div>;
+function PaymentQrImage({url, alt, fallback}: QrLabels & {url: string}) {
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const settle = useCallback((result: "ready" | "failed") => {
+    setStatus(current => current === "loading" ? result : current);
+  }, []);
+  const attachImage = useCallback((image: HTMLImageElement | null) => {
+    // Cached images can finish before React attaches the event handlers.
+    if (image?.complete) settle(image.naturalWidth > 0 ? "ready" : "failed");
+  }, [settle]);
+  if (status === "failed") return <QrFallback message={fallback}/>;
+
+  const loading = status === "loading";
+  return (
+    <div className="csa-qr-frame" aria-busy={loading}>
+      <div className="csa-qr-image" data-loading={loading}>
+        <img
+          ref={attachImage}
+          className="csa-qr-code"
+          src={url}
+          width={220}
+          height={220}
+          alt={alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onLoad={() => settle("ready")}
+          onError={() => settle("failed")}
+        />
+        <img className="csa-qr-logo" src="/images/logo-mark.png" alt="" aria-hidden="true" loading="lazy"/>
+      </div>
+    </div>
+  );
+}
+
+export function PaymentQr({qr, alt, fallback}: QrLabels & {qr: BankTransferQr | null}) {
+  const url = vietQrImageUrl(qr);
+  return url
+    ? <PaymentQrImage key={url} url={url} alt={alt} fallback={fallback}/>
+    : <QrFallback message={fallback}/>;
+}
+
+type BankTransferDetailsProps = {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  transferContent: string;
+  amount: string;
+  total?: {label: string; value: string};
+  labels: BankTransferLabels;
+  busy?: boolean;
+  appearance?: "csa" | "store";
+};
+
+type CopyField = "account" | "content";
+
+function BankTransferDetails({
+  bankName, accountNumber, accountName, transferContent, amount, total, labels, busy, appearance,
+}: BankTransferDetailsProps) {
+  const {copyToClipboard} = useNFV();
+  const [copied, setCopied] = useState<CopyField | null>(null);
+  const sequence = useRef(0);
+
+  useLayoutEffect(() => () => {sequence.current += 1;}, []);
+
+  async function copy(kind: CopyField, value: string) {
+    if (busy || !value.trim()) return;
+    const operation = ++sequence.current;
+    const isCurrent = () => operation === sequence.current;
+    setCopied(null);
+    if (await copyToClipboard(value, isCurrent) && isCurrent()) setCopied(kind);
+  }
+
+  function copyButton(kind: CopyField, value: string) {
+    const label = kind === "account" ? labels.copyAccount : labels.copyContent;
+    return (
+      <button
+        type="button"
+        className={appearance === "store" ? "icon-btn" : "csa-copy-button"}
+        aria-label={label}
+        title={copied === kind ? labels.copied : label}
+        disabled={Boolean(busy) || !value.trim()}
+        onClick={() => void copy(kind, value)}
+      >
+        <Icon name={copied === kind ? "check" : "copy"} size={15}/>
+      </button>
+    );
+  }
+
+  return (
+    <div className="csa-payment-information">
+      <div className="csa-payment-primary"><span>{labels.amount}</span><strong>{amount}</strong></div>
+      {total && <div className="csa-payment-total"><span>{total.label}</span><strong>{total.value}</strong></div>}
+      <dl className="csa-transfer-details">
+        <div className="csa-transfer-row"><dt>{labels.bank}</dt><dd><strong>{bankName}</strong></dd></div>
+        <div className="csa-transfer-row">
+          <dt>{labels.account}</dt><dd><strong>{accountNumber}</strong>{copyButton("account", accountNumber)}</dd>
+        </div>
+        <div className="csa-transfer-row"><dt>{labels.name}</dt><dd><strong>{accountName}</strong></dd></div>
+        <div className="csa-transfer-row">
+          <dt>{labels.content}</dt><dd><strong>{transferContent}</strong>{copyButton("content", transferContent)}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+/** Renders the consumer's payment snapshot after it has decided to show transfer instructions. */
+export function BankTransferPanel({qr, ...details}: BankTransferDetailsProps & {qr: BankTransferQr | null}) {
+  const {bankName, accountNumber, accountName, transferContent, amount, labels} = details;
+  const detailsKey = JSON.stringify([bankName, accountNumber, accountName, transferContent, amount, qr?.acqId]);
+  return (
+    <div className="bank-transfer">
+      <div className="csa-qr-area">
+        <div className="csa-qr-panel"><PaymentQr qr={qr} alt={labels.qrAlt} fallback={labels.qrFailed}/></div>
+        <BankTransferDetails key={detailsKey} {...details}/>
+      </div>
+    </div>
+  );
 }

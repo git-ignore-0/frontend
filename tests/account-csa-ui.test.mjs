@@ -64,8 +64,10 @@ const UI={
  FormSelect:({children,...props})=>React.createElement("select",props,children),
 };
 
+const paymentPresentation=runModule("src/lib/payment-presentation.ts",()=>({}));
 const transferPanel=runModule("src/components/BankTransferPanel.tsx",id=>{
  if(id==="@/state/NFVContext")return {useNFV:()=>({copyToClipboard:async()=>true})};
+ if(id==="@/lib/payment-presentation")return paymentPresentation;
  if(id==="react")return React;
  if(id==="react/jsx-runtime")return jsxRuntime;
  if(id==="@/components/UI")return UI;
@@ -127,6 +129,7 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
   if(id==="@/components/DiscountCodeField")return discountField;
   if(id==="@/lib/voucher-copy")return voucherCopy;
   if(id==="@/components/BankTransferPanel")return transferPanel;
+  if(id==="@/lib/payment-presentation")return paymentPresentation;
   if(id==="react")return hooks;
   if(id==="react/jsx-runtime")return jsxRuntime;
   if(id==="@/components/UI")return UI;
@@ -513,8 +516,11 @@ test("Account CSA reuses Account primitives without legacy or overriding styles"
 test("VietQR URL uses only a validated Backend payment payload",()=>{
  const component=loadComponent();
  const quote={payment:{amount:"500000",bankCode:"970422",bankName:"MB",accountNumber:"123456789",accountName:"NFV",transferContent:"CSA-1"},summary:{initialPaymentAmount:"500000"},qr:{acqId:"970422",accountNo:"123456789",accountName:"NFV",amount:"500000",addInfo:"CSA-1",format:"text",template:"compact2"}};
- const url=component.csaVietQrImageUrl(quote);assert.match(url,/^https:\/\/img\.vietqr\.io\/image\/970422-123456789-qr_only\.png\?/);assert.match(url,/amount=500000/);
- assert.equal(component.csaVietQrImageUrl({...quote,qr:{...quote.qr,amount:"1"}}),"");
+ const html=value=>renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"en",quote:value,onBack:()=>{},onConfirm:()=>{}}));
+ assert.match(html(quote),/https:\/\/img\.vietqr\.io\/image\/970422-123456789-qr_only\.png\?amount=500000/);
+ const invalid=html({...quote,qr:{...quote.qr,amount:"1"}});
+ assert.doesNotMatch(invalid,/img\.vietqr\.io/);
+ assert.match(invalid,/csa\.qrUnavailable/);
 });
 
 test("payment step keeps Backend totals, installments and transfer fallback when QR is unavailable",()=>{
@@ -547,7 +553,7 @@ test("payment step presents a branded QR and compact accessible copy actions",()
  const html=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote,onBack:()=>{},onConfirm:()=>{}}));
  assert.match(html,/class="csa-qr-frame"/);
  assert.match(html,/class="csa-qr-image"/);
- assert.match(html,/class="csa-qr-logo" src="\/images\/logo-mark\.png"/);
+ assert.match(html,/class="csa-qr-logo"[^>]* src="\/images\/logo-mark\.png"/);
  assert.equal((html.match(/class="csa-copy-button"/g)||[]).length,2);
  assert.match(html,/aria-label="csa\.copyAccountNumber"[^>]*><span data-icon="copy"><\/span><\/button>/);
  assert.match(html,/aria-label="csa\.copyTransferContent"[^>]*><span data-icon="copy"><\/span><\/button>/);
@@ -559,8 +565,8 @@ test("payment step presents a branded QR and compact accessible copy actions",()
 });
 
 test("payment detail rows reserve the same value height with or without a copy action",()=>{
- const css=source("app/styles/96-account-benefits.css");
- assert.match(css,/\.account-tab-csa \.csa-transfer-row dd,\.bank-transfer \.csa-transfer-row dd\{[^}]*min-height:34px/);
+ const css=source("app/styles/17-bank-transfer.css");
+ assert.match(css,/\.bank-transfer \.csa-transfer-row dd\{[^}]*min-height:34px/);
 });
 
 test("quote expiry helper rejects expired and malformed Backend timestamps",()=>{

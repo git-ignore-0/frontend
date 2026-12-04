@@ -1,6 +1,6 @@
 import {formatStoreWeightKg,formatUnitSize} from "./store-format";
 import {money} from "../lib/format";
-import type {StoreOrder,StoreOrderLine} from "./store-order-model";
+import {validStorePaymentQr,type StoreOrder,type StoreOrderLine} from "./store-order-model";
 import type {StoreLocale} from "./store-model";
 
 export type StoreOrderAddressNames={provinceName:string;wardName:string};
@@ -40,15 +40,10 @@ export function storeOrderAddressLine(address:StoreOrder["shippingAddress"],name
   return [address.address,names?.wardName||address.wardCode,names?.provinceName||address.provinceCode].filter(Boolean).join(", ");
 }
 
-export function storePaymentQrUrl(order:StoreOrder){
-  if(order.csa||order.status!=="payment_pending"||(order.workflowVersion===2&&!order.approvedAt))return "";
-  const payment=order.payment,q=payment?.qrPayload;
-  if(!payment||!q||order.totalVnd<=0||q.amount!==order.totalVnd
-    ||q.acqId!==payment.bankBin||q.accountNo!==payment.accountNumber
-    ||q.accountName!==payment.accountName||q.addInfo!==payment.transferContent
-    ||!/^[0-9]{6}$/.test(q.acqId)||!/^[0-9]+$/.test(q.accountNo)
-    ||!q.accountName.trim()||!q.addInfo.trim())return "";
-  return `https://img.vietqr.io/image/${q.acqId}-${q.accountNo}-qr_only.png?${new URLSearchParams({amount:String(q.amount),addInfo:q.addInfo,accountName:q.accountName})}`;
+function storePaymentQr(order:StoreOrder){
+  const {payment}=order;
+  if(order.csa||order.status!=="payment_pending"||(order.workflowVersion===2&&!order.approvedAt))return null;
+  return payment?.qrPayload&&validStorePaymentQr(payment,order.totalVnd)?payment.qrPayload:null;
 }
 
 export function storeShippingDiscountReason(reason:string,locale:StoreLocale){
@@ -57,8 +52,8 @@ export function storeShippingDiscountReason(reason:string,locale:StoreLocale){
 }
 
 export function storeOrderActions(order:StoreOrder){
- const money=order.totalVnd>0,retail=!order.csa,v2=order.workflowVersion===2,canPay=retail&&money&&order.status==="payment_pending"&&!!storePaymentQrUrl(order);
- return {pay:canPay,report:canPay,cancel:retail&&(v2?order.status==="pending_review":order.status==="payment_pending"),cancelRefund:retail&&money&&(order.status==="payment_pending"||(v2?order.status==="payment_review":order.status==="pending_review")),requestRefund:retail&&!v2&&money&&order.status==="cancelled"&&order.refundStatus===null};
+ const money=order.totalVnd>0,retail=!order.csa,v2=order.workflowVersion===2,paymentQr=storePaymentQr(order);
+ return {paymentQr,pay:paymentQr!==null,report:paymentQr!==null,cancel:retail&&(v2?order.status==="pending_review":order.status==="payment_pending"),cancelRefund:retail&&money&&(order.status==="payment_pending"||(v2?order.status==="payment_review":order.status==="pending_review")),requestRefund:retail&&!v2&&money&&order.status==="cancelled"&&order.refundStatus===null};
 }
 const ORDER_LABELS={pending_review:{vi:"Chờ xác nhận đơn",en:"Awaiting order confirmation"},payment_pending:{vi:"Chờ thanh toán",en:"Awaiting payment"},payment_review:{vi:"Chờ xác nhận thanh toán",en:"Awaiting payment confirmation"},pending_delivery:{vi:"Chờ giao",en:"Awaiting delivery"},delivered:{vi:"Đã giao",en:"Delivered"},cancelled:{vi:"Đã hủy",en:"Cancelled"}} as const;
 export function storeOrderStatusLabel(order:Pick<StoreOrder,"status"|"workflowVersion">,locale:StoreLocale){return order.status==="pending_review"&&order.workflowVersion===1?(locale==="vi"?"Chờ duyệt":"Awaiting review"):ORDER_LABELS[order.status][locale]}

@@ -60,7 +60,7 @@ test("administrative resolver requests the active locale and falls back when a c
   assert.deepEqual(JSON.parse(JSON.stringify(await exports.resolveAdministrativeAddressNames("99","99999","vi"))),{provinceName:"99",wardName:"99999"});
 });
 
-function hooks(){let cursor=0,states=[];return {react:{useState(initial){const index=cursor++;if(!(index in states))states[index]=typeof initial==="function"?initial():initial;return [states[index],value=>{states[index]=typeof value==="function"?value(states[index]):value}]},useRef(initial){const index=cursor++;return states[index]??={current:initial}},useEffect(){cursor++},useLayoutEffect(){cursor++}},render(component,props){cursor=0;return component(props)}}}
+function hooks(){let cursor=0,states=[];return {react:{useState(initial){const index=cursor++;if(!(index in states))states[index]=typeof initial==="function"?initial():initial;return [states[index],value=>{states[index]=typeof value==="function"?value(states[index]):value}]},useRef(initial){const index=cursor++;return states[index]??={current:initial}},useEffect(){cursor++},useLayoutEffect(){cursor++},useCallback(callback){cursor++;return callback}},render(component,props){cursor=0;return component(props)}}}
 
 function detailModule(settings=null){
   const h=hooks(),presentationExports=(()=>{const value={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports:value,URL,URLSearchParams,require:name=>loadStoreDependency(name)??{}});return value})(),exports={};
@@ -69,7 +69,7 @@ function detailModule(settings=null){
   vm.runInNewContext(compile("src/lib/contact-settings.ts"),{exports:contact,require:()=>phoneNumber});
   vm.runInNewContext(compile("src/components/store/StorePrimitives.tsx"),{exports:primitives,require:name=>name==="react/jsx-runtime"?jsx:name==="@/lib/phone-number"?phoneNumber:{Icon:"Icon",MoneyLine:"MoneyLine"}});
   vm.runInNewContext(compile("src/store/store-format.ts"),{exports:format,require:name=>loadStoreDependency(name)??{}});
-  vm.runInNewContext(compile("src/components/BankTransferPanel.tsx"),{exports:shared,require:name=>name==="@/state/NFVContext"?{useNFV:()=>({copyToClipboard:async()=>true})}:name==="react"?h.react:name==="react/jsx-runtime"?jsx:name==="@/components/UI"?{Icon:"Icon"}:{copyTextToClipboard:async()=>{}}});
+  vm.runInNewContext(compile("src/components/BankTransferPanel.tsx"),{exports:shared,require:name=>name==="@/state/NFVContext"?{useNFV:()=>({copyToClipboard:async()=>true})}:name==="react"?h.react:name==="react/jsx-runtime"?jsx:name==="@/components/UI"?{Icon:"Icon"}:loadStoreDependency(name)??{}});
   vm.runInNewContext(compile("src/screens/store/StoreOrderDetail.tsx"),{exports,URL,URLSearchParams,Date,crypto,window:{setInterval:()=>1,clearInterval(){}},require:name=>{
     if(name==="@/lib/date-format"){const value={};vm.runInNewContext(compile("src/lib/date-format.ts"),{exports:value,Date,Intl});return value;}
     if(name==="@/store/store-delivery"){const value={};vm.runInNewContext(compile("src/store/store-delivery.ts"),{exports:value,Date,Intl});return value;}
@@ -96,7 +96,7 @@ function detailModule(settings=null){
 }
 
 test("QR image failure has an explicit fallback while manual snapshot instructions remain available",()=>{
-  const {h,shared}=detailModule(),props={url:"https://img.vietqr.io/qr.png",alt:"QR",fallback:"Không thể tải mã QR. Bạn vẫn có thể chuyển khoản bằng thông tin bên cạnh."};
+  const {h,shared}=detailModule(),props={qr:order().payment.qrPayload,alt:"QR",fallback:"Không thể tải mã QR. Bạn vẫn có thể chuyển khoản bằng thông tin bên cạnh."};
   let tree=h.render(shared.PaymentQr,props),image=all(tree).find(node=>node.type==="img");
   assert.ok(image);image.props.onError();tree=h.render(shared.PaymentQr,props);
   assert.match(text(tree),/Không thể tải mã QR/);
@@ -250,7 +250,7 @@ test("CSA round orders show delivery and reselection link without retail countdo
 });
 
 test("CSA order QR presentation stays absent even with inconsistent payment metadata",()=>{
- assert.equal(presentation().storePaymentQrUrl(order({csa:{round:{},selection:{}}})),"");
+ assert.equal(presentation().storeOrderActions(order({csa:{round:{},selection:{}}})).paymentQr,null);
 });
 
 test("expired or terminal CSA orders link to round history without inviting reselection",()=>{

@@ -31,7 +31,7 @@ type Ctx = {
   patch: (update:Partial<UIState>)=>void; navigate:(page:Screen,opts?:{tab?:AccountTab;productId?:string;hub?:boolean;replace?:boolean})=>void;
   call: <T=unknown>(method:keyof Backend, arg?:unknown)=>Promise<T>;
   act: <T>(key:string, task:()=>Promise<T>, success?:string,onCurrentResult?:(result:T|undefined)=>void,expectedOwner?:string)=>Promise<T|undefined>;
-  toast: (message:string,tone?:ToastTone)=>void; copyToClipboard:(value:string)=>Promise<boolean>; addCart:(product:StoreProductCard,quantity?:number,options?:{openCart?:boolean})=>void; cacheStoreProducts:(products:StoreProductCard[])=>void;
+  toast: (message:string,tone?:ToastTone)=>void; copyToClipboard:(value:string,isCurrent?:()=>boolean)=>Promise<boolean>; addCart:(product:StoreProductCard,quantity?:number,options?:{openCart?:boolean})=>void; cacheStoreProducts:(products:StoreProductCard[])=>void;
   recheckStoreProducts:(products:StoreProductCard[])=>void; refreshCheckoutProducts:(ids:readonly string[],isCurrent:()=>boolean)=>Promise<void>;
   recordCartSaleConflict:(conflict:SaleConfigurationConflict,snapshot:StoreCart)=>void;
   updateCart:(id:string,delta:number)=>void; setCartWeight:(id:string,grams:number)=>void; acknowledgeCartProduct:(id:string)=>void; retryCartProduct:(id:string)=>void; beginCheckout:()=>void;
@@ -99,7 +99,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     return change.cartOpen&&!s.cartOpen?openCartForValidation(next):next;
   }),[]);
   const toast=useCallback((message:string,tone:ToastTone="success")=>setUI(s=>({...s,toast:message,toastTone:tone,toastSequence:s.toastSequence+1})),[]);
-  const copyToClipboard=useCallback((value:string)=>copyWithFeedback(value,ui.locale,toast),[ui.locale,toast]);
+  const copyToClipboard=useCallback((value:string,isCurrent?:()=>boolean)=>copyWithFeedback(value,ui.locale,toast,isCurrent),[ui.locale,toast]);
   const cartRefresh=useMemo(()=>createCartProductRefreshCoordinator({
     version:STORE_COMMERCE_VERSION,
     onState:(id,state,confirmWithRequote)=>{

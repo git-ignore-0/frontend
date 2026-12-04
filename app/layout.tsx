@@ -13,6 +13,7 @@ import "./styles/50-date-range-and-actions.css";
 import "./styles/60-data-states.css";
 import "./styles/70-order-detail-layout.css";
 import "./styles/80-checkout-flow.css";
+import "./styles/17-bank-transfer.css";
 import "./styles/81-store-commerce.css";
 import "./styles/90-coupon.css";
 import "./styles/95-category-hierarchy.css";

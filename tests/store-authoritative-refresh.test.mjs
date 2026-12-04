@@ -9,7 +9,7 @@ const compile=path=>ts.transpileModule(readFileSync(new URL(`../${path}`,import.
 const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail});return {promise,resolve,reject}};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function providerHarness({authenticated=false,initialResources=[],initialPage="home",storage,shippingService}={}){
+function providerHarness({authenticated=false,initialResources=[],initialPage="home",storage,shippingService,writeClipboard}={}){
  let cursor=0,states=[],memos=[],deps=[],effects=[],layoutEffects=[];
  const jsx={jsx:(type,props)=>({type,props})};
  const react={createContext:()=>({Provider:"Provider"}),useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==="function"?initial():initial;return [states[i],value=>{states[i]=typeof value==="function"?value(states[i]):value}]},useRef(initial){const i=cursor++;return states[i]??={current:initial}},useEffect(fn){cursor++;effects.push(fn)},useMemo(fn,next){const i=cursor++;if(!deps[i]||next.some((value,j)=>value!==deps[i][j])){deps[i]=next;memos[i]=fn()}return memos[i]},useCallback(fn,next){return react.useMemo(()=>fn,next)}};
@@ -26,6 +26,7 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
  const provider=load("src/state/NFVContext.tsx",name=>{
   const dependency=loadStoreDependency(name);if(dependency)return dependency;
   if(name==="@/data/store-copy")return load("src/data/store-copy.ts",()=>({}));
+  if(name==="@/lib/copy-feedback")return load("src/lib/copy-feedback.ts",()=>({copyTextToClipboard:writeClipboard}));
   if(name==="react")return react;
   if(name==="react/jsx-runtime")return jsx;
   if(name==="@/account/rewards-service")return {redeemGift:input=>{const response=deferred();redemptions.push({...response,input});return response.promise}};
@@ -50,6 +51,26 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
  };
  return {auth,render,responses,original,resourceRequests,redemptions,seedVerified,hydrateCart:()=>effects[0](),persistCart:()=>effects[1](),validateCart:()=>effects[3](),persistAvailability:()=>effects[5](),startAccountLoad:()=>effects.at(-1)()};
 }
+
+test("the shared clipboard delegates feedback to the caller's guard without reading a Share URL",async()=>{
+ const values=[],copies=[];
+ const h=providerHarness({initialPage:"order-share",writeClipboard:value=>{
+  values.push(value);const pending=deferred();copies.push(pending);return pending.promise;
+ }});
+ for(const failure of [false,true]){
+  let current=true;
+  const result=h.render().copyToClipboard("TRANSFER-REFERENCE",()=>current);
+  current=false;
+  const pending=copies.at(-1);
+  if(failure)pending.reject(Error("denied"));else pending.resolve();
+  assert.equal(await result,false);
+  assert.equal(h.render().ui.toastSequence,0);
+ }
+ const result=h.render().copyToClipboard("BANK-ACCOUNT",()=>true);
+ copies.at(-1).resolve();assert.equal(await result,true);
+ assert.equal(h.render().ui.toastSequence,1);
+ assert.deepEqual(values,["TRANSFER-REFERENCE","TRANSFER-REFERENCE","BANK-ACCOUNT"]);
+});
 
 test("closed cart adds no detail requests and opening immediately marks rows as loading",async()=>{
  const h=providerHarness(),second={...h.original,id:"second",slug:"second"};

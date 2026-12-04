@@ -1,4 +1,5 @@
-import {loadStoreDependency} from "./helpers/load-store-module.mjs";
+import {loadStoreDependency,loadStoreModule} from "./helpers/load-store-module.mjs";
+import {createHmac} from "node:crypto";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -8,13 +9,15 @@ import vm from "node:vm";
 const require=createRequire(import.meta.url),ts=require("typescript");
 const source=readFileSync(new URL("../app/api/store-orders/[...path]/route.ts",import.meta.url),"utf8");
 const UUID="11111111-1111-4111-8111-111111111111";
+const SHARE_TOKEN="ab".repeat(32);
+const shareBody={share_token:SHARE_TOKEN};
 
 class TestNextResponse extends Response{
   static json(value,init){const response=new TestNextResponse(JSON.stringify(value),init);response.cookies={values:[],set(...args){this.values.push(args)}};return response}
 }
 
-function routeHarness({cookieJar={},guestOrders={},storedSession=null,currentSession=storedSession,upstream,authError,clientIdentity={}}={}){
-  const exports={},calls=[],clears=[];
+function routeHarness({cookieJar={},guestOrders={},storedSession=null,currentSession=storedSession,upstream,authError,clientIdentity={},identityEnv}={}){
+  const exports={},calls=[],clears=[],sessionCalls=[],cookieReads=[];
   const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   vm.runInNewContext(compiled,{exports,URL,Headers,Response,AbortSignal,DOMException,process:{env:{NODE_ENV:"test"}},fetch:async(url,init)=>{calls.push({url:String(url),init});return upstream?upstream(url,init):new Response(JSON.stringify({data:{id:UUID}}),{status:200,headers:{"content-type":"application/json"}})},require:name=>{
     const dependency=loadStoreDependency(name);if(dependency)return dependency;
@@ -24,14 +27,22 @@ function routeHarness({cookieJar={},guestOrders={},storedSession=null,currentSes
       vm.runInNewContext(ts.transpileModule(readFileSync("src/store/order-bff.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:helpers});
       return helpers;
     }
-    if(name==="@/store/store-proxy-identity")return {storeLookupIdentityHeaders:()=>clientIdentity};
+    if(name==="@/lib/public-request")return loadStoreModule(new URL("../src/lib/public-request.ts",import.meta.url));
+    if(name==="@/store/store-order-share-token")return loadStoreModule(new URL("../src/store/store-order-share-token.ts",import.meta.url));
+    if(name==="@/store/store-proxy-identity"){
+      if(!identityEnv)return {storeLookupIdentityHeaders:()=>clientIdentity};
+      const helpers={};
+      const compiledIdentity=ts.transpileModule(readFileSync("src/store/store-proxy-identity.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+      vm.runInNewContext(compiledIdentity,{exports:helpers,process:{env:identityEnv},require:id=>id==="server-only"?{}:require(id)});
+      return helpers;
+    }
     if(name==="@/auth/server/config")return {authOrigin:()=>"https://auth.test",publicSiteOrigin:()=>"https://site.test"};
     if(name==="@/auth/server/oauth"){
       class AuthServiceUnavailableError extends Error{}
-      return {AuthServiceUnavailableError,currentPublicSession:async()=>{if(authError)throw authError;return currentSession},sessionTokensChanged:()=>false};
+      return {AuthServiceUnavailableError,currentPublicSession:async()=>{sessionCalls.push("refresh");if(authError)throw authError;return currentSession},sessionTokensChanged:()=>false};
     }
     if(name==="@/auth/public-session-context")return {PUBLIC_SESSION_HEADER:"X-NFV-Public-Session",GUEST_SESSION_BINDING:"guest"};
-    if(name==="@/auth/server/session")return {publicSessionBinding:value=>value?.sessionId??(value?"member":"guest"),readSession:async()=>storedSession,clearSession:async()=>{clears.push(true)},writeSession:async()=>{}};
+    if(name==="@/auth/server/session")return {publicSessionBinding:value=>value?.sessionId??(value?"member":"guest"),readSession:async()=>{sessionCalls.push("read");return storedSession},clearSession:async()=>{clears.push(true)},writeSession:async()=>{sessionCalls.push("write")}};
     if(name==="@/store/store-order-session"){
       const helpers={};
       const compiledSession=ts.transpileModule(readFileSync("src/store/store-order-session.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -40,17 +51,195 @@ function routeHarness({cookieJar={},guestOrders={},storedSession=null,currentSes
     }
     return {};
   }});
-  const request=(path,{method="GET",body,raw,origin=true,marker=true,binding=storedSession?.sessionId??(storedSession?"member":"guest"),query="",version,saleConfiguration,cookie=JSON.stringify({orders:guestOrders})}={})=>({
+  const request=(path,{method="GET",body,raw,origin=true,marker=true,binding=storedSession?.sessionId??(storedSession?"member":"guest"),query="",version,saleConfiguration,cookie=JSON.stringify({orders:guestOrders}),signal=new AbortController().signal,headers={}}={})=>({
     url:`https://site.test/api/store-orders/${path.join("/")}${query}`,
-    method,signal:new AbortController().signal,
-    headers:new Headers({...(version?{"X-NFV-Commerce-Contract":version}:{}),...(saleConfiguration?{"X-NFV-Store-Sale-Configuration":saleConfiguration}:{}),...(origin&&method==="POST"?{origin:"https://site.test",...(marker?{"x-nfv-public-request":"1"}:{})}:{}),...(binding?{"x-nfv-public-session":binding}:{})}),
-    cookies:{get:name=>cookieJar[name]?{value:cookieJar[name]}:name==="nfv_store_guest_orders"&&cookie?{value:cookie}:undefined},
+    method,signal,
+    headers:new Headers({...(version?{"X-NFV-Commerce-Contract":version}:{}),...(saleConfiguration?{"X-NFV-Store-Sale-Configuration":saleConfiguration}:{}),...(origin&&method==="POST"?{origin:"https://site.test",...(marker?{"x-nfv-public-request":"1"}:{})}:{}),...(binding?{"x-nfv-public-session":binding}:{}),...headers}),
+    cookies:{get:name=>{cookieReads.push(name);return cookieJar[name]?{value:cookieJar[name]}:name==="nfv_store_guest_orders"&&cookie?{value:cookie}:undefined}},
     json:async()=>raw===undefined?body??{}:JSON.parse(raw),
     text:async()=>raw??JSON.stringify(body??{}),
   });
-  const call=(path,options)=>exports[options?.method==="POST"?"POST":"GET"](request(path,options),{params:Promise.resolve({path})});
-  return {call,calls,clears};
+  const call=(path,options)=>{
+    const method=options?.method??"GET";
+    const handler=exports[method]??(method==="HEAD"?exports.GET:null);
+    if(handler)return handler(request(path,options),{params:Promise.resolve({path})});
+    return method==="OPTIONS"?new Response(null,{status:204,headers:{Allow:"GET, HEAD, OPTIONS, POST"}}):new Response(null,{status:405});
+  };
+  return {call,calls,clears,sessionCalls,cookieReads};
 }
+
+function shareRequest(options={}){
+ return {method:"POST",version:"2",body:shareBody,...options};
+}
+
+test("Share BFF accepts only the two exact Commerce v2 POST destinations",async()=>{
+ const h=routeHarness();
+ for(const action of ["lookup","report-transfer"]){
+  assert.equal((await h.call(["share",action],shareRequest())).status,200);
+  for(const method of ["GET","HEAD","OPTIONS"]){
+   const result=await h.call(["share",action],shareRequest({method}));
+   assert.equal(result.status,404);
+   assert.equal(result.headers.get("cache-control"),"private, no-store");
+  }
+  assert.equal((await h.call(["share",action],shareRequest({method:"PUT"}))).status,405);
+  for(const options of [{version:undefined},{version:"1"},{version:"2, 1"},{version:"3"},{saleConfiguration:"1"}]){
+   assert.equal((await h.call(["share",action],shareRequest(options))).status,400);
+  }
+  for(const path of [["share",action,"extra"],["share"],["share","cancel"]]){
+   assert.equal((await h.call(path,shareRequest())).status,404);
+  }
+  assert.equal((await h.call(["share",action],shareRequest({query:"?locale=vi"}))).status,404);
+ }
+ assert.deepEqual(h.calls.map(({url,init})=>[url,init.method]),[
+  ["https://auth.test/api/v1/public/store-order-shares/lookup","POST"],
+  ["https://auth.test/api/v1/public/store-order-shares/report-transfer","POST"],
+ ]);
+ const nonShareOptions=await h.call(["lookup"],{method:"OPTIONS"});
+ assert.equal(nonShareOptions.status,204);
+ assert.equal(nonShareOptions.headers.get("Allow"),"GET, HEAD, OPTIONS, POST");
+});
+
+test("Share BFF rejects cross-origin requests and missing public markers without forwarding",async()=>{
+ const h=routeHarness();
+ for(const action of ["lookup","report-transfer"]){
+  for(const options of [{origin:false},{marker:false},{headers:{origin:"null"}},{headers:{origin:"https://elsewhere.test"}}]){
+   const result=await h.call(["share",action],shareRequest(options));
+   assert.equal(result.status,403);
+   assert.deepEqual(await result.json(),{error:"invalid_origin"});
+   assert.equal(result.headers.get("cache-control"),"private, no-store");
+   assert.equal(result.headers.get("pragma"),"no-cache");
+  }
+ }
+ assert.equal(h.calls.length,0);
+});
+
+test("Share BFF rejects malformed bodies and extra fields without echoing the credential",async()=>{
+ const h=routeHarness();
+ const invalid=["","{","null","[]","1",'""',"{}",...[
+  null,7,SHARE_TOKEN.toUpperCase(),SHARE_TOKEN+"\n"," "+SHARE_TOKEN,SHARE_TOKEN.slice(1),
+ ].map(share_token=>JSON.stringify({share_token})),...[
+  "access_token","order_id","reference_code","phone_number","idempotency_key","__proto__",
+ ].map(key=>JSON.stringify({...shareBody,[key]:"unexpected"}))];
+ for(const action of ["lookup","report-transfer"]){
+  for(const raw of invalid){
+   const result=await h.call(["share",action],shareRequest({raw}));
+   assert.equal(result.status,400);
+   assert.deepEqual(await result.json(),{error:"invalid_request"});
+   assert.equal(result.headers.get("cache-control"),"private, no-store");
+   assert.equal(result.headers.get("pragma"),"no-cache");
+  }
+ }
+ assert.equal(h.calls.length,0);
+});
+
+test("both Share actions forward the token and signed edge IP without consulting account or order cookies",async()=>{
+ const sharedSecret="fixture-secret-".repeat(3),ip="198.51.100.43";
+ for(const status of [200,401]){
+  const h=routeHarness({
+   storedSession:{accessToken:status===200?"oauth-token":"expired"},
+   authError:status===401?new Error("expired"):undefined,
+   cookieJar:{nfv_store_lookup:"manual-cookie",nfv_store_guest_orders:"guest-cookie"},
+   identityEnv:{STORE_BFF_SHARED_SECRET:sharedSecret,STORE_CLIENT_IP_HEADER:"x-edge-ip"},
+   upstream:()=>Response.json({data:{id:UUID}},{status,headers:{"Set-Cookie":"nfv_store_lookup=from-core; Path=/","Cache-Control":"public, max-age=60"}}),
+  });
+  for(const action of ["lookup","report-transfer"]){
+   const response=await h.call(["share",action],shareRequest({headers:{
+    "x-edge-ip":ip,"x-nfv-store-client-ip":"192.0.2.5","x-nfv-store-client-time":"123","x-nfv-store-client-signature":"untrusted",
+    "x-forwarded-for":"192.0.2.17","authorization":"Bearer attacker","x-store-access-token":"browser-guest-token",
+    "cookie":"unrelated=value",
+   }}));
+   assert.equal(response.status,status);
+   assert.equal(response.headers.get("set-cookie"),null);
+   assert.equal(response.headers.get("cache-control"),"private, no-store");
+   assert.equal(response.headers.get("pragma"),"no-cache");
+  }
+  assert.deepEqual(h.sessionCalls,[]);
+  assert.deepEqual(h.clears,[]);
+  assert.deepEqual(h.cookieReads,[]);
+  assert.equal(h.calls.length,2);
+  for(const {init} of h.calls){
+   const timestamp=init.headers["X-NFV-Store-Client-Time"];
+   assert.match(timestamp,/^\d+$/);
+   const signature=createHmac("sha256",sharedSecret).update(`store-guest-lookup:v1\n${timestamp}\n${ip}`).digest("hex");
+   assert.deepEqual(JSON.parse(JSON.stringify(init.headers)),{
+    Accept:"application/json","Content-Type":"application/json","X-NFV-Commerce-Contract":"2","X-NFV-Store-Client-IP":ip,
+    "X-NFV-Store-Client-Time":timestamp,"X-NFV-Store-Client-Signature":signature,
+   });
+   assert.deepEqual(JSON.parse(init.body),shareBody);
+   assert.equal(init.cache,"no-store");
+   assert.equal(init.redirect,"error");
+  }
+ }
+});
+
+test("Share and Manual Lookup fail closed for invalid signed identity configuration",async()=>{
+ for(const identityEnv of [{STORE_CLIENT_IP_HEADER:"x-edge-ip"},{STORE_BFF_SHARED_SECRET:"short",STORE_CLIENT_IP_HEADER:"x-edge-ip"},
+   {STORE_BFF_SHARED_SECRET:"a".repeat(32),STORE_CLIENT_IP_HEADER:"x-edge-ip"}]){
+  const h=routeHarness({identityEnv});
+  for(const path of [["share","lookup"],["share","report-transfer"],["lookup"]]){
+   const response=await h.call(path,shareRequest({headers:{"x-forwarded-for":"198.51.100.42"}}));
+   assert.equal(response.status,503);
+   assert.deepEqual(await response.json(),{error:"upstream_unavailable"});
+  }
+  assert.equal(h.calls.length,0);
+ }
+});
+
+test("Share preserves upstream errors, content type and only valid Retry-After values",async()=>{
+ for(const [status,payload,retryAfter,want] of [
+  [200,{data:{id:UUID}},"12","12"],
+  [404,{errors:[{code:"store_order_not_found"}]}],
+  [409,{errors:[{code:"store_order_state_conflict"}]}],
+  [429,{detail:"Request was throttled."},"37","37"],
+  [429,{detail:"Request was throttled."},"Sun, 06 Dec 2026 08:49:37 GMT","Sun, 06 Dec 2026 08:49:37 GMT"],
+  [429,{detail:"Request was throttled."},"1.5"],
+  [429,{detail:"Request was throttled."}],
+  [503,{errors:[{code:"upstream_unavailable"}]}],
+ ]){
+  const headers={"content-type":"application/problem+json","Set-Cookie":"unexpected=1"};
+  if(retryAfter!==undefined)headers["Retry-After"]=retryAfter;
+  const h=routeHarness({upstream:()=>Response.json(payload,{status,headers})});
+  const response=await h.call(["share","lookup"],shareRequest());
+  assert.equal(h.calls.length,1);
+  assert.equal(response.status,status);
+  assert.equal(response.headers.get("content-type"),"application/problem+json");
+  assert.equal(response.headers.get("Cache-Control"),"private, no-store");
+  assert.equal(response.headers.get("Pragma"),"no-cache");
+  assert.equal(response.headers.get("Set-Cookie"),null);
+  assert.equal(response.headers.get("Retry-After"),want??null);
+  assert.deepEqual(await response.json(),payload);
+ }
+});
+
+test("Share rejects redirects without relaying location or replaying the credential",async()=>{
+ const h=routeHarness({upstream:()=>new Response(null,{status:307,headers:{Location:"https://elsewhere.test/receive"}})});
+ const response=await h.call(["share","report-transfer"],shareRequest());
+ assert.equal(h.calls.length,1);
+ assert.equal(h.calls[0].init.redirect,"error");
+ assert.equal(response.status,502);
+ assert.equal(response.headers.get("Location"),null);
+ assert.deepEqual(await response.json(),{error:"upstream_unavailable"});
+});
+
+test("Share uses the upstream timeout and propagates cancellation",async()=>{
+ const timedOut=routeHarness({upstream:()=>{throw new DOMException("timeout","TimeoutError")}});
+ const timeout=await timedOut.call(["share","lookup"],shareRequest());
+ assert.equal(timeout.status,504);
+ assert.equal(timedOut.calls.length,1);
+ assert.equal(timeout.headers.get("Cache-Control"),"private, no-store");
+ assert.deepEqual(await timeout.json(),{error:"upstream_timeout"});
+
+ const controller=new AbortController();
+ const aborted=routeHarness({upstream:(_url,{signal})=>new Promise((_,reject)=>{
+  assert.equal(signal.aborted,false);
+  controller.abort();
+  assert.equal(signal.aborted,true);
+  reject(signal.reason);
+ })});
+ const response=await aborted.call(["share","lookup"],shareRequest({signal:controller.signal}));
+ assert.equal(response.status,504);
+ assert.equal(aborted.calls.length,1);
+});
 
 test("checkout leaves quantity precision validation to Backend without rounding the JSON",async()=>{
  const raw='{"lines":[{"expected_available_quantity":9007199254740990.6}]}';
@@ -295,4 +484,33 @@ test("the sale configuration opt-in is forwarded only for the three guarded purc
  const legacy=routeHarness({storedSession:{accessToken:"owner-token"}});
  await legacy.call(["checkout"],{method:"POST",version:"2",raw:"{}"});
  assert.equal(legacy.calls[0].init.headers["X-NFV-Store-Sale-Configuration"],undefined);
+});
+
+test("detail and Buy Again 401 responses never retire the shared cookie family",async()=>{
+ const storedSession={sessionId:"session-A",accessToken:"owner-token"};
+ const routes=[
+  [["orders",UUID],"GET"],
+  ...["report-transfer","cancel","request-refund"].map(action=>[["orders",UUID,action],"POST"]),
+  [["user-orders",UUID,"buy-again"],"GET"],
+ ];
+ for(const [path,method] of routes){
+  const upstream=routeHarness({storedSession,upstream:()=>Response.json({errors:[{code:"invalid_token"}]},{status:401})});
+  const response=await upstream.call(path,{method});
+  assert.equal(response.status,401);
+  assert.equal(upstream.calls[0].init.headers.Authorization,"Bearer owner-token");
+  assert.deepEqual(upstream.clears,[]);
+
+  const verification=routeHarness({storedSession,authError:Error("credential invalid")});
+  const denied=await verification.call(path,{method});
+  assert.equal(denied.status,401);
+  assert.deepEqual(await denied.json(),{error:"session_expired"});
+  assert.equal(verification.calls.length,0);
+  assert.deepEqual(verification.clears,[]);
+ }
+});
+
+test("Store order list retains session retirement on authenticated 401",async()=>{
+ const h=routeHarness({storedSession:{accessToken:"owner-token"},upstream:()=>Response.json({errors:[{code:"invalid_token"}]},{status:401})});
+ assert.equal((await h.call(["user-orders"])).status,401);
+ assert.deepEqual(h.clears,[true]);
 });

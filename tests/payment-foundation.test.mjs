@@ -222,3 +222,28 @@ test("clipboard failure never marks a field as copied",async()=>{
   await flush();
   assert.equal(button(details.render(),"Copy account number").props.title,"Copy account number");
 });
+
+test("bank copy completion follows Detail ownership even when the original URL has returned",async()=>{
+  for(const failure of [false,true]){
+    let href="A",entryId=1;
+    const startedEntry=entryId,writes=[],feedback=[];
+    const {copyWithFeedback}=load("lib/copy-feedback.ts",()=>({copyTextToClipboard:value=>new Promise((resolve,reject)=>writes.push({value,resolve,reject}))}));
+    const details=detailsHandlers({...panelProps,isViewCurrent:()=>entryId===startedEntry&&href==="A"},(value,isCurrent)=>{
+      const startedHref=href;
+      return copyWithFeedback(value,"en",(...message)=>feedback.push(message),()=>href===startedHref&&isCurrent());
+    });
+    const label=failure?"Copy transfer reference":"Copy account number";
+    button(details.render(),label).props.onClick();
+    assert.deepEqual(writes.map(write=>write.value),[failure?" SO & 12 + ":"001234"]);
+    href="B";
+    href="A";
+    entryId=2; // The hash event retired the entry, but the old panel has not cleaned up.
+    if(failure)writes[0].reject(Error("denied"));else writes[0].resolve();
+    await flush();
+    assert.deepEqual(feedback,[]);
+    assert.equal(button(details.render(),label).props.title,label);
+    button(details.render(),label).props.onClick();
+    assert.equal(writes.length,1,"a stale control cannot dispatch another write");
+    details.cleanup();
+  }
+});

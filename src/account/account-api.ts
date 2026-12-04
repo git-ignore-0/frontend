@@ -1,22 +1,32 @@
 import {accountUpstreamTarget} from "./bff-path.ts";
 import {capturePageSession,GUEST_SESSION_BINDING,isPageSessionCurrent,PUBLIC_SESSION_HEADER,retirePageSession} from "../auth/public-session-context.ts";
+import {readRetryAfterMs} from "../lib/public-request.ts";
 
 type JsonRecord = Record<string, unknown>;
 const isRecord=(value:unknown):value is JsonRecord=>!!value&&typeof value==="object"&&!Array.isArray(value);
+type PublicRequestPolicy = "share-bearer";
+const shareErrorCodes = new Set([
+  "invalid_request","invalid_origin","not_found","upstream_timeout","upstream_unavailable",
+  "store_order_not_found","store_order_expired","store_order_state_conflict","store_payment_unavailable",
+  "version_conflict","commerce_contract_upgrade_required","permission_denied","insufficient_scope",
+  "csrf_failed","csrf_rejected","csrf_token_invalid",
+]);
 
 export class AccountApiError extends Error {
   readonly code: string;
   readonly status: number;
   readonly context?: JsonRecord;
   readonly source: "backend"|"bff"|"client";
+  readonly retryAfterMs?: number;
 
-  constructor(code: string, status: number, context?: JsonRecord, source:"backend"|"bff"|"client"="client") {
+  constructor(code: string, status: number, context?: JsonRecord, source:"backend"|"bff"|"client"="client", retryAfterMs?: number) {
     super(code);
     this.name = "AccountApiError";
     this.code = code;
     this.status = status;
     this.context = context;
     this.source = source;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -25,8 +35,9 @@ export function isPublicAccessDenied(error: unknown): boolean {
     !["invalid_origin","csrf_failed","csrf_rejected","csrf_token_invalid"].includes(error.code);
 }
 
-export async function publicResponse<T>(url: string, init: RequestInit | undefined, bound: boolean, read: (response:Response)=>Promise<T>): Promise<T> {
-  const browserBound=bound&&typeof document!=="undefined";
+export async function publicResponse<T>(url: string, init: RequestInit | undefined, bound: boolean, read: (response:Response)=>Promise<T>, isCurrent:()=>boolean=()=>true, policy?:PublicRequestPolicy): Promise<T> {
+  const shareBearer=policy==="share-bearer";
+  const browserBound=bound&&!shareBearer&&typeof document!=="undefined";
   const expected=browserBound?capturePageSession():null;
   const requireCurrent=(status:number)=>{
     if(!browserBound)return;
@@ -48,7 +59,8 @@ export async function publicResponse<T>(url: string, init: RequestInit | undefin
   try {
     response = await fetch(url, {
       ...init,
-      credentials: "same-origin",
+      credentials: shareBearer?"omit":"same-origin",
+      ...(shareBearer?{mode:"same-origin",redirect:"error",referrer:"",referrerPolicy:"same-origin"}:{}),
       cache: "no-store",
       headers,
     });
@@ -62,15 +74,20 @@ export async function publicResponse<T>(url: string, init: RequestInit | undefin
     const body=isRecord(payload)?payload:{};
     const errors = Array.isArray(body.errors) ? body.errors : [];
     const first=isRecord(errors[0])?errors[0]:{};
-    const code = typeof first.code === "string"
+    const responseCode = typeof first.code === "string"
       ? first.code
       : typeof body.error === "string"
         ? body.error
         : "request_failed";
-    if(browserBound&&(code==="session_changed"||response.status===401&&expected?.binding!==GUEST_SESSION_BINDING))retirePageSession(expected);
+    const code = shareBearer&&!shareErrorCodes.has(responseCode)?"request_failed":responseCode;
+    // Binding changes invalidate the page independently of the requesting operation.
+    if(browserBound&&(code==="session_changed"||response.status===401&&expected?.binding!==GUEST_SESSION_BINDING&&isCurrent()))retirePageSession(expected);
     else requireCurrent(0);
     if(init?.signal?.aborted)throw init.signal.reason;
-    throw new AccountApiError(code, response.status, isRecord(first.context)?first.context:undefined, typeof first.code==="string"&&!Object.hasOwn(body,"error")?"backend":"bff");
+    const context=!shareBearer&&isRecord(first.context)?first.context:undefined;
+    const source=typeof first.code==="string"&&!Object.hasOwn(body,"error")?"backend":"bff";
+    const retryAfterMs=shareBearer?readRetryAfterMs(response.headers.get("Retry-After")):undefined;
+    throw new AccountApiError(code, response.status, context, source, retryAfterMs);
   }
   requireCurrent(0);
   try {
@@ -85,12 +102,12 @@ export async function publicResponse<T>(url: string, init: RequestInit | undefin
   }
 }
 
-export function publicJson(url:string,init:RequestInit|undefined,bound:boolean):Promise<JsonRecord>{
+export function publicJson(url:string,init:RequestInit|undefined,bound:boolean,isCurrent?:()=>boolean,policy?:PublicRequestPolicy):Promise<JsonRecord>{
   return publicResponse(url,init,bound,async response=>{
     const payload:unknown=await response.json().catch(()=>null);
     if(!isRecord(payload))throw new AccountApiError("invalid_response",502);
     return payload;
-  });
+  },isCurrent,policy);
 }
 
 export function accountApi(path: string, init?: RequestInit): Promise<JsonRecord> {

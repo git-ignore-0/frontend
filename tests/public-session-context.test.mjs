@@ -50,3 +50,22 @@ test("an unauthorized private read leaves a verified guest able to check out",()
   `],{encoding:"utf8",cwd:root});
   assert.equal(result.status,0,result.stderr||result.stdout);
 });
+
+test("a Share bearer request stays unbound even when a caller supplies the bound flag",()=>{
+  const result=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","--eval",`
+    import assert from "node:assert/strict";
+    const {publicJson}=await import(${JSON.stringify(account)});
+    globalThis.document={get cookie(){throw Error("unexpected session cookie access")}};
+    let requests=0;
+    globalThis.fetch=async(_path,init)=>{
+      requests++;
+      assert.equal(init.headers.get("X-NFV-Public-Session"),null);
+      assert.equal(init.credentials,"omit");
+      return Response.json({error:"unauthorized"},{status:401});
+    };
+    const init={method:"POST",body:"{}",headers:{"X-NFV-Public-Session":"stale"}};
+    await assert.rejects(()=>publicJson("/api/store-orders/share/lookup",init,true,undefined,"share-bearer"),{status:401});
+    assert.equal(requests,1);
+  `],{encoding:"utf8",cwd:root});
+  assert.equal(result.status,0,result.stderr||result.stdout);
+});

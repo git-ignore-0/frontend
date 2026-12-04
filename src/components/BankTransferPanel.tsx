@@ -67,12 +67,13 @@ type BankTransferViewOptions = {
   labels: BankTransferLabels;
   busy?: boolean;
   appearance?: "csa" | "store";
+  isViewCurrent?: () => boolean;
 };
 
 type CopyField = "account" | "content";
 
 function BankTransferDetails({
-  bankName, accountNumber, accountName, transferContent, amount, total, labels, busy, appearance,
+  bankName, accountNumber, accountName, transferContent, amount, total, labels, busy, appearance, isViewCurrent,
 }: BankTransferViewOptions & Pick<BankTransferPresentation<string>,
   "bankName" | "accountNumber" | "accountName" | "transferContent" | "amount"
 >) {
@@ -83,9 +84,9 @@ function BankTransferDetails({
   useLayoutEffect(() => () => {sequence.current += 1;}, []);
 
   async function copy(kind: CopyField, value: string) {
-    if (busy || !value.trim()) return;
+    if (busy || !value.trim() || isViewCurrent?.() === false) return;
     const operation = ++sequence.current;
-    const isCurrent = () => operation === sequence.current;
+    const isCurrent = () => operation === sequence.current && isViewCurrent?.() !== false;
     setCopied(null);
     if (await copyToClipboard(value, isCurrent) && isCurrent()) setCopied(kind);
   }

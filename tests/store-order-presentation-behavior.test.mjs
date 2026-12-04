@@ -1,4 +1,4 @@
-import {loadStoreDependency} from "./helpers/load-store-module.mjs";
+import {loadStoreDependency,loadStoreModule} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -60,9 +60,12 @@ test("administrative resolver requests the active locale and falls back when a c
   assert.deepEqual(JSON.parse(JSON.stringify(await exports.resolveAdministrativeAddressNames("99","99999","vi"))),{provinceName:"99",wardName:"99999"});
 });
 
-function hooks(){let cursor=0,states=[];return {react:{useState(initial){const index=cursor++;if(!(index in states))states[index]=typeof initial==="function"?initial():initial;return [states[index],value=>{states[index]=typeof value==="function"?value(states[index]):value}]},useRef(initial){const index=cursor++;return states[index]??={current:initial}},useEffect(){cursor++},useLayoutEffect(){cursor++},useCallback(callback){cursor++;return callback}},render(component,props){cursor=0;return component(props)}}}
+function hooks(){let cursor=0,states=[];return {react:{useSyncExternalStore(_subscribe,getSnapshot){return getSnapshot()},useState(initial){const index=cursor++;if(!(index in states))states[index]=typeof initial==="function"?initial():initial;return [states[index],value=>{states[index]=typeof value==="function"?value(states[index]):value}]},useRef(initial){const index=cursor++;return states[index]??={current:initial}},useEffect(){cursor++},useLayoutEffect(){cursor++},useCallback(callback){cursor++;return callback}},render(component,props){cursor=0;return component(props)}}}
 
-function detailModule(settings=null){
+const owner=orderId=>({mode:"owner",orderId});
+const lookup=orderId=>({mode:"lookup",orderId,entryId:1});
+
+function detailModule(settings=null,authStatus="authenticated"){
   const h=hooks(),presentationExports=(()=>{const value={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports:value,URL,URLSearchParams,require:name=>loadStoreDependency(name)??{}});return value})(),exports={};
   const shared={},format={},primitives={},phoneNumber={},contact={};
   vm.runInNewContext(compile("src/lib/phone-number.ts"),{exports:phoneNumber});
@@ -70,9 +73,27 @@ function detailModule(settings=null){
   vm.runInNewContext(compile("src/components/store/StorePrimitives.tsx"),{exports:primitives,require:name=>name==="react/jsx-runtime"?jsx:name==="@/lib/phone-number"?phoneNumber:{Icon:"Icon",MoneyLine:"MoneyLine"}});
   vm.runInNewContext(compile("src/store/store-format.ts"),{exports:format,require:name=>loadStoreDependency(name)??{}});
   vm.runInNewContext(compile("src/components/BankTransferPanel.tsx"),{exports:shared,require:name=>name==="@/state/NFVContext"?{useNFV:()=>({copyToClipboard:async()=>true})}:name==="react"?h.react:name==="react/jsx-runtime"?jsx:name==="@/components/UI"?{Icon:"Icon"}:loadStoreDependency(name)??{}});
-  vm.runInNewContext(compile("src/screens/store/StoreOrderDetail.tsx"),{exports,URL,URLSearchParams,Date,crypto,window:{setInterval:()=>1,clearInterval(){}},require:name=>{
+  const modules=new Map();
+  const auth={status:authStatus,session:authStatus==="authenticated"?{subject:"test-user"}:null};
+  const orderClock={now:()=>0};
+  function load(file,output={}){
+    if(modules.has(file))return modules.get(file);
+    modules.set(file,output);
+    vm.runInNewContext(compile(file),{exports:output,URL,URLSearchParams,Date,crypto,performance:orderClock,require:dependency});
+    return output;
+  }
+  function dependency(name){
+    if(name==="@/store/use-order-detail")return load("src/store/use-order-detail.ts");
+    if(name==="./order-detail-controller")return load("src/store/order-detail-controller.ts");
+    if(name==="@/store/store-order-access"||name==="./store-order-access")return load("src/store/store-order-access.ts");
+    if(name==="./store-order-deadline"||name==="@/store/store-order-deadline")return load("src/store/store-order-deadline.ts");
+    if(name==="@/components/store/StoreOrderCountdown")return load("src/components/store/StoreOrderCountdown.tsx");
+    if(name==="../account/csa-rounds-model")return loadStoreModule(new URL("src/account/csa-rounds-model.ts",root));
+    if(name==="@/account/account-api")return {AccountApiError:Error};
+    if(name==="@/auth/auth-service")return {isUnauthorized:()=>false};
+    if(name==="@/auth/public-session-context")return {capturePageSession:()=>null};
     if(name==="@/lib/date-format"){const value={};vm.runInNewContext(compile("src/lib/date-format.ts"),{exports:value,Date,Intl});return value;}
-    if(name==="@/store/store-delivery"){const value={};vm.runInNewContext(compile("src/store/store-delivery.ts"),{exports:value,Date,Intl});return value;}
+    if(name==="@/store/store-delivery"||name==="./store-delivery"){const value={};vm.runInNewContext(compile("src/store/store-delivery.ts"),{exports:value,Date,Intl});return value;}
     if(name==="@/state/NFVContext")return {useNFV:()=>({copyToClipboard:async()=>true})};
     if(name==="@/components/store/StorePrimitives")return primitives;
     if(name==="@/components/BankTransferPanel")return shared;
@@ -81,22 +102,23 @@ function detailModule(settings=null){
     if(name==="react")return h.react;
     if(name==="react/jsx-runtime")return jsx;
     if(name==="@/store/use-store-session")return {useStoreSession:()=>task=>task()};
-    if(name==="@/auth/AuthProvider")return {useAuth:()=>({status:"authenticated",session:{subject:"test-user"}})};
+    if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
     if(name==="@/components/UI")return Object.fromEntries(["Button","DataState","Icon","MoneyLine","Photo","Status"].map(value=>[value,value]));
     if(name==="@/lib/format")return {money:value=>`${value}đ`};
     if(name==="@/store/store-order-service")return {getStoreOrder:async()=>{throw Error()},cancelStoreOrder:async()=>{throw Error()},reportStoreTransfer:async()=>{throw Error()}};
-    if(name==="@/store/store-order-presentation")return presentationExports;
+    if(name==="@/store/store-order-presentation"||name==="./store-order-presentation")return presentationExports;
     if(name==="@/account/administrative-units-service")return {resolveAdministrativeAddressNames:async()=>({provinceName:"Đắk Lắk",wardName:"Phường Tuy Hoà"})};
     if(name==="@/hooks/useSiteSettings")return {useSiteSettings:()=>settings};
     if(name==="@/lib/contact-settings")return contact;
     return loadStoreDependency(name)??{};
-  }});
-  return {h,exports};
+  }
+  load("src/screens/store/StoreOrderDetail.tsx",exports);
+  return {h,exports,primitives};
 }
 
 test("QR image failure has an explicit fallback while manual snapshot instructions remain available",()=>{
   const {h,exports}=detailModule(),initialOrder=order();
-  const render=()=>h.render(exports.StoreOrderDetail,{id:initialOrder.id,locale:"vi",initialOrder});
+  const render=()=>h.render(exports.StoreOrderDetail,{access:owner(initialOrder.id),locale:"vi",initialOrder});
   const image=all(render()).find(node=>node.type==="img"&&node.props.className==="csa-qr-code");
   assert.ok(image);
   image.props.onError();
@@ -108,7 +130,7 @@ test("QR image failure has an explicit fallback while manual snapshot instructio
 });
 
 test("invalid backend payment payload is explained and not rendered as transfer instructions",()=>{
-  const invalid=order({payment:{...order().payment,qrPayload:{...order().payment.qrPayload,amount:1}}}),{h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:invalid.id,locale:"vi",initialOrder:invalid});
+  const invalid=order({payment:{...order().payment,qrPayload:{...order().payment.qrPayload,amount:1}}}),{h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(invalid.id),locale:"vi",initialOrder:invalid});
   assert.match(text(tree),/Thông tin thanh toán không hợp lệ/);
   assert.doesNotMatch(text(tree),/998877/);
 });
@@ -116,7 +138,7 @@ test("invalid backend payment payload is explained and not rendered as transfer 
 test("cancelled paid orders show reconciliation guidance and only configured contact links",()=>{
   const cancelled=order({status:"cancelled",cancelledAt:"2026-11-01T01:05:00Z",cancellationReason:"expired",expiresAt:null});
   for(const settings of [null,{is_phone_enabled:true,phone_display:"(+84) 901 234 567",is_email_enabled:true,email:"hello@example.com",links:[]}]){
-    const {h,exports}=detailModule(settings),tree=h.render(exports.StoreOrderDetail,{id:cancelled.id,locale:"vi",initialOrder:cancelled}),links=all(tree).filter(node=>node.type==="a");
+    const {h,exports}=detailModule(settings),tree=h.render(exports.StoreOrderDetail,{access:owner(cancelled.id),locale:"vi",initialOrder:cancelled}),links=all(tree).filter(node=>node.type==="a");
     assert.match(text(tree),/Hết thời hạn thanh toán/);
     assert.match(text(tree),/đối soát/);
     assert.match(text(tree),/0901234567/);
@@ -127,13 +149,13 @@ test("cancelled paid orders show reconciliation guidance and only configured con
 });
 
  test("cash-only order hides unused CSA and formats the product selling unit",()=>{
- const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:order().id,locale:"vi",initialOrder:order()});
+ const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale:"vi",initialOrder:order()});
  assert.doesNotMatch(text(tree),/Quyền lợi CSA|1\.000/);
  assert.ok(text(tree).includes("kg"));
  });
 
 test("order sections follow status with integrated history, address, products, payment",()=>{
- const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:order().id,locale:"vi",initialOrder:order()});
+ const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale:"vi",initialOrder:order()});
  const headings=all(tree).filter(node=>node.type==="h2").map(node=>node.props.children);
  assert.deepEqual(headings,["Trạng thái đơn hàng","Giao đến","Sản phẩm","Thông tin chuyển khoản","Đơn hàng của bạn"]);
  const history=all(tree).find(node=>node.type==="ol"&&node.props["aria-label"]==="Lịch sử");
@@ -144,7 +166,7 @@ test("order sections follow status with integrated history, address, products, p
 });
 
 test("order history is collapsed by default with a native keyboard-accessible toggle",()=>{
- const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:order().id,locale:"vi",initialOrder:order()});
+ const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale:"vi",initialOrder:order()});
  const toggle=all(tree).find(node=>node.type==="details");
  assert.ok(toggle);
  assert.equal(toggle.props.open,undefined);
@@ -157,7 +179,7 @@ test("order history is collapsed by default with a native keyboard-accessible to
 
 test("order shares the checkout recipient and totals layout and renders the API product image",()=>{
  const value=order({lines:[line({imageUrl:"https://example.com/rau.webp",quotaQuantity:2,quotaUnits:4,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,totalVnd:70000});
- const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale:"vi",initialOrder:value});
+ const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
  assert.ok(all(tree).some(n=>n.props?.className==="store-recipient-summary"));
  assert.ok(all(tree).some(n=>n.type==="Photo"&&n.props.src==="https://example.com/rau.webp"));
  const labels=all(tree).filter(n=>n.type==="MoneyLine").map(n=>n.props.label);
@@ -168,9 +190,10 @@ test("order shares the checkout recipient and totals layout and renders the API 
 
 test("order breadcrumbs return to the entry source instead of the Store catalogue",()=>{
  for(const [returnTo,href,label] of [["csa","/account/vi?tab=csa#csa-points-history","Lịch sử điểm"],["orders","/account/vi?tab=orders","Đơn hàng của tôi"]]){
-  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:order().id,locale:"vi",initialOrder:order(),returnTo});
-  const link=all(tree).find(node=>node.type==="a"&&node.props.href===href&&node.props.className!=="mobile-order-back");
-  assert.ok(link);assert.equal(link.props.children,label);
+  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale:"vi",initialOrder:order(),returnTo});
+  const breadcrumb=all(tree).find(node=>node.type==="nav");
+  const link=all(breadcrumb).find(node=>node.type==="a"&&node.props.href===href);
+  assert.ok(link);assert.equal(text(link).trim(),label);
  }
 });
 
@@ -197,7 +220,7 @@ test("admin-entered prototype property names remain literal cancellation reasons
 test("voucher detail shows one snapshot discount and backend cash subtotal and total in both locales",()=>{
  for(const locale of ["vi","en"]){
   const value=order({coupon:{id:"coupon-old",code:"HARVEST30",discountType:"percent",discountValue:"25.00",maximumDiscountAmount:null,subtotalVnd:120000,eligibleSubtotalVnd:120000,discountAmountVnd:30000,totalVnd:120000},discountAmountVnd:30000,totalVnd:120000,payment:{...order().payment,qrPayload:{...order().payment.qrPayload,amount:120000}}});
-  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale,initialOrder:value});
+  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
   const lines=all(tree).filter(node=>node.type==="MoneyLine"),voucher=lines.filter(node=>node.props.label.includes("HARVEST30"));
   assert.equal(voucher.length,1);
   assert.equal(voucher[0].props.value,"−30000đ");
@@ -210,7 +233,7 @@ test("voucher detail shows one snapshot discount and backend cash subtotal and t
 
 test("mixed quota voucher keeps goods, CSA deduction and backend totals without double deductions",()=>{
  const value=order({lines:[line({quotaQuantity:2,quotaUnits:2,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,discountAmountVnd:10000,coupon:{id:"coupon-old",code:"MIXED10",discountType:"fixed",discountValue:"10000.00",maximumDiscountAmount:null,subtotalVnd:40000,eligibleSubtotalVnd:40000,discountAmountVnd:10000,totalVnd:60000},totalVnd:60000,payment:{...order().payment,qrPayload:{...order().payment.qrPayload,amount:60000}}});
- const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale:"vi",initialOrder:value});
+ const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
  const lines=all(tree).filter(node=>node.type==="MoneyLine"),amount=label=>lines.find(node=>node.props.label===label)?.props.value;
  assert.equal(amount("Tiền hàng"),"120000đ");
  assert.equal(amount("CSA thanh toán"),"−80000đ");
@@ -222,7 +245,7 @@ test("mixed quota voucher keeps goods, CSA deduction and backend totals without 
 
 test("fully discounted order keeps zero payable review workflow without QR or transfer instructions",()=>{
  const value=order({discountAmountVnd:120000,coupon:{id:"coupon-old",code:"FULL",discountType:"fixed",discountValue:"120000.00",maximumDiscountAmount:null,subtotalVnd:120000,eligibleSubtotalVnd:120000,discountAmountVnd:120000,totalVnd:0},shippingFeeVnd:0,totalVnd:0,status:"pending_review",paymentStatus:"not_required",payment:null});
- const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale:"vi",initialOrder:value});
+ const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
  const lines=all(tree).filter(node=>node.type==="MoneyLine");
  assert.equal(lines.find(node=>node.props.label==="Voucher · FULL")?.props.value,"−120000đ");
  assert.equal(lines.find(node=>node.props.label==="Tổng đơn hàng")?.props.value,"0đ");
@@ -233,7 +256,7 @@ test("fully discounted order keeps zero payable review workflow without QR or tr
 
 test("legacy and current no-coupon orders show no artificial voucher or cash subtotal row",()=>{
  for(const value of [order(),order({coupon:null,discountAmountVnd:0})]){
-  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale:"vi",initialOrder:value});
+  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
   const lines=all(tree).filter(node=>node.type==="MoneyLine");
   assert.equal(lines.some(node=>/Voucher|Tiền hàng cần trả/.test(node.props.label)),false);
   assert.equal(lines.find(node=>node.props.label==="Tổng đơn hàng")?.props.value,"150000đ");
@@ -243,7 +266,7 @@ test("legacy and current no-coupon orders show no artificial voucher or cash sub
 test("CSA round orders show delivery and reselection link without retail countdown or buy again",()=>{
  for(const locale of ['vi','en']){
   const value=order({canBuyAgain:true,status:'pending_review',totalVnd:0,payment:null,csa:{round:{id:'22222222-2222-4222-8222-222222222222',name:'Harvest round',deliveryDate:'2026-11-20'},selection:{state:'reselecting',reopenUntil:'2026-11-19T03:00:00Z'}}});
-  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale,initialOrder:value});
+  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
   assert.match(text(tree),/Harvest round/);assert.ok(all(tree).some(node=>node.type==='a'&&node.props.href===`/account/csa-rounds/22222222-2222-4222-8222-222222222222/${locale}`));
   assert.doesNotMatch(text(tree),/Thời gian còn lại|Time remaining|Mua lại|Buy again|998877/);
   assert.match(text(tree),locale==='vi'?/Chọn lại/:/Choose again/);
@@ -257,7 +280,7 @@ test("CSA order QR presentation stays absent even with inconsistent payment meta
 test("expired or terminal CSA orders link to round history without inviting reselection",()=>{
  for(const change of [{serverTime:'2026-11-20T00:00:00Z'},{status:'cancelled'},{status:'delivered'}]){
   const value=order({...change,csa:{round:{id:'22222222-2222-4222-8222-222222222222',name:'Harvest round',status:'closed',deliveryDate:'2026-11-20'},selection:{state:'reselecting',reopenUntil:'2026-11-19T03:00:00Z'}}});
-  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale:'en',initialOrder:value});
+  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:'en',initialOrder:value});
   assert.ok(all(tree).some(node=>node.type==='a'&&node.props.children==='View CSA round'));assert.equal(all(tree).some(node=>node.type==='a'&&node.props.children==='Choose again'),false);
  }
 });
@@ -266,17 +289,90 @@ test("expired or terminal CSA orders link to round history without inviting rese
 test('automatic CSA cancellation explains the reselection deadline in both locales',()=>{
  for(const [locale,reason] of [['vi','Đã hết hạn chọn lại sản phẩm'],['en','Reselection deadline expired']]){
   const value=order({status:'cancelled',paymentStatus:'not_required',payment:null,totalVnd:0,cancellationReason:'reselection_expired',csa:{round:{id:'22222222-2222-4222-8222-222222222222',name:'Harvest',status:'closed',deliveryDate:'2026-11-20'},selection:{state:'cancelled',reopenUntil:'2026-11-19T03:00:00Z'}}});
-  const {h,exports}=detailModule();const tree=h.render(exports.StoreOrderDetail,{id:value.id,locale,initialOrder:value});
+  const {h,exports}=detailModule();const tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
   assert.ok(text(tree).includes(reason));assert.equal(text(tree).includes('reselection_expired'),false);
  }
 });
 
 
-test('mobile order parent remains an explicit localized link for both origins',()=>{
- for(const locale of ['vi','en'])for(const returnTo of ['orders','csa']){
-  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:order().id,locale,initialOrder:order(),returnTo});
-  const link=all(tree).find(n=>n.type==='a'&&n.props.className==='mobile-order-back');
-  assert.ok(link);assert.equal(link.props.href,returnTo==='csa'?`/account/${locale}?tab=csa#csa-points-history`:`/account/${locale}?tab=orders`);
+test("desktop breadcrumb and mobile back share one localized link and one Order Detail heading",()=>{
+ const destinations={
+  vi:{orders:"Đơn hàng của tôi",csa:"Lịch sử điểm"},
+  en:{orders:"My orders",csa:"Points history"},
+ };
+ for(const locale of ["vi","en"])for(const returnTo of ["orders","csa"]){
+  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale,initialOrder:order(),returnTo});
+  const heading=all(tree).filter(node=>node.type==="h1");
+  assert.equal(heading.length,1);
+  assert.match(heading[0].props.children,/SO-1/);
+  const href=returnTo==="csa"?`/account/${locale}?tab=csa#csa-points-history`:`/account/${locale}?tab=orders`;
+  const links=all(tree).filter(node=>node.type==="a"&&node.props.href===href);
+  assert.equal(links.length,1);
+  assert.equal(text(links[0]).trim(),destinations[locale][returnTo]);
+  const navigation=all(tree).find(node=>node.type==="nav");
+  assert.ok(all(navigation).includes(links[0]));
+  assert.ok(all(links[0]).some(node=>node.type==="Icon"&&node.props.name==="back"));
+  assert.ok(all(navigation).some(node=>node.props["aria-current"]==="page"));
+ }
+});
+
+for(const locale of ["vi","en"]){
+ test(`lookup uses one native local back button for both viewport presentations in ${locale}`,()=>{
+  const {h,exports}=detailModule(null,"guest");
+  const headingRef=()=>{},label=locale==="vi"?"Tra cứu đơn hàng khác":"Look up another order";
+  let returned=0;
+  const initialOrder=order(),props={
+   access:lookup(initialOrder.id),locale,headingRef,
+   returnTo:{label,onClick:()=>{returned++}},
+  };
+  const tree=h.render(exports.StoreOrderDetail,{...props,initialOrder});
+  const navigation=all(tree).find(node=>node.type==="nav");
+  const buttons=all(navigation).filter(node=>node.type==="button");
+  assert.equal(buttons.length,1);
+  assert.equal(buttons[0].props.type,"button");
+  assert.equal(text(buttons[0]).trim(),label);
+  assert.equal(all(navigation).some(node=>node.type==="a"),false);
+  const headings=all(tree).filter(node=>node.type==="h1");
+  assert.equal(headings.length,1);
+  assert.equal(headings[0].props.ref,headingRef);
+  assert.equal(headings[0].props.tabIndex,-1);
+  buttons[0].props.onClick();
+  assert.equal(returned,1);
+  assert.deepEqual(all(tree).filter(node=>node.type==="h2").map(node=>node.props.children),
+   locale==="vi"?["Trạng thái đơn hàng","Giao đến","Sản phẩm","Đơn hàng của bạn"]
+    :["Order status","Deliver to","Products","Your order"]);
+  assert.ok(all(tree).some(node=>node.type==="button"&&node.props["aria-label"]===
+   (locale==="vi"?"Sao chép mã đơn hàng":"Copy order code")));
+ });
+
+ test(`lookup keeps its local back action during initial loading in ${locale}`,()=>{
+  const {h,exports}=detailModule(null,"guest");
+  const label=locale==="vi"?"Tra cứu đơn hàng khác":"Look up another order";
+  let returned=0;
+  const tree=h.render(exports.StoreOrderDetail,{
+   access:lookup(order().id),locale,returnTo:{label,onClick:()=>{returned++}},
+  });
+  assert.equal(all(tree).filter(node=>node.type==="DataState"&&node.props.kind==="loading").length,1);
+  const button=all(tree).find(node=>node.type==="button"&&text(node).trim()===label);
+  assert.ok(button);
+  assert.doesNotMatch(text(tree),/SO-1/);
+  button.props.onClick();
+  assert.equal(returned,1);
+ });
+}
+
+test("Common heading preserves the default Store and existing explicit link contracts",()=>{
+ const {h,primitives}=detailModule();
+ for(const locale of ["vi","en"]){
+  for(const parent of [undefined,{href:`/account/${locale}?tab=csa`,label:"CSA"}]){
+   const tree=h.render(primitives.StorePageHeading,{title:"Current page",locale,parent});
+   const navigation=all(tree).find(node=>node.type==="nav");
+   const links=all(navigation).filter(node=>node.type==="a");
+   assert.equal(links.length,1);
+   assert.equal(links[0].props.href,parent?.href??`/store/${locale}`);
+   assert.equal(text(links[0]).trim(),parent?.label??(locale==="vi"?"Cửa hàng":"Store"));
+   assert.equal(all(tree).filter(node=>node.type==="h1").length,1);
+  }
  }
 });
 
@@ -286,20 +382,21 @@ test('known CSA shipping reasons are localized without exposing implementation c
  assert.equal(storeShippingDiscountReason('csa_round','vi'),'Giao hàng trong gói CSA');assert.equal(storeShippingDiscountReason('csa_companion_delivery','en'),'Free delivery with CSA');
 });
 test('member and guest retail detail use saved delivery dates, legacy remains blank',()=>{
- for(const access of ['member','guest'])for(const date of ['2026-12-31',null]){
-  const d=detailModule();const tree=d.h.render(d.exports.StoreOrderDetail,{id:'order',access,locale:'vi',initialOrder:order({deliveryDate:date})});
+ for(const authStatus of ['authenticated','guest'])for(const date of ['2026-12-31',null]){
+  const value=order({deliveryDate:date}),d=detailModule(null,authStatus);
+  const tree=d.h.render(d.exports.StoreOrderDetail,{access:owner(value.id),locale:'vi',initialOrder:value});
   assert.match(text(tree),/Ngày giao hàng/);assert.ok(text(tree).includes(date?'31/12/2026':'—'));
  }
 });
 
 test("historical detail distinguishes delivery and recording without inventing workflow events",()=>{
  const deliveryDate="2026-10-14",createdAt="2026-11-01T18:00:00Z";
- for(const [locale,readOnly,status,deliveryLabel,recordedLabel,paymentLabel] of [
-  ["vi",false,"received","Ngày giao thực tế","Ngày ghi nhận","Đã nhận tiền"],
-  ["en",true,"not_required","Actual delivery date","Recorded on","No payment required"],
+ for(const [locale,mode,status,deliveryLabel,recordedLabel,paymentLabel] of [
+  ["vi",owner,"received","Ngày giao thực tế","Ngày ghi nhận","Đã nhận tiền"],
+  ["en",lookup,"not_required","Actual delivery date","Recorded on","No payment required"],
  ]){
   const value=order({workflowVersion:2,status:"delivered",isHistorical:true,deliveryDate,createdAt,paymentStatus:status,payment:null,expiresAt:null});
-  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale,initialOrder:value,readOnly});
+  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:mode(value.id),locale,initialOrder:value});
   const times=all(tree).filter(node=>node.type==="time");
   assert.deepEqual(times.map(node=>[node.props.dateTime,node.props.children]),[[deliveryDate,"14/10/2026"],[createdAt,"02/11/2026 01:00"]]);
   const termLabels=all(tree).filter(node=>node.type==="dt").map(node=>node.props.children);
@@ -311,8 +408,8 @@ test("historical detail distinguishes delivery and recording without inventing w
 });
 
 test("v2 before goods and read-only lookup never disclose bank details",()=>{
- for(const props of [{initialOrder:order({workflowVersion:2,status:"pending_review",payment:null})},{initialOrder:order({workflowVersion:2}),readOnly:true}]){
- const runtime=detailModule(),tree=runtime.h.render(runtime.exports.StoreOrderDetail,{id:order().id,locale:"vi",...props});
+ for(const props of [{access:owner(order().id),initialOrder:order({workflowVersion:2,status:"pending_review",payment:null})},{access:lookup(order().id),initialOrder:order({workflowVersion:2,approvedAt:order().createdAt})}]){
+ const runtime=detailModule(),tree=runtime.h.render(runtime.exports.StoreOrderDetail,{locale:"vi",...props});
  assert.doesNotMatch(text(tree),/998877/);
  }
 });
@@ -323,7 +420,7 @@ test("order history and CSA reselection use Vietnam time even on an overseas dev
   const deadline="2026-11-19T03:00:00Z";
   const value=order({status:"pending_review",paymentStatus:"not_required",totalVnd:0,payment:null,createdAt:deadline,csa:{round:{id:"r",name:"Harvest",status:"closed",deliveryDate:"2026-11-20"},selection:{state:"reselecting",reopenUntil:deadline}}});
   for(const locale of ["vi","en"]){
-   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale,initialOrder:value});
+   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
    const times=all(tree).filter(node=>node.type==="time"&&node.props.dateTime===deadline);
    assert.ok(times.length>=3);
    for(const time of times)assert.equal(time.props.children,"19/11/2026 10:00");
@@ -336,7 +433,7 @@ test("cancelled order detail combines cancellation and refund into one badge in 
  for(const locale of ["vi","en"]){
   for(const [refundStatus,paymentStatus,vi,en] of [[null,"unconfirmed","Đã hủy","Cancelled"],["pending","unconfirmed","Đã hủy · Chờ đối soát","Cancelled · Awaiting reconciliation"],["pending","refund_required","Đã hủy · Chờ hoàn","Cancelled · Awaiting refund"],["refunded","refunded","Đã hủy · Đã hoàn","Cancelled · Refunded"]]){
    const value=order({workflowVersion:2,status:"cancelled",refundStatus,paymentStatus,expiresAt:null,payment:null});
-   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{id:value.id,locale,initialOrder:value});
+   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
    const badges=all(tree).filter(n=>n.type==="Status");
    assert.equal(badges.length,1);
    assert.equal(badges[0].props.label,locale==="vi"?vi:en);

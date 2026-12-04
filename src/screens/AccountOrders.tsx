@@ -2,7 +2,7 @@
 import {STORE_COPY} from "@/data/store-copy";
 import {isStoreContractUpgrade,STORE_CONTRACT_UPGRADE_REQUIRED} from "@/store/store-contract";
 import {deliveryDateLabel} from "@/store/store-delivery";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
 import {Button,DataState,FormInput,Tabs,Status,Photo} from "@/components/UI";
 import {ListPaginationFooter} from "@/components/account/ListPaginationFooter";
 import {StoreSection} from "@/components/store/StorePrimitives";
@@ -138,28 +138,86 @@ export function OrdersView({active=true}:{active?:boolean}={}){
  </a>
  </article>)}</div><ListPaginationFooter locale={ui.locale} shown={items.length} total={total} hasMore={items.length<total||state==="more_error"} pageSize={20} pending={state==="loading_more"} failed={state==="more_error"} onMore={()=>{if(state==="loading_more")return;setState("loading_more");if(state==="more_error")void load();else setPage(page+1)}}/></>:<DataState title={copy.empty}/>}</StoreSection>;
 }
-export function OrderDetail(){const {ui}=useNFV();return <main className="main-content"><StoreOrderDetail id={ui.productId} locale={ui.locale} returnTo={ui.accountTab==="csa"?"csa":"orders"}/></main>}
-export function GuestOrderLookup(){
+export function OrderDetail(){const {ui}=useNFV();return <main className="main-content"><StoreOrderDetail access={{mode:"owner",orderId:ui.productId}} locale={ui.locale} returnTo={ui.accountTab==="csa"?"csa":"orders"}/></main>}
+
+type LookupEntry={entryId:number;orderId:string;initialOrder?:StoreOrder};
+
+function focusLookupTarget(node:HTMLElement){
+ node.focus({preventScroll:true});
+ node.scrollIntoView({block:"nearest",inline:"nearest"});
+}
+
+export function GuestOrderLookup({children}:{children?:ReactNode}={}){
  const {ui}=useNFV(),copy=C[ui.locale];
- const [reference,setReference]=useState(""),[phone,setPhone]=useState<EditablePhone>({value:"",entry:"ready"}),[order,setOrder]=useState<StoreOrder|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [reference,setReference]=useState(""),[phone,setPhone]=useState<EditablePhone>({value:"",entry:"ready"});
+ const [entry,setEntry]=useState<LookupEntry|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const normalizedPhone=normalizeEditablePhone(phone,"historical-lookup");
- const sequence=useRef(0),submitting=useRef(false);
- useEffect(()=>{const request=++sequence.current;currentLookupStoreOrder().then(value=>{if(request===sequence.current)setOrder(value)}).catch(reason=>{if(request===sequence.current&&isStoreContractUpgrade(reason))setError(STORE_CONTRACT_UPGRADE_REQUIRED)});return()=>{sequence.current+=1}},[]);
+ const sequence=useRef(0),submitting=useRef(false),restoration=useRef<AbortController|null>(null);
+ const formShell=useRef<HTMLDivElement>(null);
+ const nextFocus=useRef<"detail"|"form"|"retired"|null>(null);
+ useEffect(()=>{
+  const request=++sequence.current,controller=new AbortController();
+  restoration.current=controller;
+  void currentLookupStoreOrder(controller.signal).then(value=>{
+   if(request!==sequence.current||!value)return;
+   const shell=formShell.current;
+   if(shell?.contains(shell.ownerDocument.activeElement))nextFocus.current="detail";
+   setEntry({entryId:request,orderId:value.id,initialOrder:value});
+  }).catch(reason=>{
+   if(request===sequence.current&&isStoreContractUpgrade(reason))setError(STORE_CONTRACT_UPGRADE_REQUIRED);
+  }).finally(()=>{if(restoration.current===controller)restoration.current=null});
+  return()=>{sequence.current+=1;controller.abort()};
+ },[]);
  const submit=async(event:React.FormEvent)=>{
   event.preventDefault();if(!reference.trim()||!normalizedPhone||submitting.current)return;
-  const request=++sequence.current;submitting.current=true;setBusy(true);setError("");
-  try{const value=await lookupStoreOrder(reference.trim().toUpperCase(),normalizedPhone);if(request===sequence.current)setOrder(value)}
-  catch(reason){if(request===sequence.current){setOrder(null);setError(isStoreContractUpgrade(reason)?STORE_CONTRACT_UPGRADE_REQUIRED:reason instanceof AccountApiError&&reason.status===429?copy.limited:reason instanceof AccountApiError&&reason.status===404?copy.notFound:copy.failed)}}
+  const request=++sequence.current;submitting.current=true;setBusy(true);setError("");setEntry(null);
+  restoration.current?.abort();
+  try{
+   const value=await lookupStoreOrder(reference.trim().toUpperCase(),normalizedPhone);
+   if(request===sequence.current){
+    nextFocus.current="detail";
+    setEntry({entryId:request,orderId:value.id,initialOrder:value});
+   }
+  }catch(reason){
+   if(request===sequence.current)setError(isStoreContractUpgrade(reason)?STORE_CONTRACT_UPGRADE_REQUIRED:reason instanceof AccountApiError&&reason.status===429?copy.limited:reason instanceof AccountApiError&&reason.status===404?copy.notFound:copy.failed);
+  }
   finally{if(request===sequence.current){submitting.current=false;setBusy(false)}}
  };
- if(order)return <section className="account-guest-order-result"><Button variant="outline" onClick={()=>{sequence.current+=1;setOrder(null)}}>{copy.lookup}</Button><StoreOrderDetail key={order.id} id={order.id} locale={ui.locale} initialOrder={order} onLoaded={setOrder} onRetired={()=>{setOrder(null);setError(copy.session);}} loadOrder={async id=>{const current=await currentLookupStoreOrder();if(current.id!==id)throw new AccountApiError("lookup_session_changed",404);return current}} readOnly/></section>;
- return <StoreSection title={copy.lookup} className="store-commerce account-order-lookup">
-  <p>{copy.lookupIntro}</p>
-  <form className="form-grid" onSubmit={submit}>
-   <div><label className="label" htmlFor="guestOrderReference">{copy.reference}</label><FormInput id="guestOrderReference" maxLength={24} autoComplete="off" value={reference} disabled={busy} onChange={event=>setReference(event.target.value.toUpperCase())}/></div>
-   <div><label className="label" htmlFor="guestOrderPhone">{copy.phone}</label><PhoneInput id="guestOrderPhone" locale={ui.locale} mode="historical-lookup" state={phone} onChange={setPhone} disabled={busy} required/></div>
-   <div className="wide"><Button type="submit" loading={busy} disabled={busy||!reference.trim()||!normalizedPhone}>{copy.find}</Button></div>
-  </form>
-  {error===STORE_CONTRACT_UPGRADE_REQUIRED?<DataState compact kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:error&&<p className="help-error" role="alert">{error}</p>}
- </StoreSection>;
+ if(entry){
+  const {entryId,orderId,initialOrder}=entry;
+  const leave=(retired:boolean,restoreFocus:boolean)=>{
+   if(sequence.current!==entryId)return;
+   nextFocus.current=restoreFocus?(retired?"retired":"form"):null;
+   sequence.current+=1;setEntry(null);
+   if(retired)setError(copy.session);
+  };
+  return <StoreOrderDetail key={entryId} access={{mode:"lookup",orderId,entryId}} locale={ui.locale}
+   initialOrder={initialOrder} onInitialOrderConsumed={()=>setEntry(current=>current?.entryId===entryId&&current.initialOrder?{entryId,orderId}:current)}
+   onRetired={ownedFocus=>leave(true,ownedFocus)}
+   returnTo={{label:ui.locale==="vi"?"Tra cứu đơn hàng khác":"Look up another order",onClick:()=>leave(false,true)}}
+   headingRef={node=>{
+    if(!node||nextFocus.current!=="detail")return;
+    nextFocus.current=null;
+    focusLookupTarget(node);
+   }}/>;
+ }
+ return <div className="container" ref={formShell}>
+  {children}
+  <StoreSection title={copy.lookup} className="store-commerce account-order-lookup">
+   <p>{copy.lookupIntro}</p>
+   <form className="form-grid" onSubmit={submit} ref={node=>{
+    const focus=nextFocus.current;
+    if(!node||(focus!=="form"&&focus!=="retired"))return;
+    nextFocus.current=null;
+    if(focus==="retired"&&(node.ownerDocument.activeElement!==node.ownerDocument.body||node.closest("[inert]")))return;
+    const input=node.querySelector<HTMLInputElement>("#guestOrderReference");
+    if(input)focusLookupTarget(input);
+   }}>
+    <div><label className="label" htmlFor="guestOrderReference">{copy.reference}</label><FormInput id="guestOrderReference" maxLength={24} autoComplete="off" value={reference} disabled={busy} onChange={event=>setReference(event.target.value.toUpperCase())}/></div>
+    <div><label className="label" htmlFor="guestOrderPhone">{copy.phone}</label><PhoneInput id="guestOrderPhone" locale={ui.locale} mode="historical-lookup" state={phone} onChange={setPhone} disabled={busy} required/></div>
+    <div className="wide"><Button type="submit" loading={busy} disabled={busy||!reference.trim()||!normalizedPhone}>{copy.find}</Button></div>
+   </form>
+   {error===STORE_CONTRACT_UPGRADE_REQUIRED?<DataState compact kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:error&&<p className="help-error" role="alert">{error}</p>}
+  </StoreSection>
+ </div>;
 }

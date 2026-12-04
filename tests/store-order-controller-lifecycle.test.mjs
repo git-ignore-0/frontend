@@ -49,7 +49,7 @@ function harness(initialOrder=retail,options={}){
    exports,performance:{now:()=>elapsed},window,AbortController,crypto,queueMicrotask,
    require(path){
     if(path==="@/account/account-api")return {AccountApiError};
-    if(path==="./store-order-access")return {isOrderAccessLost:()=>false};
+    if(path==="./store-order-access")return {isOrderAccessLost:reason=>reason instanceof AccountApiError&&reason.code==="store_order_not_found"};
     if(path==="./store-order-deadline")return load("store-order-deadline");
     return loadStoreModule(new URL(path,file));
    },
@@ -250,7 +250,229 @@ for(const background of [true,false]){
   assert.equal(h.timers.size,1);
   h.disconnect();assert.equal(h.timers.size,0);
  });
+
+ test(`only the final same-scope connection restarts an interrupted ${background?"background":"blocking"} refresh`,async()=>{
+  const h=harness(),connections=[];
+  const accessFor=label=>({...h.access,read(signal){
+   connections.push(label);
+   return h.access.read(signal);
+  }});
+  const oldCleanup=h.connect(accessFor("old"));await tick();
+  const first=background?h.controller.refresh(h.state().scope):h.controller.retry(h.state().scope);
+  const old=h.reads[0];
+  assert.equal(h.state().resource.status,"refreshing");
+  const obsoleteCleanup=h.connect(accessFor("obsolete"));
+  assert.equal(old.signal.aborted,true);
+  assert.equal(h.state().resource.status,background?"ready":"error");
+  h.disconnect();
+  h.connect(accessFor("last"));
+  assert.deepEqual(connections,["old"]);
+  await tick();
+  assert.deepEqual(connections,["old","last"]);
+  assert.equal(h.state().resource.status,"refreshing");
+  assert.equal(h.state().resource.blocking,!background);
+  oldCleanup();obsoleteCleanup();
+  assert.equal(h.reads[1].signal.aborted,false);
+  h.reads[1].resolve({...retail,status:"delivered"});await tick();
+  old.resolve(retail);await first;
+  assert.equal(h.state().resource.snapshot.order.status,"delivered");
+  assert.equal(h.reads.length,2);
+  h.disconnect();
+ });
 }
+
+test("a different identity starts its initial read without inheriting the old refresh",async()=>{
+ const h=harness();h.connect();await tick();
+ const first=h.controller.retry(h.state().scope);
+ const old=h.reads[0];
+ const obsoleteCleanup=h.connect();
+ h.disconnect();
+ h.connect({...h.access,identity:"owner:B",orderId:"B"});await tick();
+ assert.equal(old.signal.aborted,true);
+ assert.equal(h.reads.length,2);
+ assert.equal(h.state().resource.status,"loading");
+ assert.equal(h.state().resource.snapshot,null);
+ obsoleteCleanup();
+ assert.equal(h.reads[1].signal.aborted,false);
+ old.resolve(retail);await first;
+ h.reads[1].resolve({...retail,id:"B"});await tick();
+ assert.equal(h.state().resource.snapshot.order.id,"B");
+ assert.equal(h.reads.length,2);
+ h.disconnect();
+});
+
+test("a mutation keeps priority over an interrupted background refresh on reconnect",async()=>{
+ const h=harness(cancelOrder);h.connect();await tick();
+ const first=h.controller.refresh(h.state().scope);
+ h.connect();h.disconnect();h.connect();
+ const mutation=h.controller.submit(h.state().scope,"cancelRefund");
+ await tick();
+ assert.equal(h.reads.length,1);
+ assert.equal(h.reads[0].signal.aborted,true);
+ assert.equal(h.writes.length,1);
+ h.writes[0].resolve({...cancelOrder,status:"cancelled",expiresAt:null});
+ assert.equal(await mutation,true);
+ h.reads[0].resolve(cancelOrder);await first;
+ assert.equal(h.state().resource.snapshot.order.status,"cancelled");
+ assert.equal(h.reads.length,1);
+ h.disconnect();
+});
+
+test("a pending initial load restarts on the final connection and ignores its old response",async()=>{
+ const h=harness(null);h.connect();await tick();
+ const initial=h.reads[0],obsoleteCleanup=h.connect();
+ h.disconnect();h.connect();await tick();
+ assert.equal(initial.signal.aborted,true);
+ assert.equal(h.reads.length,2);
+ obsoleteCleanup();
+ initial.resolve(retail);await tick();
+ assert.equal(h.reads[1].signal.aborted,false);
+ assert.equal(h.state().resource.snapshot,null);
+ h.reads[1].resolve({...retail,status:"delivered"});await tick();
+ assert.equal(h.state().resource.snapshot.order.status,"delivered");
+ h.disconnect();
+});
+
+test("a pending replacement can be interrupted again without losing ownership",async()=>{
+ const h=harness();h.connect();await tick();
+ const first=h.controller.retry(h.state().scope);
+ const original=h.reads[0],firstReplacementCleanup=h.connect();await tick();
+ const firstReplacement=h.reads[1];
+ assert.equal(h.state().resource.blocking,true);
+ h.connect();await tick();
+ assert.equal(firstReplacement.signal.aborted,true);
+ assert.equal(h.reads.length,3);
+ const latest=h.reads[2];
+ firstReplacementCleanup();
+ original.resolve(retail);await first;
+ firstReplacement.reject(Error("obsolete failure"));await tick();
+ assert.equal(latest.signal.aborted,false);
+ assert.equal(h.state().resource.status,"refreshing");
+ assert.equal(h.state().resource.blocking,true);
+ latest.resolve({...retail,status:"delivered"});await tick();
+ assert.equal(h.state().resource.snapshot.order.status,"delivered");
+ assert.equal(h.reads.length,3);
+ h.disconnect();
+});
+
+test("a failed replacement leaves the snapshot available for manual recovery",async()=>{
+ const h=harness();h.connect();await tick();
+ const first=h.controller.retry(h.state().scope);
+ h.connect();h.disconnect();h.connect();await tick();
+ assert.equal(h.state().resource.blocking,true);
+ h.reads[1].reject(Error("offline"));await tick();
+ assert.equal(h.state().resource.status,"error");
+ assert.equal(h.state().resource.snapshot.order.id,"A");
+ const retry=h.controller.retry(h.state().scope);
+ assert.equal(h.reads.length,3);
+ h.reads[0].resolve(retail);await first;
+ assert.equal(h.state().resource.status,"refreshing");
+ h.reads[2].resolve({...retail,status:"delivered"});await retry;
+ assert.equal(h.state().resource.snapshot.order.status,"delivered");
+ h.disconnect();
+});
+
+test("A → B → A across credentials dispatches only for the returned access",async()=>{
+ const h=harness(),dispatches=[];
+ const access=(identity,revision,label)=>({...h.access,identity,revision,read(signal){
+  dispatches.push(label);
+  return h.access.read(signal);
+ }});
+ h.connect(access("owner:A","one","initial A"));await tick();
+ const first=h.controller.refresh(h.state().scope);
+ const old=h.reads[0];
+ h.connect(access("owner:A","one","obsolete A"));
+ const otherCleanup=h.connect(access("other:A","two","obsolete B"));
+ h.connect(access("owner:A","three","returned A"));await tick();
+ assert.deepEqual(dispatches,["initial A","returned A"]);
+ assert.equal(h.state().resource.status,"loading");
+ assert.equal(h.state().resource.snapshot,null);
+ otherCleanup();
+ assert.equal(old.signal.aborted,true);
+ assert.equal(h.reads[1].signal.aborted,false);
+ old.resolve(retail);await first;
+ assert.equal(h.state().resource.snapshot,null);
+ h.reads[1].resolve({...retail,status:"delivered"});await tick();
+ assert.equal(h.state().scope.revision,"three");
+ assert.equal(h.state().resource.snapshot.order.status,"delivered");
+ h.disconnect();
+});
+
+test("a deadline crossed between reconnects is reconciled by the replacement read once",async()=>{
+ const h=harness();h.connect();await tick();
+ const first=h.controller.refresh(h.state().scope);
+ h.connect();h.disconnect();h.now(5000);h.connect();await tick();
+ assert.equal(h.reads.length,2);
+ assert.equal(h.state().timing.expired,true);
+ assert.equal(h.state().resource.snapshot.deadline.at,5000);
+ assert.equal(await h.controller.submit(h.state().scope,"report"),false);
+ h.reads[1].resolve(retail);await tick();
+ h.reads[0].resolve(retail);await first;
+ assert.equal(h.state().timing.expired,true);
+ assert.equal(h.state().resource.snapshot.deadline.at,5000);
+ assert.equal(h.reads.length,2);
+ assert.equal(h.writes.length,0);
+ assert.equal(h.timers.size,0);
+ h.disconnect();
+});
+
+test("reconnect respects the existing 429 cooldown for deadline and background reads",async()=>{
+ const h=harness();h.connect();await tick();
+ const rateLimited=h.controller.refresh(h.state().scope);
+ h.reads[0].reject(new AccountApiError("throttled",429));await rateLimited;
+ h.connect();h.disconnect();h.now(5000);h.connect();await tick();
+ await h.controller.refresh(h.state().scope);
+ assert.equal(h.state().timing.expired,true);
+ assert.equal(h.state().resource.status,"error");
+ assert.equal(h.reads.length,1);
+ h.now(30_000);
+ const recovered=h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,2);
+ assert.equal(h.state().resource.blocking,true);
+ h.reads[1].resolve(retail);await recovered;
+ assert.equal(h.state().resource.status,"ready");
+ assert.equal(h.reads.length,2);
+ h.disconnect();
+});
+
+for(const [status,reason] of [["retired",new AccountApiError("store_order_not_found",404)],["upgrade",upgrade()]]){
+ test(`a resource ${status} by a replacement read cannot be restored on reconnect`,async()=>{
+  const h=harness();h.connect();await tick();
+  const first=h.controller.refresh(h.state().scope);
+  h.connect();h.disconnect();h.connect();await tick();
+  assert.equal(h.reads.length,2);
+  h.reads[1].reject(reason);await tick();
+  assert.equal(h.state().resource.status,status);
+  h.connect({...h.access,revision:"two"});await tick();
+  h.reads[0].resolve(retail);await first;
+  await h.controller.retry(h.state().scope);
+  assert.equal(await h.controller.submit(h.state().scope,"report"),false);
+  assert.equal(h.state().resource.status,status);
+  assert.equal(h.state().resource.snapshot,null);
+  assert.equal(h.reads.length,2);
+  assert.equal(h.writes.length,0);
+  assert.equal(h.timers.size,0);
+  h.disconnect();
+ });
+}
+
+test("unmount with a pending replacement aborts it and leaves no active refresh or timer",async()=>{
+ const h=harness();h.connect();await tick();
+ const first=h.controller.refresh(h.state().scope);
+ h.connect();await tick();
+ const replacement=h.reads[1];
+ h.disconnect();
+ assert.equal(h.reads[0].signal.aborted,true);
+ assert.equal(replacement.signal.aborted,true);
+ assert.equal(h.timers.size,0);
+ assert.equal(h.state().resource.status,"ready");
+ h.now(10000);
+ replacement.resolve({...retail,status:"delivered"});
+ h.reads[0].reject(Error("obsolete failure"));await first;await tick();
+ assert.equal(h.state().resource.snapshot.order.status,"payment_pending");
+ assert.equal(h.reads.length,2);
+ assert.equal(h.timers.size,0);
+});
 
 test("setup and cleanup before dispatch start only the replacement initial read",async()=>{
  const h=harness();

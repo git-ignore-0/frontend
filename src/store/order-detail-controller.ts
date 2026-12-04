@@ -9,17 +9,17 @@ type Scope = Pick<OrderAccessAdapter,"identity"|"revision">;
 type Connection = Pick<OrderAccessAdapter,"identity"|"revision"|"verification"|"orderId"|"mode"|"read"|"mutate"|"capabilities">;
 type TimingAnchors = {deadline:OrderDeadline|null;reselection:OrderDeadline|null};
 type Snapshot = TimingAnchors & {order:StoreOrder;supplied:boolean};
+type ReadTrigger = "initial"|"manual"|"background"|"deadline"|"conflict";
 type Resource =
  | {status:"loading"|"upgrade"|"retired";snapshot:null}
- | {status:"ready";snapshot:Snapshot}
- | {status:"refreshing";snapshot:Snapshot;blocking:boolean}
- | {status:"error";snapshot:Snapshot|null};
+ | {status:"ready";snapshot:Snapshot;interruptedTrigger?:ReadTrigger}
+ | {status:"refreshing";snapshot:Snapshot;blocking:boolean;trigger:ReadTrigger}
+ | {status:"error";snapshot:Snapshot|null;interruptedTrigger?:ReadTrigger};
 type Intent = {action:OrderMutation;key:string};
 type Mutation =
  | {status:"idle";failed:boolean}
  | {status:"pending";intent:Intent;replaying:boolean}
  | {status:"uncertain";intent:Intent};
-type ReadTrigger = "initial"|"manual"|"background"|"deadline"|"conflict";
 type ReadOperation = {abort:AbortController};
 type Timing = {expired:boolean;canReselect:boolean};
 const idle:Mutation={status:"idle",failed:false};
@@ -95,18 +95,18 @@ export class OrderDetailController {
    this.nextAutomaticRead=0;
   }
   const reuse=sameScope(scope,connection)&&connection.verification==="ready";
-  const interrupted=reuse&&previous.status==="refreshing"?previous:null;
-  let resource:Resource=loading;
-  if(sameIdentity&&(previous.status==="retired"||previous.status==="upgrade"))resource=previous;
-  else if(reuse)resource=interrupted
-   ?{status:interrupted.blocking?"error":"ready",snapshot:interrupted.snapshot}:previous;
+  const terminal=previous.status==="retired"||previous.status==="upgrade";
+  const resource=reuse||sameIdentity&&terminal?previous:loading;
   this.update(resource,sameIdentity?mutation:idle,{identity:connection.identity,revision:connection.revision});
 
   // A Strict Mode setup that is cleaned up before dispatch does not start a GET.
   queueMicrotask(()=>{
    if(this.connection!==connection||connection.verification!=="ready")return;
-   if(this.state.resource.status==="loading")void this.load(connection,"initial");
-   else if(interrupted)void this.load(connection,interrupted.blocking?"manual":"background");
+   const resource=this.state.resource;
+   if(resource.status==="loading")void this.load(connection,"initial");
+   else if((resource.status==="ready"||resource.status==="error")&&resource.interruptedTrigger){
+    void this.load(connection,resource.interruptedTrigger);
+   }
    else this.checkDeadline();
   });
   return ()=>{
@@ -116,7 +116,13 @@ export class OrderDetailController {
    this.mutationOperation=null;
    this.clearBoundary();
    const {resource,mutation}=this.state;
-   if(mutation.status==="pending")this.update(resource,{status:"uncertain",intent:mutation.intent});
+   // A detached refresh keeps its trigger with the snapshot until a read or mutation replaces it.
+   const restored:Resource=resource.status==="refreshing"
+    ?{status:resource.blocking?"error":"ready",snapshot:resource.snapshot,interruptedTrigger:resource.trigger}
+    :resource;
+   if(restored!==resource||mutation.status==="pending"){
+    this.update(restored,mutation.status==="pending"?{status:"uncertain",intent:mutation.intent}:mutation);
+   }
   };
  }
 
@@ -233,7 +239,7 @@ export class OrderDetailController {
 
   if(snapshot){
    const blocking=trigger!=="background"||previous.status==="error";
-   this.update({status:"refreshing",snapshot,blocking});
+   this.update({status:"refreshing",snapshot,blocking,trigger});
   }else if(previous.status!=="loading"){
    this.update(loading);
   }

@@ -1,3 +1,4 @@
+import {loadStoreModule} from "./helpers/load-store-module.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -104,7 +105,7 @@ function tabHarness({getShippingAddress=async()=>null,saveShippingAddress=async 
   './auth-service':service,
   './session-equality':load('src/auth/session-equality.ts'),
   './public-session-context':sessionContext,
-  '@/store/buy-again-session':load('src/store/buy-again-session.ts'),
+  '@/store/buy-again-session':loadStoreModule(new URL('src/store/buy-again-session.ts',root)),
  })[name]);
  let auth;
  const initial=load('src/state/initial-state.ts');
@@ -420,8 +421,8 @@ test('PUT completion while session is checking waits for verified same-owner add
 });
 
 
-test('actual auth guest cleanup removes buy-again source and exact same-owner continuation reconstructs it without weakening different-owner cleanup',async()=>{
- const buyAgain=loadModule('src/store/buy-again-session.ts',()=>({}));
+test('actual guest verification keeps Buy Again review dormant for same-owner recovery and different-owner cleanup still isolates it',async()=>{
+ const buyAgain=loadStoreModule(new URL('src/store/buy-again-session.ts',root));
  const continuation=loadModule('src/account/checkout-continuation.ts',name=>{
   if(name==='../lib/csa-navigation.ts')return loadModule('src/lib/csa-navigation.ts',()=>({}));
   if(name==='../store/store-delivery.ts')return loadModule('src/store/store-delivery.ts',()=>({}));
@@ -429,7 +430,7 @@ test('actual auth guest cleanup removes buy-again source and exact same-owner co
   throw Error(`Unexpected continuation dependency: ${name}`);
  });
  const tab=tabHarness();
- const source={owner:userA.sub,orderId:'33333333-3333-4333-8333-333333333333',sessionId:'44444444-4444-4444-8444-444444444444'};
+ const source={owner:userA.sub,orderId:'33333333-3333-4333-8333-333333333333',sessionId:'44444444-4444-4444-8444-444444444444',products:{p:{saleMode:'unit',quantity:2,saleConfigurationFingerprint:'a'.repeat(64),saleConfigurationReview:{kind:'sale_mode_changed'}}}};
  const nonce='55555555-5555-4555-8555-555555555555';
  buyAgain.saveBuyAgain(tab.storage,source);
  const saved=continuation.saveCheckoutContinuation(tab.storage,{
@@ -444,8 +445,9 @@ test('actual auth guest cleanup removes buy-again source and exact same-owner co
  // The actual AuthProvider effect invokes the actual retainBuyAgainOwner helper.
  await tick();await tab.respond(sessionResponse(null));
  assert.equal(tab.render().auth.status,'guest');tab.commit();
- assert.equal(tab.storage.getItem('nfv_store_buy_again_v1'),null,'guest cleanup must delete the prepared private source');
- assert.equal(buyAgain.readBuyAgain(tab.storage,userA.sub),null);
+ assert.equal(JSON.parse(tab.storage.getItem('nfv_store_buy_again_v1')).products.p.saleConfigurationReview.kind,'sale_mode_changed','guest verification must preserve authoritative evidence for reauthentication');
+ assert.equal(buyAgain.readBuyAgain(tab.storage,'guest'),null,'an anonymous viewer cannot read another owner’s prepared source');
+ assert.equal(buyAgain.readBuyAgain(tab.storage,userB.sub),null);
  assert.equal(tab.render().auth.session,null,'guest has no verified owner for private recovery');
  assert.equal(tab.storage.getItem(continuation.CHECKOUT_CONTINUATION_KEY),rawContinuation);
 
@@ -458,9 +460,9 @@ test('actual auth guest cleanup removes buy-again source and exact same-owner co
  assert.ok(verified);assert.equal(verified.id,nonce);
  assert.equal(continuation.continuationBuyAgain(verified,{...source,owner:userB.sub}),null,'an existing source owned by another account cannot be adopted');
  const restored=continuation.continuationBuyAgain(verified,buyAgain.readBuyAgain(tab.storage,sameOwner.session.subject));
- assert.deepEqual({...restored},source);
+ assert.deepEqual(JSON.parse(JSON.stringify(restored)),source);
  buyAgain.saveBuyAgain(tab.storage,restored);
- assert.deepEqual({...buyAgain.readBuyAgain(tab.storage,sameOwner.session.subject)},source);
+ assert.deepEqual(JSON.parse(JSON.stringify(buyAgain.readBuyAgain(tab.storage,sameOwner.session.subject))),source);
 
  tab.restore();tab.render();tab.commit();await tab.respond(sessionResponse(userB));
  const otherOwner=tab.render().auth;tab.commit();

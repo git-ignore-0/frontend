@@ -15,7 +15,7 @@ function isRecord(value:unknown):value is Record<string,unknown>{
  return !!value&&typeof value==="object"&&!Array.isArray(value);
 }
 
-function validCart(value:unknown,legacy=false):StoreCart{
+export function parseStoredCart(value:unknown,legacy=false):StoreCart{
  if(!isRecord(value))return {};
  const entries=Object.entries(value).flatMap(([id,row])=>{
   if(!CART_PRODUCT_ID.test(id))return [];
@@ -27,8 +27,8 @@ function validCart(value:unknown,legacy=false):StoreCart{
      !Number.isSafeInteger(row.quantity)||row.quantity<=0||row.quantity>storeQuantityCap(row.saleMode))return [];
   const review=row.saleConfigurationReview;
   const saleConfigurationReview=isRecord(review)&&review.kind==="sale_mode_changed"?{kind:"sale_mode_changed" as const}
-   :isRecord(review)&&review.kind==="sale_configuration_changed"&&isStoreSaleConfigurationFingerprint(review.fingerprint)
-    ?{kind:"sale_configuration_changed" as const,fingerprint:review.fingerprint}:undefined;
+   :isRecord(review)&&review.kind==="sale_configuration_changed"
+    ?{kind:"sale_configuration_changed" as const,...(isStoreSaleConfigurationFingerprint(review.fingerprint)?{fingerprint:review.fingerprint}:{})}:undefined;
   return [[id,{
    saleMode:row.saleMode,quantity:row.quantity,
    ...(isStoreSaleConfigurationFingerprint(row.saleConfigurationFingerprint)?{saleConfigurationFingerprint:row.saleConfigurationFingerprint}:{}),
@@ -48,7 +48,7 @@ export function loadCart(storage:CartStorage):StoredCartState{
  try{
   const current=storage.getItem(CART_STORAGE_KEY);
   if(current!==null){
-   const raw:unknown=JSON.parse(current),cart=validCart(raw),cartWeightDrafts:StoreCartWeightDrafts={};
+   const raw:unknown=JSON.parse(current),cart=parseStoredCart(raw),cartWeightDrafts:StoreCartWeightDrafts={};
    if(isRecord(raw))for(const [id,line] of Object.entries(cart)){
     const row=raw[id];
     if(line.saleMode!=="weight"||!isRecord(row))continue;
@@ -58,14 +58,14 @@ export function loadCart(storage:CartStorage):StoredCartState{
    return {cart,cartWeightDrafts};
   }
   const legacy=storage.getItem(LEGACY_CART_STORAGE_KEY);
-  return {cart:legacy===null?{}:validCart(JSON.parse(legacy),true),cartWeightDrafts:{}};
+  return {cart:legacy===null?{}:parseStoredCart(JSON.parse(legacy),true),cartWeightDrafts:{}};
  }catch{return {cart:{},cartWeightDrafts:{}};}
 }
 
 export function saveCart(storage:CartStorage,cart:StoreCart,cartWeightDrafts:StoreCartWeightDrafts):void{
  try{
   // Keep the committed quantity and its pending edit in the same write.
-  const rows=Object.entries(validCart(cart)).map(([id,line])=>{
+  const rows=Object.entries(parseStoredCart(cart)).map(([id,line])=>{
    const draft=line.saleMode==="weight"?pendingWeightDraft(cartWeightDrafts[id],line.quantity):null;
    return [id,draft?{...line,weightDraft:draft}:line] as const;
   });

@@ -281,13 +281,16 @@ test('continuation updates validate destination changes and never renew the orig
  c.clearCheckoutContinuation(storage,localized);assert.deepEqual(c.readCheckoutContinuation(storage,owner),newer);
 `));
 
-test('buy-again reconstructs only the exact verified source after the actual owner cleanup helper',()=>runContinuation(`
- const buyAgain=await import(${JSON.stringify(new URL("../src/store/buy-again-session.ts",import.meta.url).href)});
+test('buy-again recovery retains the exact verified source across anonymous verification and isolates another owner',()=>runContinuation(`
+ const {loadStoreModule}=await import(${JSON.stringify(new URL("./helpers/load-store-module.mjs",import.meta.url).href)});
+ const buyAgain=loadStoreModule(new URL(${JSON.stringify(new URL("../src/store/buy-again-session.ts",import.meta.url).href)}));
  const source={owner,orderId:other,sessionId:nextId},buyDraft={...draft,mode:'buy-again',buyAgainSessionId:nextId,buyAgainOrderId:other};
  const saved=c.saveCheckoutContinuation(storage,{owner,returnTo:'/store/checkout/vi?source=buy-again',draft:buyDraft},id);
  values.set('nfv-cart-v1','normal-cart');
  buyAgain.saveBuyAgain(storage,source);buyAgain.retainBuyAgainOwner(storage,null);
- assert.equal(buyAgain.readBuyAgain(storage,owner),null);
+ assert.deepEqual(JSON.parse(JSON.stringify(buyAgain.readBuyAgain(storage,owner))),source);
+ assert.equal(buyAgain.readBuyAgain(storage,"guest"),null);
+ assert.equal(buyAgain.readBuyAgain(storage,other),null);
  assert.equal(c.checkoutContinuationForRoute(storage,other,c.checkoutResumeHref(saved)),null);
  assert.equal(c.checkoutContinuationForRoute(storage,owner,'/store/checkout/vi?source=buy-again&resume='+nextId),null);
  const verified=c.checkoutContinuationForRoute(storage,owner,c.checkoutResumeHref(saved));
@@ -295,7 +298,7 @@ test('buy-again reconstructs only the exact verified source after the actual own
  assert.deepEqual(c.continuationBuyAgain(verified,source),source);
  for(const existing of [{...source,owner:other},{...source,sessionId:id},{...source,orderId:id}])assert.equal(c.continuationBuyAgain(verified,existing),null);
  buyAgain.saveBuyAgain(storage,c.continuationBuyAgain(verified,null));
- assert.deepEqual(buyAgain.readBuyAgain(storage,owner),source);
+ assert.deepEqual(JSON.parse(JSON.stringify(buyAgain.readBuyAgain(storage,owner))),source);
  buyAgain.retainBuyAgainOwner(storage,other);assert.equal(buyAgain.readBuyAgain(storage,owner),null);
  const legacy={...verified,draft:{...buyDraft}};delete legacy.draft.buyAgainOrderId;
  assert.equal(c.continuationBuyAgain(legacy,null),null);assert.deepEqual(c.continuationBuyAgain(legacy,source),source);

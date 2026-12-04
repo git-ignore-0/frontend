@@ -10,8 +10,11 @@ import {saveBuyAgain} from "./buy-again-session";
 import {storeQuantityCap,STORE_MAX_LINE_QUANTITY,STORE_MAX_ORDER_LINES} from "./store-limits";
 import {formatStorePurchaseWeight,formatStoreWeightKg} from "./store-format";
 import type {Locale} from "@/types";
+import type {StoreCart} from "./cart-checkout";
+import {STORE_COPY} from "@/data/store-copy";
 
-export function buyAgainMessage(lines:BuyAgainLine[],locale:Locale){
+export function buyAgainMessage(lines:BuyAgainLine[],locale:Locale,products?:StoreCart){
+ if(Object.values(products??{}).some(line=>line.saleConfigurationReview?.kind==="sale_mode_changed"))return STORE_COPY[locale].saleModeChanged;
  if(lines.length>STORE_MAX_ORDER_LINES)return locale==="vi"
   ?`Đơn cũ có hơn ${STORE_MAX_ORDER_LINES} sản phẩm khác nhau. Vui lòng chọn lại sản phẩm ở Cửa hàng.`
   :`The previous order has more than ${STORE_MAX_ORDER_LINES} different products. Choose products in the Store to continue.`;
@@ -56,7 +59,9 @@ export function useBuyAgain(locale:Locale,active=true){
    if(message){setChooseAgain(true);setError(message);return;}
    // Recheck after the network request; another checkout may have started meanwhile.
    if(pendingCheckoutOwner(window.sessionStorage,owner)!==null)throw Error("pending_checkout");
-   saveBuyAgain(window.sessionStorage,{owner,orderId,sessionId:crypto.randomUUID()});
+   saveBuyAgain(window.sessionStorage,{owner,orderId,sessionId:crypto.randomUUID(),products:Object.fromEntries(lines.map(line=>[line.productId,{
+    saleMode:line.saleMode,quantity:line.quantity,saleConfigurationFingerprint:line.product?.sale_configuration_fingerprint,
+   }]))});
    router.push(`/store/checkout/${locale}?source=buy-again`);
   }catch{if(current===generation.current)setError(locale==="vi"?"Chưa thể kiểm tra sản phẩm. Vui lòng thử lại.":"Products could not be checked. Please try again.")}
   finally{if(current===generation.current){locked.current=false;setBusy(null)}}

@@ -1,4 +1,4 @@
-import {loadStoreDependency,unitCartLine as legacyUnitCartLine,unitProductV2} from "./helpers/load-store-module.mjs";
+import {loadStoreModule,loadStoreDependency,unitCartLine as legacyUnitCartLine,unitProductV2} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -202,7 +202,8 @@ function checkout(options={}){
   const fee=serverFee;
   return {deliveryDate:input.delivery_date,shippingDiscountReason:null,subtotalVnd:subtotal,eligibleSubtotalVnd:subtotal,discountAmountVnd:0,shippingFeeVnd:fee,totalVnd:subtotal+fee,coupon:null,voucherQuote:null,shippingAddressUpdatedAt:input.guest?null:context.data.shippingAddress?.updatedAt,shippingAddressVersion:input.guest?undefined:context.data.shippingAddress?.shippingAddressVersion,lines};
  };
- const r=runtime("src/screens/Checkout.tsx",{...options,context,services:{getStoreDeliveryDates:async()=>({serverTime:"2026-11-01T00:00:00Z",dates:Array.from({length:8},(_,i)=>({date:`2026-11-0${i+1}`,freeShipping:false}))}),getStoreQuote:defaultQuote,getShippingQuote:async()=>({supported:true,shippingFeeVnd:30000}),getStoreQuota:async()=>({active:false,products:[]}),...options.services,getStoreQuote:async(input,version,saleConfigurationVersion)=>{
+ const storage=options.storage??new Map();
+ const r=runtime("src/screens/Checkout.tsx",{...options,storage,context,services:{getStoreDeliveryDates:async()=>({serverTime:"2026-11-01T00:00:00Z",dates:Array.from({length:8},(_,i)=>({date:`2026-11-0${i+1}`,freeShipping:false}))}),getStoreQuote:defaultQuote,getShippingQuote:async()=>({supported:true,shippingFeeVnd:30000}),getStoreQuota:async()=>({active:false,products:[]}),...options.services,getStoreQuote:async(input,version,saleConfigurationVersion)=>{
   const quote=await (options.services?.getStoreQuote??defaultQuote)(input,version,saleConfigurationVersion);
   return {...quote,lines:quote.lines.map(line=>({
    sale_mode:"unit",price_basis_quantity:1,
@@ -211,6 +212,18 @@ function checkout(options={}){
   }))};
  },getShippingQuote:async(...args)=>{const result=await (options.services?.getShippingQuote??(async()=>({supported:true,shippingFeeVnd:30000})))(...args);serverFee=result.shippingFeeVnd;return result},...(options.services?.prepareBuyAgain?{prepareBuyAgain:async(...args)=>{const rows=await options.services.prepareBuyAgain(...args);buyAgainProducts=rows.map(row=>row.product);return rows}}:{})}});
  const {verifyCartProduct}=r.productVerification;
+ const cartReview=loadStoreDependency("@/store/cart-checkout"),persistence=loadStoreModule(new URL("../src/state/cart-persistence.ts",import.meta.url));
+ const persist=()=>persistence.saveCart({setItem:(k,v)=>storage.set(k,v)},context.ui.cart,context.ui.cartWeightDrafts??{});
+ context.recordCartSaleConflict=(conflict,snapshot)=>{
+  context.ui.cart=cartReview.recordCartSaleConflict(context.ui.cart,conflict,snapshot);
+  for(const [id,line] of Object.entries(context.ui.cart))if(line.saleConfigurationReview){context.ui.cartProductNotice[id]=line.saleConfigurationReview.kind;if(line.saleConfigurationReview.kind==="sale_mode_changed")context.ui.cartProductState[id]="sale_mode_changed";}
+  persist();
+ };
+ context.acknowledgeCartProduct=id=>{
+  const entry=context.ui.cart[id],accepted=cartReview.acknowledgeCartSaleConfiguration(entry,context.data.storeProducts[id]?.sale_configuration_fingerprint);
+  if(accepted===entry)return;
+  context.ui.cart[id]=accepted;delete context.ui.cartProductNotice[id];persist();
+ };
  context.refreshCheckoutProducts=async(ids,isCurrent)=>{
   await Promise.all(ids.map(async id=>{
    const cached=context.data.storeProducts[id];
@@ -223,9 +236,10 @@ function checkout(options={}){
    context.storeAvailability[id]=result.available_quantity;
    if(context.ui.cart[id]){
     context.ui.cartProductState[id]="ready";
-    if(context.ui.cart[id].saleConfigurationFingerprint!==result.sale_configuration_fingerprint){
-     context.ui.cartProductNotice[id]="sale_configuration_changed";
-    }
+    const reviewed=cartReview.reviewCartSaleConfiguration(context.ui.cart[id],result.sale_mode??"unit",result.sale_configuration_fingerprint);
+    context.ui.cart[id]=reviewed;
+    if(reviewed.saleConfigurationReview){context.ui.cartProductNotice[id]=reviewed.saleConfigurationReview.kind;if(reviewed.saleConfigurationReview.kind==="sale_mode_changed")context.ui.cartProductState[id]="sale_mode_changed";}
+    persist();
    }
   }));
  };
@@ -244,10 +258,6 @@ test("sale configuration requote requires acknowledgement and preserves exact gu
    throw Error("offline");
   },
  }});
- r.context.acknowledgeCartProduct=id=>{
-  r.context.ui.cart[id].saleConfigurationFingerprint=r.context.data.storeProducts[id].sale_configuration_fingerprint;
-  delete r.context.ui.cartProductNotice[id];
- };
  r.render("Checkout");await r.settle();
  await confirm(r).props.onClick();await r.settle();
  assert.equal(sent.length,1);
@@ -1241,12 +1251,12 @@ test("legacy unresolved member attempt is discovered after reload under another 
 
 const SOURCE_ORDER="22222222-2222-4222-8222-222222222222",SOURCE_SESSION="33333333-3333-4333-8333-333333333333";
 function buyAgainCheckout(options={}){
- const storage=options.storage??new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION})]]);
+ const storage=options.storage??new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}})]]);
  return checkout({...options,storage,search:options.search??"?source=buy-again",auth:options.auth??{status:"authenticated",session:{subject:"A"}},context:{accountSessionKey:"A",data:{shippingAddress:{...guest,detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION},storeProducts:{[PRODUCT_ID]:product}},ui:{locale:"vi",cart:{[PRODUCT_ID]:unitCartLine(7)},applyCSA:{[PRODUCT_ID]:true},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}},...options.context},services:{prepareBuyAgain:async()=>[{productId:PRODUCT_ID,quantity:2,name:"Old name",reason:null,product:{...product,name:"Fresh name",retail_price_vnd:50000}}],...options.services}});
 }
 
 test("buy again reload prepares current data; completion leaves cart and CSA choices untouched",async()=>{
- let sent;const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION})]]);
+ let sent;const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}})]]);
  const r=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{sent=payload;return order("new")},storeOrderHref:()=>"/new"}});
  r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,false);
  assert.ok(nodes(r.tree).some(n=>n.type==="StoreProductRow"&&n.props.name==="Fresh name"));
@@ -1257,7 +1267,7 @@ test("buy again reload prepares current data; completion leaves cart and CSA cho
 });
 
 test("buy again unknown result survives reload and replays same key without clearing cart",async()=>{
- const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION})]]),payloads=[];
+ const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}})]]),payloads=[];
  const first=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{payloads.push(payload);throw Error("offline")}}});
  first.render("Checkout");await first.settle();await confirm(first).props.onClick();first.dispose();
  const next=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{payloads.push(payload);return order("new")},storeOrderHref:()=>"/new"}});
@@ -1286,7 +1296,7 @@ test("buy again owner switch hides the previous source immediately and ignores l
 
 test("shared buy again prepare keeps a valid source on all-line failures and distinguishes network errors",async()=>{
  for(const technical of [false,true]){
-  const raw=JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION}),storage=new Map([["nfv_store_buy_again_v1",raw]]),nav=[];
+  const raw=JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}}),storage=new Map([["nfv_store_buy_again_v1",raw]]),nav=[];
   const r=runtime("src/store/use-buy-again.ts",{storage,auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi",page:"account"}},onNavigate:href=>nav.push(href),services:{prepareBuyAgain:async()=>{if(technical)throw Error("offline");return [{productId:PRODUCT_ID,quantity:10,name:"Rau",reason:"insufficient_stock",product:{...product,available_quantity:6}},{productId:"other",quantity:1,name:"Chuối",reason:"unavailable",product:null}]}}});
   r.render("useBuyAgain","vi");r.flush();await r.tree.start(SOURCE_ORDER);r.render();
   assert.match(r.tree.error,technical?/Chưa thể kiểm tra/:/chỉ còn 6, đơn cũ cần 10.*Chuối không còn được bán/);
@@ -1398,7 +1408,7 @@ test("returning to an already completed buy again URL shows an ended session wit
 });
 
 test("buy again unknown intent still recovers when its prepared session was removed",async()=>{
- const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION})]]),payloads=[];
+ const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}})]]),payloads=[];
  const first=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{payloads.push(payload);throw Error("offline")}}});
  first.render("Checkout");await first.settle();await confirm(first).props.onClick();first.dispose();storage.delete("nfv_store_buy_again_v1");
  const next=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{payloads.push(payload);return order("new")},storeOrderHref:()=>"/new"}});
@@ -1418,7 +1428,7 @@ test("same-owner profile refresh does not strand buy again preparation",async()=
 });
 
 test("buy again sign-in preserves checkout source before any order was submitted",async()=>{
- const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION})]]);
+ const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}})]]);
  const expired=buyAgainCheckout({storage,auth:{status:"expired",session:null},context:{accountSessionKey:"guest"}});
  expired.render("Checkout");await expired.settle();
  const login=nodes(expired.tree).find(n=>n.type==="a"&&n.props.href?.startsWith("/api/auth/login"));
@@ -1449,7 +1459,7 @@ test("successful buy again stays locked while order navigation is pending",async
 });
 
 test("successful buy again recovery cannot submit a new order before navigation",async()=>{
- const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION})]]),payloads=[];
+ const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}})]]),payloads=[];
  const first=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{payloads.push(payload);throw Error("offline")}}});
  first.render("Checkout");await first.settle();await confirm(first).props.onClick();first.dispose();
  const next=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{payloads.push(payload);return order("new")},storeOrderHref:()=>"/new"}});
@@ -1898,7 +1908,7 @@ test('address action stores choices and a safe return URL while storage failure 
 
 test('buy-again continuation restores its date without changing the normal cart',async()=>{
  const storage=continuationStorage({mode:'buy-again',buyAgainSessionId:SOURCE_SESSION},'/store/checkout/vi?source=buy-again');
- storage.set('nfv_store_buy_again_v1',JSON.stringify({owner:CONTINUATION_OWNER,orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION}));
+ storage.set('nfv_store_buy_again_v1',JSON.stringify({owner:CONTINUATION_OWNER,orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}}));
  const r=buyAgainCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?source=buy-again&resume='+CONTINUATION_ID,context:{accountSessionKey:CONTINUATION_OWNER}});
  try{
   r.render('Checkout');await r.settle();
@@ -2784,7 +2794,7 @@ test('C01 unresolved submitted order keeps priority over explicit address correc
 });
 
 test('Store retires an address prompt and its captured edit when address readiness changes',async()=>{
- const storage=new Map(),navigations=[],quotes=[],orders=[],r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href),services:{getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input)},createStoreCheckout:async input=>{orders.push(input);return order()}}});
+ const storage=new Map(),navigations=[],quotes=[],orders=[],r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href),services:{getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input,{fee:30000})},createStoreCheckout:async input=>{orders.push(input);return order()}}});
  const dialog=()=>storeAddressPrompt(r);
  const address=r.context.data.shippingAddress;
  r.context.data.shippingAddress=null;
@@ -2881,7 +2891,7 @@ for(const event of ['same-owner refresh','binding change','retired cookie','page
 });
 
 test('Store prompt gives newly saved order evidence priority before writing an address continuation',async()=>{
- const storage=new Map(),navigations=[],quotes=[],orders=[],r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href),services:{getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input)},createStoreCheckout:async input=>{orders.push(input);return order()}}});
+ const storage=new Map(),navigations=[],quotes=[],orders=[],r=voucherCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href),services:{getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input,{fee:30000})},createStoreCheckout:async input=>{orders.push(input);return order()}}});
  r.context.data.shippingAddress=null;
  const pendingKey='nfv_store_checkout_intent_v1:'+CONTINUATION_OWNER;
  const pending=JSON.stringify({owner:CONTINUATION_OWNER,payload:{delivery_date:DELIVERY_DATE,locale:'vi',idempotency_key:CONTINUATION_ID,lines:[{product_id:PRODUCT_ID,quantity:1,use_quota:false,expected_unit_price_vnd:40000,expected_available_quantity:10,expected_quota_quantity:0}],expected_shipping_fee_vnd:30000,expected_total_vnd:70000,shipping_address_updated_at:'2026-11-01T00:00:00Z',shipping_address_version:ADDRESS_VERSION}});
@@ -3217,4 +3227,61 @@ test("verifying the same binding preserves the displayed voucher",async()=>{
   assert.equal(confirm(r).props.disabled,false);
   assert.equal(reads,1);
  }finally{r.dispose()}
+});
+
+function configuredBuyAgainStorage(){return new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}})]]);}
+for(const kind of ["sale_mode_changed","sale_configuration_changed"])test(`Buy Again retains BE ${kind} across failed refresh, reload, locale and BFCache`,async()=>{
+ const storage=configuredBuyAgainStorage();let prepares=0,orders=0;
+ const first=buyAgainCheckout({storage,services:{prepareBuyAgain:async()=>{if(++prepares>1)throw Error("offline");return [{productId:PRODUCT_ID,quantity:2,saleMode:"unit",name:"Rau",reason:null,product}]},createStoreCheckout:async()=>{orders++;throw new ApiError(409,{reason:kind,product_id:PRODUCT_ID})}}});
+ first.render("Checkout");await first.settle();await confirm(first).props.onClick();await first.settle();
+ assert.equal(JSON.parse(storage.get("nfv_store_buy_again_v1")).products[PRODUCT_ID].saleConfigurationReview.kind,kind);
+ assert.equal(confirm(first).props.disabled,true);first.dispose();
+ const restored=buyAgainCheckout({storage});restored.render("Checkout");await restored.settle();
+ assert.equal(confirm(restored).props.disabled,true);
+ restored.context.ui.locale="en";restored.render();await restored.settle();restored.pageShow();await restored.settle();
+ const pending=JSON.parse(storage.get("nfv_store_buy_again_v1")).products[PRODUCT_ID];
+ assert.equal(pending.saleConfigurationReview.kind,kind);
+ assert.equal(restored.context.ui.cart[PRODUCT_ID].quantity,7);
+ assert.equal(restored.context.ui.cart[PRODUCT_ID].saleConfigurationReview,undefined);
+ assert.equal(orders,1);restored.dispose();
+});
+
+test("Buy Again requires the latest fingerprint after consecutive configuration changes and same-owner reauthentication",async()=>{
+ const storage=configuredBuyAgainStorage();let live={...product,sale_configuration_fingerprint:NEXT_SALE_FINGERPRINT};
+ const auth={status:"authenticated",session:{subject:"A",binding:"one"}};
+ const r=buyAgainCheckout({storage,auth,services:{prepareBuyAgain:async()=>[{productId:PRODUCT_ID,quantity:2,saleMode:"unit",name:"Rau",reason:null,product:live}]}});
+ r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);
+ const oldAck=nodes(r.tree).find(n=>n.type==="Button"&&text(n).trim()==="Dùng thông tin mới");assert.ok(oldAck);
+ live={...product,sale_configuration_fingerprint:"c".repeat(64)};
+ auth.status="error";auth.lastConfirmedSubject="A";r.render();await r.settle();
+ auth.status="authenticated";auth.session={subject:"A",binding:"two"};r.render();await r.settle();
+ oldAck.props.onClick();r.render();await r.settle();assert.equal(confirm(r).props.disabled,true);
+ nodes(r.tree).find(n=>n.type==="Button"&&text(n).trim()==="Dùng thông tin mới").props.onClick();r.render();await r.settle();
+ assert.equal(JSON.parse(storage.get("nfv_store_buy_again_v1")).products[PRODUCT_ID].saleConfigurationFingerprint,"c".repeat(64));
+ assert.equal(confirm(r).props.disabled,false);r.dispose();
+});
+
+for(const origin of ["quote","voucher","checkout"])for(const kind of ["sale_mode_changed","sale_configuration_changed"])test(`${origin} persists ${kind} before failed Product refresh`,async()=>{
+ const storage=new Map();let fetches=0,orders=0;
+ const auth=origin==="voucher"?{status:"authenticated",session:{subject:"A"}}:undefined;
+ const context=auth?{accountSessionKey:"A",data:{storeProducts:{[PRODUCT_ID]:product},shippingAddress:{...guest,detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION}},ui:{locale:"vi",cart:{[PRODUCT_ID]:unitCartLine(1)},applyCSA:{},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{address:"ready"}}}:undefined;
+ const r=checkout({storage,auth,context,fetcher:async()=>{fetches++;throw Error("offline")},services:{
+  getStoreQuote:async input=>{if(origin!=="checkout")throw new ApiError(409,{reason:kind,product_id:PRODUCT_ID});return authoritativeQuote(input,{fee:30000})},
+  createStoreCheckout:async()=>{orders++;throw new ApiError(409,{reason:kind,product_id:PRODUCT_ID})},
+ }});
+ r.render("Checkout");await r.settle();
+ if(origin==="voucher"){
+  await applyCode(r);
+ }else{await confirm(r).props.onClick();await r.settle();}
+ const line=JSON.parse(storage.get("nfv-cart-v2"))[PRODUCT_ID];
+ assert.equal(line.saleConfigurationReview.kind,kind);assert.equal(line.saleConfigurationReview.fingerprint,undefined);
+ assert.equal(confirm(r).props.disabled,true);assert.ok(fetches>0);assert.equal(orders,origin==="checkout"?1:0);
+ assert.equal(nodes(r.tree).find(n=>n.type==="Button"&&text(n).trim()==="Áp dụng").props.disabled,true);
+ r.dispose();
+});
+
+test("Buy Again without an accepted baseline asks for acknowledgement instead of accepting fresh configuration",async()=>{
+ const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION})]]);
+ const r=buyAgainCheckout({storage});r.render("Checkout");await r.settle();
+ assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/Cấu hình bán đã thay đổi/);r.dispose();
 });

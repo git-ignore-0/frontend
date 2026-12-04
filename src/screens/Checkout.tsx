@@ -14,7 +14,7 @@ import {isUnauthorized} from "@/auth/auth-service";
 import {siteAccountHref,siteAuthHref,siteLogoutHref} from "@/auth/site-auth";
 import {copyText} from "@/data/account-copy";
 import {STORE_COPY} from "@/data/store-copy";
-import {readBuyAgain,saveBuyAgain,clearBuyAgain,type BuyAgainSession} from "@/store/buy-again-session";
+import {readBuyAgain,saveBuyAgain,clearBuyAgain,updateBuyAgain,reviewBuyAgainProducts,type BuyAgainSession} from "@/store/buy-again-session";
 import {capturePageSession,GUEST_SESSION_BINDING,isPageSessionCurrent} from "@/auth/public-session-context";
 import {buyAgainMessage} from "@/store/use-buy-again";
 import {prepareBuyAgain,type BuyAgainLine,type StoreCheckoutQuote} from "@/store/store-order-service";
@@ -38,7 +38,7 @@ import {isStorePurchaseQuantity,storePurchaseBounds,STORE_MAX_ORDER_LINES} from 
 import {STORE_COMMERCE_VERSION,STORE_SALE_CONFIGURATION_VERSION} from "@/store/store-contract";
 import type {StoreProductCard} from "@/store/store-model";
 import {parseStoreWeightKg,storeLineSubtotalExactVnd,storeWeightSeparator} from "@/store/store-quantity";
-import {cartAfterCheckout,hasPendingCartWeightEdit,isPendingCartWeightDraft} from "@/store/cart-checkout";
+import {acknowledgeCartSaleConfiguration,cartAfterCheckout,hasPendingCartWeightEdit,isPendingCartWeightDraft,recordCartSaleConflict as recordSaleConflict,saleConfigurationConflict} from "@/store/cart-checkout";
 import {AccountApiError} from "@/account/account-api";
 import type {Address} from "@/types";
 import {checkoutAddressHref,checkoutContinuationForRoute,checkoutDestination,checkoutHasResume,checkoutRequiresMember,checkoutRestartHref,checkoutResumeHref,clearCheckoutResume,clearCheckoutContinuation,continuationBuyAgain,saveCheckoutContinuation,updateCheckoutContinuation,type CheckoutContinuation,type StoreContinuationDraft} from "@/account/checkout-continuation";
@@ -162,7 +162,7 @@ type AddressPrompt={scope:string};
 
 export function Checkout(){
  const storeRequest=useStoreSession(),searchParams=useSearchParams(),buyAgainRequested=searchParams.get("source")==="buy-again";
- const {data,ui,storeAvailability,patch,setUI,refreshCheckoutProducts,refreshResource,cartHydrated,accountSessionKey,retryCartProduct,acknowledgeCartProduct,updateCart}=useNFV(),router=useRouter(),copy=COPY[ui.locale],auth=useAuth();
+ const {data,ui,storeAvailability,patch,setUI,refreshCheckoutProducts,recordCartSaleConflict,refreshResource,cartHydrated,accountSessionKey,retryCartProduct,acknowledgeCartProduct,updateCart}=useNFV(),router=useRouter(),copy=COPY[ui.locale],auth=useAuth();
  const authenticated=auth.status==="authenticated",authReady=auth.status==="guest"||authenticated;
  const currentHref=typeof window!=="undefined"?window.location.pathname+window.location.search:`/store/checkout/${ui.locale}?${searchParams}`;
  const pageSession=auth.status==="guest"?capturePageSession():null;
@@ -200,6 +200,7 @@ export function Checkout(){
  const [sourceMissing,setSourceMissing]=useState(false);
  const [buyAgainCSA,setBuyAgainCSA]=useState<Record<string,boolean>>({});
  const buyAgainScope=useRef("");
+ const sourceRequest=useRef(0);
  const sourceCurrent=buyAgainSession?.owner===owner&&sourceKey===`${owner}:${ui.locale}:${sourceVersion}`;
  const sourceRows=sourceCurrent?buyAgainRows:[];
  const quantities=buyAgainMode?Object.fromEntries(sourceRows.map(line=>[line.productId,line.quantity])):
@@ -260,7 +261,9 @@ export function Checkout(){
     const mode=saved?!!saved.buyAgain:buyAgainRequested;
     if(!live)return;
     setBuyAgainMode(mode);setSourceMissing(false);setSourceError("");
-    let session=mode?(saved?.buyAgain?{owner,...saved.buyAgain}:readBuyAgain(window.sessionStorage,owner)):null;
+    const stored=mode?readBuyAgain(window.sessionStorage,owner):null;
+    let session=mode?(saved?.buyAgain?(stored?.orderId===saved.buyAgain.orderId&&stored.sessionId===saved.buyAgain.sessionId?stored:{owner,...saved.buyAgain}):stored):null;
+    if(session&&!stored)saveBuyAgain(window.sessionStorage,session);
     if(mode&&authenticated&&!saved){
      const href=window.location.pathname+window.location.search;
      const resumed=checkoutContinuationForRoute(window.sessionStorage,owner,href);
@@ -277,19 +280,23 @@ export function Checkout(){
     if(!mode)return;
     setBuyAgainSession(session);setBuyAgainRows([]);setSourceKey("");
     if(!authenticated||!session){setSourceMissing(true);return;}
+    const sequence=++sourceRequest.current;
     const rows=await storeRequest(()=>prepareBuyAgain(session.orderId,ui.locale));
-    if(!live)return;
-    setBuyAgainRows(rows);setSourceError(buyAgainMessage(rows,ui.locale));setSourceKey(`${owner}:${ui.locale}:${sourceVersion}`);
+    if(!live||sequence!==sourceRequest.current)return;
+    const reviewed=updateBuyAgain(window.sessionStorage,session,current=>reviewBuyAgainProducts(current,rows));
+    if(!reviewed){setSourceMissing(true);return;}
+    setBuyAgainSession(reviewed);
+    setBuyAgainRows(rows);setSourceError(buyAgainMessage(rows,ui.locale,reviewed.products));setSourceKey(`${owner}:${ui.locale}:${sourceVersion}`);
    }catch{if(live)setSourceError(ui.locale==="vi"?"Chưa thể kiểm tra sản phẩm. Vui lòng thử lại.":"Products could not be checked. Please try again.")}
   };
   void load();return()=>{live=false};
- },[authPending,owner,authenticated,ui.locale,sourceVersion,storeRequest,buyAgainRequested,intentVersion,resumeVersion]);
+ },[authPending,auth.session,owner,authenticated,ui.locale,sourceVersion,storeRequest,buyAgainRequested,intentVersion,resumeVersion]);
  const quote=useMemo(()=>buildStoreQuote({products,quantities,useQuota,quota:quota.products,hasActiveCsa:authenticated&&quota.active&&!quotePending}),[products,quota,useQuota,quantities,authenticated,quotePending]);
  const guestReview=reviewGuestBuyer(guest,areas),guestValid=guestReview.complete;
  const tooManyProducts=Object.keys(quantities).length>STORE_MAX_ORDER_LINES;
  const pendingWeightEdit=!buyAgainMode&&hasPendingCartWeightEdit(ui.cart,ui.cartWeightDrafts??{});
  const cartReady=!pendingWeightEdit&&!tooManyProducts&&(buyAgainMode
-  ?sourceInitialized&&sourceCurrent&&!sourceError&&buyAgainRows.length>0&&buyAgainRows.every(line=>line.reason===null&&line.product?.sale_configuration_fingerprint&&isStorePurchaseQuantity(line.quantity,storePurchaseBounds(line.product)))
+  ?sourceInitialized&&sourceCurrent&&!sourceError&&buyAgainRows.length>0&&buyAgainRows.every(line=>line.reason===null&&line.product?.sale_configuration_fingerprint&&!buyAgainSession?.products?.[line.productId]?.saleConfigurationReview&&buyAgainSession?.products?.[line.productId]?.saleConfigurationFingerprint===line.product.sale_configuration_fingerprint&&isStorePurchaseQuantity(line.quantity,storePurchaseBounds(line.product)))
   :cartHydrated&&products.length===Object.keys(ui.cart).length&&products.every(product=>{
    const id=product.id,verified=storeAvailability[id];
    return ui.cartProductState[id]==="ready"&&!ui.cartProductNotice[id]&&!!product.sale_configuration_fingerprint&&
@@ -345,8 +352,27 @@ export function Checkout(){
  useLayoutEffect(()=>{if(authPending)applyingCoupon.current=null},[authPending]);
  const guestAddress=guestReview.value?{recipient_name:guestReview.value.name,phone_number:guestReview.value.phone,province_code:guestReview.value.provinceCode,ward_code:guestReview.value.wardCode,address:guestReview.value.address}:undefined;
  const saleReviewPending=isSaleConfigurationChange(requote);
+ const recordSaleConfigurationConflict=(failure:unknown,lines:ReadonlyArray<{product_id:string}>,snapshot=ui.cart,session=buyAgainSession)=>{
+  if(!(failure instanceof AccountApiError))return null;
+  const conflict=saleConfigurationConflict(failure,lines);
+  if(!conflict)return null;
+  if(buyAgainMode&&session){
+   try{
+    const next=updateBuyAgain(window.sessionStorage,session,current=>{
+     const products=current.products??{};
+     return {...current,products:recordSaleConflict(products,conflict,products)};
+    });
+    if(next)setBuyAgainSession(next);else setSourceMissing(true);
+   }catch{setIntentError(true);throw Error("buy_again_storage_failed");}
+  }else recordCartSaleConflict(conflict,snapshot);
+  return conflict;
+ };
  const delivery=useCheckoutDelivery({buyer:owner,session:auth.session,sessionScope:quoteSessionScope,locale:ui.locale,enabled:authReady&&(!memberRequired||pendingOwner==="guest")&&!resumeProblem&&intentOwner===owner&&accountSessionKey===owner&&!recovering&&!intentError&&(pendingOwner===null||pendingOwner===owner),ready:ready&&!saleReviewPending,locked:busy||recovering||pendingOwner!==null,request:{locale:ui.locale,lines:quote.lines.map(line=>({product_id:line.product.id,sale_mode:line.product.sale_mode??"unit",quantity:line.quantity,use_quota:line.useQuota,
-    expected_sale_configuration_fingerprint:buyAgainMode?line.product.sale_configuration_fingerprint:ui.cart[line.product.id]?.saleConfigurationFingerprint})),...(authenticated?{}:{guest:guestAddress}),...(authenticated&&appliedCoupon?{coupon_code:appliedCoupon}:{})},context:JSON.stringify({address,quota,products,source:buyAgainSession,sourceKey,voucherVersion}),run:storeRequest});
+    expected_sale_configuration_fingerprint:buyAgainMode?buyAgainSession?.products?.[line.product.id]?.saleConfigurationFingerprint:ui.cart[line.product.id]?.saleConfigurationFingerprint})),...(authenticated?{}:{guest:guestAddress}),...(authenticated&&appliedCoupon?{coupon_code:appliedCoupon}:{})},context:JSON.stringify({address,quota,products,source:buyAgainSession,sourceKey,voucherVersion}),onQuoteConflict:(failure,request)=>{
+     const conflict=recordSaleConfigurationConflict(failure,request.lines);
+     if(!conflict)return;
+     handledQuoteError.current=failure;setAppliedCoupon(null);setRequote(conflict.kind);setError(requoteMessage(conflict.kind));void refreshRequote(conflict.kind);
+    },run:storeRequest});
  const requestDeliveryQuote=delivery.requestQuote;
  const quoteErrorCode=delivery.error instanceof AccountApiError?delivery.error.code:null;
  const basketQuoteError=quoteErrorCode==="commerce_weight_disabled"?STORE_COPY[ui.locale].weightDisabled:
@@ -500,6 +526,7 @@ export function Checkout(){
  },[resumePreview,authenticated,ready,saleReviewPending,selectedDay,delivery.invalidDate,delivery.calendarError,busy,recovering,intentError,pendingOwner,voucherWanted,requestVerifiedQuote]);
  const refreshRequote=async(reason=requote)=>{
   const request=lifecycle.current,sequence=++requoteRequest.current;setRequoteState("loading");setShippingVersion(value=>value+1);
+  const sourceSequence=++sourceRequest.current;
   const current=()=>request===lifecycle.current&&sequence===requoteRequest.current;
   try{
    const refreshAreas=reason==="shipping_area_unsupported"||reason==="shipping_address_changed";
@@ -513,7 +540,12 @@ export function Checkout(){
    if(!current())return;
    setQuota(nextQuota);if(nextAreas)setAreas(nextAreas);
    if(refreshed){
-    setBuyAgainRows(refreshed);setSourceError(buyAgainMessage(refreshed,ui.locale));setSourceKey(`${owner}:${ui.locale}:${sourceVersion}`);
+    if(sourceSequence!==sourceRequest.current)return;
+    if(!buyAgainSession)throw Error("missing_buy_again");
+    const reviewed=updateBuyAgain(window.sessionStorage,buyAgainSession,session=>reviewBuyAgainProducts(session,refreshed));
+    if(!reviewed){setSourceMissing(true);return;}
+    setBuyAgainSession(reviewed);
+    setBuyAgainRows(refreshed);setSourceError(buyAgainMessage(refreshed,ui.locale,reviewed.products));setSourceKey(`${owner}:${ui.locale}:${sourceVersion}`);
    }
    if(refreshAreas&&!authenticated)setGuestSubmitted(true);
    setRequoteState("ready");
@@ -588,6 +620,8 @@ export function Checkout(){
    if(request!==lifecycle.current)return;
    if(isUnauthorized(reason)||!attempt)return;
    if(reason instanceof AccountApiError&&checkoutDefinitelyRejected(reason)){
+    const snapshot=Object.fromEntries(Object.entries(ui.cart).filter(([id,line])=>attempt!.payload.lines.some(sent=>sent.product_id===id&&(sent.sale_mode??"unit")===line.saleMode&&sent.expected_sale_configuration_fingerprint===line.saleConfigurationFingerprint)));
+    try{recordSaleConfigurationConflict(reason,attempt.payload.lines,snapshot,attempt.buyAgain?{owner:attempt.owner,...attempt.buyAgain}:null)}catch{return;}
     try{clearCheckoutIntent(window.sessionStorage,attempt.owner);clearCheckoutSignIn(window.sessionStorage,attempt.owner);setReauthOwner(null);setPendingOwner(null);intent.current=null;setRecovering(false)}catch{setIntentError(true);return;}
     const refreshReason=checkoutRequoteReason(reason);
     setVoucherVersion(value=>value+1);delivery.refresh();
@@ -658,6 +692,20 @@ export function Checkout(){
       {!buyAgainMode&&ui.cartProductState[line.product.id]==="error"&&<DataState kind="error" compact title={copy.refreshError} action={{label:copy.retry,onClick:()=>retryCartProduct(line.product.id)}}/>}
       {!buyAgainMode&&ui.cartProductState[line.product.id]==="unavailable"&&<DataState kind="error" compact title={copy.unavailable} action={{label:copy.remove,onClick:()=>updateCart(line.product.id,-ui.cart[line.product.id].quantity)}}/>}
       {!buyAgainMode&&ui.cartProductNotice[line.product.id]&&<div className="help-error" role="status">{ui.cartProductNotice[line.product.id]==="sale_configuration_changed"?saleConfigurationNotice(line.product,ui.locale):ui.cartProductNotice[line.product.id]==="price_changed"?copy.priceChanged:copy.stockChanged}<Button small variant="plain" onClick={()=>acknowledgeCartProduct(line.product.id)}>{copy.acknowledge}</Button></div>}
+      {buyAgainMode&&buyAgainSession?.products?.[line.product.id]?.saleConfigurationReview&&<div className="help-error" role="status">{buyAgainSession.products[line.product.id].saleConfigurationReview?.kind==="sale_mode_changed"?STORE_COPY[ui.locale].saleModeChanged:saleConfigurationNotice(line.product,ui.locale)}
+       {buyAgainSession.products[line.product.id].saleConfigurationReview?.kind==="sale_configuration_changed"&&<Button small variant="plain" disabled={requoteState==="loading"||requoteState==="error"} onClick={()=>{
+        if(busy||recovering)return;
+        try{
+         const next=updateBuyAgain(window.sessionStorage,buyAgainSession,current=>{
+          const entry=current.products?.[line.product.id];
+          if(!entry)return current;
+          const accepted=acknowledgeCartSaleConfiguration(entry,line.product.sale_configuration_fingerprint);
+          return accepted===entry?current:{...current,products:{...current.products,[line.product.id]:accepted}};
+         });
+         if(next)setBuyAgainSession(next);else setSourceMissing(true);
+        }catch{setIntentError(true);}
+       }}>{copy.acknowledge}</Button>}
+      </div>}
       {pendingEdit?<DataState kind="error" compact title={ui.locale==="vi"?"Cần chỉnh khối lượng trong giỏ hàng.":"Adjust the weight in your cart."}
        action={{label:copy.cart,onClick:()=>patch({cartOpen:true})}}/>:!isStorePurchaseQuantity(line.quantity,bounds)&&<DataState kind="error" compact
        title={line.product.sale_mode==="weight"?(bounds.max>0?storeWeightQuantityError(line.quantity,bounds,ui.locale):storeWeightAvailability(bounds,available===null?0:available??line.product.available_quantity,ui.locale)):line.product.available_quantity===0?copy.out:copy.stockChanged}

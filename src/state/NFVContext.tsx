@@ -99,12 +99,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     return change.cartOpen&&!s.cartOpen?openCartForValidation(next):next;
   }),[]);
   const toast=useCallback((message:string,tone:ToastTone="success")=>setUI(s=>({...s,toast:message,toastTone:tone,toastSequence:s.toastSequence+1})),[]);
-  const copyToClipboard=useCallback((value:string,isCurrent?:()=>boolean)=>{
-    if(ui.page!=="order-share")return copyWithFeedback(value,ui.locale,toast,isCurrent);
-    const url=window.location.href;
-    // The browser can change the fragment before React unmounts the payment panel.
-    return copyWithFeedback(value,ui.locale,toast,()=>window.location.href===url&&isCurrent?.()!==false);
-  },[ui.locale,ui.page,toast]);
+  const copyToClipboard=useCallback((value:string,isCurrent?:()=>boolean)=>copyWithFeedback(value,ui.locale,toast,isCurrent),[ui.locale,toast]);
   const cartRefresh=useMemo(()=>createCartProductRefreshCoordinator({
     version:STORE_COMMERCE_VERSION,
     onState:(id,state,confirmWithRequote)=>{

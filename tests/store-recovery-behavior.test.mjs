@@ -3747,3 +3747,68 @@ for(const [status,refundStatus,hasPolling] of [["delivered",null,false],["cancel
   }finally{r.dispose()}
  });
 }
+
+const sharePaymentFixture={bankBin:"970436",bankName:"Bank",accountNumber:"123",accountName:"NFV",transferContent:"A",qrPayload:{acqId:"970436",accountNo:"123",accountName:"NFV",amount:40000,addInfo:"A"}};
+
+test("Share keeps address and clipboard ownership across A → B → A while resolutions are pending",async()=>{
+ const a="a".repeat(64),b="b".repeat(64),reads=[],addresses=[],copies=[];
+ const pendingAddress=()=>{const request=deferred();addresses.push(request);return request.promise};
+ const snapshot=order("A",{status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,payment:sharePaymentFixture});
+ let current=1;
+ const r=runtime("src/screens/store/StoreOrderDetail.tsx",{context:{
+  copyToClipboard:async(value,isCurrent)=>{copies.push({value,isCurrent});return true},
+ },services:{
+  lookupSharedStoreOrder:async token=>{reads.push(token);return token===a?snapshot:order("B")},
+  resolveAdministrativeAddressNames:pendingAddress,
+ }});
+ const render=(token,entryId)=>r.render("StoreOrderDetail",{access:{mode:"share",token,entryId,isCurrent:()=>current===entryId},locale:"vi"});
+ const heading=()=>nodes(r.tree).find(node=>node.type==="StorePageHeading");
+ try{
+  render(a,1);await r.settle();
+  assert.equal(addresses.length,1);
+  current=2;render(b,2);await r.settle();
+  assert.equal(addresses.length,2);
+  current=3;render(a,3);await r.settle();
+  assert.equal(addresses.length,3);
+  addresses[1].resolve({provinceName:"OBSOLETE-B",wardName:"OBSOLETE-B"});
+  addresses[0].reject(Error("offline"));await r.settle();
+  assert.doesNotMatch(text(r.tree),/OBSOLETE|Đơn hàng B/);
+  assert.equal(heading().props.title,"Đơn hàng");
+  addresses[2].resolve({provinceName:"CURRENT-PROVINCE",wardName:"CURRENT-WARD"});await r.settle();
+  assert.match(text(r.tree),/CURRENT-WARD, CURRENT-PROVINCE/);
+  assert.equal(heading().props.title,"Đơn hàng A");
+  heading().props.titleAction.props.onClick();
+  assert.equal(copies[0].value,"A");
+  const bank=nodes(r.tree).find(node=>node.type==="BankTransferPanel");
+  assert.equal(bank.props.isViewCurrent(),true);
+  assert.equal(copies[0].isCurrent(),true);
+  current=4;
+  assert.equal(bank.props.isViewCurrent(),false);
+  assert.equal(copies[0].isCurrent(),false);
+  assert.deepEqual(reads,[a,b,a]);
+ }finally{r.dispose()}
+});
+
+test("Share polling reconciles an overdue deadline after a report cooldown",async()=>{
+ let now=0,reads=0,reports=0;
+ const after=deferred();
+ const snapshot=order("A",{workflowVersion:2,status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,payment:sharePaymentFixture,approvedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-11-01T00:00:30Z"});
+ const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>now},services:{
+  lookupSharedStoreOrder:async()=>++reads===1?snapshot:after.promise,
+  reportSharedStoreTransfer:async()=>{reports++;throw Object.assign(new ApiError("throttled",429),{retryAfterMs:20_000})},
+ }});
+ const report=()=>nodes(r.tree).find(node=>node.type==="Button"&&node.props.children==="Xác nhận đã chuyển khoản");
+ try{
+  r.render("StoreOrderDetail",{access:{mode:"share",token:"a".repeat(64),entryId:1,isCurrent:()=>true},locale:"vi"});await r.settle();
+  now=29_000;assert.ok(report());report().props.onClick();await r.settle();
+  assert.equal(reports,1);assert.equal(reads,1);
+  now=30_000;r.fireDueTimers();r.fireInterval(30_000);await r.settle();
+  assert.equal(reads,1);assert.equal(report(),undefined);
+  now=60_000;r.fireInterval(30_000);r.focus();await r.settle();
+  assert.equal(reads,2);
+  assert.ok(nodes(r.tree).some(node=>node.type==="DataState"&&node.props.kind==="loading"));
+  after.resolve({...snapshot,status:"cancelled"});await r.settle();
+  now=90_000;r.fireInterval(30_000);await r.settle();
+  assert.equal(reads,2);assert.equal(reports,1);
+ }finally{r.dispose()}
+});

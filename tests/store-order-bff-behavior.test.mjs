@@ -102,7 +102,7 @@ test("Share BFF accepts only the two exact Commerce v2 POST destinations",async(
 test("Share BFF rejects cross-origin requests and missing public markers without forwarding",async()=>{
  const h=routeHarness();
  for(const action of ["lookup","report-transfer"]){
-  for(const options of [{origin:false},{marker:false},{headers:{origin:"https://elsewhere.test"}}]){
+  for(const options of [{origin:false},{marker:false},{headers:{origin:"null"}},{headers:{origin:"https://elsewhere.test"}}]){
    const result=await h.call(["share",action],shareRequest(options));
    assert.equal(result.status,403);
    assert.deepEqual(await result.json(),{error:"invalid_origin"});

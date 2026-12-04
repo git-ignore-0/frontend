@@ -138,10 +138,10 @@ test("queued hash changes retire the departed entry even when the fragment alrea
   entry.setHash(hashB);
   entry.setHash(hashA);
   entry.dispatch(hashA, hashB);
+  assert.equal(first.props.access.isCurrent(), false, "the hash event retires old ownership before the next render");
   const current = entry.render();
   assert.equal(current.props.access.token, tokenA);
   assert.notEqual(current.key, first.key);
-  assert.equal(first.props.access.isCurrent(), false);
   entry.dispatch(hashB, hashA);
   assert.equal(entry.render().props.access, current.props.access);
   entry.dispose();

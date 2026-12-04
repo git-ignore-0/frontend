@@ -700,3 +700,141 @@ test("Share focus reconciles an overdue deadline once the server cooldown ends, 
  assert.equal(h.reads.length,2);
  h.disconnect();
 });
+
+for(const readType of ["initial","background"]){
+ for(const late of ["resolve","reject"]){
+  test(`Share ignores a late ${readType} ${late} across A → B → A`,async()=>{
+   let current=true;
+   const h=harness(undefined,{...shareAccess,isCurrent:()=>current});
+   const oldCleanup=h.connect();await tick();
+   if(readType==="background"){
+    h.reads[0].resolve(payableShare);await tick();h.now(30_000);
+    void h.controller.refresh(h.state().scope);
+   }
+   const old=h.reads.at(-1),oldScope=h.state().scope;
+   current=false;
+   assert.equal(h.controller.canView(oldScope),false);
+   const accessB={...h.access,identity:"share:2",isCurrent:()=>true};
+   h.connect(accessB);await tick();
+   h.connect({...h.access,identity:"share:3",isCurrent:()=>true});await tick();
+   assert.equal(h.reads.length,readType==="initial"?3:4);
+   const replacement=h.reads.at(-1);
+   assert.equal(old.signal.aborted,true);
+   oldCleanup();
+   assert.equal(replacement.signal.aborted,false);
+   if(late==="resolve")old.resolve({...payableShare,id:"OLD-ORDER"});
+   else old.reject(new AccountApiError("store_order_not_found",404));
+   await tick();
+   assert.equal(h.state().resource.status,"loading");
+   assert.equal(h.state().resource.snapshot,null);
+   assert.equal(h.state().mutation.status,"idle");
+   replacement.resolve(payableShare);await tick();
+   assert.equal(h.state().resource.snapshot.order.id,"A");
+   assert.equal(h.reads.length,readType==="initial"?3:4);
+   h.disconnect();
+  });
+ }
+}
+
+for(const status of [429,0,502]){
+ test(`Share deadline failure ${status} leaves a blocked snapshot and waits for normal recovery`,async()=>{
+  const h=harness(undefined,shareAccess);
+  h.connect();await tick();h.reads[0].resolve(retail);await tick();
+  h.now(5000);
+  assert.equal(h.reads.length,2);
+  assert.equal(h.state().resource.trigger,"deadline");
+  assert.equal(h.state().resource.blocking,true);
+  assert.equal(h.state().timing.expired,true);
+  h.reads[1].reject(new AccountApiError("read_failed",status,status===429?60_000:undefined));await tick();
+  assert.equal(h.state().resource.status,"error");
+  assert.equal(h.state().resource.snapshot.order.id,"A");
+  assert.equal(h.state().mutation.status,"idle");
+  assert.equal(await h.controller.submit(h.state().scope,"report"),false);
+  assert.equal(h.timers.size,0);
+  const nextAt=status===429?65_000:35_000;
+  h.now(nextAt-1);h.connect();await tick();
+  await h.controller.refresh(h.state().scope);
+  assert.equal(h.reads.length,2);
+  h.now(nextAt);
+  const recover=h.controller.refresh(h.state().scope);
+  assert.equal(h.reads.length,3);
+  assert.equal(h.state().resource.trigger,"background");
+  assert.equal(h.state().resource.blocking,true);
+  h.reads[2].resolve(retail);await recover;
+  assert.equal(h.state().resource.status,"ready");
+  assert.equal(h.state().timing.expired,true);
+  assert.equal(h.reads.length,3);
+  assert.equal(h.timers.size,0);
+  h.disconnect();
+ });
+}
+
+for(const busy of ["read","report"]){
+ test(`Share deadline waits for the current ${busy} and dispatches one reconciliation`,async()=>{
+  const h=harness(undefined,shareAccess);
+  h.connect();await tick();h.reads[0].resolve(retail);await tick();
+  h.now(4000);
+  const pending=busy==="read"?h.controller.retry(h.state().scope):h.controller.submit(h.state().scope,"report");
+  h.now(5000);
+  const priorCount=busy==="read"?2:1;
+  assert.equal(h.reads.length,priorCount);
+  assert.equal(h.state().timing.expired,true);
+  assert.equal(h.state().mutation.status,busy==="read"?"idle":"pending");
+  assert.equal(await h.controller.submit(h.state().scope,"report"),false);
+  if(busy==="read")h.reads[1].resolve(retail);
+  else h.writes[0].reject(new AccountApiError("upstream_unavailable",502));
+  await pending;
+  assert.equal(h.reads.length,priorCount+1);
+  assert.equal(h.state().resource.trigger,"deadline");
+  assert.equal(h.state().resource.blocking,true);
+  const intent=h.state().mutation.intent;
+  h.reads.at(-1).resolve(retail);await tick();
+  assert.equal(h.state().mutation.intent,intent);
+  assert.equal(h.state().mutation.status,busy==="read"?"idle":"uncertain");
+  assert.equal(h.reads.length,priorCount+1);
+  assert.equal(h.timers.size,0);
+  h.disconnect();
+ });
+}
+
+test("Share conflict inside Retry-After waits instead of dispatching an automatic read",async()=>{
+ const h=harness(undefined,shareAccess);
+ h.connect();await tick();h.reads[0].resolve(payableShare);await tick();
+ const report=h.controller.submit(h.state().scope,"report");
+ h.writes[0].reject(new AccountApiError("throttled",429,60_000));assert.equal(await report,false);
+ const second=h.controller.submit(h.state().scope,"report");
+ h.writes[1].reject(new AccountApiError("store_order_state_conflict",409));assert.equal(await second,false);
+ assert.equal(h.reads.length,1);
+ assert.equal(h.state().resource.status,"error");
+ assert.equal(h.state().mutation.status,"idle");
+ assert.equal(await h.controller.submit(h.state().scope,"report"),false);
+ h.now(59_999);await h.controller.refresh(h.state().scope);assert.equal(h.reads.length,1);
+ h.now(60_000);
+ const recovery=h.controller.refresh(h.state().scope);
+ assert.equal(h.reads.length,2);
+ assert.equal(h.state().resource.blocking,true);
+ h.reads[1].resolve(payableShare);await recovery;
+ assert.equal(h.state().resource.status,"ready");
+ assert.equal(h.writes.length,2);
+ h.disconnect();
+});
+
+test("Share reconnect carries an interrupted deadline read through consecutive cleanup cycles",async()=>{
+ const h=harness(undefined,shareAccess);
+ const oldest=h.connect();await tick();h.reads[0].resolve(retail);await tick();
+ h.now(5000);
+ const expired=h.reads[1];
+ assert.equal(h.state().resource.trigger,"deadline");
+ h.connect();h.disconnect();h.connect();await tick();
+ assert.equal(h.reads.length,3);
+ assert.equal(expired.signal.aborted,true);
+ assert.equal(h.state().resource.trigger,"deadline");
+ oldest();expired.reject(new AccountApiError("read_failed",502));await tick();
+ assert.equal(h.reads[2].signal.aborted,false);
+ assert.equal(h.state().resource.status,"refreshing");
+ h.reads[2].resolve(retail);await tick();
+ assert.equal(h.state().resource.status,"ready");
+ assert.equal(h.state().timing.expired,true);
+ assert.equal(h.reads.length,3);
+ h.disconnect();
+});

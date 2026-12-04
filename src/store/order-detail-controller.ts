@@ -1,18 +1,14 @@
 import {AccountApiError} from "@/account/account-api";
 import {isOrderAccessLost,type OrderAccessAdapter,type OrderMutation} from "./store-order-access";
 import {isStoreContractUpgrade} from "./store-contract";
-import {orderClock,orderDeadline,orderReselectionDeadline} from "./store-order-deadline";
+import {orderClock,orderDeadline,orderReselectionDeadline,type OrderDeadline} from "./store-order-deadline";
 import type {StoreOrder} from "./store-order-model";
 import {storeOrderActions} from "./store-order-presentation";
 
 type Scope = Pick<OrderAccessAdapter,"identity"|"revision">;
 type Connection = Pick<OrderAccessAdapter,"identity"|"revision"|"verification"|"orderId"|"mode"|"read"|"mutate"|"capabilities">;
-type Snapshot = {
- order:StoreOrder;
- deadline:ReturnType<typeof orderDeadline>;
- reselectionAt:number|null;
- supplied:boolean;
-};
+type TimingAnchors = {deadline:OrderDeadline|null;reselection:OrderDeadline|null};
+type Snapshot = TimingAnchors & {order:StoreOrder;supplied:boolean};
 type Resource =
  | {status:"loading"|"upgrade"|"retired";snapshot:null}
  | {status:"ready";snapshot:Snapshot}
@@ -30,6 +26,8 @@ const idle:Mutation={status:"idle",failed:false};
 const loading:Resource={status:"loading",snapshot:null};
 const noTiming:Timing={expired:false,canReselect:false};
 const sameScope=(left:Scope,right:Scope)=>left.identity===right.identity&&left.revision===right.revision;
+const clampDeadline=(next:OrderDeadline|null,previous?:OrderDeadline|null)=>next&&previous?.key===next.key
+ ?{key:next.key,at:Math.min(next.at,previous.at)}:next;
 export function canSubmitOrder(resource:Resource|null){
  return resource?.status==="ready"||resource?.status==="refreshing"&&!resource.blocking;
 }
@@ -64,6 +62,7 @@ export class OrderDetailController {
  private readOperation:ReadOperation|null=null;
  private mutationOperation:object|null=null;
  private boundary:{at:number;timer:number}|null=null;
+ private anchors:TimingAnchors|null=null;
  private reconciledDeadline:string|null=null;
  private nextAutomaticRead=0;
  private readonly listeners=new Set<()=>void>();
@@ -85,26 +84,29 @@ export class OrderDetailController {
   return ()=>{this.listeners.delete(listener)};
  };
 
- connect(connection:Connection){
+ connect(access:Connection){
+  const connection={...access};
   this.connection=connection;
-  const sameIdentity=this.state.scope.identity===connection.identity;
+  const {scope,resource:previous,mutation}=this.state;
+  const sameIdentity=scope.identity===connection.identity;
   if(!sameIdentity){
+   this.anchors=null;
    this.reconciledDeadline=null;
    this.nextAutomaticRead=0;
   }
-  const previous=this.state.mutation;
-  const mutation=!sameIdentity?idle:previous.status==="pending"
-   ?{status:"uncertain" as const,intent:previous.intent}:previous;
-  const resource=sameIdentity&&this.state.resource.status==="retired"
-   ?this.state.resource
-   :sameScope(this.state.scope,connection)&&connection.verification==="ready"
-    ?this.state.resource:loading;
-  this.update(resource,mutation,{identity:connection.identity,revision:connection.revision});
+  const reuse=sameScope(scope,connection)&&connection.verification==="ready";
+  const interrupted=reuse&&previous.status==="refreshing"?previous:null;
+  let resource:Resource=loading;
+  if(sameIdentity&&(previous.status==="retired"||previous.status==="upgrade"))resource=previous;
+  else if(reuse)resource=interrupted
+   ?{status:interrupted.blocking?"error":"ready",snapshot:interrupted.snapshot}:previous;
+  this.update(resource,sameIdentity?mutation:idle,{identity:connection.identity,revision:connection.revision});
 
   // A Strict Mode setup that is cleaned up before dispatch does not start a GET.
   queueMicrotask(()=>{
    if(this.connection!==connection||connection.verification!=="ready")return;
    if(this.state.resource.status==="loading")void this.load(connection,"initial");
+   else if(interrupted)void this.load(connection,interrupted.blocking?"manual":"background");
    else this.checkDeadline();
   });
   return ()=>{
@@ -113,6 +115,8 @@ export class OrderDetailController {
    this.abortRead();
    this.mutationOperation=null;
    this.clearBoundary();
+   const {resource,mutation}=this.state;
+   if(mutation.status==="pending")this.update(resource,{status:"uncertain",intent:mutation.intent});
   };
  }
 
@@ -120,16 +124,15 @@ export class OrderDetailController {
  refresh=(scope:Scope)=>this.load(scope,"background");
  canView=(scope:Scope)=>scope===this.state.scope&&!!this.current(scope)&&!!this.state.resource.snapshot;
 
- private snapshot(order:StoreOrder,supplied:boolean,previous?:Snapshot|null):Snapshot{
-  const receivedAt=orderClock(),deadline=orderDeadline(order,receivedAt);
-  if(deadline&&previous?.deadline?.key===deadline.key)deadline.at=Math.min(deadline.at,previous.deadline.at);
-  let reselectionAt=orderReselectionDeadline(order,receivedAt);
-  if(reselectionAt!==null&&previous&&previous.reselectionAt!==null&&
-   order.csa?.selection.reopenUntil===previous.order.csa?.selection.reopenUntil&&
-   order.csa?.round.deliveryDate===previous.order.csa?.round.deliveryDate){
-   reselectionAt=Math.min(reselectionAt,previous.reselectionAt);
-  }
-  return {order,supplied,deadline,reselectionAt};
+ private snapshot(order:StoreOrder,supplied:boolean):Snapshot{
+  const receivedAt=orderClock();
+  // Keep only deadline identities and monotonic anchors while verification hides the order.
+  const anchors={
+   deadline:clampDeadline(orderDeadline(order,receivedAt),this.anchors?.deadline),
+   reselection:clampDeadline(orderReselectionDeadline(order,receivedAt),this.anchors?.reselection),
+  };
+  this.anchors=anchors;
+  return {order,supplied,...anchors};
  }
 
  private timing(snapshot:Snapshot|null):Timing{
@@ -137,7 +140,7 @@ export class OrderDetailController {
   const now=orderClock();
   return {
    expired:!!snapshot.deadline&&snapshot.deadline.at<=now,
-   canReselect:snapshot.reselectionAt!==null&&snapshot.reselectionAt>now,
+   canReselect:!!snapshot.reselection&&snapshot.reselection.at>now,
   };
  }
 
@@ -156,7 +159,7 @@ export class OrderDetailController {
  private scheduleBoundary(){
   const snapshot=this.state.resource.snapshot;
   const next=snapshot?.deadline&&!this.state.timing.expired
-   ?snapshot.deadline.at:this.state.timing.canReselect?snapshot?.reselectionAt:null;
+   ?snapshot.deadline.at:this.state.timing.canReselect?snapshot?.reselection?.at:null;
   if(next===null||next===undefined||this.connection?.verification!=="ready"){
    this.clearBoundary();
   }else if(this.boundary?.at!==next){
@@ -197,7 +200,13 @@ export class OrderDetailController {
  private retire(){
   this.abortRead();
   this.mutationOperation=null;
+  this.anchors=null;
   this.update({status:"retired",snapshot:null},idle);
+ }
+
+ private requireUpgrade(intent=this.state.mutation.status==="uncertain"?this.state.mutation.intent:null){
+  this.anchors=null;
+  this.update({status:"upgrade",snapshot:null},intent?{status:"uncertain",intent}:idle);
  }
 
  private accept(order:StoreOrder,connection:Connection){
@@ -206,8 +215,7 @@ export class OrderDetailController {
     ?new AccountApiError("lookup_session_changed",404)
     :new AccountApiError("invalid_response",502);
   }
-  const previous=this.state.resource.snapshot;
-  return {status:"ready" as const,snapshot:this.snapshot(order,previous?.supplied??false,previous)};
+  return {status:"ready" as const,snapshot:this.snapshot(order,this.state.resource.snapshot?.supplied??false)};
  }
 
  private async load(scope:Scope,trigger:ReadTrigger){
@@ -220,7 +228,8 @@ export class OrderDetailController {
   this.readOperation=operation;
   const isCurrent=()=>this.connection===connection&&this.readOperation===operation;
   const previous=this.state.resource,snapshot=previous.snapshot;
-  const deadlineAtDispatch=snapshot?.deadline&&snapshot.deadline.at<=orderClock()?snapshot.deadline.key:null;
+  const deadline=this.anchors?.deadline;
+  const deadlineAtDispatch=deadline&&deadline.at<=orderClock()?deadline.key:null;
 
   if(snapshot){
    const blocking=trigger!=="background"||previous.status==="error";
@@ -238,7 +247,7 @@ export class OrderDetailController {
   }catch(reason){
    if(!isCurrent())return;
    if(isOrderAccessLost(reason))this.retire();
-   else if(isStoreContractUpgrade(reason))this.update({status:"upgrade",snapshot:null},idle);
+   else if(isStoreContractUpgrade(reason))this.requireUpgrade();
    else{
     if(reason instanceof AccountApiError&&reason.status===429)this.nextAutomaticRead=orderClock()+30_000;
     this.update({status:"error",snapshot});
@@ -282,8 +291,7 @@ export class OrderDetailController {
     return false;
    }
    if(isStoreContractUpgrade(reason)){
-    // There is no safe response snapshot after a contract rejection.
-    this.update({status:"upgrade",snapshot:null},retry?{status:"uncertain",intent}:idle);
+    this.requireUpgrade(retry);
     return false;
    }
    const status=reason instanceof AccountApiError?reason.status:0;

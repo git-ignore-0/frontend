@@ -71,9 +71,9 @@ const csaOrder=(round={},selection={},overrides={})=>order({
 test("CSA reselection stops at Vietnam delivery midnight or the reopen deadline, whichever comes first",()=>{
   const {orderDeadline,orderReselectionDeadline}=load(deadlinePath);
   assert.equal(orderDeadline(csaOrder(),500),null);
-  assert.equal(orderReselectionDeadline(csaOrder(),500),10500);
-  assert.equal(orderReselectionDeadline(csaOrder({},{reopenUntil:"2026-12-04T16:59:55Z"}),500),5500);
-  assert.equal(orderReselectionDeadline(csaOrder({},{},{serverTime:"2026-12-04T17:00:00Z"}),500),500);
+  assert.equal(orderReselectionDeadline(csaOrder(),500).at,10500);
+  assert.equal(orderReselectionDeadline(csaOrder({},{reopenUntil:"2026-12-04T16:59:55Z"}),500).at,5500);
+  assert.equal(orderReselectionDeadline(csaOrder({},{},{serverTime:"2026-12-04T17:00:00Z"}),500).at,500);
 });
 
 test("ineligible CSA orders and invalid reselection timestamps have no boundary",()=>{

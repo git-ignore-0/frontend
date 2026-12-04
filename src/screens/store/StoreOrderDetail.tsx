@@ -139,7 +139,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
      {!unresolved&&actions.offerCancelRefund&&<Button variant="outline" disabled={!!busy||!detail.canMutate||expired} onClick={()=>setDialog("claim")}>{cancelRefundLabel}</Button>}
      {!unresolved&&actions.requestRefund&&<Button variant="outline" disabled={!!busy||!detail.canMutate} onClick={()=>setDialog("request")}>{locale==="vi"?"Yêu cầu hoàn tiền":"Request refund"}</Button>}
      {unresolved&&retryIntent&&!dialog&&<Button loading={!!busy} disabled={!!busy||!detail.canMutate} onClick={()=>void submit(retryIntent.action)}>{copy.retry}</Button>}
-     {actions.buyAgain&&<Button variant="outline" className="store-buy-again" loading={!!buyAgain.busy} disabled={!!buyAgain.busy} onClick={()=>{if(detail.isViewCurrent())void buyAgain.start(order.id)}}><Icon name="refresh" size={15}/>{locale==="vi"?"Mua lại":"Buy again"}</Button>}
+     {actions.buyAgain&&<Button variant="outline" className="store-buy-again" loading={!!buyAgain.busy} disabled={!!buyAgain.busy} onClick={()=>void buyAgain.start(order.id,detail.isViewCurrent)}><Icon name="refresh" size={15}/>{locale==="vi"?"Mua lại":"Buy again"}</Button>}
     </div>}
     {buyAgain.error&&<div className="callout" role="alert">{buyAgain.error} {buyAgain.chooseAgain&&<a className="inline-link" href={`/store/${locale}`}>{locale==="vi"?"Chọn lại ở Cửa hàng":"Choose products in the Store"}</a>}</div>}
     {state==="error"&&!paymentExpired?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>void detail.retry()}}/>:mutationError&&<p className="help-error" role="alert">{mutationError}</p>}

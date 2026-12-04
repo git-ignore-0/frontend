@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import test from "node:test";
 import vm from "node:vm";
+import {unitProductV2} from "./helpers/load-store-module.mjs";
 
 const ts=createRequire(import.meta.url)("typescript");
 const src=new URL("../src/",import.meta.url);
@@ -15,6 +16,17 @@ const unauthorized=()=>Response.json({error:"unauthorized"},{status:401});
 const authenticated=(sessionBinding=binding)=>({status:"authenticated",session:{authenticated:true,subject:"owner",binding:sessionBinding},lastConfirmedSubject:"owner",error:""});
 const guest={status:"guest",session:null,lastConfirmedSubject:null,error:""};
 const time="2026-12-04T00:00:00Z";
+const productId="33333333-3333-4333-8333-333333333333";
+const sourceKey="nfv_store_buy_again_v1";
+const prepared=(locale="vi",available=true)=>Response.json({data:{order_id:orderId,lines:[{
+ product_id:productId,quantity:2,name:"Rau",sale_mode:"unit",reason:available?null:"unavailable",
+ product:available?unitProductV2({
+  id:productId,slug:"rau",sku:"RAU",name:"Rau",alternate_name:null,short_description:"",description:"",
+  retail_price_vnd:40000,available_quantity:10,unit_size:"1.000",unit_label:"kg",
+  category:{id:otherOrderId,slug:"rau",name:"Rau"},primary_image:null,csa_quota_group:null,suppliers:[],
+  requested_locale:locale,content_locale:locale,available_locales:[locale],is_fallback:false,
+ }):null,
+}]}});
 const orderPayload=id=>({
  id,workflow_version:2,reference_code:"SO1",status:"pending_delivery",payment_status:"not_required",locale:"en",
  lines:[],shipping_address:{recipient_name:"An",phone_number:"0901234567",province_code:"66",ward_code:"1",address:"12 Street"},
@@ -28,7 +40,8 @@ const orderPayload=id=>({
 
 function runtime(initialAuth=authenticated()){
  let auth=initialAuth,cursor=0,layout=[],scheduled=false,refreshes=0,expires=0;
- const hooks=[],requests=[],modules=new Map(),document={cookie:""},window={sessionStorage:{getItem:()=>null}};
+ const hooks=[],requests=[],navigation=[],storage=new Map(),modules=new Map(),document={cookie:""};
+ const window={sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)}};
  const depsChanged=(previous,next)=>!previous||previous.length!==next.length||next.some((value,i)=>!Object.is(previous[i],value));
  const react={
   useState(initial){
@@ -55,11 +68,11 @@ function runtime(initialAuth=authenticated()){
   const exports={};
   modules.set(file.href,exports);
   const {outputText}=ts.transpileModule(readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
-  vm.runInNewContext(outputText,{exports,document,window,DOMException,Headers,URL,URLSearchParams,fetch:(path,init)=>new Promise(resolve=>requests.push({path,init,resolve})),require(name){
+  vm.runInNewContext(outputText,{exports,document,window,DOMException,Headers,URL,URLSearchParams,crypto,fetch:(path,init)=>new Promise(resolve=>requests.push({path,init,resolve})),require(name){
    if(name==="react")return react;
    if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
    if(name==="@/state/NFVContext")return {useNFV:()=>({ui:{page:"order-detail",productId:orderId,locale:"en"}})};
-   if(name==="next/navigation")return {useRouter:()=>({})};
+   if(name==="next/navigation")return {useRouter:()=>({push:href=>navigation.push(href)})};
    if(name==="@/config/site-brand")return {SITE_ORIGIN:"https://naturalfarmingvietnam.com"};
    return load(name.startsWith("@/")?new URL(name.slice(2),src):new URL(name,file));
   }});
@@ -76,9 +89,9 @@ function runtime(initialAuth=authenticated()){
   for(const effect of layout)effect();
   return result;
  };
- return {setAuth,requests,AccountApiError,isOrderAccessLost:reason=>accessModule().isOrderAccessLost(reason),publicJson,page,document,refreshes:()=>refreshes,expires:()=>expires,
+ return {setAuth,requests,navigation,storage,AccountApiError,isOrderAccessLost:reason=>accessModule().isOrderAccessLost(reason),publicJson,page,document,refreshes:()=>refreshes,expires:()=>expires,
   render:access=>render(()=>accessModule().useOrderAccess(access)),
-  renderBuyAgain:identity=>render(()=>load(new URL("store/use-buy-again.ts",src)).useBuyAgain("en",true,identity)),
+  renderBuyAgain:(identity,{locale="en",active=true}={})=>render(()=>load(new URL("store/use-buy-again.ts",src)).useBuyAgain(locale,active,identity)),
   verifyBinding(value){
    if(value!=="guest")document.cookie=`${page.PUBLIC_SESSION_MARKER}=${value}`;
    assert.equal(page.verifyPageSession(value,page.browserSessionEpoch()),true);
@@ -228,6 +241,103 @@ for(const change of ["order access","credential binding"]){
   assert.equal(h.page.isPageSessionCurrent(h.page.capturePageSession()),true);
  });
 }
+
+const buyAgainView=(h,identity=orderId,options)=>h.renderBuyAgain(identity,{locale:"vi",...options});
+function assertBuyAgainIdle({busy,error,chooseAgain}){
+ assert.deepEqual({busy,error,chooseAgain},{busy:null,error:"",chooseAgain:false});
+}
+
+for(const [transition,leave,lateResponse] of [
+ ["same-credential verification",h=>{
+  h.setAuth({status:"checking",session:null,lastConfirmedSubject:"owner",error:""});
+  const checking=buyAgainView(h);
+  h.setAuth(authenticated());
+  return checking;
+ },unauthorized],
+ ["inactive order actions",h=>buyAgainView(h,orderId,{active:false}),prepared],
+ ["another order",h=>buyAgainView(h,otherOrderId),prepared],
+ ["another locale",h=>buyAgainView(h,orderId,{locale:"en"}),unauthorized],
+]){
+ test(`Buy Again pending before ${transition} stays retired after returning`,async()=>{
+  const h=runtime();h.verifyBinding(binding);
+  const old=buyAgainView(h).start(orderId);
+  assert.equal(buyAgainView(h).busy,orderId);
+  assertBuyAgainIdle(leave(h));
+  const restored=buyAgainView(h);
+  assertBuyAgainIdle(restored);
+
+  const current=restored.start(orderId);
+  const duplicate=restored.start(orderId);
+  assert.equal(h.requests.length,2,"duplicate clicks must be blocked before the next render");
+  await duplicate;
+  h.requests[0].resolve(lateResponse());
+  await old;
+  assert.equal(buyAgainView(h).busy,orderId);
+  assert.equal(buyAgainView(h).error,"");
+  assert.equal(buyAgainView(h).chooseAgain,false);
+  const lateDuplicate=buyAgainView(h).start(orderId);
+  assert.equal(h.requests.length,2,"old finally must leave the new operation locked");
+  await lateDuplicate;
+  assert.equal(h.storage.size,0);
+  assert.deepEqual(h.navigation,[]);
+  assert.equal(h.expires(),0);
+  assert.equal(h.page.isPageSessionCurrent(h.page.capturePageSession()),true);
+
+  h.requests[1].resolve(prepared());
+  await current;
+  assertBuyAgainIdle(buyAgainView(h));
+  assert.equal(JSON.parse(h.storage.get(sourceKey)).orderId,orderId);
+  assert.deepEqual(h.navigation,["/store/checkout/vi?source=buy-again"]);
+ });
+
+ test(`Buy Again error and product selection stay cleared after ${transition}`,async()=>{
+  const h=runtime();h.verifyBinding(binding);
+  const operation=buyAgainView(h).start(orderId);
+  h.requests[0].resolve(prepared("vi",false));
+  await operation;
+  const unavailable=buyAgainView(h);
+  assert.match(unavailable.error,/Rau không còn được bán/);
+  assert.equal(unavailable.chooseAgain,true);
+  assertBuyAgainIdle(leave(h));
+  assertBuyAgainIdle(buyAgainView(h));
+ });
+}
+
+test("a retired Buy Again view blocks prepare before dispatch",async()=>{
+ const h=runtime();h.verifyBinding(binding);
+ const operation=buyAgainView(h).start(orderId,()=>false);
+ assert.equal(h.requests.length,0);
+ await operation;
+ assertBuyAgainIdle(buyAgainView(h));
+});
+
+for(const [result,response] of [["success",prepared],["unauthorized",unauthorized]]){
+ test(`live view retirement discards Buy Again ${result} before React renders again`,async()=>{
+  const h=runtime();h.verifyBinding(binding);
+  let current=true;
+  const operation=buyAgainView(h).start(orderId,()=>current);
+  assert.equal(buyAgainView(h).busy,orderId);
+  current=false;
+  h.requests[0].resolve(response());
+  await operation;
+  assertBuyAgainIdle(buyAgainView(h));
+  assert.equal(h.storage.size,0);
+  assert.deepEqual(h.navigation,[]);
+  assert.equal(h.expires(),0);
+  assert.equal(h.page.isPageSessionCurrent(h.page.capturePageSession()),true);
+ });
+}
+
+test("a current Buy Again unauthorized response expires the bound page session",async()=>{
+ const h=runtime();h.verifyBinding(binding);
+ const operation=buyAgainView(h).start(orderId,()=>true);
+ h.requests[0].resolve(unauthorized());
+ await operation;
+ assert.equal(h.expires(),1);
+ assert.equal(h.page.isPageSessionCurrent(h.page.capturePageSession()),false);
+ assert.equal(h.storage.size,0);
+ assert.deepEqual(h.navigation,[]);
+});
 
 test("access loss requires authorization or a semantic order denial",()=>{
  const h=runtime();

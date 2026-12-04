@@ -5,6 +5,8 @@ import {storeOrderHasDeadline} from "./store-order-presentation";
 
 const timestampPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 
+export type OrderDeadline={key:string;at:number};
+
 export function orderClock():number {
   return performance.now();
 }
@@ -19,20 +21,21 @@ function toMonotonicDeadline(deadline:number,serverTime:string,receivedAt:number
   return receivedAt+(deadline-serverTimestamp(serverTime));
 }
 
-export function orderDeadline(order:StoreOrder,receivedAt:number):{key:string;at:number}|null {
+export function orderDeadline(order:StoreOrder,receivedAt:number):OrderDeadline|null {
   if(!storeOrderHasDeadline(order))return null;
   const key=`${order.id}:${order.status}:${order.expiresAt}`;
   const at=toMonotonicDeadline(serverTimestamp(order.expiresAt),order.serverTime,receivedAt);
   return {key,at:Number.isFinite(at)?at:Number.NEGATIVE_INFINITY};
 }
 
-export function orderReselectionDeadline(order:StoreOrder,receivedAt:number):number|null {
+export function orderReselectionDeadline(order:StoreOrder,receivedAt:number):OrderDeadline|null {
   const {csa,status}=order;
   if(!csa||status==="cancelled"||status==="delivered"||csa.round.status==="cancelled"||csa.selection.state!=="reselecting")return null;
 
   const deadline=Math.min(serverTimestamp(csa.selection.reopenUntil),csaDeliveryStart(csa.round.deliveryDate));
   const at=toMonotonicDeadline(deadline,order.serverTime,receivedAt);
-  return Number.isFinite(at)?at:null;
+  const key=JSON.stringify([csa.round.id,csa.selection.id,csa.selection.reopenUntil,csa.round.deliveryDate]);
+  return Number.isFinite(at)?{key,at}:null;
 }
 
 export function formatOrderCountdown(ms:number):string {

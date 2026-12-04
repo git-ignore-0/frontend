@@ -1598,6 +1598,35 @@ test("order history and detail keep the purchased snapshot when the product is n
  }finally{history.dispose();detail.dispose()}
 });
 
+for(const result of ["success","unauthorized"]){
+ test(`retired Order Detail rejects a pending Buy Again ${result} before layout cleanup`,async()=>{
+  const prepare=deferred(),navigation=[],storage=new Map();
+  let expired=0;
+  const snapshot=order(SOURCE_ORDER,{status:"delivered",canBuyAgain:true});
+  const auth={status:"authenticated",session:{subject:"A"},expire(){expired++}};
+  const detail=runtime("src/screens/store/StoreOrderDetail.tsx",{auth,storage,onNavigate:href=>navigation.push(href),services:{
+   prepareBuyAgain:()=>prepare.promise,
+   getStoreOrder:async()=>{throw new ApiError("store_order_not_found",404)},
+  }});
+  try{
+   detail.render("StoreOrderDetail",{access:{mode:"owner",orderId:SOURCE_ORDER},locale:"vi",initialOrder:snapshot});
+   await detail.settle();
+   nodes(detail.tree).find(node=>node.type==="Button"&&text(node)==="Mua lại").props.onClick();
+   detail.focus();
+   // Let the controller retire. The hook harness has not rendered or flushed cleanup.
+   await tick();
+   if(result==="success")prepare.resolve([{productId:PRODUCT_ID,quantity:2,saleMode:"unit",name:"Rau",reason:null,product}]);
+   else prepare.reject(new ApiError(401));
+   await tick();
+   assert.deepEqual(navigation,[]);
+   assert.equal(storage.size,0);
+   assert.equal(expired,0);
+   await detail.settle();
+   assert.ok(!nodes(detail.tree).some(node=>node.type==="StorePageHeading"));
+  }finally{prepare.resolve([]);detail.dispose()}
+ });
+}
+
 test("changing checkout source marker returns to the untouched regular cart",async()=>{
  const searchState={value:"?source=buy-again"},r=buyAgainCheckout({searchState});
  r.render("Checkout");await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="StoreProductRow").props.name,"Fresh name");

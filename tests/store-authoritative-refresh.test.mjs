@@ -1205,3 +1205,62 @@ test("catalog and detail require removing a line blocked by a previously observe
  assert.equal(detail.find(node=>node.type===h.ui.Button).props.disabled,true);
  assert.match(detail.find(node=>node.props.role==="status").props.children,/xóa sản phẩm và chọn lại/);
 });
+
+test("BE conflict persists before refresh, survives a mode reversal and isolates removed/replaced lines",async()=>{
+ const storage=new Map(),h=providerHarness({storage});h.render();h.hydrateCart();
+ const fingerprint="a".repeat(64),p={...h.original,sale_mode:"unit",sale_configuration_fingerprint:fingerprint};
+ h.seedVerified(p);h.render().patch({cart:{p:{...unitCartLine(2),saleConfigurationFingerprint:fingerprint},q:unitCartLine(1)}});
+ const snapshot=h.render().ui.cart;
+ h.render().recordCartSaleConflict({productId:"p",kind:"sale_mode_changed"},snapshot);
+ assert.equal(JSON.parse(storage.get("nfv-cart-v2")).p.saleConfigurationReview.kind,"sale_mode_changed");
+ const refresh=h.render().refreshCheckoutProducts(["p"],()=>true);
+ h.responses.at(-1).resolve({ok:true,status:200,json:async()=>p});await refresh;
+ assert.equal(h.render().ui.cartProductState.p,"sale_mode_changed");
+ h.render().acknowledgeCartProduct("p");assert.equal(h.render().ui.cartProductState.p,"sale_mode_changed");
+ assert.equal(h.render().ui.cart.q.saleConfigurationReview,undefined);
+ h.render().patch({cart:{p:{...unitCartLine(2),saleConfigurationFingerprint:fingerprint}}});
+ h.render().recordCartSaleConflict({productId:"p",kind:"sale_mode_changed"},snapshot);
+ assert.equal(h.render().ui.cart.p.saleConfigurationReview,undefined);
+});
+
+test("configuration conflict clears the old acknowledgement target until a fresh authoritative refresh succeeds",async()=>{
+ const storage=new Map(),h=providerHarness({storage});h.render();h.hydrateCart();
+ const p={...h.original,sale_configuration_fingerprint:"a".repeat(64)};h.seedVerified(p);
+ h.render().patch({cart:{p:{...unitCartLine(2),saleConfigurationFingerprint:p.sale_configuration_fingerprint}}});
+ h.render().recordCartSaleConflict({productId:"p",kind:"sale_configuration_changed"},h.render().ui.cart);
+ h.render().acknowledgeCartProduct("p");
+ assert.equal(h.render().ui.cartProductNotice.p,"sale_configuration_changed");
+ const failure=h.render().refreshCheckoutProducts(["p"],()=>true);
+ h.responses.at(-1).resolve({ok:false,status:500});await assert.rejects(failure,/refresh_failed/);
+ h.render().acknowledgeCartProduct("p");
+ assert.equal(h.render().ui.cart.p.saleConfigurationReview.fingerprint,undefined);
+ const reloaded=providerHarness({storage});reloaded.render();reloaded.hydrateCart();
+ assert.equal(reloaded.render().ui.cartProductNotice.p,"sale_configuration_changed");
+ const fresh={...p,sale_configuration_fingerprint:"c".repeat(64)};
+ const retry=h.render().refreshCheckoutProducts(["p"],()=>true);h.responses.at(-1).resolve({ok:true,status:200,json:async()=>fresh});await retry;
+ h.render().acknowledgeCartProduct("p");assert.equal(h.render().ui.cart.p.saleConfigurationFingerprint,fresh.sale_configuration_fingerprint);
+ assert.equal(h.render().ui.cart.p.saleConfigurationReview,undefined);
+});
+
+test("failed requote refresh leaves a row retry after transient page recovery is reset",async()=>{
+ const h=providerHarness({storage:new Map()});h.render();h.hydrateCart();const p={...h.original,sale_configuration_fingerprint:"a".repeat(64)};h.seedVerified(p);
+ h.render().patch({cart:{p:{...unitCartLine(1),saleConfigurationFingerprint:p.sale_configuration_fingerprint}}});
+ h.render().recordCartSaleConflict({productId:"p",kind:"sale_configuration_changed"},h.render().ui.cart);
+ const refresh=h.render().refreshCheckoutProducts(["p"],()=>true);h.responses.at(-1).resolve({ok:false,status:500});await assert.rejects(refresh);
+ assert.equal(h.render().ui.cartProductState.p,"error");
+ h.render().retryCartProduct("p");h.responses.at(-1).resolve({ok:true,status:200,json:async()=>p});await tick();
+ assert.equal(h.render().ui.cartProductState.p,"ready");
+ assert.equal(h.render().ui.cartProductNotice.p,"sale_configuration_changed");
+});
+
+test("a conflict for a replaced row does not cancel its newer authoritative validation",async()=>{
+ const h=providerHarness({storage:new Map()});h.render();h.hydrateCart();const p={...h.original,sale_configuration_fingerprint:"a".repeat(64)};h.seedVerified(p);
+ h.render().patch({cart:{p:{...unitCartLine(1),saleConfigurationFingerprint:p.sale_configuration_fingerprint}}});
+ const old=h.render().ui.cart;
+ h.render().patch({cart:{p:{...unitCartLine(1),saleConfigurationFingerprint:p.sale_configuration_fingerprint}}});
+ h.render().retryCartProduct("p");const pending=h.responses.at(-1);
+ h.render().recordCartSaleConflict({productId:"p",kind:"sale_mode_changed"},old);
+ assert.equal(pending.signal.aborted,false);
+ pending.resolve({ok:true,status:200,json:async()=>p});await tick();
+ assert.equal(h.render().ui.cartProductState.p,"ready");assert.equal(h.render().ui.cart.p.saleConfigurationReview,undefined);
+});

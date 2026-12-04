@@ -18,7 +18,7 @@ import {copyWithFeedback,type ToastTone} from "@/lib/copy-feedback";
 import {mergeStoreProductSnapshots} from "@/store/store-product-snapshots";
 import {createCartProductRefreshCoordinator} from "@/store/cart-product-refresh";
 import {hasUnverifiedStoreSaleChange,isStorePurchaseQuantity,sameStorePurchaseFields,storeAdditionBounds,storePurchaseBounds,storePurchaseProduct,STORE_MAX_ORDER_LINES} from "@/store/store-limits";
-import {cartRequiresProductReselection,isPendingCartWeightDraft,reviewCartSaleConfiguration} from "@/store/cart-checkout";
+import {acknowledgeCartSaleConfiguration,cartRequiresProductReselection,isPendingCartWeightDraft,recordCartSaleConflict as recordSaleConflict,reviewCartSaleConfiguration,type SaleConfigurationConflict,type StoreCart} from "@/store/cart-checkout";
 import {STORE_COMMERCE_VERSION} from "@/store/store-contract";
 import {STORE_COPY} from "@/data/store-copy";
 
@@ -33,6 +33,7 @@ type Ctx = {
   act: <T>(key:string, task:()=>Promise<T>, success?:string,onCurrentResult?:(result:T|undefined)=>void,expectedOwner?:string)=>Promise<T|undefined>;
   toast: (message:string,tone?:ToastTone)=>void; copyToClipboard:(value:string)=>Promise<boolean>; addCart:(product:StoreProductCard,quantity?:number,options?:{openCart?:boolean})=>void; cacheStoreProducts:(products:StoreProductCard[])=>void;
   recheckStoreProducts:(products:StoreProductCard[])=>void; refreshCheckoutProducts:(ids:readonly string[],isCurrent:()=>boolean)=>Promise<void>;
+  recordCartSaleConflict:(conflict:SaleConfigurationConflict,snapshot:StoreCart)=>void;
   updateCart:(id:string,delta:number)=>void; setCartWeight:(id:string,grams:number)=>void; acknowledgeCartProduct:(id:string)=>void; retryCartProduct:(id:string)=>void; beginCheckout:()=>void;
   loadWards:(province:string,force?:boolean)=>Promise<void>; refreshResource:(resource:Resource)=>Promise<void>;
 };
@@ -59,6 +60,8 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   const {expire}=auth;
   const [data,setData]=useState(initialData);
   const [ui,setUI]=useState<UIState>(()=>({...initialUI,page:initialPage,locale:initialLocale,accountTab:initialAccountTab,accountHubOpen:initialPage==="account"&&initialAccountHubOpen,referrerDraft:initialReferrerCode}));
+  const currentCart=useRef(ui.cart);
+  useLayoutEffect(()=>{currentCart.current=ui.cart},[ui.cart]);
   const [cartReady,setCartReady]=useState(false);
   const [storeAvailability,setStoreAvailability]=useState<Record<string,number|null|undefined>>({});
   const catalogRechecks=useRef(new Map<string,{product:StoreProductCard;locale:Locale;time:number}>());
@@ -321,9 +324,23 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       const cached=data.storeProducts[id];
       if(!cached)return;
       const result=await cartRefresh.refresh({id,cached,locale:ui.locale},{isCurrentRequote:isCurrent});
-      if(result==="error"&&isCurrent())throw Error("refresh_failed");
+      if(result==="error"&&isCurrent()){
+        setUI(current=>({...current,cartProductState:{...current.cartProductState,[id]:"error"}}));
+        throw Error("refresh_failed");
+      }
     }));
   },[cartRefresh,data.storeProducts,ui.locale]);
+  const recordCartSaleConflict=useCallback((conflict:SaleConfigurationConflict,snapshot:StoreCart)=>{
+    if(currentCart.current[conflict.productId]!==snapshot[conflict.productId])return;
+    cartRefresh.cancel(conflict.productId);
+    setUI(current=>{
+      const cart=recordSaleConflict(current.cart,conflict,snapshot);
+      if(cart===current.cart)return current;
+      // Save the evidence before starting any authoritative refresh.
+      saveCart(window.sessionStorage,cart,current.cartWeightDrafts);
+      return {...current,cart,cartProductState:{...current.cartProductState,[conflict.productId]:"loading"}};
+    });
+  },[cartRefresh]);
   const cacheStoreProducts=useCallback((products:StoreProductCard[])=>{
     const renamed=products.filter(product=>{
       const cached=data.storeProducts[product.id];
@@ -415,9 +432,8 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       const review=entry.saleConfigurationReview;
       let cart=s.cart;
       if(review){
-        if(review.kind!=="sale_configuration_changed"||review.fingerprint!==displayedFingerprint)return s;
-        const accepted={...entry,saleConfigurationFingerprint:review.fingerprint};
-        delete accepted.saleConfigurationReview;
+        const accepted=acknowledgeCartSaleConfiguration(entry,displayedFingerprint);
+        if(accepted===entry)return s;
         cart={...s.cart,[id]:accepted};
       }
       const cartProductNotice={...s.cartProductNotice};
@@ -567,7 +583,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       ? {...ui.accountFetchState,address:"loading" as const,csa:"loading" as const}:ui.accountFetchState;
     return {...ui,cartProductNotice,cartProductState,accountFetchState};
   },[ui,auth.status,auth.session,addressSession]);
-  const value=useMemo(()=>({cartHydrated:cartReady,accountSessionKey,storeAvailability,data,setData,ui:visibleUI,setUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,refreshCheckoutProducts,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout,loadWards,refreshResource}),
-    [cartReady,accountSessionKey,storeAvailability,data,visibleUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,refreshCheckoutProducts,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout,loadWards,refreshResource]);
+  const value=useMemo(()=>({cartHydrated:cartReady,accountSessionKey,storeAvailability,data,setData,ui:visibleUI,setUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,refreshCheckoutProducts,recordCartSaleConflict,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout,loadWards,refreshResource}),
+    [cartReady,accountSessionKey,storeAvailability,data,visibleUI,patch,navigate,call,act,toast,copyToClipboard,addCart,cacheStoreProducts,recheckStoreProducts,refreshCheckoutProducts,recordCartSaleConflict,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout,loadWards,refreshResource]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

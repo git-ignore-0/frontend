@@ -14,7 +14,7 @@
   --home-line: rgba(23, 63, 52, .18);
   --home-ease: cubic-bezier(.2,.8,.2,1);
   --home-ease-out: cubic-bezier(.16,1,.3,1);
-  --home-display-font: "Noto Serif", Georgia, serif;
+  --home-display-font: "Noto Serif Variable", Georgia, serif;
   font-family: "Noto Sans Variable","Noto Sans",system-ui,sans-serif;
   font-size: 16px;
   line-height: 1.55;
@@ -128,9 +128,6 @@
   .nfv-home,.nfv-home *, .nfv-home *::before,.nfv-home *::after {animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important;}
 }
 
-/* Use the original display typeface, hosted by the site's source repository.
- * No local system/user font binaries are added to the distribution. */
-.nfv-home {--home-display-font:"NFV Display Serif","Noto Serif",Georgia,serif;}
 .nfv-home .home-social-links {display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;}
 .nfv-home .home-social-links a {display:inline-flex;min-height:44px;align-items:center;gap:.35rem;color:var(--home-forest);font-weight:750;}
 .nfv-home .home-workshop-grid {display:grid;grid-template-columns:1fr;gap:0;}

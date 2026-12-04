@@ -6,7 +6,7 @@ import {vietnamDate,type StoreDeliveryCalendar} from './store-delivery.ts';
 import {STORE_COMMERCE_VERSION,STORE_SALE_CONFIGURATION_VERSION} from './store-contract';
 import {sameStoreCheckoutQuote} from './store-order-model';
 
-type Input={buyer:string;session:unknown;sessionScope:string;locale:'vi'|'en';enabled:boolean;ready:boolean;locked:boolean;request:Omit<StoreQuoteRequest,'delivery_date'>;context:string;run:<T>(work:()=>Promise<T>,onUnauthorized?:()=>void,isCurrent?:()=>boolean)=>Promise<T>};
+type Input={buyer:string;session:unknown;sessionScope:string;locale:'vi'|'en';enabled:boolean;ready:boolean;locked:boolean;request:Omit<StoreQuoteRequest,'delivery_date'>;context:string;onQuoteConflict?:(error:unknown,request:StoreQuoteRequest)=>void;run:<T>(work:()=>Promise<T>,onUnauthorized?:()=>void,isCurrent?:()=>boolean)=>Promise<T>};
 export function useCheckoutDelivery(input:Input){
  const {buyer,session,sessionScope,locale,enabled,ready,locked,run}=input;
  const [selection,setSelection]=useState({buyer,date:''});
@@ -72,6 +72,7 @@ export function useCheckoutDelivery(input:Input){
    return value;
   }catch(error){
    if(!current())return null;
+   input.onQuoteConflict?.(error,request);
    setQuoteError({key,session,error});
    setResult(null);
    if(error instanceof AccountApiError&&error.code==='store_delivery_date_invalid'){setRejectedDate({date,session});setCalendarVersion(v=>v+1);}

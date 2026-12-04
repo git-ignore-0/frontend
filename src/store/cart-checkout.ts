@@ -1,7 +1,7 @@
 import {parseStoreWeightKg,type StoreSaleMode} from "./store-quantity";
 
 type CartSaleConfigurationReview =
- | {kind:"sale_configuration_changed";fingerprint:string}
+ | {kind:"sale_configuration_changed";fingerprint?:string}
  | {kind:"sale_mode_changed"};
 type StoreCartLine = {
  saleMode:StoreSaleMode;
@@ -18,6 +18,29 @@ export type StoredCartState = {
  cart: StoreCart;
  cartWeightDrafts: StoreCartWeightDrafts;
 };
+
+export type SaleConfigurationConflict={productId:string;kind:CartSaleConfigurationReview["kind"]};
+/** A conflict is evidence about one of the submitted lines, never the entire basket. */
+export function saleConfigurationConflict(error:{status?:number;code?:string;context?:{reason?:unknown;product_id?:unknown}},lines:ReadonlyArray<{product_id:string}>):SaleConfigurationConflict|null{
+ const kind=error.context?.reason,id=error.context?.product_id;
+ if(error.status!==409||error.code!=="store_requote_required"||(kind!=="sale_mode_changed"&&kind!=="sale_configuration_changed")||typeof id!=="string")return null;
+ const line=lines.find(line=>line.product_id.toLowerCase()===id.toLowerCase());
+ return line?{productId:line.product_id,kind}:null;
+}
+
+export function recordCartSaleConflict(cart:StoreCart,conflict:SaleConfigurationConflict,snapshot:StoreCart):StoreCart{
+ const id=conflict.productId,line=cart[id];
+ if(!line||line!==snapshot[id]||line.saleConfigurationReview?.kind==="sale_mode_changed")return cart;
+ return {...cart,[id]:{...line,saleConfigurationReview:{kind:conflict.kind}}};
+}
+
+export function acknowledgeCartSaleConfiguration(line:StoreCart[string],fingerprint:string|undefined):StoreCart[string]{
+ const review=line.saleConfigurationReview;
+ if(!review||review.kind!=="sale_configuration_changed"||!fingerprint||review.fingerprint!==fingerprint)return line;
+ const accepted={...line,saleConfigurationFingerprint:fingerprint};
+ delete accepted.saleConfigurationReview;
+ return accepted;
+}
 
 type CartState = StoredCartState & {
  applyCSA: Record<string,boolean>;

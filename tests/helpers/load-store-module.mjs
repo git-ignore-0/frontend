@@ -21,6 +21,7 @@ export function loadStoreModule(url){
 }
 
 export function loadStoreDependency(name){
+ if(name==="../state/cart-persistence")return loadStoreModule(new URL("state/cart-persistence.ts",src));
  const match=/^(?:@\/store\/|\.\.?\/(?:store\/)?)(store-contract|store-quantity|store-limits|store-format|cart-checkout)(?:\.ts)?$/.exec(name);
  if(match)return loadStoreModule(new URL(`store/${match[1]}.ts`,src));
  if(name==="../lib/format")return loadStoreModule(new URL("lib/format.ts",src));

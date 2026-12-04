@@ -78,7 +78,12 @@ test("invalid persisted fingerprints do not count as configuration acceptance",(
  const storage=memoryStorage({
   "nfv-cart-v2":JSON.stringify({p:{...unitCartLine(1),saleConfigurationFingerprint:"A".repeat(64),saleConfigurationReview:{kind:"sale_configuration_changed",fingerprint:"invalid"}}}),
  });
- assert.deepEqual(plain(loadCart(storage).cart),{p:unitCartLine(1)});
+ const cart=loadCart(storage).cart;
+ assert.deepEqual(plain(cart),{p:{...unitCartLine(1),saleConfigurationReview:{kind:"sale_configuration_changed"}}});
+ assert.equal(cart.p.saleConfigurationFingerprint,undefined);
+ assert.equal(cart.p.saleConfigurationReview.fingerprint,undefined);
+ const {acknowledgeCartSaleConfiguration}=loadStoreModule(new URL("../src/store/cart-checkout.ts",import.meta.url));
+ assert.equal(acknowledgeCartSaleConfiguration(cart.p,"a".repeat(64)),cart.p,"an invalid saved target never authorizes acknowledgement");
 });
 
 test("a guarded checkout recovery never subtracts from a reconfigured cart line",()=>{

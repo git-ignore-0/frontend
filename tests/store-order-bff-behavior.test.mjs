@@ -296,3 +296,32 @@ test("the sale configuration opt-in is forwarded only for the three guarded purc
  await legacy.call(["checkout"],{method:"POST",version:"2",raw:"{}"});
  assert.equal(legacy.calls[0].init.headers["X-NFV-Store-Sale-Configuration"],undefined);
 });
+
+test("detail and Buy Again 401 responses never retire the shared cookie family",async()=>{
+ const storedSession={sessionId:"session-A",accessToken:"owner-token"};
+ const routes=[
+  [["orders",UUID],"GET"],
+  ...["report-transfer","cancel","request-refund"].map(action=>[["orders",UUID,action],"POST"]),
+  [["user-orders",UUID,"buy-again"],"GET"],
+ ];
+ for(const [path,method] of routes){
+  const upstream=routeHarness({storedSession,upstream:()=>Response.json({errors:[{code:"invalid_token"}]},{status:401})});
+  const response=await upstream.call(path,{method});
+  assert.equal(response.status,401);
+  assert.equal(upstream.calls[0].init.headers.Authorization,"Bearer owner-token");
+  assert.deepEqual(upstream.clears,[]);
+
+  const verification=routeHarness({storedSession,authError:Error("credential invalid")});
+  const denied=await verification.call(path,{method});
+  assert.equal(denied.status,401);
+  assert.deepEqual(await denied.json(),{error:"session_expired"});
+  assert.equal(verification.calls.length,0);
+  assert.deepEqual(verification.clears,[]);
+ }
+});
+
+test("Store order list retains session retirement on authenticated 401",async()=>{
+ const h=routeHarness({storedSession:{accessToken:"owner-token"},upstream:()=>Response.json({errors:[{code:"invalid_token"}]},{status:401})});
+ assert.equal((await h.call(["user-orders"])).status,401);
+ assert.deepEqual(h.clears,[true]);
+});

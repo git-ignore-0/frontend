@@ -1,0 +1,91 @@
+"use client";
+
+import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from "react";
+import {resolveAdministrativeAddressNames} from "@/account/administrative-units-service";
+import type {Locale} from "@/types";
+import {OrderDetailController,canSubmitOrder,orderDetailActions} from "./order-detail-controller";
+import type {OrderAccessAdapter,OrderMutation} from "./store-order-access";
+import type {StoreOrder} from "./store-order-model";
+import type {StoreOrderAddressNames} from "./store-order-presentation";
+
+export function useOrderDetail(
+ access:OrderAccessAdapter,
+ locale:Locale,
+ initialOrder?:StoreOrder,
+ onInitialOrderConsumed?:()=>void,
+ onRetired?:()=>void,
+){
+ const {identity,revision,verification,orderId,mode,read,mutate,capabilities}=access;
+ const [controller]=useState(()=>new OrderDetailController(access,initialOrder));
+ const detail=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
+ const current=verification==="ready"&&detail.scope.identity===identity&&detail.scope.revision===revision;
+ const resource=current?detail.resource:null;
+ const snapshot=resource?.snapshot;
+ const order=snapshot?.order;
+ const retired=resource?.status==="retired";
+ const consumed=useRef(false);
+
+ useLayoutEffect(()=>controller.connect({identity,revision,verification,orderId,mode,read,mutate,capabilities}),
+  [controller,identity,revision,verification,orderId,mode,read,mutate,capabilities]);
+
+ useEffect(()=>{
+  if(snapshot?.supplied&&onInitialOrderConsumed&&!consumed.current){
+   consumed.current=true;
+   onInitialOrderConsumed();
+  }
+ },[snapshot?.supplied,onInitialOrderConsumed]);
+ useEffect(()=>{
+  if(retired)onRetired?.();
+ },[retired,onRetired]);
+
+ const active=!!order;
+ const polling=active&&(order.status==="payment_pending"||order.status==="pending_review"||
+  order.status==="payment_review"||order.status==="pending_delivery"||order.refundStatus==="pending");
+ useEffect(()=>{
+  if(!active)return;
+  const refresh=()=>{
+   if(document.visibilityState!=="hidden")void controller.refresh({identity,revision});
+  };
+  const timer=polling?window.setInterval(refresh,30_000):null;
+  window.addEventListener("focus",refresh);
+  return ()=>{
+   if(timer!==null)window.clearInterval(timer);
+   window.removeEventListener("focus",refresh);
+  };
+ },[active,polling,controller,identity,revision]);
+
+ const [address,setAddress]=useState<{identity:string;revision:unknown;key:string;names:StoreOrderAddressNames|null}|null>(null);
+ if(address&&(address.identity!==identity||address.revision!==revision||retired||resource?.status==="upgrade"))setAddress(null);
+ const province=order?.shippingAddress.provinceCode,ward=order?.shippingAddress.wardCode;
+ const addressKey=JSON.stringify([locale,province,ward]);
+ useEffect(()=>{
+  if(province===undefined||ward===undefined)return;
+  let active=true;
+  const accept=(names:StoreOrderAddressNames|null)=>{
+   if(active)setAddress({identity,revision,key:addressKey,names});
+  };
+  void resolveAdministrativeAddressNames(province,ward,locale).then(accept,()=>accept(null));
+  return ()=>{active=false};
+ },[identity,revision,addressKey,province,ward,locale]);
+
+ const addressStarted=address?.identity===identity&&address.revision===revision;
+ const addressNames=order&&addressStarted&&address.key===addressKey?address.names:null;
+ const initialLoading=verification==="checking"||!current||
+  resource?.status==="loading"||!!snapshot&&!snapshot.supplied&&!addressStarted;
+ return {
+  order,
+  actions:order?orderDetailActions(order,capabilities):null,
+  addressNames,
+  initialLoading,
+  status:resource?.status,
+  blocking:resource?.status==="refreshing"&&resource.blocking,
+  mutation:current?detail.mutation:null,
+  canMutate:canSubmitOrder(resource),
+  deadline:snapshot?.deadline,
+  expired:current&&detail.timing.expired,
+  canReselect:current&&capabilities.manageCsa&&detail.timing.canReselect,
+  isViewCurrent:()=>controller.canView(detail.scope),
+  retry:()=>controller.retry(detail.scope),
+  submit:(action:OrderMutation)=>controller.canView(detail.scope)?controller.submit(detail.scope,action):Promise.resolve(false),
+ };
+}

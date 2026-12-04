@@ -138,21 +138,52 @@ export function OrdersView({active=true}:{active?:boolean}={}){
  </a>
  </article>)}</div><ListPaginationFooter locale={ui.locale} shown={items.length} total={total} hasMore={items.length<total||state==="more_error"} pageSize={20} pending={state==="loading_more"} failed={state==="more_error"} onMore={()=>{if(state==="loading_more")return;setState("loading_more");if(state==="more_error")void load();else setPage(page+1)}}/></>:<DataState title={copy.empty}/>}</StoreSection>;
 }
-export function OrderDetail(){const {ui}=useNFV();return <main className="main-content"><StoreOrderDetail id={ui.productId} locale={ui.locale} returnTo={ui.accountTab==="csa"?"csa":"orders"}/></main>}
+export function OrderDetail(){const {ui}=useNFV();return <main className="main-content"><StoreOrderDetail access={{mode:"owner",orderId:ui.productId}} locale={ui.locale} returnTo={ui.accountTab==="csa"?"csa":"orders"}/></main>}
+
+type LookupEntry={entryId:number;orderId:string;initialOrder?:StoreOrder};
+
 export function GuestOrderLookup(){
  const {ui}=useNFV(),copy=C[ui.locale];
- const [reference,setReference]=useState(""),[phone,setPhone]=useState<EditablePhone>({value:"",entry:"ready"}),[order,setOrder]=useState<StoreOrder|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [reference,setReference]=useState(""),[phone,setPhone]=useState<EditablePhone>({value:"",entry:"ready"});
+ const [entry,setEntry]=useState<LookupEntry|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const normalizedPhone=normalizeEditablePhone(phone,"historical-lookup");
- const sequence=useRef(0),submitting=useRef(false);
- useEffect(()=>{const request=++sequence.current;currentLookupStoreOrder().then(value=>{if(request===sequence.current)setOrder(value)}).catch(reason=>{if(request===sequence.current&&isStoreContractUpgrade(reason))setError(STORE_CONTRACT_UPGRADE_REQUIRED)});return()=>{sequence.current+=1}},[]);
+ const sequence=useRef(0),submitting=useRef(false),restoration=useRef<AbortController|null>(null);
+ useEffect(()=>{
+  const request=++sequence.current,controller=new AbortController();
+  restoration.current=controller;
+  void currentLookupStoreOrder(controller.signal).then(value=>{
+   if(request===sequence.current&&value)setEntry({entryId:request,orderId:value.id,initialOrder:value});
+  }).catch(reason=>{
+   if(request===sequence.current&&isStoreContractUpgrade(reason))setError(STORE_CONTRACT_UPGRADE_REQUIRED);
+  }).finally(()=>{if(restoration.current===controller)restoration.current=null});
+  return()=>{sequence.current+=1;controller.abort()};
+ },[]);
  const submit=async(event:React.FormEvent)=>{
   event.preventDefault();if(!reference.trim()||!normalizedPhone||submitting.current)return;
-  const request=++sequence.current;submitting.current=true;setBusy(true);setError("");
-  try{const value=await lookupStoreOrder(reference.trim().toUpperCase(),normalizedPhone);if(request===sequence.current)setOrder(value)}
-  catch(reason){if(request===sequence.current){setOrder(null);setError(isStoreContractUpgrade(reason)?STORE_CONTRACT_UPGRADE_REQUIRED:reason instanceof AccountApiError&&reason.status===429?copy.limited:reason instanceof AccountApiError&&reason.status===404?copy.notFound:copy.failed)}}
+  const request=++sequence.current;submitting.current=true;setBusy(true);setError("");setEntry(null);
+  restoration.current?.abort();
+  try{
+   const value=await lookupStoreOrder(reference.trim().toUpperCase(),normalizedPhone);
+   if(request===sequence.current)setEntry({entryId:request,orderId:value.id,initialOrder:value});
+  }catch(reason){
+   if(request===sequence.current)setError(isStoreContractUpgrade(reason)?STORE_CONTRACT_UPGRADE_REQUIRED:reason instanceof AccountApiError&&reason.status===429?copy.limited:reason instanceof AccountApiError&&reason.status===404?copy.notFound:copy.failed);
+  }
   finally{if(request===sequence.current){submitting.current=false;setBusy(false)}}
  };
- if(order)return <section className="account-guest-order-result"><Button variant="outline" onClick={()=>{sequence.current+=1;setOrder(null)}}>{copy.lookup}</Button><StoreOrderDetail key={order.id} id={order.id} locale={ui.locale} initialOrder={order} onLoaded={setOrder} onRetired={()=>{setOrder(null);setError(copy.session);}} loadOrder={async id=>{const current=await currentLookupStoreOrder();if(current.id!==id)throw new AccountApiError("lookup_session_changed",404);return current}} readOnly/></section>;
+ if(entry){
+  const {entryId,orderId,initialOrder}=entry;
+  const leave=(retired:boolean)=>{
+   if(sequence.current!==entryId)return;
+   sequence.current+=1;setEntry(null);
+   if(retired)setError(copy.session);
+  };
+  return <section className="account-guest-order-result">
+   <Button variant="outline" onClick={()=>leave(false)}>{copy.lookup}</Button>
+   <StoreOrderDetail key={entryId} access={{mode:"lookup",orderId,entryId}} locale={ui.locale}
+    initialOrder={initialOrder} onInitialOrderConsumed={()=>setEntry(current=>current?.entryId===entryId&&current.initialOrder?{entryId,orderId}:current)}
+    onRetired={()=>leave(true)}/>
+  </section>;
+ }
  return <StoreSection title={copy.lookup} className="store-commerce account-order-lookup">
   <p>{copy.lookupIntro}</p>
   <form className="form-grid" onSubmit={submit}>

@@ -25,7 +25,7 @@ export function isPublicAccessDenied(error: unknown): boolean {
     !["invalid_origin","csrf_failed","csrf_rejected","csrf_token_invalid"].includes(error.code);
 }
 
-export async function publicResponse<T>(url: string, init: RequestInit | undefined, bound: boolean, read: (response:Response)=>Promise<T>): Promise<T> {
+export async function publicResponse<T>(url: string, init: RequestInit | undefined, bound: boolean, read: (response:Response)=>Promise<T>, isCurrent:()=>boolean=()=>true): Promise<T> {
   const browserBound=bound&&typeof document!=="undefined";
   const expected=browserBound?capturePageSession():null;
   const requireCurrent=(status:number)=>{
@@ -67,7 +67,8 @@ export async function publicResponse<T>(url: string, init: RequestInit | undefin
       : typeof body.error === "string"
         ? body.error
         : "request_failed";
-    if(browserBound&&(code==="session_changed"||response.status===401&&expected?.binding!==GUEST_SESSION_BINDING))retirePageSession(expected);
+    // Binding changes invalidate the page independently of the requesting operation.
+    if(browserBound&&(code==="session_changed"||response.status===401&&expected?.binding!==GUEST_SESSION_BINDING&&isCurrent()))retirePageSession(expected);
     else requireCurrent(0);
     if(init?.signal?.aborted)throw init.signal.reason;
     throw new AccountApiError(code, response.status, isRecord(first.context)?first.context:undefined, typeof first.code==="string"&&!Object.hasOwn(body,"error")?"backend":"bff");
@@ -85,12 +86,12 @@ export async function publicResponse<T>(url: string, init: RequestInit | undefin
   }
 }
 
-export function publicJson(url:string,init:RequestInit|undefined,bound:boolean):Promise<JsonRecord>{
+export function publicJson(url:string,init:RequestInit|undefined,bound:boolean,isCurrent?:()=>boolean):Promise<JsonRecord>{
   return publicResponse(url,init,bound,async response=>{
     const payload:unknown=await response.json().catch(()=>null);
     if(!isRecord(payload))throw new AccountApiError("invalid_response",502);
     return payload;
-  });
+  },isCurrent);
 }
 
 export function accountApi(path: string, init?: RequestInit): Promise<JsonRecord> {

@@ -13,23 +13,25 @@ import {storeQuantityCap} from "./store-limits";
 import {isStoreSaleMode,storePriceBasis,type StoreSaleMode} from "./store-quantity";
 
 type R=Record<string,unknown>;
+type OrderRequestInit=RequestInit&{isCurrent?:()=>boolean};
 const invalid=()=>new AccountApiError("invalid_response",502);
 function record(value:unknown):R{
  if(!value||typeof value!=="object"||Array.isArray(value))throw invalid();
  return value as R;
 }
 
-function api(path:string,init?:RequestInit,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion){
+function api(path:string,init?:OrderRequestInit,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion){
  const target=storeOrderTarget(path.split("?",1)[0].split("/"),init?.method==="POST"?"POST":"GET");
- const request=version===2||saleConfigurationVersion!==undefined?{...init,headers:storeCommerceHeaders(version,saleConfigurationVersion)}:init;
- return publicJson(`/api/store-orders/${path}`,request,!!target&&target.session!=="none");
+ const {isCurrent,...options}=init??{};
+ const request=version===2||saleConfigurationVersion!==undefined?{...options,headers:storeCommerceHeaders(version,saleConfigurationVersion)}:options;
+ return publicJson(`/api/store-orders/${path}`,request,!!target&&target.session!=="none",isCurrent);
 }
 
 function validate<T>(read:()=>T):T{
  try{return read();}catch{throw invalid();}
 }
 
-async function orderResponse(path:string,init?:RequestInit,expectedId?:string,version:StoreCommerceVersion=STORE_COMMERCE_VERSION,saleConfigurationVersion?:StoreSaleConfigurationVersion){
+async function orderResponse(path:string,init?:OrderRequestInit,expectedId?:string,version:StoreCommerceVersion=STORE_COMMERCE_VERSION,saleConfigurationVersion?:StoreSaleConfigurationVersion){
  const {data}=await api(path,init,version,saleConfigurationVersion);
  return validate(()=>{
    const order=parseStoreOrder(data,version);
@@ -39,7 +41,7 @@ async function orderResponse(path:string,init?:RequestInit,expectedId?:string,ve
 }
 
 const orderPath=(id:string)=>`orders/${encodeURIComponent(id.toLowerCase())}`;
-const post=(body:unknown):RequestInit=>({method:"POST",body:JSON.stringify(body)});
+const post=(body:unknown,isCurrent?:()=>boolean):OrderRequestInit=>({method:"POST",body:JSON.stringify(body),isCurrent});
 
 export async function createStoreCheckout(body:StoreCheckoutPayload,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion){
  const order=await orderResponse("checkout",post(body),undefined,version,saleConfigurationVersion);
@@ -53,20 +55,20 @@ export async function createStoreCheckout(body:StoreCheckoutPayload,version:Stor
     }))throw invalid();
  return order;
 }
-export function getStoreOrder(id:string,signal?:AbortSignal){return orderResponse(orderPath(id),{signal},id);}
-export function reportStoreTransfer(id:string){return orderResponse(`${orderPath(id)}/report-transfer`,post({}),id);}
-export function cancelStoreOrder(id:string,idempotencyKey:string,requestRefund=false){
- return orderResponse(`${orderPath(id)}/cancel`,post({idempotency_key:idempotencyKey,request_refund:requestRefund}),id);
+export function getStoreOrder(id:string,signal?:AbortSignal,isCurrent?:()=>boolean){return orderResponse(orderPath(id),{signal,isCurrent},id);}
+export function reportStoreTransfer(id:string,isCurrent?:()=>boolean){return orderResponse(`${orderPath(id)}/report-transfer`,post({},isCurrent),id);}
+export function cancelStoreOrder(id:string,idempotencyKey:string,requestRefund=false,isCurrent?:()=>boolean){
+ return orderResponse(`${orderPath(id)}/cancel`,post({idempotency_key:idempotencyKey,request_refund:requestRefund},isCurrent),id);
 }
-export function requestStoreRefund(id:string,idempotencyKey:string){
- return orderResponse(`${orderPath(id)}/request-refund`,post({idempotency_key:idempotencyKey}),id);
+export function requestStoreRefund(id:string,idempotencyKey:string,isCurrent?:()=>boolean){
+ return orderResponse(`${orderPath(id)}/request-refund`,post({idempotency_key:idempotencyKey},isCurrent),id);
 }
 export async function lookupStoreOrder(referenceCode:string,phoneNumber:string){
  const order=await orderResponse("lookup",post({reference_code:referenceCode,phone_number:phoneNumber}));
  if(order.referenceCode.toUpperCase()!==referenceCode.trim().toUpperCase())throw invalid();
  return order;
 }
-export function currentLookupStoreOrder(){return orderResponse("lookup/current");}
+export function currentLookupStoreOrder(signal?:AbortSignal){return orderResponse("lookup/current",{signal});}
 export async function getStoreOrders(input:{page:number;status?:StoreOrderStatus},signal?:AbortSignal){
  const pageSize=20;
  const query=new URLSearchParams({page:String(input.page),page_size:String(pageSize)});
@@ -109,8 +111,8 @@ export async function getShippingQuote(provinceCode:string,wardCode:string){
 export function storeOrderHref(order:Pick<StoreOrder,"id"|"locale">){return `/store/orders/${order.id}/${order.locale}`;}
 
 export type BuyAgainLine={saleMode:StoreSaleMode;productId:string;quantity:number;name:string;reason:"unavailable"|"out_of_stock"|"insufficient_stock"|"quantity_out_of_range"|null;product:StoreProductDetail|null};
-export async function prepareBuyAgain(id:string,locale:Locale):Promise<BuyAgainLine[]>{
- const payload=await api(`user-orders/${encodeURIComponent(id.toLowerCase())}/buy-again?locale=${locale}`,undefined,STORE_COMMERCE_VERSION);
+export async function prepareBuyAgain(id:string,locale:Locale,isCurrent?:()=>boolean):Promise<BuyAgainLine[]>{
+ const payload=await api(`user-orders/${encodeURIComponent(id.toLowerCase())}/buy-again?locale=${locale}`,{isCurrent},STORE_COMMERCE_VERSION);
  return validate(()=>{
    const data=record(payload.data);
    if(storeOrderUuid(data.order_id)!==id.toLowerCase()||!Array.isArray(data.lines)||!data.lines.length)throw invalid();

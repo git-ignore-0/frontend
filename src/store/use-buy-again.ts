@@ -38,23 +38,24 @@ export function buyAgainMessage(lines:BuyAgainLine[],locale:Locale,products?:Sto
  }).join(" ");
 }
 
-export function useBuyAgain(locale:Locale,active=true){
+export function useBuyAgain(locale:Locale,active=true,accessIdentity?:string){
  const auth=useAuth(),{ui}=useNFV(),router=useRouter(),request=useStoreSession();
  const [busy,setBusy]=useState<string|null>(null),[error,setError]=useState(""),[chooseAgain,setChooseAgain]=useState(false);
- const scopeKey=JSON.stringify([auth.status,auth.session?.subject,ui.page,ui.productId,ui.accountTab,locale,active]);
+ const scopeKey=JSON.stringify([auth.status,auth.session?.subject,auth.session?.binding,ui.page,ui.productId,ui.accountTab,locale,active,accessIdentity]);
  const [scope,setScope]=useState("");
  const generation=useRef(0),locked=useRef(false);
- useLayoutEffect(()=>{generation.current+=1;locked.current=false;return()=>{generation.current+=1}},[auth.status,auth.session?.subject,ui.page,ui.productId,ui.accountTab,locale,active]);
+ useLayoutEffect(()=>{generation.current+=1;locked.current=false;return()=>{generation.current+=1}},[scopeKey]);
  const start=async(orderId:string)=>{
   const owner=auth.status==="authenticated"?auth.session?.subject:null;
   if(!owner||!active||locked.current)return;
   const current=++generation.current;locked.current=true;setScope(scopeKey);setBusy(orderId);setError("");setChooseAgain(false);
+  const isCurrent=()=>current===generation.current;
   try{
    if(pendingCheckoutOwner(window.sessionStorage,owner)!==null){
     setError(locale==="vi"?"Lần đặt hàng trước chưa rõ kết quả. Mở checkout để kiểm tra trước khi mua lại.":"The previous checkout is unresolved. Open checkout to check it before buying again.");return;
    }
-   const lines=await request(()=>prepareBuyAgain(orderId,locale));
-   if(current!==generation.current)return;
+   const lines=await request(()=>prepareBuyAgain(orderId,locale,isCurrent),undefined,isCurrent);
+   if(!isCurrent())return;
    const message=buyAgainMessage(lines,locale);
    if(message){setChooseAgain(true);setError(message);return;}
    // Recheck after the network request; another checkout may have started meanwhile.
@@ -63,8 +64,8 @@ export function useBuyAgain(locale:Locale,active=true){
     saleMode:line.saleMode,quantity:line.quantity,saleConfigurationFingerprint:line.product?.sale_configuration_fingerprint,
    }]))});
    router.push(`/store/checkout/${locale}?source=buy-again`);
-  }catch{if(current===generation.current)setError(locale==="vi"?"Chưa thể kiểm tra sản phẩm. Vui lòng thử lại.":"Products could not be checked. Please try again.")}
-  finally{if(current===generation.current){locked.current=false;setBusy(null)}}
+  }catch{if(isCurrent())setError(locale==="vi"?"Chưa thể kiểm tra sản phẩm. Vui lòng thử lại.":"Products could not be checked. Please try again.")}
+  finally{if(isCurrent()){locked.current=false;setBusy(null)}}
  };
  return {start,busy:scope===scopeKey?busy:null,error:scope===scopeKey?error:"",chooseAgain:scope===scopeKey&&chooseAgain};
 }

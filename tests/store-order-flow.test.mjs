@@ -121,11 +121,11 @@ test("Store BFF keeps guest secrets server-side and enforces same-origin mutatio
   assert.match(route,/Path=\/api\/store-orders\/lookup/);
 });
 
-test("order reads use sequence guards so stale responses cannot replace newer state",()=>{
-  const detail=read("src/screens/store/StoreOrderDetail.tsx");
+test("order reads and the list guard response acceptance independently",()=>{
+  const detail=read("src/store/order-detail-controller.ts");
   const list=read("src/screens/AccountOrders.tsx");
-  assert.match(detail,/requestSeq/);
-  assert.match(detail,/seq===requestSeq\.current/);
+  assert.match(detail,/this\.connection===connection&&this\.readOperation===operation/);
+  assert.match(detail,/if\(isCurrent\(\)\)\{[\s\S]*?this\.update\(this\.accept/);
   assert.match(list,/const current=\+\+seq\.current/);
   assert.match(list,/current===seq\.current/);
 });

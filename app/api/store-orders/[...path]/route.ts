@@ -25,6 +25,9 @@ async function handler(request:NextRequest,context:{params:Promise<{path:string[
  const requestUrl=new URL(request.url);if(!storeOrderQueryAllowed(requestUrl,target.query))return error("not_found",404);
  if(method==="POST"&&(request.headers.get("origin")!==publicSiteOrigin()||request.headers.get("x-nfv-public-request")!=="1"))return error("invalid_origin",403);
  const orderId=path[0]==="orders"?path[1]:null,guestOrders=readGuestOrders(cookieValue(request,STORE_GUEST_COOKIE)),guestToken=orderId?(readGuestOrderToken(cookieValue(request,guestOrderCookieName(orderId)),orderId)||guestOrders.orders[orderId]||""):"";
+ // An obsolete detail operation cannot tell which credential is current when its response arrives.
+ // Scoped 401s reach the guarded client; the auth route owns shared cookie retirement.
+ const scopedOrder=orderId!==null||(path[0]==="user-orders"&&path[2]==="buy-again");
  // A matching sealed guest-order token is the authority for that order, even
  // when an unrelated (or expired) OAuth session cookie is also present.
  const useGuestAuthority=target.guestOrder&&!!orderId&&!!guestToken;
@@ -34,7 +37,7 @@ async function handler(request:NextRequest,context:{params:Promise<{path:string[
   const binding=request.headers.get(PUBLIC_SESSION_HEADER);
   if(binding!==publicSessionBinding(stored))return !stored&&binding&&binding!==GUEST_SESSION_BINDING?error("session_expired",401):error("session_changed",409);
   if(!stored&&target.session==="required")return error("unauthorized",401);
-  if(stored&&!useGuestAuthority)try{session=await currentPublicSession(stored);if(sessionTokensChanged(stored,session))await writeSession(session)}catch(reason){if(reason instanceof AuthServiceUnavailableError){if(reason.rotatedSession)await writeSession(reason.rotatedSession);return error("upstream_unavailable",502)}await clearSession(stored);return error("session_expired",401)}
+  if(stored&&!useGuestAuthority)try{session=await currentPublicSession(stored);if(sessionTokensChanged(stored,session))await writeSession(session)}catch(reason){if(reason instanceof AuthServiceUnavailableError){if(reason.rotatedSession)await writeSession(reason.rotatedSession);return error("upstream_unavailable",502)}if(!scopedOrder)await clearSession(stored);return error("session_expired",401)}
  }
  let body:BodyInit|undefined;
  if(method==="POST"&&target.saleConfiguration){
@@ -59,7 +62,7 @@ async function handler(request:NextRequest,context:{params:Promise<{path:string[
  if(useGuestAuthority&&method==="GET")headers["X-Store-Access-Token"]=guestToken;
  const lookup=cookieValue(request,STORE_LOOKUP_COOKIE);if(target.lookupCookie&&lookup)headers.Cookie=`${STORE_LOOKUP_COOKIE}=${lookup}`;
  let upstream:Response;try{const url=new URL(target.path,authOrigin());url.search=requestUrl.search;upstream=await fetch(url,{method,headers,body,cache:"no-store",signal:AbortSignal.any([request.signal,AbortSignal.timeout(10_000)])})}catch(reason){const timeout=reason instanceof DOMException&&["AbortError","TimeoutError"].includes(reason.name);return error(timeout?"upstream_timeout":"upstream_unavailable",timeout?504:502)}
- if(session&&upstream.status===401)await clearSession(session);
+ if(session&&upstream.status===401&&!scopedOrder)await clearSession(session);
  const responseHeaders=new Headers(privateHeaders);responseHeaders.set("Content-Type",upstream.headers.get("content-type")||"application/json");
  if(target.lookupCookie)for(const value of setCookies(upstream.headers)){const rewritten=rewriteLookupCookie(value);if(rewritten)responseHeaders.append("Set-Cookie",rewritten)}
  if(path[0]==="checkout"&&upstream.ok&&!session){

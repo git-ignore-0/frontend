@@ -7,7 +7,8 @@ import vm from "node:vm";
 
 const require=createRequire(import.meta.url),ts=require("typescript");
 const source=readFileSync(new URL("../src/screens/AccountOrders.tsx",import.meta.url),"utf8");
-const jsx={jsx:(type,props)=>typeof type==="function"?type(props):({type,props}),jsxs:(type,props)=>typeof type==="function"?type(props):({type,props})};
+const element=(type,props,key)=>typeof type==="function"?type(props):({type,props,key});
+const jsx={jsx:element,jsxs:element};
 const statuses=["payment_pending","pending_review","payment_review","pending_delivery","delivered","cancelled"];
 const all=tree=>!tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(all)];
 const label=node=>[node.props?.children].flat(Infinity).filter(value=>typeof value==="string").join("");
@@ -24,9 +25,9 @@ function hookHarness(){
   return {react,render(component){cursor=0;return component()},flush(){const pending=effects;effects=[];for(const {index,effect} of pending){cleanups[index]?.();cleanups[index]=effect()}},dispose(){cleanups.forEach(cleanup=>cleanup?.())}};
 }
 
-function viewHarness(getStoreOrders,storage){
+function viewHarness(getStoreOrders,storage,{screen="OrdersView",services={}}={}){
   const hooks=hookHarness(),exports={};
-  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,console,Date,...(storage?{window:{sessionStorage:storage,addEventListener(){},removeEventListener(){},matchMedia:()=>({matches:false})},document:{visibilityState:"visible"}}:{}),require:name=>{
+  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,console,Date,AbortController,...(storage?{window:{sessionStorage:storage,addEventListener(){},removeEventListener(){},matchMedia:()=>({matches:false})},document:{visibilityState:"visible"}}:{}),require:name=>{
     if(name==="@/store/store-delivery"){const exp={};vm.runInNewContext(ts.transpileModule(readFileSync("src/store/store-delivery.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,Intl,Date});return exp;}
     if(name==="@/lib/date-format"){const exp={};vm.runInNewContext(ts.transpileModule(readFileSync("src/lib/date-format.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,Intl,Date});return exp;}
     if(name==="@/store/store-order-presentation")return loadStoreModule(new URL("../src/store/store-order-presentation.ts",import.meta.url));
@@ -43,21 +44,97 @@ function viewHarness(getStoreOrders,storage){
     }
     if(name==="@/components/store/StorePrimitives")return {StoreSection:"StoreSection"};
     if(name==="@/state/NFVContext")return {useNFV:()=>({ui:{locale:"vi"},navigate(){}})};
-    if(name==="@/store/store-order-service")return {getStoreOrders,currentLookupStoreOrder:async()=>{throw Error()},lookupStoreOrder:async()=>{throw Error()}};
+    if(name==="@/store/store-order-service")return {getStoreOrders,currentLookupStoreOrder:async()=>{throw Error()},lookupStoreOrder:async()=>{throw Error()},...services};
     if(name==="@/screens/store/StoreOrderDetail")return {StoreOrderDetail:"StoreOrderDetail",STORE_STATUS:Object.fromEntries(statuses.map(value=>[value,{vi:value,en:value}])),PAYMENT_STATUS:{unconfirmed:{vi:"Chưa xác nhận",en:"Unconfirmed"}}};
     if(name==="@/components/UI")return {Button:"Button",DataState:"DataState",FormInput:"FormInput",Status:"Status",Photo:"Photo",Tabs:({items,value,onChange})=>jsx.jsxs("div",{children:items.map(item=>jsx.jsx("button",{children:item.label,onClick:()=>onChange(item.value),"aria-pressed":value===item.value}))})};
     if(name==="@/store/store-format")return {formatUnitSize:value=>String(Number(value))};
     if(name==="@/lib/format")return {money:value=>String(value)};
     if(name==="@/account/account-api")return {AccountApiError:class extends Error{},isPublicAccessDenied:()=>false};
+    if(name==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
+    if(name==="@/lib/phone-number")return loadStoreModule(new URL("../src/lib/phone-number.ts",import.meta.url));
     return loadStoreDependency(name)??{};
   }});
   let tree;
-  const render=()=>tree=hooks.render(exports.OrdersView);
+  const render=()=>tree=hooks.render(exports[screen]);
   const settle=async()=>{hooks.flush();await tick();render()};
   const button=text=>all(tree).find(node=>(node.type==="button"||node.type==="Button")&&label(node)===text);
   const dataState=()=>all(tree).find(node=>node.type==="DataState");
   return {render,settle,button,dataState,get tree(){return tree},dispose:hooks.dispose};
 }
+
+test("a restored lookup hands off its seed, and reopening the same order creates a new lookup entry",async()=>{
+  const restored=order("SO-1","pending_review"),lookedUp={...restored,status:"delivered"};
+  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+    currentLookupStoreOrder:async()=>restored,
+    lookupStoreOrder:async()=>lookedUp,
+  }});
+  const detail=()=>all(h.tree).find(node=>node.type==="StoreOrderDetail");
+  const input=id=>all(h.tree).find(node=>node.props?.id===id).props;
+  try{
+    h.render();await h.settle();
+    const first=detail();
+    assert.equal(first.props.access?.mode,"lookup");
+    assert.equal(first.props.access.orderId,"SO-1");
+    assert.equal(first.props.initialOrder,restored);
+    first.props.onInitialOrderConsumed();h.render();
+    assert.equal(detail().props.initialOrder,undefined);
+    assert.equal(detail().props.access.entryId,first.props.access.entryId);
+
+    h.button("Kiểm tra đơn hàng").props.onClick();h.render();
+    input("guestOrderReference").onChange({target:{value:"SO-1"}});
+    input("guestOrderPhone").onChange({value:"0901234567",entry:"ready"});h.render();
+    await all(h.tree).find(node=>node.type==="form").props.onSubmit({preventDefault(){}});h.render();
+    const second=detail();
+    assert.notEqual(second.props.access.entryId,first.props.access.entryId);
+    assert.notEqual(second.key,first.key);
+    first.props.onInitialOrderConsumed();first.props.onRetired();h.render();
+    assert.equal(detail().props.initialOrder,lookedUp);
+    second.props.onRetired();h.render();
+    assert.equal(detail(),undefined);
+    assert.match(label(all(h.tree).find(node=>node.props?.role==="alert")),/Phiên tra cứu đã hết hạn/);
+  }finally{h.dispose()}
+});
+
+test("manual lookup aborts a pending restoration and keeps the accepted result if it resolves anyway",async()=>{
+  const lookedUp=order("SO-2"),restored=order("SO-1");
+  let signal,finishRestore;
+  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+    currentLookupStoreOrder:pendingSignal=>{signal=pendingSignal;return new Promise(resolve=>{finishRestore=resolve})},
+    lookupStoreOrder:async()=>lookedUp,
+  }});
+  const input=id=>all(h.tree).find(node=>node.props?.id===id).props;
+  try{
+    h.render();await h.settle();
+    assert.equal(signal?.aborted,false);
+    input("guestOrderReference").onChange({target:{value:"SO-2"}});
+    input("guestOrderPhone").onChange({value:"0901234567",entry:"ready"});h.render();
+    await all(h.tree).find(node=>node.type==="form").props.onSubmit({preventDefault(){}});
+    assert.equal(signal.aborted,true);
+    finishRestore(restored);await h.settle();
+    const detail=all(h.tree).find(node=>node.type==="StoreOrderDetail");
+    assert.equal(detail.props.initialOrder,lookedUp);
+  }finally{h.dispose()}
+});
+
+test("a manual submission clears a restoration accepted before the form was replaced",async()=>{
+  let finishRestore,finishLookup;
+  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+    currentLookupStoreOrder:()=>new Promise(resolve=>{finishRestore=resolve}),
+    lookupStoreOrder:()=>new Promise(resolve=>{finishLookup=resolve}),
+  }});
+  const input=id=>all(h.tree).find(node=>node.props?.id===id).props;
+  try{
+    h.render();await h.settle();
+    input("guestOrderReference").onChange({target:{value:"SO-2"}});
+    input("guestOrderPhone").onChange({value:"0901234567",entry:"ready"});h.render();
+    finishRestore(order("SO-1"));await tick();
+    const submitting=all(h.tree).find(node=>node.type==="form").props.onSubmit({preventDefault(){}});
+    h.render();
+    assert.ok(all(h.tree).find(node=>node.type==="form"));
+    finishLookup(order("SO-2"));await submitting;h.render();
+    assert.equal(all(h.tree).find(node=>node.type==="StoreOrderDetail").props.access.orderId,"SO-2");
+  }finally{h.dispose()}
+});
 
 test("clicking All again on page one preserves ready data and does not start a phantom request",async()=>{
   const calls=[],h=viewHarness(async input=>{calls.push(input);return {items:[],meta:{total:0}}});

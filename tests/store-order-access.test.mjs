@@ -35,7 +35,7 @@ const orderPayload=id=>({
  payment_received_at:null,payment_received_by:null,refund_requested_at:null,refund_requested_by:null,
  refund_request_closed_at:null,refund_request_closed_by:null,refund_request_closed_reason:null,
  refunded_at:null,refunded_by:null,refund_amount_vnd:null,refund_note:"",cancelled_by:null,delivered_by:null,
- delivered_at:null,cancelled_at:null,cancellation_reason:null,reconciliation_note:"",server_time:time,created_at:time,updated_at:time,
+ delivered_at:null,cancelled_at:null,cancellation_reason:null,reconciliation_note:"",server_time:time,placed_at:time,payment_method:"bank_transfer",created_by_admin:false,created_at:time,updated_at:time,
 });
 
 function runtime(initialAuth=authenticated()){

@@ -5,7 +5,7 @@ const {parseStoreOrder}=load(new URL('../src/store/store-order-model.ts',import.
 const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',time='2026-11-11T00:00:00Z';
 const round={id,sequence:1,name:'Round 1',status:'closed',opens_at:'2026-11-01T00:00:00Z',closes_at:'2026-11-10T00:00:00Z',delivery_date:'2026-11-20',server_time:time,cancellation_reason:null};
 const selection={id:other,round_id:id,membership_id:other,state:'locked',revision:2,order_id:other,reopen_until:null,server_time:time,lines:[]};
-const raw={id:other,workflow_version:1,refund_status:null,transfer_reported_by:null,approved_by:null,payment_received_at:null,payment_received_by:null,refund_requested_at:null,refund_requested_by:null,refund_request_closed_at:null,refund_request_closed_by:null,refund_request_closed_reason:null,refunded_at:null,refunded_by:null,refund_amount_vnd:null,refund_note:"",cancelled_by:null,delivered_by:null,reference_code:'CSA-1',status:'pending_delivery',payment_status:'not_required',locale:'en',lines:[],shipping_address:{recipient_name:'An',phone_number:'0901234567',province_code:'66',ward_code:'1',address:'12 Street'},subtotal_vnd:0,shipping_fee_vnd:0,shipping_discount_reason:null,total_vnd:0,payment:null,expires_at:null,server_time:time,transfer_reported_at:null,approved_at:null,delivered_at:null,cancelled_at:null,cancellation_reason:null,reconciliation_note:'',created_at:time,updated_at:time};
+const raw={id:other,workflow_version:1,refund_status:null,transfer_reported_by:null,approved_by:null,payment_received_at:null,payment_received_by:null,refund_requested_at:null,refund_requested_by:null,refund_request_closed_at:null,refund_request_closed_by:null,refund_request_closed_reason:null,refunded_at:null,refunded_by:null,refund_amount_vnd:null,refund_note:"",cancelled_by:null,delivered_by:null,reference_code:'CSA-1',status:'pending_delivery',payment_status:'not_required',locale:'en',lines:[],shipping_address:{recipient_name:'An',phone_number:'0901234567',province_code:'66',ward_code:'1',address:'12 Street'},subtotal_vnd:0,shipping_fee_vnd:0,shipping_discount_reason:null,total_vnd:0,payment:null,expires_at:null,server_time:time,placed_at:time,payment_method:"bank_transfer",created_by_admin:false,transfer_reported_at:null,approved_at:null,delivered_at:null,cancelled_at:null,cancellation_reason:null,reconciliation_note:'',created_at:time,updated_at:time};
 test('Store order preserves optional CSA round and selection with no buy again',()=>{
  const result=parseStoreOrder({...raw,can_buy_again:true,csa:{round,selection}});assert.equal(result.csa.round.id,id);assert.equal(result.csa.selection.revision,2);assert.equal(result.canBuyAgain,false);
  assert.equal(parseStoreOrder(raw).csa,undefined);assert.equal(parseStoreOrder({...raw,csa:null}).csa,undefined);
@@ -13,6 +13,16 @@ test('Store order preserves optional CSA round and selection with no buy again',
 test('malformed or mismatched CSA snapshots cannot silently become retail orders',()=>{
  for(const csa of [{round,selection:{...selection,revision:-1}},{round,selection:{...selection,round_id:other}},{round:{...round,delivery_date:'bad'},selection},{}])assert.throws(()=>parseStoreOrder({...raw,csa}));
 });
+test('Store orders always carry placement date, payment method and creator flag',()=>{
+ const base=raw;
+ const parsed=parseStoreOrder({...base,created_by_admin:true,payment_method:'cash'});
+ assert.deepEqual([parsed.createdByAdmin,parsed.paymentMethod,parsed.placedAt],[true,'cash',base.placed_at]);
+ for(const key of ['placed_at','payment_method','created_by_admin'])assert.throws(()=>parseStoreOrder({...base,[key]:undefined}));
+ for(const bad of [null,'','card'])assert.throws(()=>parseStoreOrder({...base,payment_method:bad}));
+ assert.throws(()=>parseStoreOrder({...base,created_by_admin:'true'}));
+ assert.throws(()=>parseStoreOrder({...base,placed_at:'yesterday'}));
+});
+
 test('historical Store orders require an explicit boolean and a delivered retail snapshot',()=>{
  const delivered={...raw,workflow_version:2,status:'delivered',delivery_date:'2026-11-01'};
  assert.equal(parseStoreOrder(delivered).isHistorical,false);

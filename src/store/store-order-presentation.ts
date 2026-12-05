@@ -57,8 +57,8 @@ export function storeOrderActions(order:StoreOrder){
  const showPayment=retail&&money&&paymentPending,paymentQr=storePaymentQr(order,showPayment);
  return {
   showPayment,paymentQr,report:paymentQr!==null,
-  cancel:retail&&(v2?order.status==="pending_review":paymentPending),
-  cancelRefund:retail&&money&&(paymentPending||(v2?paymentReview:order.status==="pending_review")),
+  cancel:retail&&!order.createdByAdmin&&(v2?order.status==="pending_review":paymentPending),
+  cancelRefund:retail&&!order.createdByAdmin&&money&&(paymentPending||(v2?paymentReview:order.status==="pending_review")),
   requestRefund:retail&&!v2&&money&&order.status==="cancelled"&&order.refundStatus===null,
   buyAgain:retail&&order.canBuyAgain&&!(v2&&(paymentPending||paymentReview)),
  };

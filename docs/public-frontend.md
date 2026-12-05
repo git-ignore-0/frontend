@@ -53,6 +53,7 @@ See the [Backend documentation](https://github.com/git-ignore-0/backend/blob/dev
 - Account orders, guest orders, order lookup, and Share Link each have their own access rules.
   Share Link reads the token from the URL fragment and passes it in the BFF request body.
   See [order read access](../src/store/store-order-access.ts), [Share Link](../src/screens/store/SharedStoreOrderEntry.tsx), and [proxy configuration](development.md#local-development).
+- Every order payload carries `placed_at` (the date shown as the order date), `payment_method` (`bank_transfer` or `cash`) and `created_by_admin`; the [parser](../src/store/store-order-model.ts) rejects a payload without them. Orders created by Admin may have no `expires_at`, so they show the QR and the transfer report button without a countdown, and customers cannot cancel them (the [actions](../src/store/store-order-presentation.ts) hide both cancel buttons). The order list and detail label them "Admin tạo". The order detail shows the payment method on orders with an amount due.
 
 ## CSA
 

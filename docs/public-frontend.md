@@ -1,0 +1,71 @@
+# Public website
+
+## Routes and data ownership
+
+`/` redirects to `/vi`.
+Home uses `/<locale>`. Other localized pages end in `vi` or `en`.
+See the [App Router](../app/) and [request locale handling](../src/lib/request-locale.ts).
+
+| Feature | Main routes | Source |
+| --- | --- | --- |
+| Home, About, Plants, and Animals | `/<locale>`, `/about/<locale>`, `/plants/<locale>`, `/animals/<locale>` | [Static content and translations](../src/data/) |
+| Workshops, Tracker, and Testimonials | `/workshops/<locale>`, `/tracker/<locale>`, `/testimonials/<locale>` | [Workshop pages](../app/workshops/), [Next.js public API](../app/api/) |
+| Account and CSA round selections | `/account/<locale>`, `/account/csa-rounds/<uuid>/<locale>` | [Account](../app/account/), [CSA selections](../src/screens/account-csa/) |
+| Store catalog, checkout, and orders | `/store/<locale>`, `/store/checkout/<locale>`, `/store/orders/<uuid>/<locale>` | [Store](../app/store/), [checkout](../src/screens/Checkout.tsx) |
+| CSA plan purchase and contract tracking | `/csa/purchase/<locale>`, `/csa/track/<locale>` | [CSA routes](../app/csa/), [plan purchase](../src/screens/csa/CsaPurchasePage.tsx) |
+
+Django Core owns identity, dynamic content, pricing, inventory, quotas, and transaction status.
+The frontend displays data, keeps track of the user's current selections, and sends requests through Next.js.
+See the [Backend documentation](https://github.com/git-ignore-0/backend/blob/dev/docs/backend.md).
+
+## Sign-in and BFF
+
+- `/api/auth/*` uses OAuth Authorization Code with PKCE and the scope `profile email`.
+  Next.js stores access and refresh tokens in an encrypted HttpOnly cookie.
+  The website session is independent of Core, CMS, and Flarum sessions.
+  See the [auth routes](../app/api/auth/) and [session management](../src/auth/server/session.ts).
+- `/api/account/*` and `/api/store-orders/*` define the allowed resources, methods, and authorization for each route.
+  Mutations check Origin and `X-NFV-Public-Request: 1`.
+  Private responses use `Cache-Control: private, no-store`.
+  See the [Account BFF](../src/account/bff-path.ts) and [Store BFF](../src/store/order-bff.ts).
+- Account and Store bind requests to the session or guest context.
+  The client discards responses for a session that has changed. The website reads profiles from `/api/v1/me`, and users edit them in Core.
+  See the [session context](../src/auth/public-session-context.ts) and [Account profile](../src/screens/AccountProfile.tsx).
+
+## Content, caching, and static assets
+
+- Next.js reads site settings, Workshops, Tracker, and Testimonials from `CONTENT_API_ORIGIN`.
+  When a translation is unavailable, use the `content_locale` returned by Core. Detail pages handle missing records and load failures separately.
+  See the [content routes](../app/api/) and [Workshop reader](../src/lib/workshop-server.ts).
+- Cached content readers use a TTL of 300 seconds in production.
+  Core expires cache entries by tag with an HMAC-signed `POST /api/revalidate`.
+  See the [revalidation route](../app/api/revalidate/route.ts) and [tag list](../src/lib/revalidate-request.ts).
+- The frontend serves logos and editorial images from `/images/`. Core supplies dynamic images.
+  Metadata, the sitemap, and share URLs use the public origin.
+  See the [local images](../public/images/), [absolute URL configuration](../src/config/site-brand.ts), and [sitemap](../app/sitemap.ts).
+
+## Store
+
+- The catalog and orders use Commerce Contract 2.
+  At checkout, the frontend gets a fresh quote from Core to confirm prices, inventory, quotas, the address, the delivery date, fees, and the voucher before placing the order.
+  See the [contract](../src/store/store-contract.ts), [quote](../src/store/store-quote.ts), and [checkout](../src/screens/Checkout.tsx).
+- If the outcome of order placement is uncertain, keep the intent and idempotency key to reconcile the order or retry the original request unchanged. See [Checkout intent](../src/store/checkout-intent.ts).
+- Account orders, guest orders, order lookup, and Share Link each have their own access rules.
+  Share Link reads the token from the URL fragment and passes it in the BFF request body.
+  See [order read access](../src/store/store-order-access.ts), [Share Link](../src/screens/store/SharedStoreOrderEntry.tsx), and [proxy configuration](development.md#local-development).
+
+## CSA
+
+- Customers sign in to buy a plan, review their profile and address, accept the terms, and get a signed quote.
+  The purchase flow uses the quote to display bank details and submit confirmation that the customer sent the transfer. Store staff verify the transfer in the CMS.
+  See the [CSA purchase API](../src/account/csa-service.ts) and [plan purchase page](../src/screens/csa/CsaPurchasePage.tsx).
+- If a submission's outcome is uncertain, the frontend stores the reference by account owner for reconciliation.
+  Tabs on the same origin coordinate through Web Locks. See [pending request storage](../src/screens/account-csa/csa-pending-storage.ts).
+- CSA selection requests include the round revision.
+  If a conflict occurs, reload the data so users can review their selections. A draft belongs to the open CSA round.
+  See the [selection API](../src/account/csa-rounds-service.ts) and [saving and confirming selections](../src/screens/account-csa/csa-round-submit.ts).
+
+## Checks after changes
+
+- Run the [frontend checks](development.md#checks) and select tests by route and domain in the [test suite](../tests/).
+- During manual acceptance, review changes to OAuth, session switching across tabs, payments, or PDF downloads in a browser.

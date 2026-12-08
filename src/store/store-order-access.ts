@@ -6,7 +6,7 @@ import {useAuth} from "@/auth/AuthProvider";
 import {isUnauthorized} from "@/auth/auth-service";
 import {capturePageSession} from "@/auth/public-session-context";
 import type {StoreOrder} from "@/store/store-order-model";
-import {cancelStoreOrder,currentLookupStoreOrder,getStoreOrder,lookupSharedStoreOrder,reportSharedStoreTransfer,reportStoreTransfer,requestStoreRefund} from "@/store/store-order-service";
+import {cancelStoreOrder,currentLookupStoreOrder,getStoreOrder,lookupSharedStoreOrder} from "@/store/store-order-service";
 import {useStoreSession} from "@/store/use-store-session";
 
 export type OrderAccess=
@@ -14,14 +14,10 @@ export type OrderAccess=
  | {mode:"lookup";orderId:string;entryId:number}
  | {mode:"share";token:string;entryId:number;isCurrent:()=>boolean};
 
-export type OrderMutation="report"|"cancel"|"cancelRefund"|"requestRefund";
+export type OrderMutation="cancel";
 
 export type OrderAccessCapabilities={
- viewPayment:boolean;
- report:boolean;
  cancel:boolean;
- cancelRefund:boolean;
- requestRefund:boolean;
  buyAgain:boolean;
  manageCsa:boolean;
 };
@@ -41,13 +37,12 @@ export type OrderAccessAdapter=(
 };
 
 const lookupCapabilities:OrderAccessCapabilities={
- viewPayment:false,report:false,cancel:false,cancelRefund:false,requestRefund:false,buyAgain:false,manageCsa:false,
+ cancel:false,buyAgain:false,manageCsa:false,
 };
 const guestCapabilities:OrderAccessCapabilities={
- viewPayment:true,report:true,cancel:true,cancelRefund:true,requestRefund:true,buyAgain:false,manageCsa:false,
+ cancel:true,buyAgain:false,manageCsa:false,
 };
 const accountCapabilities:OrderAccessCapabilities={...guestCapabilities,buyAgain:true,manageCsa:true};
-const shareCapabilities:OrderAccessCapabilities={...lookupCapabilities,viewPayment:true,report:true};
 const noVerification=async()=>{};
 
 export function isOrderAccessLost(reason:unknown,mode?:OrderAccess["mode"]):boolean{
@@ -102,24 +97,15 @@ export function useOrderAccess(access:OrderAccess):OrderAccessAdapter{
  },[mode,orderId,shareToken,storeRequest]);
 
  const mutate=useCallback<NonNullable<OrderAccessAdapter["mutate"]>>(async(action,key,isCurrent)=>{
-  if(shareToken!==null){
-   if(action!=="report")throw new AccountApiError("permission_denied",403);
-   return reportSharedStoreTransfer(shareToken);
+  if(shareToken!==null||orderId===null)throw new AccountApiError("invalid_request",400);
+  switch(action){
+   case "cancel":return storeRequest(()=>cancelStoreOrder(orderId,key,isCurrent),undefined,isCurrent);
   }
-  if(orderId===null)throw new AccountApiError("invalid_request",400);
-  return storeRequest(()=>{
-   switch(action){
-    case "report":return reportStoreTransfer(orderId,isCurrent);
-    case "cancel":return cancelStoreOrder(orderId,key,false,isCurrent);
-    case "cancelRefund":return cancelStoreOrder(orderId,key,true,isCurrent);
-    case "requestRefund":return requestStoreRefund(orderId,key,isCurrent);
-   }
-  },undefined,isCurrent);
  },[orderId,shareToken,storeRequest]);
 
  if(access.mode==="share")return {
   mode:access.mode,orderId:null,identity:JSON.stringify([access.mode,access.entryId]),revision:null,isCurrent:access.isCurrent,
-  verification:"ready",verificationError:"",refreshVerification:noVerification,capabilities:shareCapabilities,read,mutate,
+  verification:"ready",verificationError:"",refreshVerification:noVerification,capabilities:lookupCapabilities,read,
  };
 
  if(access.mode==="lookup")return {

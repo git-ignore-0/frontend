@@ -40,7 +40,7 @@ const detailResponse=(value=product)=>({ok:true,status:200,json:async()=>({data:
  category:{id:OTHER_PRODUCT_ID,slug:"rau",name:"Rau"},primary_image:null,suppliers:[],
  requested_locale:"vi",content_locale:"vi",available_locales:["vi"],is_fallback:false,...unitProductV2(value),
 }})});
-const order=(id="A",overrides={})=>({createdByAdmin:false,paymentMethod:"bank_transfer",placedAt:overrides.createdAt??"2026-11-01T00:00:00Z",id,referenceCode:id,workflowVersion:1,refundStatus:null,status:"pending_review",paymentStatus:"not_required",locale:"vi",lines:[],shippingAddress:{provinceCode:"66",wardCode:"1",recipientName:"Khách thử",phoneNumber:"0901234567",address:"12 Đường thử"},subtotalVnd:0,shippingFeeVnd:0,totalVnd:0,payment:null,expiresAt:null,serverTime:"2026-11-01T00:00:00Z",createdAt:"2026-11-01T00:00:00Z",...overrides});
+const order=(id="A",overrides={})=>({createdByAdmin:false,paymentMethod:null,placedAt:overrides.createdAt??"2026-11-01T00:00:00Z",id,referenceCode:id,status:"pending_review",paymentStatus:"not_required",locale:"vi",lines:[],shippingAddress:{provinceCode:"66",wardCode:"1",recipientName:"Khách thử",phoneNumber:"0901234567",address:"12 Đường thử"},subtotalVnd:0,shippingFeeVnd:0,totalVnd:0,expiresAt:null,serverTime:"2026-11-01T00:00:00Z",createdAt:"2026-11-01T00:00:00Z",...overrides});
 
 function runtime(path,{services={},context={},auth={status:"guest",session:null},mobileAccount=false,storage=new Map(),onNavigate=()=>{},onReplace=onNavigate,search="",searchState={value:search},fetcher=async()=>{throw Error("offline")},clock=performance,resizeObserver}={}){
  let cursor=0,states=[],deps=[],effects=[],cleanups=[],tree;const timers=new Map(),listeners=new Map(),document={visibilityState:"visible",cookie:""};let timerId=0;
@@ -123,7 +123,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/lib/format")return {money:String};
   return loadStoreDependency(name)??{};
  }});if(file==="src/auth/public-session-context.ts")pageSessionModule=exports;return exports};
- const exports=load(path,path.endsWith("AccountOrders.tsx")?{"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail",STORE_STATUS:Object.fromEntries(["payment_pending","pending_review","pending_delivery","delivered","cancelled"].map(s=>[s,{vi:s}])),PAYMENT_STATUS:{not_required:{vi:"Không cần thanh toán"}}}}:{});
+ const exports=load(path,path.endsWith("AccountOrders.tsx")?{"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail",STORE_STATUS:Object.fromEntries(["pending_review","pending_delivery","delivered","completed","cancelled"].map(s=>[s,{vi:s}])),PAYMENT_STATUS:{not_required:{vi:"Không cần thanh toán"}}}}:{});
  let component,props;
  const render=(name=component,next=props)=>{component=name;props=next;cursor=0;return tree=exports[name](next)};
  const flush=()=>{const pending=effects;effects=[];for(const {i,fn}of pending){cleanups[i]?.();cleanups[i]=fn()}};
@@ -933,11 +933,11 @@ test("order refresh stays single-flight with stable address inputs and backs off
  }finally{r.dispose()}
 });
 
-test("a deadline crossed during an older read reconciles once without reopening the payment window",async()=>{
+test("a deadline crossed during an older read reconciles once without reopening cancellation",async()=>{
  let elapsed=0,reads=0;
  const pending=deferred();
- const item=order("A",{workflowVersion:2,status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,
-  approvedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-11-01T00:00:01Z"});
+ const item=order("A",{status:"pending_review",paymentStatus:"unconfirmed",totalVnd:40000,expiresAt:"2026-11-01T00:00:01Z"});
+ const cancel=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>elapsed},services:{
   getStoreOrder:()=>++reads===1?pending.promise:Promise.resolve(item),
  }});
@@ -946,19 +946,19 @@ test("a deadline crossed during an older read reconciles once without reopening 
   r.focus();await r.settle();
   elapsed=1000;r.fireDueTimers();await r.settle();
   assert.equal(reads,1);
-  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.title==="Đã hết thời hạn"));
+  assert.equal(cancel().props.disabled,true);
   pending.resolve(item);await r.settle();
   assert.equal(reads,2);
   elapsed=2000;r.fireDueTimers();await r.settle();
   assert.equal(reads,2);
-  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.title==="Đã hết thời hạn"));
+  assert.equal(cancel().props.disabled,true);
  }finally{r.dispose()}
 });
 
 test("retry after deadline preserves its key and reconciles when it aborts an expired background read",async()=>{
  let elapsed=0,reads=0,signal;
  const pending=deferred(),keys=[];
- const item=order("A",{workflowVersion:2,expiresAt:"2026-11-01T00:00:01Z"});
+ const item=order("A",{expiresAt:"2026-11-01T00:00:01Z"});
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>elapsed},services:{
   getStoreOrder:(_id,requestSignal)=>{reads++;if(reads===1){signal=requestSignal;return pending.promise}return Promise.resolve(item)},
   cancelStoreOrder:async(_id,key)=>{keys.push(key);throw new ApiError("request_timeout",408)},
@@ -981,7 +981,7 @@ test("retry after deadline preserves its key and reconciles when it aborts an ex
 
 test("an old mutation cannot unlock or overwrite a pending mutation on the next order",async()=>{
  const pendingA=deferred(),pendingB=deferred(),sent=[];
- const a=order("A",{workflowVersion:2}),b=order("B",{workflowVersion:2});
+ const a=order("A",{}),b=order("B",{});
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{
   getStoreOrder:async()=>b,
   cancelStoreOrder:(id)=>{sent.push(id);return id==="A"?pendingA.promise:pendingB.promise},
@@ -1018,7 +1018,7 @@ test("order contract upgrade clears the current presentation and stops backgroun
  }finally{r.dispose()}
 });
 
-test("retirement invalidates a buffered read and removes mutation recovery and the dialog",async()=>{
+test("retirement invalidates a buffered read and removes mutation recovery",async()=>{
  const pending=deferred();let signal,posts=0;
  const item=recoveryOrder();
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{
@@ -1028,11 +1028,9 @@ test("retirement invalidates a buffered read and removes mutation recovery and t
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
   r.focus();await r.settle();
-  recoveryCancel(r.tree).props.onClick();r.render();
-  recoveryCancel(recoveryDialog(r)).props.onClick();await r.settle();
+  recoveryCancel(r.tree).props.onClick();await r.settle();
   assert.equal(posts,1);
   assert.equal(signal.aborted,true);
-  assert.equal(recoveryDialog(r),undefined);
   pending.resolve(item);await r.settle();
   assert.ok(!nodes(r.tree).some(n=>n.type==="StorePageHeading"||n.type==="ResponsiveDialog"));
  }finally{r.dispose()}
@@ -1061,11 +1059,11 @@ test("order address resolution ignores late locale and former-order responses",a
  }finally{r.dispose()}
 });
 
-test("terminal orders with a pending refund poll until reconciliation closes",async()=>{
+test("delivered orders poll until payment completes them",async()=>{
  let reads=0;
- const item=order("A",{status:"cancelled",refundStatus:"pending"});
+ const item=order("A",{status:"delivered",paymentStatus:"unconfirmed",totalVnd:40000});
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{
-  getStoreOrder:async()=>{reads++;return {...item,refundStatus:"refunded"}},
+  getStoreOrder:async()=>{reads++;return {...item,status:"completed",paymentStatus:"received",paymentMethod:"cash"}},
  }});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
@@ -1073,6 +1071,7 @@ test("terminal orders with a pending refund poll until reconciliation closes",as
   assert.equal(reads,0);
   r.document.visibilityState="visible";r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
+  assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Hoàn thành"));
   r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
  }finally{r.dispose()}
@@ -1183,16 +1182,6 @@ test("a saved checkout intent from another owner is never replayed",async()=>{
  second.render("Checkout");await second.settle();assert.doesNotMatch(text(second.tree),/Chưa xác định/);second.dispose();
 });
 
-test("unknown transfer result keeps snapshot and retries without automatic refresh",async()=>{
- let reports=0,gets=0;
- const paid=order("A",{status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,payment:{bankBin:"970436",bankName:"Bank",accountNumber:"123",accountName:"NFV",transferContent:"A",qrPayload:{acqId:"970436",accountNo:"123",accountName:"NFV",amount:40000,addInfo:"A"}},expiresAt:"2099-11-01T00:00:00Z"});
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{gets++;return paid},reportStoreTransfer:async()=>{reports++;throw new ApiError(0)}}});
- r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:paid});await r.settle();
- const report=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Tôi đã chuyển khoản");
- await report().props.onClick();await r.settle();assert.equal(report().props.disabled,true);assert.equal(gets,0);
- const retry=nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Thử lại");await retry.props.onClick();await r.settle();assert.equal(reports,2);assert.equal(gets,0);r.dispose();
-});
-
 test("checkout does not send an order when durable attempt storage is unavailable",async()=>{
  let calls=0;
  const storage=new Map();storage.set=()=>{throw Error("blocked")};
@@ -1260,26 +1249,10 @@ test("order status revalidates in the background and on focus without hiding the
  assert.ok(nodes(r.tree).some(n=>n.type==="StorePageHeading"));
  current=order("A",{status:"pending_delivery"});pending.resolve(current);await r.settle();
  assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Chờ giao");
- current=order("A",{status:"delivered"});r.focus();await r.settle();
- assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã giao");
+ current=order("A",{status:"completed",paymentStatus:"received",paymentMethod:"cash"});r.focus();await r.settle();
+ assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Hoàn thành");
  const before=calls;r.fireInterval(30000);await r.settle();assert.equal(calls,before);
  r.dispose();r.focus();assert.equal(calls,before);
-});
-
-
-test("a background order read cannot overwrite a transfer mutation and hidden tabs do not poll",async()=>{
- const old=deferred();let gets=0;
- const paid=order("A",{status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,payment:{bankBin:"970436",bankName:"Bank",accountNumber:"123",accountName:"NFV",transferContent:"A",qrPayload:{acqId:"970436",accountNo:"123",accountName:"NFV",amount:40000,addInfo:"A"}},expiresAt:"2099-11-01T00:00:00Z"});
- const accepted={...paid,status:"pending_review",transferReportedAt:"2026-11-01T00:01:00Z"};
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{gets++;return old.promise},reportStoreTransfer:async()=>accepted}});
- r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:paid});await r.settle();
- r.document.visibilityState="hidden";r.fireInterval(30000);assert.equal(gets,0);
- r.document.visibilityState="visible";r.fireInterval(30000);r.focus();assert.equal(gets,1);
- const report=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Tôi đã chuyển khoản"));
- report.props.onClick();await r.settle();old.resolve(paid);await r.settle();
- assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Chờ duyệt");
- assert.ok(!nodes(r.tree).some(n=>n.type==="Button"&&text(n).includes("Tôi đã chuyển khoản")));
- r.dispose();
 });
 
 
@@ -1331,7 +1304,7 @@ test("failed order-list refresh preserves its snapshot and exposes a working ret
  let fail=false,calls=0;
  const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async()=>{calls++;if(fail)throw Error("offline");return {items:[order("A",{status:calls===1?"pending_review":"pending_delivery"})],meta:{total:1}}}}});
  r.render("OrdersView");await r.settle();fail=true;r.focus();await r.settle();
- assert.ok(nodes(r.tree).some(n=>n.type==="article"));assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Chờ duyệt");
+ assert.ok(nodes(r.tree).some(n=>n.type==="article"));assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Chờ xác nhận đơn");
  const warning=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.kind==="error");assert.ok(warning);assert.ok(warning.props.action);
  fail=false;warning.props.action.onClick();await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Chờ giao");assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="error"));r.dispose();
 });
@@ -1341,7 +1314,7 @@ test("order-list refresh reloads all loaded pages and publishes them together",a
  const result=page=>({items:Array.from({length:20},(_,i)=>order(`order-${(page-1)*20+i}`,{status:refresh?"pending_delivery":"pending_review"})),meta:{total:40}});
  const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async input=>{calls.push(input.page);return refresh&&input.page===2?second.promise:result(input.page)}}});
  r.render("OrdersView");await r.settle();nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xem thêm")).props.onClick();await r.settle();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);
- refresh=true;r.focus();await tick();r.render();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Chờ duyệt");
+ refresh=true;r.focus();await tick();r.render();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Chờ xác nhận đơn");
  second.resolve(result(2));await r.settle();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);assert.ok(nodes(r.tree).filter(n=>n.type==="Status").every(n=>n.props.label==="Chờ giao"));assert.deepEqual(calls,[1,2,1,2]);r.dispose();
 });
 
@@ -1409,14 +1382,6 @@ test("address rejection reloads the member address and does not replay its obsol
  }
 });
 
-test("expired payment hides QR and transfer copying even when status refresh fails, and retry resolves status",async()=>{
- let fail=true;const snapshot=order("A",{status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,payment:{bankBin:"970436",bankName:"Bank",accountNumber:"123",accountName:"NFV",transferContent:"A",qrPayload:{acqId:"970436",accountNo:"123",accountName:"NFV",amount:40000,addInfo:"A"}},serverTime:"2026-11-01T00:06:00Z",expiresAt:"2026-11-01T00:05:00Z"});
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{if(fail)throw Error("offline");return {...snapshot,status:"cancelled",expiresAt:null}}}});
- r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:snapshot});await r.settle();assert.ok(!nodes(r.tree).some(n=>n.type==="BankTransferPanel"));assert.ok(!nodes(r.tree).some(n=>n.type==="Button"&&text(n).includes("Tôi đã chuyển khoản")));
- const expired=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Đã hết thời hạn");assert.ok(expired);assert.ok(expired.props.action);assert.equal(nodes(r.tree).filter(n=>n.type==="DataState"&&n.props.kind==="error").length,1);
- fail=false;expired.props.action.onClick();await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã hủy");assert.ok(!nodes(r.tree).some(n=>n.type==="BankTransferPanel"));r.dispose();
-});
-
 test("a failed resource refresh after product rejection stays blocked until retry succeeds",async()=>{
  let fail=true,gets=0;const failure=new ApiError(400);failure.code="store_product_changed";
  const r=checkout({fetcher:async()=>{gets++;if(fail)throw Error("offline");return detailResponse({...product,retail_price_vnd:50000})},services:{createStoreCheckout:async()=>{throw failure}}});
@@ -1424,14 +1389,6 @@ test("a failed resource refresh after product rejection stays blocked until retr
  const retry=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.kind==="error"&&n.props.title.includes("checkout"));assert.ok(retry);fail=false;retry.props.action.onClick();await r.settle();
  assert.equal(gets,2);assert.equal(r.context.data.storeProducts[PRODUCT_ID].retail_price_vnd,50000);const accept=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới"));assert.equal(accept.props.disabled,false);r.dispose();
 });
-
-test("expired QR is hidden while the expiry verification request is still pending",async()=>{
- const pending=deferred();const snapshot=order("A",{status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,payment:{bankBin:"970436",bankName:"Bank",accountNumber:"123",accountName:"NFV",transferContent:"A",qrPayload:{acqId:"970436",accountNo:"123",accountName:"NFV",amount:40000,addInfo:"A"}},serverTime:"2026-11-01T00:06:00Z",expiresAt:"2026-11-01T00:05:00Z"});
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:()=>pending.promise}});r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:snapshot});await r.settle();
- assert.ok(!nodes(r.tree).some(n=>n.type==="BankTransferPanel"));const state=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Đã hết thời hạn");assert.equal(state.props.kind,"loading");assert.equal(state.props.action,undefined);
- pending.resolve({...snapshot,status:"cancelled",expiresAt:null});await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã hủy");r.dispose();
-});
-
 
 test("Store checkout expires the current session on 401 and preserves its owner-scoped intent for sign-in",async()=>{
  const storage=new Map();let expired=0;
@@ -1738,7 +1695,7 @@ test("an unresolved cart intent owns recovery source even with a buy again query
 });
 
 test("detail buy again button requires backend ownership eligibility and an authenticated viewer",async()=>{
- for(const [authenticated,eligible,status,expected] of [[true,true,"delivered",true],[true,true,"cancelled",true],[true,true,"pending_delivery",true],[true,true,"payment_pending",true],[true,false,"delivered",false],[false,true,"delivered",false]]){
+ for(const [authenticated,eligible,status,expected] of [[true,true,"delivered",true],[true,true,"cancelled",true],[true,true,"pending_delivery",true],[true,true,"completed",true],[true,false,"delivered",false],[false,true,"delivered",false]]){
   const snapshot=order(SOURCE_ORDER,{status,canBuyAgain:eligible});
   const r=runtime("src/screens/store/StoreOrderDetail.tsx",{auth:authenticated?{status:"authenticated",session:{subject:"A"}}:{status:"guest",session:null},services:{getStoreOrder:async()=>snapshot}});
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:SOURCE_ORDER},locale:"vi",initialOrder:snapshot});await r.settle();
@@ -2431,7 +2388,7 @@ test("a confirmed replacement Store owner never inherits the previous owner's vo
 test("order retry presents the same cancellation key after a same-owner session check",async()=>{
  const auth={status:"authenticated",session:{subject:"A"},lastConfirmedSubject:"A"};
  const keys=[];
- const snapshot=order("ORDER",{status:"pending_review",workflowVersion:2});
+ const snapshot=order("ORDER",{status:"pending_review"});
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{auth,services:{
   getStoreOrder:async()=>snapshot,
   cancelStoreOrder:async(_id,key)=>{keys.push(key);if(keys.length===1)throw new ApiError(0);return order("ORDER",{status:"cancelled"})},
@@ -2458,8 +2415,8 @@ test("order retry presents the same cancellation key after a same-owner session 
 test("a cancellation response from the previous owner cannot publish or replace the next order's retry",async()=>{
  const auth={status:"authenticated",session:{subject:"A"},lastConfirmedSubject:"A"};
  const pending=deferred(),keys=[];
- const first=order("OLD-ORDER",{status:"pending_review",workflowVersion:2});
- const next=order("NEXT-ORDER",{status:"pending_review",workflowVersion:2});
+ const first=order("OLD-ORDER",{status:"pending_review"});
+ const next=order("NEXT-ORDER",{status:"pending_review"});
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{auth,services:{
   getStoreOrder:async()=>next,
   cancelStoreOrder:(_id,key)=>{keys.push(key);return pending.promise},
@@ -2498,39 +2455,8 @@ for(const unlockAt of [30000,70000]){
  });
 }
 
-test("v2 QR is immediate with report and unified cancellation in both locales",async()=>{
- const paid=order("A",{workflowVersion:2,canBuyAgain:true,status:"payment_pending",paymentStatus:"unconfirmed",approvedAt:"2026-11-01T00:00:00Z",totalVnd:40000,payment:{bankBin:"970436",bankName:"Bank",accountNumber:"123",accountName:"NFV",transferContent:"A",qrPayload:{acqId:"970436",accountNo:"123",accountName:"NFV",amount:40000,addInfo:"A"}},expiresAt:"2099-11-01T00:00:00Z"});
- for(const locale of ["vi","en"])for(const status of ["payment_pending","payment_review"]){
- const calls=[],r=runtime("src/screens/store/StoreOrderDetail.tsx",{auth:{status:"authenticated",session:{subject:"buyer"}},services:{cancelStoreOrder:async(id,key,refund)=>{calls.push([id,key,refund]);return {...paid,status:"cancelled",refundStatus:"pending"}}}});
- try{
- r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale,initialOrder:{...paid,status}});await r.settle();
- const button=label=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)===label),cancelLabel=locale==="vi"?"Hủy đơn và yêu cầu hoàn tiền":"Cancel order and request refund";
- assert.equal(nodes(r.tree).some(n=>n.type==="BankTransferPanel"),status==="payment_pending");
- assert.equal(!!button(locale==="vi"?"Xác nhận đã chuyển khoản":"Report bank transfer"),status==="payment_pending");
- assert.equal(nodes(r.tree).filter(n=>n.type==="Button").length,status==="payment_pending"?2:1);
- assert.equal(button(locale==="vi"?"Mua lại":"Buy again"),undefined);
- assert.equal(button(locale==="vi"?"Thanh toán":"Pay"),undefined);assert.equal(button(locale==="vi"?"Hủy đơn":"Cancel order"),undefined);
- button(cancelLabel).props.onClick();r.render();const modal=nodes(r.tree).find(n=>n.type==="ResponsiveDialog");assert.ok(modal);
- assert.doesNotMatch(text(modal),/Chưa chuyển|Đã chuyển —|Not transferred|Transferred —/);assert.equal(nodes(modal).filter(n=>n.type==="Button").length,1);
- await nodes(modal).find(n=>n.type==="Button").props.onClick();await r.settle();
- assert.equal(calls.length,1);assert.equal(calls[0][2],true);assert.equal(typeof calls[0][1],"string");
- assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label===(locale==="vi"?"Đã hủy · Chờ đối soát":"Cancelled · Awaiting reconciliation")));
- assert.equal(button(locale==="vi"?"Yêu cầu hoàn tiền":"Request refund"),undefined);
- }finally{r.dispose()}
- }
-});
-
-test("legacy refund request retries exact key after unknown result and cannot switch intent",async()=>{
- const item=order("A",{workflowVersion:1,status:"cancelled",paymentStatus:"unconfirmed",totalVnd:40000,refundStatus:null,approvedAt:"2026-11-01T00:00:00Z"});const calls=[];
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{requestStoreRefund:async(id,key)=>{calls.push([id,key]);if(calls.length===1)throw new ApiError(0);return {...item,refundStatus:"pending"}}}});
- r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
- nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Yêu cầu hoàn tiền").props.onClick();r.render();
- await nodes(r.tree).filter(n=>n.type==="Button"&&text(n)==="Yêu cầu hoàn tiền").at(-1).props.onClick();await r.settle();
- const dialog=nodes(r.tree).find(n=>n.type==="ResponsiveDialog");dialog.props.onClose();r.render();await nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Thử lại").props.onClick();await r.settle();assert.deepEqual(calls[1],calls[0]);assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Đã hủy · Chờ hoàn"));assert.equal(nodes(r.tree).some(n=>n.type==="Button"&&text(n)==="Yêu cầu hoàn tiền"),false);r.dispose();
-});
-
 test("order conflict refresh clears mutation busy and permits the next allowed action",async()=>{
- const item=order("A",{workflowVersion:2,status:"pending_review",paymentStatus:"unconfirmed",refundStatus:null,totalVnd:40000});let calls=0,gets=0;const refreshed=deferred();
+ const item=order("A",{status:"pending_review",paymentStatus:"unconfirmed",totalVnd:40000});let calls=0,gets=0;const refreshed=deferred();
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{gets++;return refreshed.promise},cancelStoreOrder:async()=>{if(++calls===1)throw new ApiError(409);return {...item,status:"cancelled"}}}});
  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
  const cancel=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
@@ -2538,41 +2464,10 @@ test("order conflict refresh clears mutation busy and permits the next allowed a
  await cancel().props.onClick();await r.settle();assert.equal(calls,2);assert.equal(cancel(),undefined);r.dispose();
 });
 
-test("cancelled order begins background polling when a refund request becomes pending",async()=>{
- const item=order("A",{workflowVersion:1,status:"cancelled",paymentStatus:"unconfirmed",refundStatus:null,totalVnd:40000,approvedAt:"2026-11-01T00:00:00Z"});let gets=0;
- const pending={...item,refundStatus:"pending"};
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{gets++;return pending},requestStoreRefund:async()=>pending}});
- r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();r.fireInterval(30000);await r.settle();assert.equal(gets,0);
- nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Yêu cầu hoàn tiền").props.onClick();r.render();
- await nodes(r.tree).filter(n=>n.type==="Button"&&text(n)==="Yêu cầu hoàn tiền").at(-1).props.onClick();await r.settle();
- r.fireInterval(30000);await r.settle();assert.equal(gets,1);r.dispose();
-});
-
-test("v2 cancelled orders never offer a new claim, including approved and closed reconciliation",async()=>{
- for(const closed of [false,true])for(const locale of ["vi","en"]){
- const item=order("A",{workflowVersion:2,status:"cancelled",paymentStatus:"unconfirmed",refundStatus:null,totalVnd:40000,approvedAt:"2026-11-01T00:00:00Z",refundRequestClosedAt:closed?"2026-11-01T01:00:00Z":null,refundRequestClosedReason:closed?"No funds received":null});
- let calls=0;const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{requestStoreRefund:async()=>{calls++;return item}}});
- try{r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale,initialOrder:item});await r.settle();
- assert.equal(nodes(r.tree).some(n=>n.type==="Button"&&/hoàn tiền|refund/i.test(text(n))),false);assert.equal(nodes(r.tree).some(n=>n.type==="BankTransferPanel"),false);
- assert.doesNotMatch(text(r.tree),/đối soát và xử lý hoàn tiền thủ công|reconciliation and a manual refund/);
- if(closed)assert.match(text(r.tree),/No funds received/);assert.equal(calls,0);
- }finally{r.dispose()}
- }
-});
-
-test("pending v2 reconciliation polls until closed without reopening a claim",async()=>{
- const item=order("A",{workflowVersion:2,status:"cancelled",paymentStatus:"unconfirmed",refundStatus:"pending",totalVnd:40000,approvedAt:"2026-11-01T00:00:00Z"});let gets=0;
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{gets++;return {...item,refundStatus:null,refundRequestClosedAt:"2026-11-01T01:00:00Z",refundRequestClosedReason:"No funds received"}}}});
- try{r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Đã hủy · Chờ đối soát"));
- r.fireInterval(30000);await r.settle();assert.equal(gets,1);assert.match(text(r.tree),/No funds received/);assert.equal(nodes(r.tree).some(n=>n.type==="Button"&&text(n)==="Yêu cầu hoàn tiền"),false);
- r.fireInterval(30000);await r.settle();assert.equal(gets,1);
- }finally{r.dispose()}
-});
-
 for(const recoveryFails of [false,true]){
  test(`expiry and 409 share one recovery and release the mutation lock (read fails: ${recoveryFails})`,async()=>{
   let elapsed=0,gets=0;const recovery=deferred();
-  const item=order("A",{workflowVersion:2,status:"payment_review",paymentStatus:"unconfirmed",totalVnd:40000,approvedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-11-01T00:00:01Z"});
+  const item=order("A",{status:"pending_review",paymentStatus:"unconfirmed",totalVnd:40000,expiresAt:"2026-11-01T00:00:01Z"});
   const cancelled={...item,status:"cancelled",expiresAt:null};
   const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>elapsed},services:{
    getStoreOrder:()=>{gets++;return gets===1?recovery.promise:Promise.resolve(cancelled)},
@@ -2580,8 +2475,7 @@ for(const recoveryFails of [false,true]){
   }});
   try{
    r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
-   nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn và yêu cầu hoàn tiền").props.onClick();r.render();
-   const mutation=nodes(r.tree).filter(n=>n.type==="Button"&&text(n)==="Hủy đơn và yêu cầu hoàn tiền").at(-1).props.onClick();
+   const mutation=nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn").props.onClick();
    await tick();r.render();r.flush();r.fireDueTimers();await r.settle();
    assert.equal(gets,1,"deadline refresh must not supersede the conflict recovery");
    if(recoveryFails)recovery.reject(Error("offline"));else recovery.resolve(cancelled);
@@ -2591,59 +2485,39 @@ for(const recoveryFails of [false,true]){
     assert.ok(error);await error.props.action.onClick();await r.settle();
    }
    assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Đã hủy"));
-   assert.equal(nodes(r.tree).some(n=>n.type==="Button"&&text(n)==="Yêu cầu hoàn tiền"),false);
-   assert.equal(nodes(r.tree).some(n=>n.type==="ResponsiveDialog"),false);
   }finally{recovery.resolve(cancelled);r.dispose()}
  });
 }
 
-test("refunded detail uses one combined badge and removes instructions for an outstanding refund",async()=>{
- for(const locale of ["vi","en"]){
-  const item=order("A",{workflowVersion:2,status:"cancelled",paymentStatus:"refunded",refundStatus:"refunded",totalVnd:40000,refundAmountVnd:40000,refundNote:"Returned in full"});
-  const r=runtime("src/screens/store/StoreOrderDetail.tsx");
-  try{
-   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale,initialOrder:item});await r.settle();
-   const badge=nodes(r.tree).find(n=>n.type==="Status"&&n.props.label===(locale==="vi"?"Đã hủy · Đã hoàn":"Cancelled · Refunded"));
-   assert.ok(badge);assert.equal(badge.props.status,"cancelled");
-   assert.doesNotMatch(text(r.tree),/để đối soát và xử lý hoàn tiền thủ công|reconciliation and a manual refund/);
-   assert.match(text(r.tree),/Returned in full/);
-  }finally{r.dispose()}
- }
-});
-
-test("history follows actual timestamps for v2 approval, transfer and post-cancellation refund",async()=>{
- const item=order("A",{workflowVersion:2,status:"cancelled",paymentStatus:"refunded",refundStatus:"refunded",totalVnd:40000,
-  approvedAt:"2026-11-01T00:01:00Z",transferReportedAt:"2026-11-01T00:02:00Z",cancelledAt:"2026-11-01T00:03:00Z",
-  refundRequestedAt:"2026-11-01T00:03:00Z",paymentReceivedAt:"2026-11-01T00:04:00Z",refundedAt:"2026-11-01T00:05:00Z"});
+test("history follows actual timestamps for approval, delivery and payment",async()=>{
+ const item=order("A",{status:"completed",paymentStatus:"received",paymentMethod:"cash",totalVnd:40000,
+  approvedAt:"2026-11-01T00:01:00Z",deliveredAt:"2026-11-01T00:03:00Z",paymentReceivedAt:"2026-11-01T00:02:00Z"});
  const r=runtime("src/screens/store/StoreOrderDetail.tsx");
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
   const history=nodes(r.tree).find(n=>n.type==="ol"&&n.props["aria-label"]==="Lịch sử");
   const times=nodes(history).filter(n=>n.type==="time").map(n=>n.props.dateTime);
-  assert.deepEqual(times,[item.createdAt,item.approvedAt,item.transferReportedAt,item.refundRequestedAt,item.cancelledAt,item.paymentReceivedAt,item.refundedAt]);
-  assert.match(text(history),/Mở đối soát/);
+  assert.deepEqual(times,[item.createdAt,item.approvedAt,item.paymentReceivedAt,item.deliveredAt]);
+  assert.match(text(history),/Đã nhận tiền/);
  }finally{r.dispose()}
 });
 
-test("cancelling v2 before goods approval never offers a refund request or refund instructions",async()=>{
- const item=order("A",{workflowVersion:2,status:"pending_review",paymentStatus:"unconfirmed",totalVnd:40000,approvedAt:null});
- let claims=0;
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{cancelStoreOrder:async()=>({...item,status:"cancelled"}),requestStoreRefund:async()=>{claims++;throw Error("must not request a refund")}}});
+test("cancelling before approval shows the cancelled state without refund actions",async()=>{
+ const item=order("A",{status:"pending_review",paymentStatus:"unconfirmed",totalVnd:40000,approvedAt:null});
+ const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{cancelStoreOrder:async()=>({...item,status:"cancelled"})}});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
   nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn").props.onClick();await r.settle();
   assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Đã hủy"));
   assert.equal(nodes(r.tree).some(n=>n.type==="Button"&&/hoàn tiền/.test(text(n))),false);
-  assert.doesNotMatch(text(r.tree),/đối soát và xử lý hoàn tiền thủ công/);
-  assert.equal(claims,0);
  }finally{r.dispose()}
 });
 
 test("each distinct server deadline triggers one authoritative expiry refresh",async()=>{
  let elapsed=0,gets=0;
- const item=order("A",{workflowVersion:2,status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,approvedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-11-01T00:00:01Z"});
- const review={...item,status:"payment_review",serverTime:"2026-11-01T00:00:01Z",expiresAt:"2026-11-01T00:00:03Z",transferReportedAt:"2026-11-01T00:00:00.900Z"};
- const cancelled={...review,status:"cancelled",serverTime:"2026-11-01T00:00:03Z",expiresAt:null,cancellationReason:"payment_review_expired"};
+ const item=order("A",{status:"pending_review",paymentStatus:"unconfirmed",totalVnd:40000,expiresAt:"2026-11-01T00:00:01Z"});
+ const review={...item,serverTime:"2026-11-01T00:00:01Z",expiresAt:"2026-11-01T00:00:03Z"};
+ const cancelled={...review,status:"cancelled",serverTime:"2026-11-01T00:00:03Z",expiresAt:null,cancellationReason:"delivery_date_expired"};
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>elapsed},services:{getStoreOrder:async()=>++gets===1?review:cancelled}});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
@@ -2655,96 +2529,45 @@ test("each distinct server deadline triggers one authoritative expiry refresh",a
  }finally{r.dispose()}
 });
 
-test('v2 unknown cancellation retries the exact key and cannot switch to a saved report intent',async()=>{
- const item=order('A',{workflowVersion:2,status:'payment_pending',paymentStatus:'unconfirmed',approvedAt:'2026-11-01T00:00:00Z',totalVnd:40000,payment:{bankBin:'970436',bankName:'Bank',accountNumber:'123',accountName:'NFV',transferContent:'A',qrPayload:{acqId:'970436',accountNo:'123',accountName:'NFV',amount:40000,addInfo:'A'}},expiresAt:'2099-11-01T00:00:00Z'});
- const calls=[];let reports=0;const r=runtime('src/screens/store/StoreOrderDetail.tsx',{services:{cancelStoreOrder:async(id,key,refund)=>{calls.push([id,key,refund]);if(calls.length===1)throw new ApiError(0);return {...item,status:'cancelled',refundStatus:'pending'}},reportStoreTransfer:async()=>{reports++;return item}}});
- try{
- r.render('StoreOrderDetail',{access:{mode:"owner",orderId:'A'},locale:'vi',initialOrder:item});await r.settle();const report=nodes(r.tree).find(n=>n.type==='Button'&&text(n)==='Xác nhận đã chuyển khoản');assert.ok(report);
- nodes(r.tree).find(n=>n.type==='Button'&&text(n)==='Hủy đơn và yêu cầu hoàn tiền').props.onClick();r.render();
- await nodes(nodes(r.tree).find(n=>n.type==='ResponsiveDialog')).find(n=>n.type==='Button').props.onClick();await r.settle();await report.props.onClick();await r.settle();assert.equal(reports,0);
- nodes(r.tree).find(n=>n.type==='ResponsiveDialog').props.onClose();r.render();await nodes(r.tree).find(n=>n.type==='Button'&&text(n)==='Thử lại').props.onClick();await r.settle();assert.deepEqual(calls[1],calls[0]);assert.equal(calls[0][2],true);
- }finally{r.dispose()}
-});
-
-test('v2 report keeps money unconfirmed and accepts the server twelve hour review deadline',async()=>{
- const item=order('A',{workflowVersion:2,status:'payment_pending',paymentStatus:'unconfirmed',approvedAt:'2026-11-01T00:00:00Z',totalVnd:40000,payment:{bankBin:'970436',bankName:'Bank',accountNumber:'123',accountName:'NFV',transferContent:'A',qrPayload:{acqId:'970436',accountNo:'123',accountName:'NFV',amount:40000,addInfo:'A'}},expiresAt:'2026-11-01T01:00:00Z'});
- let calls=0;const r=runtime('src/screens/store/StoreOrderDetail.tsx',{clock:{now:()=>0},services:{reportStoreTransfer:async()=>{calls++;return {...item,status:'payment_review',transferReportedAt:'2026-11-01T00:00:00Z',expiresAt:'2026-11-01T12:00:00Z'}}}});
- try{
- r.render('StoreOrderDetail',{access:{mode:"owner",orderId:'A'},locale:'vi',initialOrder:item});await r.settle();const report=nodes(r.tree).find(n=>n.type==='Button'&&text(n)==='Xác nhận đã chuyển khoản');assert.ok(report);await report.props.onClick();await r.settle();
- assert.equal(calls,1);assert.match(text(r.tree),/12:00:00/);assert.match(text(r.tree),/chưa phải xác nhận đã nhận tiền/);assert.ok(nodes(r.tree).some(n=>n.type==='Status'&&n.props.label==='Chờ xác nhận thanh toán'));assert.ok(nodes(r.tree).some(n=>n.type==='MoneyLine'&&n.props.value==='Chưa xác nhận'));assert.equal(nodes(r.tree).some(n=>n.type==='BankTransferPanel'),false);
- }finally{r.dispose()}
-});
-
-test('legacy payment cancellation keeps both explicit transfer choices and exact refund booleans',async()=>{
- const paid=order('A',{workflowVersion:1,status:'payment_pending',paymentStatus:'unconfirmed',totalVnd:40000,expiresAt:'2099-11-01T00:00:00Z'});
- for(const refund of [false,true]){
- const calls=[],r=runtime('src/screens/store/StoreOrderDetail.tsx',{services:{cancelStoreOrder:async(id,key,refund)=>{calls.push([id,key,refund]);return {...paid,status:'cancelled',refundStatus:refund?'pending':null}}}});
- try{
- r.render('StoreOrderDetail',{access:{mode:"owner",orderId:'A'},locale:'vi',initialOrder:paid});await r.settle();nodes(r.tree).find(n=>n.type==='Button'&&text(n)==='Hủy đơn').props.onClick();r.render();
- const modal=nodes(r.tree).find(n=>n.type==='ResponsiveDialog');assert.equal(modal.props.title,'Bạn đã chuyển khoản chưa?');
- const buttons=nodes(modal).filter(n=>n.type==='Button');assert.equal(buttons.length,2);
- await buttons.find(n=>text(n)===(refund?'Đã chuyển — Hủy và yêu cầu hoàn tiền':'Chưa chuyển — Hủy đơn')).props.onClick();await r.settle();assert.equal(calls.length,1);assert.equal(calls[0][2],refund);
- }finally{r.dispose()}
- }
-});
-
-
-const recoveryOrder=()=>order("A",{workflowVersion:2,status:"payment_review",paymentStatus:"unconfirmed",totalVnd:40000,expiresAt:"2099-11-01T00:00:00Z"});
-const recoveryDialog=r=>nodes(r.tree).find(n=>n.type==="ResponsiveDialog");
-const recoveryCancel=tree=>nodes(tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn và yêu cầu hoàn tiền");
+const recoveryOrder=()=>order("A",{status:"pending_review",paymentStatus:"unconfirmed",totalVnd:40000,expiresAt:"2099-11-01T00:00:00Z"});
+const recoveryCancel=tree=>nodes(tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
 const recoveryRead=tree=>nodes(tree).find(n=>n.type==="DataState"&&n.props.kind==="error");
 
 test("failed focus refresh disables cancellation until an explicit GET recovery",async()=>{
  const item=recoveryOrder(),pending=deferred();let reads=0,posts=0;
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:()=>++reads===1?Promise.reject(Error("offline")):pending.promise,cancelStoreOrder:async()=>{posts++;return {...item,status:"cancelled",refundStatus:"pending"}}}});
+ const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:()=>++reads===1?Promise.reject(Error("offline")):pending.promise,cancelStoreOrder:async()=>{posts++;return {...item,status:"cancelled"}}}});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();r.focus();await r.settle();
   assert.equal(recoveryCancel(r.tree).props.disabled,true);assert.equal(posts,0);
   recoveryRead(r.tree).props.action.onClick();r.render();assert.equal(recoveryCancel(r.tree).props.disabled,true);
   pending.resolve(item);await r.settle();assert.equal(posts,0);assert.equal(recoveryCancel(r.tree).props.disabled,false);
-  recoveryCancel(r.tree).props.onClick();r.render();recoveryCancel(recoveryDialog(r)).props.onClick();await r.settle();assert.equal(posts,1);
+  recoveryCancel(r.tree).props.onClick();await r.settle();assert.equal(posts,1);
  }finally{pending.resolve(item);r.dispose()}
 });
 
-test("open cancellation dialog recovers a failed GET without posting until confirmed",async()=>{
- const item=recoveryOrder(),pending=deferred();let reads=0,posts=0;
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:()=>++reads===1?Promise.reject(Error("offline")):pending.promise,cancelStoreOrder:async()=>{posts++;return {...item,status:"cancelled",refundStatus:"pending"}}}});
+test("unknown cancellation preserves intent across failed GET recovery",async()=>{
+ const item=recoveryOrder(),read=deferred(),replay=deferred(),calls=[];let reads=0;
+ const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:()=>++reads===1?Promise.reject(Error("offline")):read.promise,cancelStoreOrder:async(id,key)=>{calls.push([id,key]);if(calls.length===1)throw new ApiError(0);return replay.promise}}});
+ const retry=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Thử lại");
  try{
-  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();recoveryCancel(r.tree).props.onClick();r.render();r.focus();await r.settle();
-  assert.equal(recoveryCancel(recoveryDialog(r)).props.disabled,true);assert.ok(recoveryRead(recoveryDialog(r)));
-  recoveryRead(recoveryDialog(r)).props.action.onClick();r.render();assert.equal(recoveryCancel(recoveryDialog(r)).props.disabled,true);
-  assert.ok(nodes(recoveryDialog(r)).some(n=>n.type==="DataState"&&n.props.kind==="loading"));
-  pending.resolve(item);await r.settle();assert.equal(posts,0);assert.equal(recoveryRead(recoveryDialog(r)),undefined);
-  assert.equal(recoveryCancel(recoveryDialog(r)).props.disabled,false);recoveryCancel(recoveryDialog(r)).props.onClick();await r.settle();assert.equal(posts,1);assert.equal(recoveryDialog(r),undefined);
- }finally{pending.resolve(item);r.dispose()}
+  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();recoveryCancel(r.tree).props.onClick();await r.settle();
+  assert.equal(calls.length,1);assert.match(text(r.tree),/chưa rõ|unknown/i);
+  r.focus();await r.settle();assert.equal(retry().props.disabled,true);
+  const error=recoveryRead(r.tree);assert.ok(error);error.props.action.onClick();r.render();assert.equal(retry().props.disabled,true);
+  read.resolve({...item,status:"cancelled"});await r.settle();assert.equal(calls.length,1);assert.equal(retry().props.disabled,false);
+  const click=retry().props.onClick;click();click();await r.settle();assert.equal(calls.length,2);assert.deepEqual(calls[1],calls[0]);assert.equal(calls[0][0],"A");assert.match(calls[0][1],/^[0-9a-f-]{36}$/);
+  replay.resolve({...item,status:"cancelled"});await r.settle();assert.equal(retry(),undefined);
+ }finally{read.resolve(item);replay.resolve(item);r.dispose()}
 });
 
-for(const closeDialog of [false,true]){
- test(`unknown cancellation preserves intent across failed GET recovery (close dialog: ${closeDialog})`,async()=>{
-  const item=recoveryOrder(),read=deferred(),replay=deferred(),calls=[];let reads=0;
-  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:()=>++reads===1?Promise.reject(Error("offline")):read.promise,cancelStoreOrder:async(id,key,refund)=>{calls.push([id,key,refund]);if(calls.length===1)throw new ApiError(0);return replay.promise}}});
-  const retry=()=>nodes(closeDialog?r.tree:recoveryDialog(r)).find(n=>n.type==="Button"&&text(n)==="Thử lại");
-  try{
-   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();recoveryCancel(r.tree).props.onClick();r.render();recoveryCancel(recoveryDialog(r)).props.onClick();await r.settle();
-   assert.equal(calls.length,1);assert.match(text(recoveryDialog(r)),/chưa rõ|unknown/i);
-   if(closeDialog){recoveryDialog(r).props.onClose();r.render()}
-   r.focus();await r.settle();assert.equal(retry().props.disabled,true);
-   const error=recoveryRead(closeDialog?r.tree:recoveryDialog(r));assert.ok(error);error.props.action.onClick();r.render();assert.equal(retry().props.disabled,true);
-   read.resolve({...item,status:"cancelled",refundStatus:"pending"});await r.settle();assert.equal(calls.length,1);assert.equal(retry().props.disabled,false);
-   const click=retry().props.onClick;click();click();await r.settle();assert.equal(calls.length,2);assert.deepEqual(calls[1],calls[0]);assert.equal(calls[0][0],"A");assert.equal(calls[0][2],true);assert.match(calls[0][1],/^[0-9a-f-]{36}$/);
-   replay.resolve({...item,status:"cancelled",refundStatus:"pending"});await r.settle();assert.equal(retry(),undefined);assert.equal(recoveryDialog(r),undefined);
-  }finally{read.resolve(item);replay.resolve(item);r.dispose()}
- });
-}
-
-test("GET recovery cannot enable a saved confirmation after cancellation becomes invalid",async()=>{
+test("GET recovery cannot reuse a saved cancel action after cancellation becomes invalid",async()=>{
  const item=recoveryOrder();let reads=0,posts=0;
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{if(++reads===1)throw Error("offline");return {...item,status:"delivered",expiresAt:null}},cancelStoreOrder:async()=>{posts++;return item}}});
+ const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{if(++reads===1)throw Error("offline");return {...item,status:"pending_delivery",expiresAt:null}},cancelStoreOrder:async()=>{posts++;return item}}});
  try{
-  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();recoveryCancel(r.tree).props.onClick();r.render();const savedConfirm=recoveryCancel(recoveryDialog(r));
-  r.focus();await r.settle();const recovery=recoveryRead(recoveryDialog(r));assert.ok(recovery,"open dialog must expose GET recovery");recovery.props.action.onClick();await r.settle();
-  const currentConfirm=recoveryCancel(recoveryDialog(r));assert.ok(!currentConfirm||currentConfirm.props.disabled);if(currentConfirm)currentConfirm.props.onClick();await r.settle();assert.equal(posts,0);
-  assert.ok(savedConfirm);assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Đã giao"));
+  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();const savedCancel=recoveryCancel(r.tree);
+  r.focus();await r.settle();const recovery=recoveryRead(r.tree);assert.ok(recovery,"detail must expose GET recovery");recovery.props.action.onClick();await r.settle();
+  assert.equal(recoveryCancel(r.tree),undefined);savedCancel.props.onClick();await r.settle();assert.equal(posts,0);
+  assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Chờ giao"));
  }finally{r.dispose()}
 });
 
@@ -3645,13 +3468,12 @@ test("Buy Again without an accepted baseline asks for acknowledgement instead of
 });
 
 test("Share Detail renders a Store parent, coalesces focus/poll and uses the generic retired state",async()=>{
- let elapsed=0,reads=0,reports=0;
+ let elapsed=0,reads=0;
  const credential="b".repeat(64),next=deferred();
- const snapshot=order("A",{referenceCode:"CHECK-1",workflowVersion:2,csa:{round:{id:"round",name:"CSA round",deliveryDate:"2026-12-05"},selection:{state:"reselecting"}}});
+ const snapshot=order("A",{referenceCode:"CHECK-1",csa:{round:{id:"round",name:"CSA round",deliveryDate:"2026-12-05"},selection:{state:"reselecting"}}});
  const auth={status:"checking"};
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>elapsed},auth,services:{
   lookupSharedStoreOrder:token=>{assert.equal(token,credential);return ++reads===1?Promise.resolve(snapshot):next.promise},
-  reportSharedStoreTransfer:()=>{reports++;throw Error("unexpected report")},
  }});
  try{
   const props={access:{mode:"share",entryId:1,token:credential,isCurrent:()=>true},locale:"en"};
@@ -3676,7 +3498,7 @@ test("Share Detail renders a Store parent, coalesces focus/poll and uses the gen
   assert.match(text(r.tree),/Order unavailable This share link is invalid or no longer available/);
   assert.equal(nodes(r.tree).find(node=>node.type==="StorePageHeading")?.props.parent.href,"/store/en");
   elapsed=70000;r.focus();r.fireInterval(30000);await r.settle();
-  assert.equal(reads,2);assert.equal(reports,0);
+  assert.equal(reads,2);
  }finally{r.dispose()}
 });
 
@@ -3705,42 +3527,15 @@ test("Share retries transient failures and only retires on confirmed backend den
  }finally{r.dispose()}
 });
 
-for(const version of [1,2])test(`Share workflow v${version} reports via the existing button and reconciles only on an explicit retry`,async()=>{
- let reads=0,reports=0;
- const token="c".repeat(64),first=deferred();
- const payable=order("A",{workflowVersion:version,status:"payment_pending",paymentStatus:"unconfirmed",approvedAt:"2026-11-01T00:00:00Z",totalVnd:40000,
-  payment:{bankBin:"970436",bankName:"Bank",accountNumber:"123",accountName:"NFV",transferContent:"A",qrPayload:{acqId:"970436",accountNo:"123",accountName:"NFV",amount:40000,addInfo:"A"}},expiresAt:"2026-11-01T00:05:00Z"});
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>0},services:{
-  lookupSharedStoreOrder:async received=>{assert.equal(received,token);reads++;return payable;},
-  reportSharedStoreTransfer:received=>{assert.equal(received,token);return ++reports===1?first.promise:Promise.resolve({...payable,status:version===2?"payment_review":"pending_review",transferReportedAt:"2026-11-01T00:00:00Z",expiresAt:null})},
- }});
- const button=label=>nodes(r.tree).find(node=>node.type==="Button"&&node.props.children===label);
- try{
-  r.render("StoreOrderDetail",{access:{mode:"share",entryId:1,token,isCurrent:()=>true},locale:"en"});await r.settle();
-  assert.ok(nodes(r.tree).some(node=>node.type==="BankTransferPanel"));
-  assert.equal(nodes(r.tree).filter(node=>node.type==="Button").length,1);
-  const report=button(version===2?"Report bank transfer":"I have transferred");
-  assert.equal(report.props.disabled,false);
-  report.props.onClick();report.props.onClick();await r.settle();assert.equal(reports,1);
-  first.reject(new ApiError("upstream_timeout",504));await r.settle();
-  assert.match(text(r.tree),/The action result is unknown/);
-  assert.equal(reports,1);assert.equal(reads,1);
-  button("Try again").props.onClick();await r.settle();
-  assert.equal(reports,2);assert.equal(reads,1);
-  assert.match(text(r.tree),/You reported the transfer/);
-  assert.equal(nodes(r.tree).some(node=>node.type==="BankTransferPanel"),false);
- }finally{r.dispose()}
-});
-
-for(const [status,refundStatus,hasPolling] of [["delivered",null,false],["cancelled","refunded",false],["cancelled","pending",true]]){
- test(`Share ${status} with refund ${refundStatus} preserves terminal polling and cleanup policy`,async()=>{
-  const snapshot=order("A",{status,refundStatus,isHistorical:status==="delivered"});
+for(const [status,hasPolling] of [["completed",false],["cancelled",false],["delivered",true]]){
+ test(`Share ${status} preserves terminal polling and cleanup policy`,async()=>{
+  const snapshot=order("A",{status,isHistorical:status==="completed"});
   let now=0,reads=0;
   const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>now},services:{lookupSharedStoreOrder:async()=>{reads++;return snapshot}}});
   try{
    r.render("StoreOrderDetail",{access:{mode:"share",entryId:1,token:"d".repeat(64),isCurrent:()=>true},locale:"vi"});
    await r.settle();assert.equal(reads,1);
-   assert.ok(!nodes(r.tree).some(node=>node.type==="BankTransferPanel"||node.type==="Button"));
+   assert.ok(!nodes(r.tree).some(node=>node.type==="Button"));
    now=30_000;r.fireInterval(30000);await r.settle();assert.equal(reads,hasPolling?2:1);
    r.dispose();now=60_000;r.fireInterval(30000);r.focus();r.pageShow();await tick();
    assert.equal(reads,hasPolling?2:1);
@@ -3748,12 +3543,10 @@ for(const [status,refundStatus,hasPolling] of [["delivered",null,false],["cancel
  });
 }
 
-const sharePaymentFixture={bankBin:"970436",bankName:"Bank",accountNumber:"123",accountName:"NFV",transferContent:"A",qrPayload:{acqId:"970436",accountNo:"123",accountName:"NFV",amount:40000,addInfo:"A"}};
-
-test("Share keeps address and clipboard ownership across A → B → A while resolutions are pending",async()=>{
+test("Share keeps address and order-code clipboard ownership across A → B → A while resolutions are pending",async()=>{
  const a="a".repeat(64),b="b".repeat(64),reads=[],addresses=[],copies=[];
  const pendingAddress=()=>{const request=deferred();addresses.push(request);return request.promise};
- const snapshot=order("A",{status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,payment:sharePaymentFixture});
+ const snapshot=order("A",{paymentStatus:"unconfirmed",totalVnd:40000});
  let current=1;
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{context:{
   copyToClipboard:async(value,isCurrent)=>{copies.push({value,isCurrent});return true},
@@ -3779,36 +3572,10 @@ test("Share keeps address and clipboard ownership across A → B → A while res
   assert.equal(heading().props.title,"Đơn hàng A");
   heading().props.titleAction.props.onClick();
   assert.equal(copies[0].value,"A");
-  const bank=nodes(r.tree).find(node=>node.type==="BankTransferPanel");
-  assert.equal(bank.props.isViewCurrent(),true);
   assert.equal(copies[0].isCurrent(),true);
   current=4;
-  assert.equal(bank.props.isViewCurrent(),false);
   assert.equal(copies[0].isCurrent(),false);
   assert.deepEqual(reads,[a,b,a]);
  }finally{r.dispose()}
 });
 
-test("Share polling reconciles an overdue deadline after a report cooldown",async()=>{
- let now=0,reads=0,reports=0;
- const after=deferred();
- const snapshot=order("A",{workflowVersion:2,status:"payment_pending",paymentStatus:"unconfirmed",totalVnd:40000,payment:sharePaymentFixture,approvedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-11-01T00:00:30Z"});
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{clock:{now:()=>now},services:{
-  lookupSharedStoreOrder:async()=>++reads===1?snapshot:after.promise,
-  reportSharedStoreTransfer:async()=>{reports++;throw Object.assign(new ApiError("throttled",429),{retryAfterMs:20_000})},
- }});
- const report=()=>nodes(r.tree).find(node=>node.type==="Button"&&node.props.children==="Xác nhận đã chuyển khoản");
- try{
-  r.render("StoreOrderDetail",{access:{mode:"share",token:"a".repeat(64),entryId:1,isCurrent:()=>true},locale:"vi"});await r.settle();
-  now=29_000;assert.ok(report());report().props.onClick();await r.settle();
-  assert.equal(reports,1);assert.equal(reads,1);
-  now=30_000;r.fireDueTimers();r.fireInterval(30_000);await r.settle();
-  assert.equal(reads,1);assert.equal(report(),undefined);
-  now=60_000;r.fireInterval(30_000);r.focus();await r.settle();
-  assert.equal(reads,2);
-  assert.ok(nodes(r.tree).some(node=>node.type==="DataState"&&node.props.kind==="loading"));
-  after.resolve({...snapshot,status:"cancelled"});await r.settle();
-  now=90_000;r.fireInterval(30_000);await r.settle();
-  assert.equal(reads,2);assert.equal(reports,1);
- }finally{r.dispose()}
-});

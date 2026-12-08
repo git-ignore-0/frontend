@@ -57,7 +57,8 @@ test("checkout payload carries exact expected values and user address version on
 test("Store order BFF allowlist is exact",()=>{
   const {storeOrderTarget}=load("src/store/order-bff.ts");
   assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["checkout"],"POST"))),{path:"/api/v1/public/store-checkouts",commerce:true,saleConfiguration:true,session:"optional",query:"none",guestOrder:true});
-  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["orders","11111111-1111-4111-8111-111111111111","report-transfer"],"POST"))),{path:"/api/v1/public/store-orders/11111111-1111-4111-8111-111111111111/report-transfer",commerce:true,session:"optional",query:"none",guestOrder:true});
+  assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["orders","11111111-1111-4111-8111-111111111111","cancel"],"POST"))),{path:"/api/v1/public/store-orders/11111111-1111-4111-8111-111111111111/cancel",commerce:true,session:"optional",query:"none",guestOrder:true});
+  assert.equal(storeOrderTarget(["orders","11111111-1111-4111-8111-111111111111","report-transfer"],"POST"),null);
   assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["user-orders"],"GET"))),{path:"/api/v1/store-orders",commerce:true,session:"required",query:"orders"});
   assert.deepEqual(JSON.parse(JSON.stringify(storeOrderTarget(["lookup"],"POST"))),{path:"/api/v1/public/store-order-lookups",commerce:true,session:"none",query:"none",lookupCookie:true,signedClientIdentity:true});
   assert.equal(storeOrderTarget(["orders","../secret"],"GET"),null);
@@ -91,10 +92,10 @@ test("cart revalidation preserves buyer quantity and requires acknowledgement fo
   assert.match(checkout,/cartProductNotice/);
 });
 
-test("order detail distinguishes zero-total review and exposes refund, free-shipping and configured contact details",()=>{
+test("order detail distinguishes zero-total review and exposes free-shipping and configured contact details",()=>{
   const detail=read("src/screens/store/StoreOrderDetail.tsx");
   assert.match(detail,/zeroReview/);
-  assert.match(detail,/refundAmountVnd/);
+  assert.doesNotMatch(detail,/refundAmountVnd|BankTransferPanel/);
   assert.match(detail,/totals\.shippingFeeVnd===0/);
   assert.match(detail,/useSiteSettings/);
   assert.match(detail,/contactPresentation/);

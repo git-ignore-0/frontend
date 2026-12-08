@@ -72,9 +72,9 @@ function shareRequest(options={}){
  return {method:"POST",version:"2",body:shareBody,...options};
 }
 
-test("Share BFF accepts only the two exact Commerce v2 POST destinations",async()=>{
+test("Share BFF accepts only its exact Commerce v2 lookup destination",async()=>{
  const h=routeHarness();
- for(const action of ["lookup","report-transfer"]){
+ for(const action of ["lookup"]){
   assert.equal((await h.call(["share",action],shareRequest())).status,200);
   for(const method of ["GET","HEAD","OPTIONS"]){
    const result=await h.call(["share",action],shareRequest({method}));
@@ -85,14 +85,13 @@ test("Share BFF accepts only the two exact Commerce v2 POST destinations",async(
   for(const options of [{version:undefined},{version:"1"},{version:"2, 1"},{version:"3"},{saleConfiguration:"1"}]){
    assert.equal((await h.call(["share",action],shareRequest(options))).status,400);
   }
-  for(const path of [["share",action,"extra"],["share"],["share","cancel"]]){
+  for(const path of [["share",action,"extra"],["share"],["share","cancel"],["share","report-transfer"]]){
    assert.equal((await h.call(path,shareRequest())).status,404);
   }
   assert.equal((await h.call(["share",action],shareRequest({query:"?locale=vi"}))).status,404);
  }
  assert.deepEqual(h.calls.map(({url,init})=>[url,init.method]),[
   ["https://auth.test/api/v1/public/store-order-shares/lookup","POST"],
-  ["https://auth.test/api/v1/public/store-order-shares/report-transfer","POST"],
  ]);
  const nonShareOptions=await h.call(["lookup"],{method:"OPTIONS"});
  assert.equal(nonShareOptions.status,204);
@@ -101,7 +100,7 @@ test("Share BFF accepts only the two exact Commerce v2 POST destinations",async(
 
 test("Share BFF rejects cross-origin requests and missing public markers without forwarding",async()=>{
  const h=routeHarness();
- for(const action of ["lookup","report-transfer"]){
+ for(const action of ["lookup"]){
   for(const options of [{origin:false},{marker:false},{headers:{origin:"null"}},{headers:{origin:"https://elsewhere.test"}}]){
    const result=await h.call(["share",action],shareRequest(options));
    assert.equal(result.status,403);
@@ -120,7 +119,7 @@ test("Share BFF rejects malformed bodies and extra fields without echoing the cr
  ].map(share_token=>JSON.stringify({share_token})),...[
   "access_token","order_id","reference_code","phone_number","idempotency_key","__proto__",
  ].map(key=>JSON.stringify({...shareBody,[key]:"unexpected"}))];
- for(const action of ["lookup","report-transfer"]){
+ for(const action of ["lookup"]){
   for(const raw of invalid){
    const result=await h.call(["share",action],shareRequest({raw}));
    assert.equal(result.status,400);
@@ -132,7 +131,7 @@ test("Share BFF rejects malformed bodies and extra fields without echoing the cr
  assert.equal(h.calls.length,0);
 });
 
-test("both Share actions forward the token and signed edge IP without consulting account or order cookies",async()=>{
+test("Share lookup forwards the token and signed edge IP without consulting account or order cookies",async()=>{
  const sharedSecret="fixture-secret-".repeat(3),ip="198.51.100.43";
  for(const status of [200,401]){
   const h=routeHarness({
@@ -142,7 +141,7 @@ test("both Share actions forward the token and signed edge IP without consulting
    identityEnv:{STORE_BFF_SHARED_SECRET:sharedSecret,STORE_CLIENT_IP_HEADER:"x-edge-ip"},
    upstream:()=>Response.json({data:{id:UUID}},{status,headers:{"Set-Cookie":"nfv_store_lookup=from-core; Path=/","Cache-Control":"public, max-age=60"}}),
   });
-  for(const action of ["lookup","report-transfer"]){
+  for(const action of ["lookup"]){
    const response=await h.call(["share",action],shareRequest({headers:{
     "x-edge-ip":ip,"x-nfv-store-client-ip":"192.0.2.5","x-nfv-store-client-time":"123","x-nfv-store-client-signature":"untrusted",
     "x-forwarded-for":"192.0.2.17","authorization":"Bearer attacker","x-store-access-token":"browser-guest-token",
@@ -156,7 +155,7 @@ test("both Share actions forward the token and signed edge IP without consulting
   assert.deepEqual(h.sessionCalls,[]);
   assert.deepEqual(h.clears,[]);
   assert.deepEqual(h.cookieReads,[]);
-  assert.equal(h.calls.length,2);
+  assert.equal(h.calls.length,1);
   for(const {init} of h.calls){
    const timestamp=init.headers["X-NFV-Store-Client-Time"];
    assert.match(timestamp,/^\d+$/);
@@ -176,7 +175,7 @@ test("Share and Manual Lookup fail closed for invalid signed identity configurat
  for(const identityEnv of [{STORE_CLIENT_IP_HEADER:"x-edge-ip"},{STORE_BFF_SHARED_SECRET:"short",STORE_CLIENT_IP_HEADER:"x-edge-ip"},
    {STORE_BFF_SHARED_SECRET:"a".repeat(32),STORE_CLIENT_IP_HEADER:"x-edge-ip"}]){
   const h=routeHarness({identityEnv});
-  for(const path of [["share","lookup"],["share","report-transfer"],["lookup"]]){
+  for(const path of [["share","lookup"],["lookup"]]){
    const response=await h.call(path,shareRequest({headers:{"x-forwarded-for":"198.51.100.42"}}));
    assert.equal(response.status,503);
    assert.deepEqual(await response.json(),{error:"upstream_unavailable"});
@@ -213,7 +212,7 @@ test("Share preserves upstream errors, content type and only valid Retry-After v
 
 test("Share rejects redirects without relaying location or replaying the credential",async()=>{
  const h=routeHarness({upstream:()=>new Response(null,{status:307,headers:{Location:"https://elsewhere.test/receive"}})});
- const response=await h.call(["share","report-transfer"],shareRequest());
+ const response=await h.call(["share","lookup"],shareRequest());
  assert.equal(h.calls.length,1);
  assert.equal(h.calls[0].init.redirect,"error");
  assert.equal(response.status,502);
@@ -278,14 +277,16 @@ test("matching guest-order cookie remains the authority before and after OAuth l
   }
 });
 
-test("guest authority injects only the matching order token into report and cancel bodies",async()=>{
-  for(const action of ["report-transfer","cancel","request-refund"]){
-    const harness=routeHarness({guestOrders:{[UUID]:"guest-secret","22222222-2222-4222-8222-222222222222":"other-secret"},storedSession:{accessToken:"oauth-token"}});
-    const clientBody=action==="cancel"?{idempotency_key:"33333333-3333-4333-8333-333333333333",request_refund:false}:action==="request-refund"?{idempotency_key:"33333333-3333-4333-8333-333333333333"}:{};
-    await harness.call(["orders",UUID,action],{method:"POST",body:clientBody});
-    assert.deepEqual(JSON.parse(harness.calls[0].init.body),{...clientBody,access_token:"guest-secret"});
-    assert.equal(harness.calls[0].init.headers.Authorization,undefined);
+test("guest authority injects only the matching order token into the cancel body",async()=>{
+  const harness=routeHarness({guestOrders:{[UUID]:"guest-secret","22222222-2222-4222-8222-222222222222":"other-secret"},storedSession:{accessToken:"oauth-token"}});
+  const clientBody={idempotency_key:"33333333-3333-4333-8333-333333333333"};
+  await harness.call(["orders",UUID,"cancel"],{method:"POST",body:clientBody});
+  assert.deepEqual(JSON.parse(harness.calls[0].init.body),{...clientBody,access_token:"guest-secret"});
+  assert.equal(harness.calls[0].init.headers.Authorization,undefined);
+  for(const action of ["report-transfer","request-refund"]){
+    assert.equal((await harness.call(["orders",UUID,action],{method:"POST",body:clientBody})).status,404);
   }
+  assert.equal(harness.calls.length,1);
 });
 
 test("OAuth owner authority is preserved when no matching guest token exists",async()=>{
@@ -318,10 +319,10 @@ test("missing or wrong guest token never grants anonymous access",async()=>{
 
 test("a client-supplied guest token is never accepted or forwarded",async()=>{
   const harness=routeHarness({upstream:(_url,init)=>{
-    assert.deepEqual(JSON.parse(init.body),{});
+    assert.deepEqual(JSON.parse(init.body),{idempotency_key:UUID});
     return new Response("{}",{status:404});
   }});
-  const response=await harness.call(["orders",UUID,"report-transfer"],{method:"POST",body:{access_token:"attacker-token"}});
+  const response=await harness.call(["orders",UUID,"cancel"],{method:"POST",body:{idempotency_key:UUID,access_token:"attacker-token"}});
   assert.equal(response.status,404);
 });
 
@@ -363,7 +364,7 @@ test("concurrent guest checkout responses retain both orders in either arrival o
    const harness=routeHarness({cookieJar,storedSession:{accessToken:"expired"},authError:new Error("expired")});
    await harness.call(["orders",id]);
    assert.equal(harness.calls[0].init.headers["X-Store-Access-Token"],`token-${id}`);
-   await harness.call(["orders",id,"report-transfer"],{method:"POST"});
+   await harness.call(["orders",id,"cancel"],{method:"POST",body:{idempotency_key:id}});
    assert.equal(JSON.parse(harness.calls[1].init.body).access_token,`token-${id}`);
   }
  }
@@ -424,14 +425,16 @@ test('calendar and shared quote forward optional buyer session, stay private and
   assert.equal((await routeHarness().call([...path,'extra'],{method})).status,404);
  }
 });
-test('cancel validates explicit refund booleans and request refund never accepts browser guest authority',async()=>{
- for(const request_refund of ['false',0,1,null,[],{}]){const h=routeHarness({guestOrders:{[UUID]:'guest'}});assert.equal((await h.call(['orders',UUID,'cancel'],{method:'POST',body:{idempotency_key:UUID,request_refund}})).status,400);assert.equal(h.calls.length,0)}
- for(const request_refund of [false,true]){const h=routeHarness({guestOrders:{[UUID]:'guest'}});await h.call(['orders',UUID,'cancel'],{method:'POST',body:{idempotency_key:UUID,request_refund,access_token:'evil'}});assert.deepEqual(JSON.parse(h.calls[0].init.body),{idempotency_key:UUID,request_refund,access_token:'guest'});}
- const h=routeHarness();await h.call(['orders',UUID,'request-refund'],{method:'POST',body:{idempotency_key:UUID,access_token:'evil'}});assert.equal(JSON.parse(h.calls[0].init.body).access_token,undefined);
+test('cancellation never accepts browser guest authority and refund requests are not forwarded',async()=>{
+ const h=routeHarness({guestOrders:{[UUID]:'guest'}});
+ await h.call(['orders',UUID,'cancel'],{method:'POST',body:{idempotency_key:UUID,access_token:'evil'}});
+ assert.deepEqual(JSON.parse(h.calls[0].init.body),{idempotency_key:UUID,access_token:'guest'});
+ assert.equal((await h.call(['orders',UUID,'request-refund'],{method:'POST',body:{idempotency_key:UUID,access_token:'evil'}})).status,404);
+ assert.equal(h.calls.length,1);
 });
 
 
-test("old cancellation payload omits optional refund flag and reaches upstream unchanged",async()=>{
+test("cancellation payload reaches upstream unchanged apart from guest authority",async()=>{
  for(const guest of [true,false]){
   const h=routeHarness({guestOrders:guest?{[UUID]:"guest-secret"}:{},storedSession:guest?null:{accessToken:"owner-token"}});
   const body={idempotency_key:"33333333-3333-4333-8333-333333333333"};
@@ -490,7 +493,7 @@ test("detail and Buy Again 401 responses never retire the shared cookie family",
  const storedSession={sessionId:"session-A",accessToken:"owner-token"};
  const routes=[
   [["orders",UUID],"GET"],
-  ...["report-transfer","cancel","request-refund"].map(action=>[["orders",UUID,action],"POST"]),
+  [["orders",UUID,"cancel"],"POST"],
   [["user-orders",UUID,"buy-again"],"GET"],
  ];
  for(const [path,method] of routes){

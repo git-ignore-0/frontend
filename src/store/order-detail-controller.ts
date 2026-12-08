@@ -35,16 +35,8 @@ export function canSubmitOrder(resource:Resource|null){
 
 export function orderDetailActions(order:StoreOrder,capabilities:OrderAccessAdapter["capabilities"]){
  const business=storeOrderActions(order);
- const cancelRefund=capabilities.cancelRefund&&business.cancelRefund;
  return {
-  showPayment:capabilities.viewPayment&&business.showPayment,
-  paymentQr:capabilities.viewPayment?business.paymentQr:null,
-  report:capabilities.report&&business.report,
   cancel:capabilities.cancel&&business.cancel,
-  cancelRefund,
-  offerCancelRefund:cancelRefund&&(order.workflowVersion===2||order.status!=="payment_pending"),
-  requestRefund:capabilities.requestRefund&&business.requestRefund,
-  requestRefundNotice:business.requestRefund,
   buyAgain:capabilities.buyAgain&&business.buyAgain,
  };
 }
@@ -245,7 +237,7 @@ export class OrderDetailController {
   const deadline=this.anchors?.deadline;
   const deadlineAtDispatch=deadline&&deadline.at<=now?deadline.key:null;
   if(share&&trigger==="background"&&deadlineAtDispatch&&this.reconciledDeadline!==deadlineAtDispatch)trigger="deadline";
-  const automatic=trigger==="background"||trigger==="deadline"||share&&trigger==="conflict";
+  const automatic=trigger==="background"||trigger==="deadline";
   if(automatic&&now<this.nextAutomaticRead)return;
   if(share&&trigger==="background"&&!replacing&&now<this.nextShareBackgroundRead)return;
   if(share)this.nextShareBackgroundRead=now+ORDER_DETAIL_REFRESH_INTERVAL;
@@ -298,13 +290,13 @@ export class OrderDetailController {
   const retry=mutation.status==="uncertain"?mutation.intent:null;
   if(retry&&retry.action!==action)return false;
   if(!retry&&!orderDetailActions(order,connection.capabilities)[action])return false;
-  if(!retry&&action!=="requestRefund"&&deadline&&deadline.at<=orderClock()){
+  if(!retry&&deadline&&deadline.at<=orderClock()){
    this.checkDeadline();
    return false;
   }
 
   this.abortRead();
-  const operation={},intent=retry??{action,key:action==="report"?"":crypto.randomUUID()};
+  const operation={},intent=retry??{action,key:crypto.randomUUID()};
   this.mutationOperation=operation;
   const isCurrent=()=>this.connection===connection&&this.mutationOperation===operation&&connection.isCurrent?.()!==false;
   this.update({status:"ready",snapshot:resource.snapshot},{status:"pending",intent,replaying:!!retry});
@@ -324,7 +316,6 @@ export class OrderDetailController {
     return false;
    }
    const status=reason instanceof AccountApiError?reason.status:0;
-   if(connection.mode==="share"&&reason instanceof AccountApiError&&status===429)this.cooldown(reason,true);
    const replayBlocked=!!retry&&reason instanceof AccountApiError&&(status===429||reason.source==="bff");
    if(!status||status===408||status>=500||replayBlocked){
     this.update(this.state.resource,{status:"uncertain",intent});
@@ -333,10 +324,6 @@ export class OrderDetailController {
    this.update(this.state.resource,{status:"idle",failed:true});
    if(status!==409)return false;
    this.mutationOperation=null;
-   if(connection.mode==="share"&&orderClock()<this.nextAutomaticRead){
-    this.update({status:"error",snapshot:resource.snapshot});
-    return false;
-   }
    void this.load(scope,"conflict");
    return true;
   }finally{

@@ -57,12 +57,8 @@ export async function createStoreCheckout(body:StoreCheckoutPayload,version:Stor
  return order;
 }
 export function getStoreOrder(id:string,signal?:AbortSignal,isCurrent?:()=>boolean){return orderResponse(orderPath(id),{signal,isCurrent},id);}
-export function reportStoreTransfer(id:string,isCurrent?:()=>boolean){return orderResponse(`${orderPath(id)}/report-transfer`,post({},isCurrent),id);}
-export function cancelStoreOrder(id:string,idempotencyKey:string,requestRefund=false,isCurrent?:()=>boolean){
- return orderResponse(`${orderPath(id)}/cancel`,post({idempotency_key:idempotencyKey,request_refund:requestRefund},isCurrent),id);
-}
-export function requestStoreRefund(id:string,idempotencyKey:string,isCurrent?:()=>boolean){
- return orderResponse(`${orderPath(id)}/request-refund`,post({idempotency_key:idempotencyKey},isCurrent),id);
+export function cancelStoreOrder(id:string,idempotencyKey:string,isCurrent?:()=>boolean){
+ return orderResponse(`${orderPath(id)}/cancel`,post({idempotency_key:idempotencyKey},isCurrent),id);
 }
 export async function lookupStoreOrder(referenceCode:string,phoneNumber:string){
  const order=await orderResponse("lookup",post({reference_code:referenceCode,phone_number:phoneNumber}));
@@ -70,12 +66,10 @@ export async function lookupStoreOrder(referenceCode:string,phoneNumber:string){
  return order;
 }
 export function currentLookupStoreOrder(signal?:AbortSignal){return orderResponse("lookup/current",{signal});}
-async function sharedOrderResponse(action:"lookup"|"report-transfer",token:string,signal?:AbortSignal){
+export async function lookupSharedStoreOrder(token:string,signal?:AbortSignal){
  if(!isStoreOrderShareToken(token))throw new AccountApiError("invalid_request",400);
- return orderResponse(`share/${action}`,{...post({share_token:token}),signal});
+ return orderResponse("share/lookup",{...post({share_token:token}),signal});
 }
-export function lookupSharedStoreOrder(token:string,signal?:AbortSignal){return sharedOrderResponse("lookup",token,signal);}
-export function reportSharedStoreTransfer(token:string){return sharedOrderResponse("report-transfer",token);}
 export async function getStoreOrders(input:{page:number;status?:StoreOrderStatus},signal?:AbortSignal){
  const pageSize=20;
  const query=new URLSearchParams({page:String(input.page),page_size:String(pageSize)});

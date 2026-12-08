@@ -28,13 +28,13 @@ const prepared=(locale="vi",available=true)=>Response.json({data:{order_id:order
  }):null,
 }]}});
 const orderPayload=id=>({
- id,workflow_version:2,reference_code:"SO1",status:"pending_delivery",payment_status:"not_required",locale:"en",
+ id,reference_code:"SO1",status:"pending_delivery",payment_status:"not_required",locale:"en",
  lines:[],shipping_address:{recipient_name:"An",phone_number:"0901234567",province_code:"66",ward_code:"1",address:"12 Street"},
  subtotal_vnd:0,shipping_fee_vnd:0,shipping_discount_reason:null,total_vnd:0,payment:null,expires_at:null,
- refund_status:null,transfer_reported_at:null,transfer_reported_by:null,approved_at:null,approved_by:null,
- payment_received_at:null,payment_received_by:null,refund_requested_at:null,refund_requested_by:null,
- refund_request_closed_at:null,refund_request_closed_by:null,refund_request_closed_reason:null,
- refunded_at:null,refunded_by:null,refund_amount_vnd:null,refund_note:"",cancelled_by:null,delivered_by:null,
+ approved_at:null,approved_by:null,
+ payment_received_at:null,payment_received_by:null,
+ 
+ cancelled_by:null,delivered_by:null,
  delivered_at:null,cancelled_at:null,cancellation_reason:null,reconciliation_note:"",server_time:time,placed_at:time,payment_method:"bank_transfer",created_by_admin:false,created_at:time,updated_at:time,
 });
 
@@ -102,7 +102,7 @@ function runtime(initialAuth=authenticated()){
 test("owner capabilities preserve guest order operations and authenticated account actions",()=>{
  const h=runtime(guest),first=h.render(owner);
  assert.equal(first.verification,"ready");
- assert.deepEqual({...first.capabilities},{viewPayment:true,report:true,cancel:true,cancelRefund:true,requestRefund:true,buyAgain:false,manageCsa:false});
+ assert.deepEqual({...first.capabilities},{cancel:true,buyAgain:false,manageCsa:false});
  h.setAuth(authenticated());
  const member=h.render(owner);
  assert.equal(member.capabilities.buyAgain,true);
@@ -145,7 +145,7 @@ test("lookup stays read-only through auth errors and passes cancellation to its 
  assert.equal(current.revision,first.revision);
  assert.equal(current.read,first.read);
  assert.equal(current.mutate,undefined);
- assert.deepEqual({...current.capabilities},{viewPayment:false,report:false,cancel:false,cancelRefund:false,requestRefund:false,buyAgain:false,manageCsa:false});
+ assert.deepEqual({...current.capabilities},{cancel:false,buyAgain:false,manageCsa:false});
  assert.notEqual(h.render({...lookup,entryId:2}).identity,current.identity);
  const controller=new AbortController(),pending=current.read(controller.signal,()=>true);
  assert.equal(h.requests[0].path,"/api/store-orders/lookup/current");
@@ -171,10 +171,7 @@ test("owner mutations preserve their payloads and retire only the current sessio
  const h=runtime();h.verifyBinding(binding);
  const access=h.render(owner),key="intent-1";
  for(const [action,path,body] of [
-  ["report","report-transfer",{}],
-  ["cancel","cancel",{idempotency_key:key,request_refund:false}],
-  ["cancelRefund","cancel",{idempotency_key:key,request_refund:true}],
-  ["requestRefund","request-refund",{idempotency_key:key}],
+  ["cancel","cancel",{idempotency_key:key}],
  ]){
   let current=true;
   const promise=access.mutate(action,key,()=>current),request=h.requests.at(-1);
@@ -189,7 +186,7 @@ test("owner mutations preserve their payloads and retire only the current sessio
   assert.equal(h.expires(),0);
   assert.equal(h.page.isPageSessionCurrent(h.page.capturePageSession()),true);
  }
- const promise=access.mutate("report",key,()=>true);
+ const promise=access.mutate("cancel",key,()=>true);
  h.requests.at(-1).resolve(unauthorized());
  await assert.rejects(promise,{status:401});
  assert.equal(h.expires(),1);
@@ -351,11 +348,10 @@ test("access loss requires authorization or a semantic order denial",()=>{
  }
 });
 
-test("Share is unbound to auth and only dispatches the two Share operations",async()=>{
+test("Share is unbound to auth, read-only and only dispatches its lookup",async()=>{
  const h=runtime();h.verifyBinding(binding);
  const token="a".repeat(64),access={mode:"share",entryId:1,token,isCurrent:()=>true};
  const first=h.render(access);
- const denied=["cancel","cancelRefund","requestRefund"];
  for(const auth of [guest,{status:"checking"},{status:"error"},{status:"expired"},{...authenticated(),session:{subject:"OTHER",binding:"other"}},authenticated()]){
   h.setAuth(auth);
   const adapter=h.render(access);
@@ -364,10 +360,9 @@ test("Share is unbound to auth and only dispatches the two Share operations",asy
   assert.equal(adapter.identity,first.identity);
   assert.equal(adapter.revision,first.revision);
   assert.equal(adapter.read,first.read);
-  assert.equal(adapter.mutate,first.mutate);
+  assert.equal(adapter.mutate,undefined);
   assert.ok(!adapter.identity.includes(token));
-  assert.deepEqual({...adapter.capabilities},{viewPayment:true,report:true,cancel:false,cancelRefund:false,requestRefund:false,buyAgain:false,manageCsa:false});
-  for(const action of denied)await assert.rejects(adapter.mutate(action,"never",()=>true));
+  assert.deepEqual({...adapter.capabilities},{cancel:false,buyAgain:false,manageCsa:false});
  }
  assert.equal(h.requests.length,0);
  const signal=new AbortController().signal;
@@ -375,10 +370,8 @@ test("Share is unbound to auth and only dispatches the two Share operations",asy
  assert.equal(h.requests[0].init.signal,signal);
  h.requests[0].resolve(Response.json({data:orderPayload(orderId)}));
  assert.equal((await read).id,orderId);
- const report=first.mutate("report","never-forward",()=>true);
- h.requests[1].resolve(unauthorized());
- await assert.rejects(report,{status:401});
- for(const [index,action] of ["lookup","report-transfer"].entries()){
+ assert.equal(h.requests.length,1);
+ for(const [index,action] of ["lookup"].entries()){
   const {path,init}=h.requests[index];
   assert.equal(path,`/api/store-orders/share/${action}`);
   assert.equal(init.credentials,"omit");

@@ -19,11 +19,11 @@ function load(path,globals={}){
 }
 
 const order=(overrides={})=>({
-  id:"4e9ff605-7cbd-4422-adb2-325b381ae79d",status:"payment_pending",
+  id:"4e9ff605-7cbd-4422-adb2-325b381ae79d",status:"pending_review",
   serverTime:"2026-12-04T12:45:00Z",expiresAt:"2026-12-04T20:00:05+07:15",...overrides,
 });
 
-test("payment expiry uses server time and expires at the exact monotonic boundary",()=>{
+test("review expiry uses server time and expires at the exact monotonic boundary",()=>{
   let elapsed=250,wallTime=9_000_000;
   const {orderClock,orderDeadline}=load(deadlinePath,{
     performance:{now:()=>elapsed},
@@ -44,12 +44,11 @@ test("fresh snapshots reanchor elapsed time while retaining the deadline identit
   const refresh=orderDeadline(order({serverTime:"2026-12-04T12:45:03Z"}),3300);
   assert.equal(refresh.key,first.key);
   assert.equal(refresh.at,5300);
-  assert.notEqual(orderDeadline(order({status:"payment_review"}),250).key,first.key);
   assert.notEqual(orderDeadline(order({expiresAt:"2026-12-04T12:45:10Z"}),250).key,first.key);
   assert.notEqual(orderDeadline(order({id:"5363a606-be51-44b7-9dae-ab481fb26258"}),250).key,first.key);
 });
 
-test("invalid applicable payment timestamps expire immediately and an inapplicable deadline is absent",()=>{
+test("invalid applicable review timestamps expire immediately and an inapplicable deadline is absent",()=>{
   const {orderDeadline}=load(deadlinePath);
   for(const [snapshot,receivedAt] of [
     [order({serverTime:"2026-12-04T12:45:00"}),250],

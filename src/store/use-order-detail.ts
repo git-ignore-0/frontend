@@ -39,8 +39,7 @@ export function useOrderDetail(
  },[retired,onRetired]);
 
  const active=!!order;
- const polling=active&&(order.status==="payment_pending"||order.status==="pending_review"||
-  order.status==="payment_review"||order.status==="pending_delivery"||order.refundStatus==="pending");
+ const polling=active&&(order.status==="pending_review"||order.status==="pending_delivery"||order.status==="delivered");
  useEffect(()=>{
   if(!active)return;
   const refresh=()=>{

@@ -1428,23 +1428,6 @@ test("an unmounted Store screen cannot expire a later session with a late 401",a
 });
 
 
-test("payment-disabled rejection returns to editable checkout and creates a fresh request",async()=>{
- const payloads=[];
- const r=checkout({services:{createStoreCheckout:async payload=>{
-  payloads.push(payload);
-  if(payloads.length===1){const error=new ApiError(503);error.code="store_payment_unavailable";throw error;}
-  return order();
- }}});
- r.render("Checkout");await r.settle();confirm(r).props.onClick();await tick();await r.settle();
- assert.ok(!text(r.tree).includes("Chưa xác định được kết quả"));
- assert.ok(nodes(r.tree).some(n=>n.type==="GuestBuyerFields"));
- r.context.ui.cart[PRODUCT_ID]=unitCartLine(2);r.render();await r.settle();confirm(r).props.onClick();await tick();await r.settle();
- assert.equal(payloads[1].lines[0].quantity,2);
- assert.notEqual(payloads[1].idempotency_key,payloads[0].idempotency_key);
- r.dispose();
-});
-
-
 test("unresolved guest checkout blocks a fresh member checkout across login and reload",async()=>{
  const storage=new Map(),payloads=[],auth={status:"guest",session:null};
  const services={createStoreCheckout:async payload=>{payloads.push(payload);if(payloads.length===1)throw new ApiError(0);return order()},storeOrderHref:()=>"/store/orders/A/vi"};
@@ -1887,7 +1870,7 @@ test('date selection, recipient and global cart controls are locked while the ch
 });
 
 test('member address editing is disabled during checkout and restored after definite rejection',async()=>{
- const late=deferred(),failure=new ApiError(503);failure.code='store_payment_unavailable';
+ const late=deferred(),failure=new ApiError(409);failure.code='store_stock_changed';
  const r=memberCheckout({services:{createStoreCheckout:()=>late.promise}});
  const addressAction=()=>nodes(r.tree).find(n=>n.type==='Button'&&text(n).trim()==='Sửa địa chỉ');
  let submission;

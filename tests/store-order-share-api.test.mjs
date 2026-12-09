@@ -66,7 +66,7 @@ test("Share lookup aborts a pending read without converting cancellation to a ne
 test("Share lookup fails closed on invalid order and payment snapshots",async()=>{
  let payload;
  const service=loadStoreService(async()=>Response.json(payload));
- for(payload of [null,{data:{...order,status:"payment_pending"}},{data:{...order,payment_status:"refunded"}},{data:{...order,payment_method:"card"}}]){
+ for(payload of [null,{data:{...order,status:"payment_pending"}},{data:{...order,payment_status:"refund_required"}},{data:{...order,payment_method:"card"}}]){
   await assert.rejects(()=>service.lookupSharedStoreOrder(token),{code:"invalid_response",status:502});
  }
 });
@@ -83,7 +83,7 @@ test("Share errors keep safe backend semantics and leave a verified account sess
  },{document:{}});
  await assert.rejects(()=>service.lookupSharedStoreOrder(token),{status:401,source:"backend",context:undefined});
  for(const [code,expectedStatus] of [
-  ["store_order_not_found",404],["store_order_expired",409],["store_order_state_conflict",409],
+  ["store_order_not_found",404],["store_order_state_conflict",409],
   ["commerce_contract_upgrade_required",409],["permission_denied",403],["insufficient_scope",403],
  ]){
   status=expectedStatus;payload={errors:[{code,context:{private:token}}]};

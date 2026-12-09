@@ -125,7 +125,7 @@ export function clearCheckoutIntent(storage:IntentStorage,owner:string){
 export function checkoutDefinitelyRejected(error:{status?:number;code?:string}):boolean{
  const conflicts=["store_requote_required","store_stock_changed","store_quota_changed","store_membership_frozen","commerce_weight_disabled"];
  const rejected=["store_duplicate_product","store_product_changed","store_quota_unavailable","store_shipping_address_invalid","store_shipping_address_required","store_guest_address_required","store_quantity_invalid","store_order_amount_out_of_range","store_shipping_area_unsupported","store_phone_invalid","store_delivery_date_invalid"];
- return error.status===409&&conflicts.includes(error.code??"")||error.status===400&&rejected.includes(error.code??"")||error.status===503&&error.code==="store_payment_unavailable";
+ return error.status===409&&conflicts.includes(error.code??"")||error.status===400&&rejected.includes(error.code??"");
 }
 
 /** Select the resource recovery path only after a checkout is definitively rejected. */

@@ -11,6 +11,8 @@ import {Button,DataState,Icon,MoneyLine,Status,Photo} from "@/components/UI";
 import {StoreSection,StorePageHeading,StoreProductRow,StoreRecipientSummary,StoreSummaryAmounts,type StorePageNavigation} from "@/components/store/StorePrimitives";
 import {useBuyAgain} from "@/store/use-buy-again";
 import {money} from "@/lib/format";
+import {BankTransferPanel} from "@/components/BankTransferPanel";
+import {copyText} from "@/data/account-copy";
 import {formatDateTime} from "@/lib/date-format";
 import {storeCancellationReason,storeOrderAddressLine,storeOrderTotals} from "@/store/store-order-presentation";
 import type {StoreOrder,StorePaymentMethod,StorePaymentStatus} from "@/store/store-order-model";
@@ -19,11 +21,11 @@ import {useSiteSettings} from "@/hooks/useSiteSettings";
 import {contactPresentation} from "@/lib/contact-settings";
 
 const COPY={
- vi:{loading:"Đang tải đơn hàng…",failed:"Không thể tải đơn hàng",unknownMutation:"Kết quả thao tác chưa rõ. Thử lại để kiểm tra yêu cầu trước đó.",retry:"Thử lại",order:"Đơn hàng",products:"Sản phẩm",recipient:"Giao đến",summary:"Tổng kết",goods:"Giá trị sản phẩm",quotaValue:"Quyền lợi CSA",cashSubtotal:"Tiền hàng cần trả",shipping:"Phí giao",freeShipping:"Miễn phí theo quyền lợi CSA",cancel:"Hủy đơn",zeroReview:"Đơn hàng đã được gửi và đang chờ cửa hàng xác nhận.",contact:"Nếu cần thay đổi sau khi gửi đơn, hãy liên hệ cửa hàng",status:"Trạng thái đơn hàng",history:"Lịch sử",created:"Đã tạo",adminCreated:"Admin tạo đơn",confirmed:"Cửa hàng xác nhận",prepared:"Đã chốt số lượng",shippingStarted:"Bắt đầu giao",delivered:"Đã giao",cancelled:"Đã hủy",reason:"Lý do",paymentStatus:"Thanh toán",paymentMethod:"Hình thức thanh toán"},
- en:{loading:"Loading order…",failed:"Order could not be loaded",unknownMutation:"The action result is unknown. Retry to check the previous request.",retry:"Try again",order:"Order",products:"Products",recipient:"Deliver to",summary:"Summary",goods:"Product value",quotaValue:"CSA benefit",cashSubtotal:"Cash goods subtotal",shipping:"Delivery",freeShipping:"Free with the active CSA benefit",cancel:"Cancel order",zeroReview:"Your order has been submitted and is awaiting store confirmation.",contact:"If you need a change after submitting, contact the store",status:"Order status",history:"History",created:"Created",adminCreated:"Created by admin",confirmed:"Store confirmed",prepared:"Quantities finalized",shippingStarted:"Delivery started",delivered:"Delivered",cancelled:"Cancelled",reason:"Reason",paymentStatus:"Payment",paymentMethod:"Payment method"},
+ vi:{qrHint:"Bạn có thể chuyển khoản trước theo mã QR bên dưới, hoặc thanh toán khi nhận hàng.",loading:"Đang tải đơn hàng…",failed:"Không thể tải đơn hàng",unknownMutation:"Kết quả thao tác chưa rõ. Thử lại để kiểm tra yêu cầu trước đó.",retry:"Thử lại",order:"Đơn hàng",products:"Sản phẩm",recipient:"Giao đến",summary:"Tổng kết",goods:"Giá trị sản phẩm",quotaValue:"Quyền lợi CSA",cashSubtotal:"Tiền hàng cần trả",shipping:"Phí giao",freeShipping:"Miễn phí theo quyền lợi CSA",cancel:"Hủy đơn",zeroReview:"Đơn hàng đã được gửi và đang chờ cửa hàng xác nhận.",contact:"Nếu cần thay đổi sau khi gửi đơn, hãy liên hệ cửa hàng",status:"Trạng thái đơn hàng",history:"Lịch sử",created:"Đã tạo",adminCreated:"Admin tạo đơn",confirmed:"Cửa hàng xác nhận",prepared:"Đã chốt số lượng",shippingStarted:"Bắt đầu giao",delivered:"Đã giao",cancelled:"Đã hủy",reason:"Lý do",paymentStatus:"Thanh toán",paymentMethod:"Hình thức thanh toán"},
+ en:{qrHint:"You can pay in advance with the QR code below, or pay when you receive the order.",loading:"Loading order…",failed:"Order could not be loaded",unknownMutation:"The action result is unknown. Retry to check the previous request.",retry:"Try again",order:"Order",products:"Products",recipient:"Deliver to",summary:"Summary",goods:"Product value",quotaValue:"CSA benefit",cashSubtotal:"Cash goods subtotal",shipping:"Delivery",freeShipping:"Free with the active CSA benefit",cancel:"Cancel order",zeroReview:"Your order has been submitted and is awaiting store confirmation.",contact:"If you need a change after submitting, contact the store",status:"Order status",history:"History",created:"Created",adminCreated:"Created by admin",confirmed:"Store confirmed",prepared:"Quantities finalized",shippingStarted:"Delivery started",delivered:"Delivered",cancelled:"Cancelled",reason:"Reason",paymentStatus:"Payment",paymentMethod:"Payment method"},
 };
 export const PAYMENT_METHOD:Record<StorePaymentMethod,Record<Locale,string>>={bank_transfer:{vi:"Chuyển khoản",en:"Bank transfer"},cash:{vi:"Tiền mặt",en:"Cash"}};
-export const PAYMENT_STATUS:Record<StorePaymentStatus,Record<Locale,string>>={not_required:{vi:"Không cần thanh toán",en:"No payment required"},unconfirmed:{vi:"Chưa xác nhận",en:"Unconfirmed"},received:{vi:"Đã nhận tiền",en:"Received"}};
+export const PAYMENT_STATUS:Record<StorePaymentStatus,Record<Locale,string>>={not_required:{vi:"Không cần thanh toán",en:"No payment required"},unconfirmed:{vi:"Chưa thanh toán",en:"Not paid yet"},refunded:{vi:"Đã hoàn tiền",en:"Refunded"},received:{vi:"Đã thanh toán",en:"Paid"}};
 
 type Props={
  access:OrderAccess;
@@ -81,7 +83,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
  if(!order||!actions)return feedback(<div className="order-detail-initial-loading"><DataState kind="error" title={copy.failed} action={state==="retired"?undefined:{label:copy.retry,onClick:()=>void detail.retry()}}/></div>);
  const totals=storeOrderTotals(order),events=[{label:order.source==="admin"?copy.adminCreated:copy.created,time:order.placedAt},{label:copy.confirmed,time:order.confirmedAt},{label:copy.prepared,time:order.preparedAt},{label:copy.shippingStarted,time:order.shippingAt},{label:copy.delivered,time:order.deliveredAt},{label:locale==="vi"?"Đã nhận tiền":"Payment received",time:order.paymentReceivedAt},{label:copy.cancelled,time:order.cancelledAt}].filter(item=>item.time).sort((a,b)=>Date.parse(a.time!)-Date.parse(b.time!));
  const statusBadge=<Status status={storeOrderStatusTone(order.status)} label={storeOrderStatusLabel(order.status,locale)}/>;
- const deliveryDate=order.csa?.round.deliveryDate??order.deliveryDate;
+ const deliveryDate=order.deliveryDate;
  const contactLine=(contact.phone||contact.email)&&<p className="store-order-contact">{copy.contact}: {contact.phone&&<a href={contact.phoneHref}>{contact.phone}</a>}{contact.phone&&contact.email?" · ":null}{contact.email&&<a href={`mailto:${contact.email}`}>{contact.email}</a>}</p>;
  const mutationError=unresolved?copy.unknownMutation:mutation?.status==="idle"&&mutation.failed?copy.failed:"";
  return <div className="container order-detail-page store-commerce" ref={onRetired?captureFocusOnDetach:undefined}>
@@ -113,6 +115,10 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
    <StoreSection title={locale==="vi"?"Đơn hàng của bạn":"Your order"} className="store-order-payment store-summary">
     <StoreSummaryAmounts totalLabel={locale==="vi"?"Tổng đơn hàng":"Order total"} locale={locale} goods={money(totals.goodsValueVnd)} shipping={totals.shippingFeeVnd===0?(locale==="vi"?"Miễn phí":"Free"):money(totals.shippingFeeVnd)} benefit={totals.quotaValueVnd>0?`−${money(totals.quotaValueVnd)}`:undefined} total={storeOrderTotalChanged(order)?`${money(order.orderedTotalVnd)} → ${money(totals.totalVnd)}`:money(totals.totalVnd)}/>
     {order.shippingDiscountReason&&<p className="sm muted">{storeShippingDiscountReason(order.shippingDiscountReason,locale)}</p>}
+    {order.paymentQr&&<p className="store-status-note">{copy.qrHint}</p>}
+    {order.paymentQr&&<BankTransferPanel appearance="store" payment={{bankBin:order.paymentQr.bankBin,bankName:order.paymentQr.bankName,accountNumber:order.paymentQr.accountNumber,accountName:order.paymentQr.accountName,transferContent:order.paymentQr.transferContent,amount:order.paymentQr.amountVnd,qr:order.paymentQr.qr}}
+      formatAmount={amount=>money(amount)}
+      labels={{bank:copyText(locale,"csa.bank"),account:copyText(locale,"csa.accountNumber"),name:copyText(locale,"csa.accountName"),content:copyText(locale,"csa.transferContent"),amount:copyText(locale,"csa.paymentAmount"),copyAccount:copyText(locale,"csa.copyAccountNumber"),copyContent:copyText(locale,"csa.copyTransferContent"),copied:copyText(locale,"csa.copied"),qrAlt:copyText(locale,"csa.qrAlt"),qrFailed:copyText(locale,"csa.qrUnavailable")}}/>}
     <div className="store-order-payment-state">
      {order.paymentMethod&&<MoneyLine label={copy.paymentMethod} value={PAYMENT_METHOD[order.paymentMethod][locale]}/>}
      <MoneyLine label={copy.paymentStatus} value={PAYMENT_STATUS[order.paymentStatus][locale]}/>

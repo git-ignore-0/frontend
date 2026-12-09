@@ -27,8 +27,15 @@ test('Store orders always carry placement date, payment method, source and allow
 test('order and payment statuses are strict',()=>{
  for(const status of ['pending_review','preparing','pending_delivery','shipping','delivered','completed','cancelled'])assert.equal(parseStoreOrder({...raw,status}).status,status);
  for(const status of ['payment_pending','payment_review',undefined])assert.throws(()=>parseStoreOrder({...raw,status}));
- for(const payment_status of ['not_required','unconfirmed','received'])assert.equal(parseStoreOrder({...raw,payment_status}).paymentStatus,payment_status);
- for(const payment_status of ['refund_required','refunded',undefined])assert.throws(()=>parseStoreOrder({...raw,payment_status}));
+ for(const payment_status of ['not_required','unconfirmed','received','refunded'])assert.equal(parseStoreOrder({...raw,payment_status}).paymentStatus,payment_status);
+ for(const payment_status of ['refund_required',undefined])assert.throws(()=>parseStoreOrder({...raw,payment_status}));
+});
+test('payment QR is accepted only while the payment is unconfirmed and matches the total',()=>{
+ const qr={bank_bin:'970436',bank_name:'Vietcombank',account_number:'123456789',account_name:'NFV',amount_vnd:Number(raw.total_vnd),transfer_content:'SO261209AB12CD34',qr_payload:{acqId:'970436',accountNo:'123456789',accountName:'NFV',amount:Number(raw.total_vnd),addInfo:'SO261209AB12CD34'}};
+ assert.equal(parseStoreOrder({...raw,payment_status:'unconfirmed',payment_qr:qr}).paymentQr.transferContent,'SO261209AB12CD34');
+ assert.equal(parseStoreOrder({...raw,payment_status:'unconfirmed',payment_qr:null}).paymentQr,null);
+ assert.equal(parseStoreOrder({...raw,payment_status:'unconfirmed'}).paymentQr,null);
+ for(const bad of [{...raw,payment_status:'received',payment_qr:qr},{...raw,payment_status:'unconfirmed',payment_qr:{...qr,amount_vnd:1}},{...raw,payment_status:'unconfirmed',payment_qr:{...qr,qr_payload:{...qr.qr_payload,addInfo:''}}}])assert.throws(()=>parseStoreOrder(bad));
 });
 test('locale actor UUID and timestamps are validated at order boundary',()=>{for(const [field,value] of [['locale','fr'],['payment_received_by','admin'],['server_time','now'],['server_time','2027-02-30T01:00:00Z'],['confirmed_at','2027-01-01'],['prepared_at',9],['payment_received_at','2027-01-01T10:00:00']])assert.throws(()=>parseStoreOrder({...raw,[field]:value}));assert.equal(parseStoreOrder({...raw,payment_received_by:id,payment_received_at:time}).paymentReceivedBy,id)});
 

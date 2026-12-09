@@ -7,7 +7,7 @@ const isRecord=(value:unknown):value is JsonRecord=>!!value&&typeof value==="obj
 type PublicRequestPolicy = "share-bearer";
 const shareErrorCodes = new Set([
   "invalid_request","invalid_origin","not_found","upstream_timeout","upstream_unavailable",
-  "store_order_not_found","store_order_expired","store_order_state_conflict","store_payment_unavailable",
+  "store_order_not_found","store_order_state_conflict",
   "version_conflict","commerce_contract_upgrade_required","permission_denied","insufficient_scope",
   "csrf_failed","csrf_rejected","csrf_token_invalid",
 ]);

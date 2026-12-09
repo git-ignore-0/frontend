@@ -126,7 +126,7 @@ export function OrdersView({active=true}:{active?:boolean}={}){
   <div className="store-order-identity">
    <h3 className="store-order-id" id={`store-order-${order.id}`}>{order.referenceCode}</h3>
    <span className="store-order-date">{copy.placed} <time dateTime={order.placedAt}>{new Date(order.placedAt).toLocaleDateString(ui.locale,{day:"2-digit",month:"2-digit",year:"numeric"})}</time>{order.source==="admin"&&` · ${copy.adminCreated}`}</span>
-   <span className="store-order-date">{ui.locale==="vi"?"Ngày giao hàng":"Delivery date"}: {deliveryDateLabel(order.csa?.round.deliveryDate??order.deliveryDate)}</span>
+   <span className="store-order-date">{ui.locale==="vi"?"Ngày giao hàng":"Delivery date"}: {deliveryDateLabel(order.deliveryDate)}</span>
   </div>
   <Status status={storeOrderStatusTone(order.status)} label={storeOrderStatusLabel(order.status,ui.locale)}/>
  </div>

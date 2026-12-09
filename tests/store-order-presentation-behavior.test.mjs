@@ -366,7 +366,7 @@ test('member and guest retail detail use saved delivery dates, legacy remains bl
 
 test("delivered detail shows the delivery date, payment state and no cancel or buy-again workflow",()=>{
  const deliveryDate="2026-10-14";
- for(const [locale,mode,status,paymentLabel] of [["vi",owner,"received","Đã nhận tiền"],["en",lookup,"not_required","No payment required"]]){
+ for(const [locale,mode,status,paymentLabel] of [["vi",owner,"received","Đã thanh toán"],["en",lookup,"not_required","No payment required"]]){
   const value=order({status:"delivered",deliveryDate,deliveredAt:"2026-10-14T05:00:00Z",allowedActions:[],paymentStatus:status});
   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:mode(value.id),locale,initialOrder:value});
   assert.ok(all(tree).some(node=>node.type==="time"&&node.props.dateTime===deliveryDate&&node.props.children==="14/10/2026"));

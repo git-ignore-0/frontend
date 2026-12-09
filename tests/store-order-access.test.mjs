@@ -135,7 +135,22 @@ test("same-owner verification keeps the intent identity and detects replacement 
  assert.equal(h.render(owner).verification,"error");
 });
 
-test("lookup stays read-only through auth errors and passes cancellation to its unbound read",async()=>{
+test("lookup cancels through its own cookie-bound route and rejects a different order",async()=>{
+ const h=runtime(),access=h.render(lookup),key="intent-1";
+ assert.deepEqual({...access.capabilities},{cancel:true,buyAgain:false,manageCsa:false});
+ const promise=access.mutate("cancel",key,()=>true),request=h.requests.at(-1);
+ assert.equal(request.path,"/api/store-orders/lookup/cancel");
+ assert.equal(request.init.method,"POST");
+ assert.deepEqual(JSON.parse(request.init.body),{idempotency_key:key});
+ assert.equal(request.init.headers.has("X-NFV-Public-Session"),false);
+ request.resolve(Response.json({data:orderPayload(orderId)}));
+ assert.equal((await promise).id,orderId);
+ const replaced=access.mutate("cancel",key,()=>true);
+ h.requests.at(-1).resolve(Response.json({data:orderPayload(otherOrderId)}));
+ await assert.rejects(replaced,reason=>reason.code==="lookup_session_changed");
+});
+
+test("lookup keeps its read through auth errors and cancels without the page session",async()=>{
  const h=runtime();h.verifyBinding(binding);
  const first=h.render(lookup);
  h.setAuth({status:"error",session:null,lastConfirmedSubject:"owner",error:"offline"});
@@ -144,8 +159,8 @@ test("lookup stays read-only through auth errors and passes cancellation to its 
  assert.equal(current.identity,first.identity);
  assert.equal(current.revision,first.revision);
  assert.equal(current.read,first.read);
- assert.equal(current.mutate,undefined);
- assert.deepEqual({...current.capabilities},{cancel:false,buyAgain:false,manageCsa:false});
+ assert.equal(current.mutate,first.mutate);
+ assert.deepEqual({...current.capabilities},{cancel:true,buyAgain:false,manageCsa:false});
  assert.notEqual(h.render({...lookup,entryId:2}).identity,current.identity);
  const controller=new AbortController(),pending=current.read(controller.signal,()=>true);
  assert.equal(h.requests[0].path,"/api/store-orders/lookup/current");

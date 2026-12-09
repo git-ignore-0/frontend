@@ -44,15 +44,17 @@ async function orderResponse(path:string,init?:OrderRequestInit,expectedId?:stri
 const orderPath=(id:string)=>`orders/${encodeURIComponent(id.toLowerCase())}`;
 const post=(body:unknown,isCurrent?:()=>boolean):OrderRequestInit=>({method:"POST",body:JSON.stringify(body),isCurrent});
 
+// A replayed checkout can return an order Admin has since confirmed, trimmed or moved,
+// so compare what was ordered. Core already matched the key to this exact request.
 export async function createStoreCheckout(body:StoreCheckoutPayload,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion){
  const order=await orderResponse("checkout",post(body),undefined,version,saleConfigurationVersion);
  const lines=new Map(body.lines.map(line=>[line.product_id.toLowerCase(),line]));
- if(order.locale!==body.locale||order.shippingFeeVnd!==body.expected_shipping_fee_vnd||order.totalVnd!==body.expected_total_vnd||
-    (body.delivery_date!==undefined&&order.deliveryDate!==body.delivery_date)||order.lines.length!==lines.size||
+ if(order.locale!==body.locale||order.shippingFeeVnd!==body.expected_shipping_fee_vnd||order.orderedTotalVnd!==body.expected_total_vnd||
+    order.lines.length!==lines.size||
     order.lines.some(line=>{
       const expected=lines.get(line.productId);
       return !expected||(line.saleMode??"unit")!==(expected.sale_mode??"unit")||
-        (line.priceBasisQuantity??1)!==storePriceBasis(expected.sale_mode??"unit")||line.quantity!==expected.quantity||line.unitPriceVnd!==expected.expected_unit_price_vnd||line.quotaQuantity!==expected.expected_quota_quantity;
+        (line.priceBasisQuantity??1)!==storePriceBasis(expected.sale_mode??"unit")||line.orderedQuantity!==expected.quantity||line.unitPriceVnd!==expected.expected_unit_price_vnd||line.orderedQuotaQuantity!==expected.expected_quota_quantity;
     }))throw invalid();
  return order;
 }
@@ -64,6 +66,9 @@ export async function lookupStoreOrder(referenceCode:string,phoneNumber:string){
  const order=await orderResponse("lookup",post({reference_code:referenceCode,phone_number:phoneNumber}));
  if(order.referenceCode.toUpperCase()!==referenceCode.trim().toUpperCase())throw invalid();
  return order;
+}
+export function cancelLookedUpStoreOrder(idempotencyKey:string,isCurrent?:()=>boolean){
+ return orderResponse("lookup/cancel",post({idempotency_key:idempotencyKey},isCurrent));
 }
 export function currentLookupStoreOrder(signal?:AbortSignal){return orderResponse("lookup/current",{signal});}
 export async function lookupSharedStoreOrder(token:string,signal?:AbortSignal){

@@ -199,6 +199,21 @@ test("guarded quote requires the exact sale configuration from the reviewed line
  }
 });
 
+test("a replayed checkout still matches after Admin trimmed the quantity and moved the date",async()=>{
+ const payload={idempotency_key:orderId,delivery_date:"2026-11-14",locale:"vi",
+  shipping_address_updated_at:"2026-11-03T00:00:00Z",shipping_address_version:"a".repeat(64),
+  expected_shipping_fee_vnd:30000,expected_total_vnd:120000,lines:[{...line,sale_mode:"unit"}]};
+ const base=orderV2();
+ const trimmed={...base,delivery_date:"2026-11-20",total_vnd:"75000",subtotal_vnd:"45000",
+  lines:base.lines.map(row=>({...row,quantity:1,cash_quantity:1,cash_subtotal_vnd:'45000'}))};
+ const service=loadStoreService(async()=>Response.json({data:trimmed}));
+ const result=await service.createStoreCheckout(payload,2);
+ assert.equal(result.totalVnd,75000);
+ assert.equal(result.orderedTotalVnd,120000);
+ const other=loadStoreService(async()=>Response.json({data:{...trimmed,ordered_total_vnd:"99000"}}));
+ await assert.rejects(()=>other.createStoreCheckout(payload,2),error=>error.code==="invalid_response");
+});
+
 test("uncertain guarded and legacy attempts replay the same checkout body and original opt-in",async()=>{
  const {readCheckoutIntent,saveCheckoutIntent}=loadStoreModule(new URL("../src/store/checkout-intent.ts",import.meta.url));
  for(const guarded of [false,true]){

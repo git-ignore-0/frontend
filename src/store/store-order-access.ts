@@ -6,7 +6,7 @@ import {useAuth} from "@/auth/AuthProvider";
 import {isUnauthorized} from "@/auth/auth-service";
 import {capturePageSession} from "@/auth/public-session-context";
 import type {StoreOrder} from "@/store/store-order-model";
-import {cancelStoreOrder,currentLookupStoreOrder,getStoreOrder,lookupSharedStoreOrder} from "@/store/store-order-service";
+import {cancelLookedUpStoreOrder,cancelStoreOrder,currentLookupStoreOrder,getStoreOrder,lookupSharedStoreOrder} from "@/store/store-order-service";
 import {useStoreSession} from "@/store/use-store-session";
 
 export type OrderAccess=
@@ -37,6 +37,9 @@ export type OrderAccessAdapter=(
 };
 
 const lookupCapabilities:OrderAccessCapabilities={
+ cancel:true,buyAgain:false,manageCsa:false,
+};
+const shareCapabilities:OrderAccessCapabilities={
  cancel:false,buyAgain:false,manageCsa:false,
 };
 const guestCapabilities:OrderAccessCapabilities={
@@ -99,18 +102,24 @@ export function useOrderAccess(access:OrderAccess):OrderAccessAdapter{
  const mutate=useCallback<NonNullable<OrderAccessAdapter["mutate"]>>(async(action,key,isCurrent)=>{
   if(shareToken!==null||orderId===null)throw new AccountApiError("invalid_request",400);
   switch(action){
-   case "cancel":return storeRequest(()=>cancelStoreOrder(orderId,key,isCurrent),undefined,isCurrent);
+   case "cancel":
+    if(mode==="lookup"){
+     const order=await cancelLookedUpStoreOrder(key,isCurrent);
+     if(order.id.toLowerCase()!==orderId.toLowerCase())throw new AccountApiError("lookup_session_changed",404);
+     return order;
+    }
+    return storeRequest(()=>cancelStoreOrder(orderId,key,isCurrent),undefined,isCurrent);
   }
- },[orderId,shareToken,storeRequest]);
+ },[mode,orderId,shareToken,storeRequest]);
 
  if(access.mode==="share")return {
   mode:access.mode,orderId:null,identity:JSON.stringify([access.mode,access.entryId]),revision:null,isCurrent:access.isCurrent,
-  verification:"ready",verificationError:"",refreshVerification:noVerification,capabilities:lookupCapabilities,read,
+  verification:"ready",verificationError:"",refreshVerification:noVerification,capabilities:shareCapabilities,read,
  };
 
  if(access.mode==="lookup")return {
   mode:access.mode,orderId:access.orderId,identity:JSON.stringify([access.mode,access.orderId,access.entryId]),revision:null,
-  verification:"ready",verificationError:"",refreshVerification:noVerification,capabilities:lookupCapabilities,read,
+  verification:"ready",verificationError:"",refreshVerification:noVerification,capabilities:lookupCapabilities,read,mutate,
  };
 
  return {

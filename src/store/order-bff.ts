@@ -12,6 +12,7 @@ export function storeOrderTarget(path:string[],method:"GET"|"POST"):StoreOrderTa
  if(path.length===2&&path[0]==="user-orders"&&UUID.test(path[1])&&method==="GET")return {path:`/api/v1/store-orders/${path[1]}`,commerce:true,session:"required",query:"none"};
  if(path.length===1&&path[0]==="lookup"&&method==="POST")return {path:"/api/v1/public/store-order-lookups",commerce:true,session:"none",query:"none",lookupCookie:true,signedClientIdentity:true};
  if(path.length===2&&path[0]==="lookup"&&path[1]==="current"&&method==="GET")return {path:"/api/v1/public/store-order-lookups/current",commerce:true,session:"none",query:"none",lookupCookie:true};
+ if(path.length===2&&path[0]==="lookup"&&path[1]==="cancel"&&method==="POST")return {path:"/api/v1/public/store-order-lookups/cancel",commerce:true,session:"none",query:"none",lookupCookie:true};
  if(path.length===2&&path[0]==="share"&&method==="POST"&&path[1]==="lookup"){
   return {path:`/api/v1/public/store-order-shares/${path[1]}`,commerce:true,session:"none",query:"none",signedClientIdentity:true,share:true};
  }

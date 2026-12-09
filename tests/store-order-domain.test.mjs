@@ -29,6 +29,8 @@ test('order BFF forwards only cancellation and the new status filters',()=>{
  assert.equal(b.storeOrderTarget(['orders',id,'cancel'],'POST').path,`/api/v1/public/store-orders/${id}/cancel`);
  for(const action of ['report-transfer','request-refund','approve','refund','record-payment','close-refund-request','deliver','restock'])assert.equal(b.storeOrderTarget(['orders',id,action],'POST'),null);
  assert.equal(b.storeOrderTarget(['share','report-transfer'],'POST'),null);
+ assert.deepEqual(JSON.parse(JSON.stringify(b.storeOrderTarget(['lookup','cancel'],'POST'))),{path:'/api/v1/public/store-order-lookups/cancel',commerce:true,session:'none',query:'none',lookupCookie:true});
+ assert.equal(b.storeOrderTarget(['lookup','cancel'],'GET'),null);
  for(const status of statuses)assert.equal(b.storeOrderQueryAllowed(new URL(`https://site.test?status=${status}`),'orders'),true);
  for(const status of ['payment_pending','payment_review'])assert.equal(b.storeOrderQueryAllowed(new URL(`https://site.test?status=${status}`),'orders'),false);
 });

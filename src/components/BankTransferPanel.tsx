@@ -53,6 +53,7 @@ function PaymentQrImage({url, alt, fallback}: QrLabels & {url: string}) {
           alt={alt}
           loading="lazy"
           referrerPolicy="no-referrer"
+          draggable={false}
           onLoad={() => settle("ready")}
           onError={() => settle("failed")}
         />

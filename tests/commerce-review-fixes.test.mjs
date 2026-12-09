@@ -1562,6 +1562,7 @@ test('C03 exposed QR cannot be cancelled without no-transfer acknowledgement; ex
   const qr=csaPresentationMarkup(r.tree);
   assert.match(qr,/Chuyển khoản CSA.*csa-qr-code.*500\.000.*QA Bank.*100000001.*QA NFV.*CSA-A/);
   assert.doesNotMatch(qr,/role="alert"|type="checkbox"|Thử lại|Hủy lần chuẩn bị/);
+  assert.match(qr,/draggable="false"/);
   const raw=r.localValues.get(pendingStorage.csaPendingStorageKey(MEMBER_A));
   const cancel=await openCsaCancellation(r);
   assert.equal(r.tree.type.name,'AccountCsaRecoveryStep');assert.equal(r.tree.props.quote,undefined);

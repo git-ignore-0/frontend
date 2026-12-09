@@ -7,8 +7,8 @@
 .bank-transfer .csa-qr-unavailable{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:18px;color:#a94736;text-align:center;font-size:12px;line-height:1.45;background:#fff8f5}
 .bank-transfer .csa-qr-image{position:relative;width:100%;aspect-ratio:1;min-width:0}
 .bank-transfer .csa-qr-image[data-loading="true"]{visibility:hidden}
-.bank-transfer .csa-qr-code{width:100%;height:100%;object-fit:contain}
-.bank-transfer .csa-qr-logo{position:absolute;top:50%;left:50%;width:15%;height:auto;padding:2px;border-radius:4px;background:#fff;pointer-events:none;transform:translate(-50%,-50%)}
+.bank-transfer .csa-qr-code{width:100%;height:100%;object-fit:contain;-webkit-user-drag:none;user-select:none}
+.bank-transfer .csa-qr-logo{position:absolute;-webkit-user-drag:none;user-select:none;top:50%;left:50%;width:15%;height:auto;padding:2px;border-radius:4px;background:#fff;pointer-events:none;transform:translate(-50%,-50%)}
 .bank-transfer .csa-payment-information{display:grid;align-content:start;min-width:0}
 .bank-transfer .csa-payment-primary{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;overflow-wrap:anywhere;padding:1px 0 12px;border-bottom:1px solid var(--line)}
 .bank-transfer .csa-payment-primary span{color:var(--muted);font-size:11px}

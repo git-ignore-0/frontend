@@ -110,7 +110,8 @@ function BankTransferDetails({
 
   return (
     <div className="csa-payment-information">
-      <div className="csa-payment-primary"><span>{labels.amount}</span><strong>{amount}</strong></div>
+      {/* A Store order already shows its total right above, and the QR amount is validated to equal it. */}
+      {appearance !== "store" && <div className="csa-payment-primary"><span>{labels.amount}</span><strong>{amount}</strong></div>}
       {total && <div className="csa-payment-total"><span>{total.label}</span><strong>{total.value}</strong></div>}
       <dl className="csa-transfer-details">
         <div className="csa-transfer-row"><dt>{labels.bank}</dt><dd><strong>{bankName}</strong></dd></div>

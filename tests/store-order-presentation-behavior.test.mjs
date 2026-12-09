@@ -92,6 +92,7 @@ function detailModule(settings=null,authStatus="authenticated"){
     if(name==="@/store/store-delivery"||name==="./store-delivery"){const value={};vm.runInNewContext(compile("src/store/store-delivery.ts"),{exports:value,Date,Intl});return value;}
     if(name==="@/state/NFVContext")return {useNFV:()=>({copyToClipboard:async()=>true})};
     if(name==="@/components/store/StorePrimitives")return primitives;
+    if(name==="@/components/store/StoreOrderStatusCard")return {StoreOrderStatusCard:"StoreOrderStatusCard"};
     if(name==="@/store/store-format")return format;
     if(name==="@/store/use-buy-again")return {useBuyAgain:()=>({start(){},busy:null,error:""})};
     if(name==="react")return h.react;
@@ -128,36 +129,62 @@ test("orders awaiting review show only configured contact links",()=>{
  assert.ok(text(tree).includes("kg"));
  });
 
-test("order sections follow status with integrated history, address, products, payment",()=>{
+test("order sections follow status with the status card, address, products, payment",()=>{
  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale:"vi",initialOrder:order()});
  const headings=all(tree).filter(node=>node.type==="h2").map(node=>node.props.children);
  assert.deepEqual(headings,["Trạng thái đơn hàng","Giao đến","Sản phẩm","Đơn hàng của bạn"]);
- const history=all(tree).find(node=>node.type==="ol"&&node.props["aria-label"]==="Lịch sử");
- assert.ok(history);
- const times=all(history).filter(node=>node.type==="time");
- assert.equal(times.length,1);
- assert.equal(times[0].props.dateTime,order().placedAt);
+ const card=all(tree).find(node=>node.type==="StoreOrderStatusCard");
+ assert.equal(card.props.view.headline,"Chờ cửa hàng xác nhận");
+ assert.equal(card.props.view.stages.map(stage=>`${stage.label}:${stage.state}`).join(),"Đã đặt:current,Chuẩn bị:upcoming,Đang giao:upcoming,Đã giao:upcoming");
+ assert.equal(all(card).some(node=>node.type==="MoneyLine"&&node.props.label==="Thanh toán"),true);
+ assert.equal(all(tree).some(node=>node.type==="details"||node.type==="Status"),false);
 });
 
-test("order history is collapsed by default with a native keyboard-accessible toggle",()=>{
- const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale:"vi",initialOrder:order()});
- const toggle=all(tree).find(node=>node.type==="details");
- assert.ok(toggle);
- assert.equal(toggle.props.open,undefined);
- assert.ok(all(toggle).some(node=>node.type==="summary"));
- assert.ok(all(toggle).some(node=>node.type==="ol"));
- assert.match(text(toggle),/Xem lịch sử/);
- assert.match(text(toggle),/Thu gọn/);
+test("status view maps every status to one wording and a stage, and a cancelled order stops where it was",()=>{
+ const {storeOrderStatusView}=presentation(),at="2026-11-02T01:00:00Z";
+ const bar=value=>storeOrderStatusView(value,"vi").stages.map(stage=>stage.state).join();
+ assert.equal(bar(order({status:"preparing"})),"done,current,upcoming,upcoming");
+ assert.equal(bar(order({status:"pending_delivery"})),"done,current,upcoming,upcoming");
+ assert.equal(bar(order({status:"shipping"})),"done,done,current,upcoming");
+ assert.equal(bar(order({status:"completed"})),"done,done,done,current");
+ assert.equal(bar(order({status:"cancelled",confirmedAt:at,shippingAt:at})),"done,done,stopped,upcoming");
+ const cancelled=storeOrderStatusView(order({status:"cancelled",cancelledAt:at,cancellationReason:"buyer_cancelled"}),"vi");
+ assert.equal(`${cancelled.tone}|${cancelled.reason}|${cancelled.time}`,`cancelled|Lý do: Khách hàng đã hủy đơn|${at}`);
+ assert.equal(storeOrderStatusView(order({status:"cancelled",cancellationReason:"buyer_cancelled"}),"en").reason,"Reason: Cancelled by buyer");
+ assert.equal(storeOrderStatusView(order(),"en").headline,"Awaiting store confirmation");
 });
 
+test("status card exposes the current stage and opens the timeline only for a cancelled order",()=>{
+ const card={},dates={};
+ vm.runInNewContext(compile("src/lib/date-format.ts"),{exports:dates,Date,Intl});
+ vm.runInNewContext(compile("src/components/store/StoreOrderStatusCard.tsx"),{exports:card,require:name=>name==="react/jsx-runtime"?jsx:name==="@/lib/date-format"?dates:{Icon:"Icon"}});
+ const {storeOrderStatusView,storeOrderTimeline}=presentation(),labels={stages:"s",timeline:"t",show:"Xem",hide:"Ẩn"};
+ for(const [value,open] of [[order({status:"shipping"}),undefined],[order({status:"cancelled",cancelledAt:"2026-11-03T00:00:00Z",cancellationReason:"buyer_cancelled"}),true]]){
+  const tree=card.StoreOrderStatusCard({view:storeOrderStatusView(value,"vi"),timeline:storeOrderTimeline(value,"vi"),labels});
+  assert.equal(all(tree).find(node=>node.type==="details").props.open,open);
+  assert.equal(all(tree).filter(node=>node.props?.["aria-current"]==="step").length,open?0:1);
+  assert.equal(all(tree).some(node=>node.props?.className==="store-order-status-reason"),!!open);
+ }
+});
+
+test("timeline lists what happened in order, payment may come before delivery, and labels the admin origin",()=>{
+ const {storeOrderTimeline}=presentation(),placedAt="2026-11-02T00:00:00Z";
+ const keys=value=>storeOrderTimeline(value,"vi").map(entry=>entry.key).join();
+ assert.equal(keys(order({placedAt})),"placed");
+ assert.equal(keys(order({placedAt,confirmedAt:"2026-11-02T01:00:00Z",preparedAt:"2026-11-02T02:00:00Z",shippingAt:"2026-11-02T03:00:00Z",deliveredAt:"2026-11-02T05:00:00Z",paymentReceivedAt:"2026-11-02T04:00:00Z",status:"completed"})),"placed,confirmed,prepared,shipping,paymentReceived,delivered");
+ const cancelled=storeOrderTimeline(order({placedAt,status:"cancelled",cancelledAt:"2026-11-03T00:00:00Z"}),"vi").at(-1);
+ assert.equal(`${cancelled.label}:${cancelled.cancelled}`,"Đã hủy:true");
+ assert.equal(storeOrderTimeline(order({source:"admin",placedAt}),"vi")[0].label,"Admin tạo đơn");
+ assert.equal(storeOrderTimeline(order({source:"admin",placedAt}),"en")[0].label,"Created by admin");
+});
 
 test("order shares the checkout recipient and totals layout and renders the API product image",()=>{
- const value=order({lines:[line({imageUrl:"https://example.com/rau.webp",quotaQuantity:2,quotaUnits:4,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,totalVnd:70000});
+ const value=order({lines:[line({imageUrl:"https://example.com/rau.webp",quotaQuantity:2,quotaUnits:4,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,orderedSubtotalVnd:40000,totalVnd:70000,orderedTotalVnd:70000});
  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
  assert.ok(all(tree).some(n=>n.props?.className==="store-recipient-summary"));
  assert.ok(all(tree).some(n=>n.type==="Photo"&&n.props.src==="https://example.com/rau.webp"));
- const labels=all(tree).filter(n=>n.type==="MoneyLine").map(n=>n.props.label);
- assert.deepEqual(labels.slice(0,4),["Tiền hàng","Phí giao","CSA thanh toán","Tổng đơn hàng"]);
+ const labels=all(tree).filter(n=>n.type==="MoneyLine"&&n.props.label!=="Thanh toán").map(n=>n.props.label);
+ assert.deepEqual(labels.slice(0,4),["Tiền hàng","Phí giao","CSA thanh toán","Tạm tính tổng"]);
  assert.ok(text(tree).includes("Dùng 4 điểm CSA"));
 });
 
@@ -190,15 +217,20 @@ test("admin-entered prototype property names remain literal cancellation reasons
  for(const locale of ["vi","en"])for(const reason of ["__proto__","constructor","toString","hasOwnProperty"])assert.equal(storeCancellationReason(reason,locale),reason);
 });
 
-test("finalized order shows ordered and current figures per line and for the total",()=>{
+test("finalized order shows the final figure first, the ordered one as a reference, and the adjustment",()=>{
  for(const locale of ["vi","en"]){
   const value=order({status:"pending_delivery",allowedActions:[],confirmedAt:"2026-11-02T01:00:00Z",preparedAt:"2026-11-02T02:00:00Z",lines:[line({quantity:2,orderedQuantity:3,cashQuantity:2,orderedCashQuantity:3,cashSubtotalVnd:80000,orderedCashSubtotalVnd:120000})],subtotalVnd:80000,orderedSubtotalVnd:120000,totalVnd:110000,orderedTotalVnd:150000});
   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
   const all_=text(tree);
-  assert.match(all_,/3 × 1 kg → 2 × 1 kg/);
-  assert.match(all_,/120000đ → 80000đ/);
-  const total=all(tree).filter(node=>node.type==="MoneyLine").find(node=>node.props.label===(locale==="vi"?"Tổng đơn hàng":"Order total"));
-  assert.match(String(total.props.value),/150000đ\s*→\s*110000đ/);
+  assert.doesNotMatch(all_,/→/);
+  assert.match(all_,locale==="vi"?/Đã điều chỉnh\s+·\s+Lúc đặt\s+3 × 1 kg/:/Adjusted\s+·\s+As ordered\s+3 × 1 kg/);
+  const lines=all(tree).filter(node=>node.type==="MoneyLine"),amount=label=>lines.find(node=>node.props.label===label)?.props.value;
+  assert.equal(all(tree).find(node=>node.props?.className==="price store-product-amount").props.children,"80000đ");
+  assert.equal(text(all(tree).find(node=>node.type==="del")).includes("120000đ"),true);
+  assert.match(all_,locale==="vi"?/giảm từ 150000đ xuống 110000đ/:/decreased from 150000đ to 110000đ/);
+  assert.equal(amount(locale==="vi"?"Tiền hàng":"Items subtotal"),"120000đ");
+  assert.equal(amount(locale==="vi"?"Điều chỉnh khi chốt":"Adjusted at confirmation"),"−40000đ");
+  assert.equal(amount(locale==="vi"?"Tổng đơn hàng":"Order total"),"110000đ");
  }
 });
 
@@ -207,9 +239,9 @@ test("an unchanged order shows no old-to-new arrows, voucher row or payment inst
  const lines=all(tree).filter(node=>node.type==="MoneyLine");
  assert.doesNotMatch(text(tree),/→|Voucher|Tôi đã chuyển khoản|998877/);
  assert.equal(lines.some(node=>/Voucher|Tiền hàng cần trả/.test(node.props.label)),false);
- assert.equal(lines.find(node=>node.props.label==="Tổng đơn hàng")?.props.value,"150000đ");
+ assert.equal(lines.find(node=>node.props.label==="Tạm tính tổng")?.props.value,"150000đ");
  assert.equal(all(tree).some(node=>node.type==="img"&&String(node.props.src).includes("vietqr")),false);
- assert.match(text(tree),/đang chờ cửa hàng duyệt|chờ/);
+ assert.equal(all(tree).find(node=>node.type==="StoreOrderStatusCard").props.view.tone,"wait");
 });
 
 test("CSA round orders show delivery and reselection link without retail countdown or buy again",()=>{
@@ -232,12 +264,12 @@ test("the cancel button follows allowed_actions only",()=>{
  }
 });
 
-test("Admin-created order history is labelled and dated from the placed date",()=>{
+test("Admin-created order starts its timeline from the placed date",()=>{
  const placedAt="2026-10-20T02:00:00Z",value=order({source:"admin",placedAt});
  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
- const history=all(tree).find(node=>node.type==="ol"&&node.props["aria-label"]==="Lịch sử");
- assert.match(text(history),/Admin tạo đơn/);
- assert.equal(all(history).find(node=>node.type==="time").props.dateTime,placedAt);
+ const first=all(tree).find(node=>node.type==="StoreOrderStatusCard").props.timeline[0];
+ assert.equal(first.label,"Admin tạo đơn");
+ assert.equal(first.time,placedAt);
 });
 
 test("order detail shows the payment method only once payment is recorded",()=>{
@@ -265,7 +297,8 @@ test('automatic CSA cancellation explains the reselection deadline in both local
  for(const [locale,reason] of [['vi','Đã hết hạn chọn lại sản phẩm'],['en','Reselection deadline expired']]){
   const value=order({status:'cancelled',paymentStatus:'not_required',totalVnd:0,cancellationReason:'reselection_expired',csa:{round:{id:'22222222-2222-4222-8222-222222222222',name:'Harvest',status:'closed',deliveryDate:'2026-11-20'},selection:{state:'cancelled',reopenUntil:'2026-11-19T03:00:00Z'}}});
   const {h,exports}=detailModule();const tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
-  assert.ok(text(tree).includes(reason));assert.equal(text(tree).includes('reselection_expired'),false);
+  const view=all(tree).find(n=>n.type==='StoreOrderStatusCard').props.view;
+  assert.ok(view.reason.includes(reason));assert.equal(view.reason.includes('reselection_expired'),false);
  }
 });
 
@@ -370,7 +403,7 @@ test("delivered detail shows the delivery date, payment state and no cancel or b
   const value=order({status:"delivered",deliveryDate,deliveredAt:"2026-10-14T05:00:00Z",allowedActions:[],paymentStatus:status});
   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:mode(value.id),locale,initialOrder:value});
   assert.ok(all(tree).some(node=>node.type==="time"&&node.props.dateTime===deliveryDate&&node.props.children==="14/10/2026"));
-  assert.equal(all(tree).find(node=>node.type==="Status").props.label,presentation().storeOrderStatusLabel("delivered",locale));
+  assert.equal(all(tree).some(node=>node.type==="Status"),false);
   assert.ok(all(tree).some(node=>node.type==="MoneyLine"&&node.props.value===paymentLabel));
   assert.ok(!all(tree).some(node=>node.props?.className==="store-order-actions"));
  }
@@ -384,20 +417,20 @@ test("order history and CSA reselection use Vietnam time even on an overseas dev
   for(const locale of ["vi","en"]){
    const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
    const times=all(tree).filter(node=>node.type==="time"&&node.props.dateTime===deadline);
-   assert.ok(times.length>=3);
+   assert.ok(times.length>=1);
    for(const time of times)assert.equal(time.props.children,"19/11/2026 10:00");
   }
  }finally{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous}
 });
 
 
-test("cancelled order detail shows one cancelled badge in both locales",()=>{
- for(const [locale,label] of [["vi","Đơn đã hủy"],["en",presentation().storeOrderStatusLabel("cancelled","en")]]){
-  const value=order({status:"cancelled",allowedActions:[]});
+test("cancelled order detail shows the cancelled status and its reason in the status card",()=>{
+ for(const [locale,headline] of [["vi","Đơn đã hủy"],["en","Order cancelled"]]){
+  const value=order({status:"cancelled",allowedActions:[],cancellationReason:"buyer_cancelled"});
   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
-  const badges=all(tree).filter(n=>n.type==="Status");
-  assert.equal(badges.length,1);
-  assert.equal(badges[0].props.label,label);
-  assert.equal(badges[0].props.status,"cancelled");
+  const view=all(tree).find(n=>n.type==="StoreOrderStatusCard").props.view;
+  assert.equal(`${view.tone}|${view.headline}`,`cancelled|${headline}`);
+  assert.ok(view.reason);
+  assert.equal(all(tree).some(n=>n.type==="Status"),false);
  }
 });

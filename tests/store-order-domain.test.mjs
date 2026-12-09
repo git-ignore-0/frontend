@@ -22,7 +22,8 @@ test('finalized lines and totals show the ordered figure only when they changed'
  assert.equal(p.storeOrderLineAmount(line),90000);assert.equal(p.storeOrderLineAmount(line,true),135000);
  const weight={...line,saleMode:'weight',quantity:535,orderedQuantity:600,cashSubtotalVnd:96568,orderedCashSubtotalVnd:108300};
  assert.equal(p.storeOrderLineAmount(weight),96568);assert.equal(p.storeOrderLineAmount(weight,true),108300);
- assert.equal(p.storeOrderTotalChanged({totalVnd:1,orderedTotalVnd:2}),true);assert.equal(p.storeOrderTotalChanged({totalVnd:2,orderedTotalVnd:2}),false);
+ const base={lines:[],subtotalVnd:0,shippingFeeVnd:0};const cut=p.storeOrderAdjustment({...base,totalVnd:1,orderedTotalVnd:3});assert.equal(`${cut.deltaVnd},${cut.orderedGoodsValueVnd},${cut.lowered}`,"-2,2,true");assert.equal(p.storeOrderAdjustment({...base,totalVnd:2,orderedTotalVnd:2}),null);
+ assert.equal(p.storeOrderProvisional({status:"preparing",preparedAt:null}),true);assert.equal(p.storeOrderProvisional({status:"pending_delivery",preparedAt:"2026-11-02T02:00:00Z"}),false);assert.equal(p.storeOrderProvisional({status:"cancelled",preparedAt:null}),false);
 });
 test('order BFF forwards only cancellation and the new status filters',()=>{
  const id='11111111-1111-4111-8111-111111111111';

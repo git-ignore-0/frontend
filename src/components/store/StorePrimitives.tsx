@@ -30,14 +30,15 @@ export function StorePageHeading({title,locale,children,titleAction,parent,headi
  </>;
 }
 
-export function StoreProductRow({name,image,meta,amount,actions,children}:{name:string;image:ReactNode;meta:ReactNode;amount:string;actions?:ReactNode;children?:ReactNode}){
- return <div className="store-product-row"><span className="store-product-image">{image}</span><div className="store-product-description"><strong>{name}</strong><div className="store-product-meta">{meta}</div></div><div className="store-product-purchase"><strong className="price store-product-amount">{amount}</strong>{actions&&<div className="store-product-actions">{actions}</div>}</div>{children&&<div className="store-product-options">{children}</div>}</div>;
+/** `previous` is the figure as ordered, shown beside the final one once the store has changed it. */
+export function StoreProductRow({name,image,meta,amount,previous,actions,children}:{name:string;image:ReactNode;meta:ReactNode;amount:string;previous?:{amount:string;label:string};actions?:ReactNode;children?:ReactNode}){
+ return <div className="store-product-row"><span className="store-product-image">{image}</span><div className="store-product-description"><strong>{name}</strong><div className="store-product-meta">{meta}</div></div><div className="store-product-purchase"><strong className="price store-product-amount">{amount}</strong>{previous&&<del className="store-product-was"><span className="store-visually-hidden">{previous.label}</span>{previous.amount}</del>}{actions&&<div className="store-product-actions">{actions}</div>}</div>{children&&<div className="store-product-options">{children}</div>}</div>;
 }
 
 export function StoreRecipientSummary({name,phone,address,actions}:{name:string;phone:string;address:string;actions?:ReactNode}){
  return <div className="store-recipient-summary"><div className="store-recipient-contact"><strong>{name}</strong><span>{formatVietnamPhone(phone)}</span></div><p className="store-recipient-location"><Icon name="pin" size={16}/><span>{address}</span></p>{actions&&<div className="store-address-actions">{actions}</div>}</div>;
 }
 
-export function StoreSummaryAmounts({locale,goods,shipping,benefit,total,reserveBenefit=false,totalLabel,children}:{locale:Locale;goods:string;shipping:string;benefit?:string;total:string;reserveBenefit?:boolean;totalLabel?:string;children?:ReactNode}){
- return <><div className="store-summary-lines"><MoneyLine label={locale==="vi"?"Tiền hàng":"Items subtotal"} value={goods}/><MoneyLine label={locale==="vi"?"Phí giao":"Delivery"} value={shipping}/>{(benefit||reserveBenefit)&&<div className="store-summary-benefit" data-active={!!benefit} aria-hidden={!benefit}><MoneyLine label={locale==="vi"?"CSA thanh toán":"Covered by CSA"} value={benefit||"—"}/></div>}</div><div className="store-summary-total"><MoneyLine label={totalLabel??(locale==="vi"?"Tổng đơn hàng":"Order total")} value={total} large/></div>{children}</>;
+export function StoreSummaryAmounts({locale,goods,shipping,benefit,adjustment,total,reserveBenefit=false,totalLabel,children}:{locale:Locale;goods:string;shipping:string;benefit?:string;adjustment?:string;total:string;reserveBenefit?:boolean;totalLabel?:string;children?:ReactNode}){
+ return <><div className="store-summary-lines"><MoneyLine label={locale==="vi"?"Tiền hàng":"Items subtotal"} value={goods}/>{adjustment&&<MoneyLine label={locale==="vi"?"Điều chỉnh khi chốt":"Adjusted at confirmation"} value={adjustment}/>}<MoneyLine label={locale==="vi"?"Phí giao":"Delivery"} value={shipping}/>{(benefit||reserveBenefit)&&<div className="store-summary-benefit" data-active={!!benefit} aria-hidden={!benefit}><MoneyLine label={locale==="vi"?"CSA thanh toán":"Covered by CSA"} value={benefit||"—"}/></div>}</div><div className="store-summary-total"><MoneyLine label={totalLabel??(locale==="vi"?"Tổng đơn hàng":"Order total")} value={total} large/></div>{children}</>;
 }

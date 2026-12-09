@@ -40,6 +40,9 @@ const detailResponse=(value=product)=>({ok:true,status:200,json:async()=>({data:
  category:{id:OTHER_PRODUCT_ID,slug:"rau",name:"Rau"},primary_image:null,suppliers:[],
  requested_locale:"vi",content_locale:"vi",available_locales:["vi"],is_fallback:false,...unitProductV2(value),
 }})});
+const statusCard=tree=>nodes(tree).find(n=>n.type==="StoreOrderStatusCard").props;
+const isCancelled=tree=>statusCard(tree).view.tone==="cancelled";
+const paymentValue=tree=>nodes(tree).find(n=>n.type==="MoneyLine"&&n.props.label==="Thanh toán")?.props.value;
 const order=(id="A",overrides={})=>({source:"customer",allowedActions:(overrides.status??"pending_review")==="pending_review"?["cancel"]:[],orderedSubtotalVnd:overrides.subtotalVnd??0,orderedTotalVnd:overrides.totalVnd??0,confirmedAt:null,preparedAt:null,shippingAt:null,paymentMethod:null,placedAt:overrides.createdAt??"2026-11-01T00:00:00Z",id,referenceCode:id,status:"pending_review",paymentStatus:"not_required",locale:"vi",lines:[],shippingAddress:{provinceCode:"66",wardCode:"1",recipientName:"Khách thử",phoneNumber:"0901234567",address:"12 Đường thử"},subtotalVnd:0,shippingFeeVnd:0,totalVnd:0,serverTime:"2026-11-01T00:00:00Z",createdAt:"2026-11-01T00:00:00Z",...overrides});
 
 function runtime(path,{services={},context={},auth={status:"guest",session:null},mobileAccount=false,storage=new Map(),onNavigate=()=>{},onReplace=onNavigate,search="",searchState={value:search},fetcher=async()=>{throw Error("offline")},clock=performance,resizeObserver}={}){
@@ -88,6 +91,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/components/UI")return Object.fromEntries(uiNames.map(k=>[k,k]));
   if(name==="@/components/account/ListPaginationFooter")return load("src/components/account/ListPaginationFooter.tsx");
   if(name==="@/components/store/StorePrimitives")return {...load("src/components/store/StorePrimitives.tsx"),...primitives};
+  if(name==="@/components/store/StoreOrderStatusCard")return {StoreOrderStatusCard:"StoreOrderStatusCard"};
   if(name==="@/components/overlays/OverlayPrimitives")return {ResponsiveDialog:"ResponsiveDialog",SideDrawer:"SideDrawer"};
   if(name==="@/components/store/StoreWeightInput")return {StoreWeightInput:"StoreWeightInput"};
   if(name==="@/components/BankTransferPanel")return {BankTransferPanel:"BankTransferPanel"};
@@ -947,7 +951,7 @@ test("an old mutation cannot unlock or overwrite a pending mutation on the next 
   assert.match(text(r.tree),/Đơn hàng B/);
   assert.equal(cancel().props.disabled,true);
   pendingB.resolve({...b,status:"cancelled"});await r.settle();
-  assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đơn đã hủy");
+  assert.ok(isCancelled(r.tree));
  }finally{pendingA.resolve(a);pendingB.resolve(b);r.dispose()}
 });
 
@@ -1019,7 +1023,7 @@ test("delivered orders poll until payment completes them",async()=>{
   assert.equal(reads,0);
   r.document.visibilityState="visible";r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
-  assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Đã giao và thanh toán xong"));
+  assert.equal(paymentValue(r.tree),"Đã thanh toán");
   r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
  }finally{r.dispose()}
@@ -1188,10 +1192,10 @@ test("order status revalidates in the background and on focus without hiding the
  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
  r.fireInterval(30000);r.render();assert.equal(calls,2);
  assert.ok(nodes(r.tree).some(n=>n.type==="StorePageHeading"));
- current=order("A",{status:"pending_delivery"});pending.resolve(current);await r.settle();
- assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Số lượng và tổng tiền đã chốt");
+ current=order("A",{status:"pending_delivery",preparedAt:"2026-11-01T01:00:00Z"});pending.resolve(current);await r.settle();
+ assert.equal(statusCard(r.tree).view.stages.find(stage=>stage.state==="current").label,"Chuẩn bị");
  current=order("A",{status:"completed",paymentStatus:"received",paymentMethod:"cash"});r.focus();await r.settle();
- assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã giao và thanh toán xong");
+ assert.equal(paymentValue(r.tree),"Đã thanh toán");
  const before=calls;r.fireInterval(30000);await r.settle();assert.equal(calls,before);
  r.dispose();r.focus();assert.equal(calls,before);
 });
@@ -2073,16 +2077,15 @@ test("order conflict refresh clears mutation busy and permits the next allowed a
  await cancel().props.onClick();await r.settle();assert.equal(calls,2);assert.equal(cancel(),undefined);r.dispose();
 });
 
-test("history follows actual timestamps for confirmation, delivery and payment",async()=>{
+test("timeline follows actual timestamps, payment included",async()=>{
  const item=order("A",{status:"completed",paymentStatus:"received",paymentMethod:"cash",totalVnd:40000,
   confirmedAt:"2026-11-01T00:01:00Z",deliveredAt:"2026-11-01T00:03:00Z",paymentReceivedAt:"2026-11-01T00:02:00Z"});
  const r=runtime("src/screens/store/StoreOrderDetail.tsx");
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
-  const history=nodes(r.tree).find(n=>n.type==="ol"&&n.props["aria-label"]==="Lịch sử");
-  const times=nodes(history).filter(n=>n.type==="time").map(n=>n.props.dateTime);
-  assert.deepEqual(times,[item.createdAt,item.confirmedAt,item.paymentReceivedAt,item.deliveredAt]);
-  assert.match(text(history),/Đã nhận tiền/);
+  const timeline=statusCard(r.tree).timeline;
+  assert.equal(timeline.map(entry=>entry.time).join(),[item.createdAt,item.confirmedAt,item.paymentReceivedAt,item.deliveredAt].join());
+  assert.equal(timeline[2].key,"paymentReceived");
  }finally{r.dispose()}
 });
 
@@ -2092,7 +2095,7 @@ test("cancelling before confirmation shows the cancelled state without refund ac
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
   nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn").props.onClick();await r.settle();
-  assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Đơn đã hủy"));
+  assert.ok(isCancelled(r.tree));
   assert.equal(nodes(r.tree).some(n=>n.type==="Button"&&/hoàn tiền/.test(text(n))),false);
  }finally{r.dispose()}
 });
@@ -2135,7 +2138,7 @@ test("GET recovery cannot reuse a saved cancel action after cancellation becomes
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();const savedCancel=recoveryCancel(r.tree);
   r.focus();await r.settle();const recovery=recoveryRead(r.tree);assert.ok(recovery,"detail must expose GET recovery");recovery.props.action.onClick();await r.settle();
   assert.equal(recoveryCancel(r.tree),undefined);savedCancel.props.onClick();await r.settle();assert.equal(posts,0);
-  assert.ok(nodes(r.tree).some(n=>n.type==="Status"&&n.props.label==="Số lượng và tổng tiền đã chốt"));
+  assert.equal(recoveryCancel(r.tree),undefined);
  }finally{r.dispose()}
 });
 

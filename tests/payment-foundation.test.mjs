@@ -94,6 +94,12 @@ const image=tree=>find(tree,node=>node.type==="img"&&node.props.alt==="Payment Q
 const button=(tree,label)=>find(tree,node=>node.type==="button"&&node.props["aria-label"]===label);
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
+test("a Store panel leaves the amount to the order total shown above it, other panels keep it",()=>{
+  assert.match(renderPanel(),/csa-payment-primary/);
+  assert.doesNotMatch(renderPanel({appearance:"store"}),/csa-payment-primary/);
+  assert.match(renderPanel({appearance:"store"}),/csa-transfer-row/);
+});
+
 test("a matching snapshot renders a square lazy QR and the same manual details",()=>{
   const html=renderPanel();
   assert.match(html,/aria-busy="true"/);

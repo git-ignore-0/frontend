@@ -94,7 +94,7 @@ test("cart revalidation preserves buyer quantity and requires acknowledgement fo
 
 test("order detail distinguishes zero-total review and exposes free-shipping and configured contact details",()=>{
   const detail=read("src/screens/store/StoreOrderDetail.tsx");
-  assert.match(detail,/zeroReview/);
+  assert.match(detail,/storeOrderStatusView/);
   assert.doesNotMatch(detail,/refundAmountVnd/);
   assert.match(detail,/order\.paymentQr&&<BankTransferPanel/);
   assert.match(detail,/totals\.shippingFeeVnd===0/);

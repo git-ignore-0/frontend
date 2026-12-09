@@ -12,8 +12,7 @@ import {useStoreSession} from "@/store/use-store-session";
 import {currentLookupStoreOrder,getStoreOrders,lookupStoreOrder} from "@/store/store-order-service";
 import type {StoreOrder,StoreOrderStatus} from "@/store/store-order-model";
 import {StoreOrderDetail} from "@/screens/store/StoreOrderDetail";
-import {storeOrderLineLabel,HISTORICAL_ORDER_DATES,storeOrderStatusLabel,storeOrderStatusTone} from "@/store/store-order-presentation";
-import {formatDate} from "@/lib/date-format";
+import {storeOrderLineLabel,storeOrderStatusTabLabel,storeOrderStatusLabel,storeOrderStatusTone} from "@/store/store-order-presentation";
 import {money} from "@/lib/format";
 import {normalizeEditablePhone,type EditablePhone} from "@/lib/phone-number";
 import {PhoneInput} from "@/components/PhoneInput";
@@ -21,7 +20,7 @@ import {readOrdersView,saveOrdersView} from "@/account/orders-view-state";
 import {AccountApiError,isPublicAccessDenied} from "@/account/account-api";
 
 const C={vi:{title:"Đơn hàng nông sản",loading:"Đang tải đơn hàng…",failed:"Không thể tải đơn hàng",empty:"Chưa có đơn hàng",retry:"Thử lại",all:"Tất cả",previous:"Trước",next:"Sau",view:"Xem chi tiết",placed:"Đặt ngày",adminCreated:"Admin tạo",total:"Tổng thanh toán",lookup:"Kiểm tra đơn hàng",lookupIntro:"Nhập mã đơn và số điện thoại đã dùng khi đặt. Không cần đăng nhập.",reference:"Mã đơn",phone:"Số điện thoại",find:"Tra cứu",notFound:"Không tìm thấy đơn hàng với thông tin này.",limited:"Bạn đã thử quá nhiều lần. Vui lòng chờ rồi thử lại.",stale:"Chưa cập nhật được đơn hàng. Đang hiển thị dữ liệu lần tải trước.",session:"Phiên tra cứu đã hết hạn. Hãy nhập lại mã đơn và số điện thoại."},en:{title:"Produce orders",loading:"Loading orders…",failed:"Orders could not be loaded",empty:"No orders yet",retry:"Try again",all:"All",previous:"Previous",next:"Next",view:"View details",placed:"Placed on",adminCreated:"Created by admin",total:"Total payment",lookup:"Check an order",lookupIntro:"Enter the order code and phone number used at checkout. No sign-in is required.",reference:"Order code",phone:"Phone number",find:"Look up",notFound:"No order was found with this information.",limited:"Too many attempts. Wait before trying again.",stale:"Orders could not be refreshed. Showing the previously loaded data.",session:"The lookup session expired. Enter the order code and phone number again."}};
-const STATUSES:StoreOrderStatus[]=["pending_review","pending_delivery","delivered","completed","cancelled"];
+const STATUSES:StoreOrderStatus[]=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled"];
 function ordersVisible(active:boolean,hubOpen:boolean){
  return active&&!(hubOpen&&typeof window!=="undefined"&&typeof window.matchMedia==="function"&&window.matchMedia("(max-width: 1023px)").matches);
 }
@@ -121,13 +120,13 @@ export function OrdersView({active=true}:{active?:boolean}={}){
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[active,owner,page,status,ui.accountHubOpen]);
  const viewState=resultOwner===owner&&auth.status==="authenticated"?state:"loading";
- return <StoreSection title={copy.title} className="store-commerce store-orders"><Tabs label={copy.title} value={status??"all"} items={[{value:"all",label:copy.all},...STATUSES.map(value=>({value,label:storeOrderStatusLabel(value,ui.locale)}))]} onChange={value=>selectStatus(value==="all"?undefined:value as StoreOrderStatus)}/>{refreshError&&<DataState compact kind="error" title={copy.stale} action={{label:copy.retry,onClick:()=>void refresh()}}/>}{viewState==="loading"?<DataState kind="loading" title={copy.loading}/>:viewState==="upgrade"?<DataState kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:viewState==="error"?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>{setState("loading");void load()}}}/>:items.length?<><div className="store-order-list">{items.map(order=><article className="store-order-card" key={order.id} aria-labelledby={`store-order-${order.id}`}>
+ return <StoreSection title={copy.title} className="store-commerce store-orders"><Tabs label={copy.title} value={status??"all"} items={[{value:"all",label:copy.all},...STATUSES.map(value=>({value,label:storeOrderStatusTabLabel(value,ui.locale)}))]} onChange={value=>selectStatus(value==="all"?undefined:value as StoreOrderStatus)}/>{refreshError&&<DataState compact kind="error" title={copy.stale} action={{label:copy.retry,onClick:()=>void refresh()}}/>}{viewState==="loading"?<DataState kind="loading" title={copy.loading}/>:viewState==="upgrade"?<DataState kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:viewState==="error"?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>{setState("loading");void load()}}}/>:items.length?<><div className="store-order-list">{items.map(order=><article className="store-order-card" key={order.id} aria-labelledby={`store-order-${order.id}`}>
  <a className="store-order-card-link" href={`/store/orders/${order.id}/${ui.locale}`} aria-label={`${copy.view} ${order.referenceCode}`} onClick={event=>{if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();navigate("order-detail",{productId:order.id,tab:"orders"})}}>
  <div className="store-order-top">
   <div className="store-order-identity">
    <h3 className="store-order-id" id={`store-order-${order.id}`}>{order.referenceCode}</h3>
-   <span className="store-order-date">{order.isHistorical?HISTORICAL_ORDER_DATES[ui.locale].recorded:copy.placed} <time dateTime={order.isHistorical?order.createdAt:order.placedAt}>{order.isHistorical?formatDate(order.createdAt):new Date(order.placedAt).toLocaleDateString(ui.locale,{day:"2-digit",month:"2-digit",year:"numeric"})}</time>{order.createdByAdmin&&` · ${copy.adminCreated}`}</span>
-   <span className="store-order-date">{order.isHistorical?HISTORICAL_ORDER_DATES[ui.locale].delivery:ui.locale==="vi"?"Ngày giao hàng":"Delivery date"}: {deliveryDateLabel(order.csa?.round.deliveryDate??order.deliveryDate)}</span>
+   <span className="store-order-date">{copy.placed} <time dateTime={order.placedAt}>{new Date(order.placedAt).toLocaleDateString(ui.locale,{day:"2-digit",month:"2-digit",year:"numeric"})}</time>{order.source==="admin"&&` · ${copy.adminCreated}`}</span>
+   <span className="store-order-date">{ui.locale==="vi"?"Ngày giao hàng":"Delivery date"}: {deliveryDateLabel(order.csa?.round.deliveryDate??order.deliveryDate)}</span>
   </div>
   <Status status={storeOrderStatusTone(order.status)} label={storeOrderStatusLabel(order.status,ui.locale)}/>
  </div>

@@ -70,7 +70,7 @@ test("new dialogs compose the existing overlay and actions without IO or mutatio
 });
 test("Store address prerequisite is separate from guarded real submit",()=>{
  const s=source("src/screens/Checkout.tsx");assert.match(s,/addressPrerequisite\?requestAddress\(true\):submit\(\)/);
- assert.match(s,/if\(!ready\|\|!selectedDay\|\|delivery.invalidDate\|\|delivery.calendarError\|\|!voucherReady\|\|voucherLoading\|\|requote\)return/);
+ assert.match(s,/if\(!ready\|\|!selectedDay\|\|delivery.invalidDate\|\|delivery.calendarError\|\|requote\)return/);
  assert.match(s,/addressState===\"ready\"/);assert.match(s,/<ShippingAddressRequiredDialog/);assert.match(s,/:<GuestBuyerFields/);
 });
 

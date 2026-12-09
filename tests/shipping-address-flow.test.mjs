@@ -109,7 +109,7 @@ function runContinuation(script){run(`
  const c=await import(${JSON.stringify(continuationUrl)});
  const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',id='33333333-3333-4333-8333-333333333333',nextId='44444444-4444-4444-8444-444444444444';
  const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
- const draft={kind:'store',mode:'cart',buyAgainSessionId:null,deliveryDate:'2026-12-01',quota:{[other]:true},voucher:'SAVE'};
+ const draft={kind:'store',mode:'cart',buyAgainSessionId:null,deliveryDate:'2026-12-01',quota:{[other]:true}};
  const input={owner,returnTo:'/store/checkout/vi',draft};
  ${script}
 `);}
@@ -135,8 +135,8 @@ test('owned continuation survives reload/back and cancel with exact choices and 
  assert.equal(c.accountCheckoutContinuation(storage,owner,'vi',query+'&returnTo=//evil.test'),null);
  assert.equal(c.checkoutContinuationForRoute(storage,owner,'/store/checkout/vi?resume='+nextId),null);
  assert.equal(c.checkoutContinuationForRoute(storage,owner,'/store/checkout/en'),null);
- assert.deepEqual(Object.keys(saved.draft).sort(),['buyAgainSessionId','deliveryDate','kind','mode','quota','voucher']);
- assert.equal(c.readCheckoutContinuation(storage,owner).draft.voucher,'SAVE');
+ assert.deepEqual(Object.keys(saved.draft).sort(),['buyAgainSessionId','deliveryDate','kind','mode','quota']);
+ assert.equal(c.readCheckoutContinuation(storage,owner).draft.deliveryDate,'2026-12-01');
 `));
 
 test('expired, malformed, future and unsupported drafts are discarded',()=>runContinuation(`
@@ -150,14 +150,14 @@ test('expired, malformed, future and unsupported drafts are discarded',()=>runCo
 
 test('stale save/cleanup cannot overwrite a newer intent or another owner',()=>runContinuation(`
  const old=c.saveCheckoutContinuation(storage,input,id);
- const next=c.saveCheckoutContinuation(storage,{...input,draft:{...draft,voucher:'NEW'}},nextId);
- assert.equal(c.updateCheckoutContinuation(storage,old,{...draft,voucher:'OLD'}),false);
+ const next=c.saveCheckoutContinuation(storage,{...input,draft:{...draft,deliveryDate:'2026-12-02'}},nextId);
+ assert.equal(c.updateCheckoutContinuation(storage,old,{...draft,deliveryDate:'2026-12-03'}),false);
  c.clearCheckoutContinuation(storage,old);assert.deepEqual(c.readCheckoutContinuation(storage,owner),next);
  const replacement=c.saveCheckoutContinuation(storage,{...input,owner:other},id);
  c.clearCheckoutContinuation(storage,next);assert.deepEqual(c.readCheckoutContinuation(storage,other),replacement);
  assert.equal(c.updateCheckoutContinuation(storage,old,draft),false);
- assert.equal(c.updateCheckoutContinuation(storage,replacement,{...draft,voucher:'FRESH'}),true);
- assert.equal(c.readCheckoutContinuation(storage,other).draft.voucher,'FRESH');
+ assert.equal(c.updateCheckoutContinuation(storage,replacement,{...draft,deliveryDate:'2026-12-04'}),true);
+ assert.equal(c.readCheckoutContinuation(storage,other).draft.deliveryDate,'2026-12-04');
  c.clearCheckoutContinuation(storage,replacement);assert.equal(values.size,0);
 `));
 
@@ -205,7 +205,7 @@ test('storage errors remain explicit so callers can keep the draft and avoid nav
  assert.throws(()=>c.readCheckoutContinuation({...storage,getItem:fail},owner),/storage unavailable/);
  c.saveCheckoutContinuation(storage,input,id);
  assert.throws(()=>c.updateCheckoutContinuation({...storage,setItem:fail},c.readCheckoutContinuation(storage,owner),draft),/storage unavailable/);
- assert.equal(c.readCheckoutContinuation(storage,owner).draft.voucher,'SAVE');
+ assert.equal(c.readCheckoutContinuation(storage,owner).draft.deliveryDate,'2026-12-01');
 `));
 
 test('resume requires the exact owner, nonce and validated destination even after replacement or expiry',()=>runContinuation(`
@@ -215,7 +215,7 @@ test('resume requires the exact owner, nonce and validated destination even afte
  }
  assert.equal(c.checkoutContinuationForRoute(storage,other,href),null);
  assert.deepEqual(c.readCheckoutContinuation(storage,owner),saved,'wrong owner/route reads must preserve the valid record');
- const replacement=c.saveCheckoutContinuation(storage,{...input,draft:{...draft,voucher:'NEW'}},nextId);
+ const replacement=c.saveCheckoutContinuation(storage,{...input,draft:{...draft,deliveryDate:'2026-12-02'}},nextId);
  assert.equal(c.checkoutContinuationForRoute(storage,owner,href),null);
  assert.deepEqual(c.checkoutContinuationForRoute(storage,owner,c.checkoutResumeHref(replacement)),replacement);
  const now=Date.now();
@@ -273,7 +273,7 @@ test('continuation updates validate destination changes and never renew the orig
   assert.equal(c.updateCheckoutContinuation(storage,saved,draft,destination),false,destination);
   assert.equal(values.get(c.CHECKOUT_CONTINUATION_KEY),before);
  }
- assert.equal(c.updateCheckoutContinuation(storage,saved,{...draft,voucher:'LOCALIZED'},'/store/checkout/en'),true);
+ assert.equal(c.updateCheckoutContinuation(storage,saved,{...draft,deliveryDate:'2026-12-05'},'/store/checkout/en'),true);
  const localized=c.readCheckoutContinuation(storage,owner);
  assert.equal(localized.returnTo,'/store/checkout/en');assert.equal(localized.createdAt,saved.createdAt);assert.equal(localized.id,id);
  const newer=c.saveCheckoutContinuation(storage,input,nextId);

@@ -45,7 +45,7 @@ test('address fields are locked while saving',()=>{
 function addressViewHarness({continuation=true,fail=false,supported=true,locale="vi",search}={}){
  const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
  const slots=[],effects=[],deps=[],cleanups=[],values=new Map(),navigations=[],toasts=[];let at=0,writes=0;
- const saved={version:1,id,owner,createdAt:Date.now(),returnTo:'/store/checkout/vi',draft:{kind:'store',mode:'cart',buyAgainSessionId:null,deliveryDate:'',quota:{},voucher:''}};
+ const saved={version:1,id,owner,createdAt:Date.now(),returnTo:'/store/checkout/vi',draft:{kind:'store',mode:'cart',buyAgainSessionId:null,deliveryDate:'',quota:{}}};
  values.set('nfv_checkout_continuation_v1',JSON.stringify(saved));
  const browser={location:{pathname:'/account/'+locale,search:search??(continuation?'?tab=address&checkout='+id:'?tab=address'),assign:href=>navigations.push(href)},sessionStorage:{getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}};
  browser.addEventListener=()=>{};browser.removeEventListener=()=>{};

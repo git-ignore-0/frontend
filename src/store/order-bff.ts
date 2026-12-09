@@ -5,7 +5,6 @@ export function storeOrderTarget(path:string[],method:"GET"|"POST"):StoreOrderTa
  if(path.length===1&&path[0]==="delivery-dates"&&method==="GET")return {path:"/api/v1/public/store-delivery-dates",session:"optional",query:"none"};
  if(path.length===1&&path[0]==="quote"&&method==="POST")return {path:"/api/v1/public/store-quotes",commerce:true,saleConfiguration:true,session:"optional",query:"none"};
  if(path.length===1&&path[0]==="checkout"&&method==="POST")return {path:"/api/v1/public/store-checkouts",commerce:true,saleConfiguration:true,session:"optional",query:"none",guestOrder:true};
- if(path.length===1&&path[0]==="voucher-preview"&&method==="POST")return {path:"/api/v1/store-voucher-preview",commerce:true,saleConfiguration:true,session:"required",query:"none"};
  if(path.length===1&&path[0]==="shipping-quote"&&method==="POST")return {path:"/api/v1/public/shipping-quotes",session:"none",query:"none"};
  if(path.length===1&&path[0]==="quota"&&method==="GET")return {path:"/api/v1/memberships/quota",session:"required",query:"quota"};
  if(path.length===1&&path[0]==="user-orders"&&method==="GET")return {path:"/api/v1/store-orders",commerce:true,session:"required",query:"orders"};
@@ -26,5 +25,5 @@ export function storeOrderQueryAllowed(url:URL,policy:StoreOrderQueryPolicy){
  const keys=[...url.searchParams.keys()],allowed=policy==="locale"?["locale"]:policy==="orders"?["page","page_size","status"]:policy==="quota"?["locale","store_order_id"]:[];
  if(keys.some(key=>!allowed.includes(key))||keys.some(key=>url.searchParams.getAll(key).length!==1))return false;
  const page=url.searchParams.get("page"),size=url.searchParams.get("page_size"),locale=url.searchParams.get("locale"),order=url.searchParams.get("store_order_id"),status=url.searchParams.get("status");
- return (!page||/^[1-9]\d{0,3}$/.test(page))&&(!size||/^(?:[1-9]|[1-4]\d|50)$/.test(size))&&(!locale||locale==="vi"||locale==="en")&&(!order||UUID.test(order))&&(!status||["pending_review","pending_delivery","delivered","completed","cancelled"].includes(status));
+ return (!page||/^[1-9]\d{0,3}$/.test(page))&&(!size||/^(?:[1-9]|[1-4]\d|50)$/.test(size))&&(!locale||locale==="vi"||locale==="en")&&(!order||UUID.test(order))&&(!status||["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled"].includes(status));
 }

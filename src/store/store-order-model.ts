@@ -6,12 +6,13 @@ import {isStoreSaleConfigurationFingerprint,type StoreCommerceVersion,type Store
 import {storeQuantityCap,STORE_MAX_ORDER_LINES} from "./store-limits";
 import {isStoreSaleMode,storeLineSubtotalVnd,storePriceBasis,type StoreSaleMode} from "./store-quantity";
 
-const STORE_ORDER_STATUSES=["pending_review","pending_delivery","delivered","completed","cancelled"] as const;
+const STORE_ORDER_STATUSES=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled"] as const;
 export type StoreOrderStatus=(typeof STORE_ORDER_STATUSES)[number];
 export type StorePaymentStatus="not_required"|"unconfirmed"|"received";
-export type StoreOrderLine={saleMode?:StoreSaleMode;priceBasisQuantity?:1|1000;id:string;productId:string;imageUrl?:string|null;sku:string;name:string;unitSize:string;unitLabel:string;unitPriceVnd:number;quantity:number;quotaGroupId:string|null;quotaCost:number;quotaQuantity:number;quotaUnits:number;cashQuantity:number;cashSubtotalVnd:number};
+export type StoreOrderSource="customer"|"admin"|"csa_round";
+export type StoreOrderLine={orderedQuantity:number;orderedQuotaQuantity:number;orderedCashQuantity:number;orderedCashSubtotalVnd:number;saleMode?:StoreSaleMode;priceBasisQuantity?:1|1000;id:string;productId:string;imageUrl?:string|null;sku:string;name:string;unitSize:string;unitLabel:string;unitPriceVnd:number;quantity:number;quotaGroupId:string|null;quotaCost:number;quotaQuantity:number;quotaUnits:number;cashQuantity:number;cashSubtotalVnd:number};
 export type StorePaymentMethod="bank_transfer"|"cash";
-export type StoreOrder={isHistorical:boolean;createdByAdmin:boolean;paymentMethod:StorePaymentMethod|null;placedAt:string;csa?:{round:CsaRound;selection:CsaSelection};canBuyAgain:boolean;id:string;referenceCode:string;approvedBy:string|null;paymentReceivedAt:string|null;paymentReceivedBy:string|null;cancelledBy:string|null;deliveredBy:string|null;status:StoreOrderStatus;paymentStatus:StorePaymentStatus;locale:StoreLocale;lines:StoreOrderLine[];shippingAddress:{recipientName:string;phoneNumber:string;provinceCode:string;wardCode:string;address:string};subtotalVnd:number;discountAmountVnd:number;coupon:StoreCouponSnapshot|null;shippingFeeVnd:number;shippingDiscountReason:string|null;deliveryDate:string|null;totalVnd:number;expiresAt:string|null;serverTime:string;approvedAt:string|null;deliveredAt:string|null;cancelledAt:string|null;cancellationReason:string|null;reconciliationNote:string;createdAt:string;updatedAt:string};
+export type StoreOrder={source:StoreOrderSource;allowedActions:string[];orderedSubtotalVnd:number;orderedTotalVnd:number;confirmedAt:string|null;preparedAt:string|null;shippingAt:string|null;paymentMethod:StorePaymentMethod|null;placedAt:string;csa?:{round:CsaRound;selection:CsaSelection};canBuyAgain:boolean;id:string;referenceCode:string;paymentReceivedAt:string|null;paymentReceivedBy:string|null;cancelledBy:string|null;deliveredBy:string|null;status:StoreOrderStatus;paymentStatus:StorePaymentStatus;locale:StoreLocale;lines:StoreOrderLine[];shippingAddress:{recipientName:string;phoneNumber:string;provinceCode:string;wardCode:string;address:string};subtotalVnd:number;shippingFeeVnd:number;shippingDiscountReason:string|null;deliveryDate:string|null;totalVnd:number;serverTime:string;deliveredAt:string|null;cancelledAt:string|null;cancellationReason:string|null;reconciliationNote:string;createdAt:string;updatedAt:string};
 type R=Record<string,unknown>;const rec=(v:unknown):R=>{if(!v||typeof v!=="object"||Array.isArray(v))throw Error("invalid_response");return v as R};
 const str=(v:unknown)=>{if(typeof v!=="string")throw Error("invalid_response");return v};const pos=(v:unknown)=>{const n=typeof v==="string"&&/^\d+$/.test(v)?Number(v):v;if(!Number.isSafeInteger(n)||Number(n)<0)throw Error("invalid_response");return Number(n)};const nullable=(v:unknown)=>v===null?null:str(v);
 const stamp=(v:unknown)=>{const value=nullable(v);if(value!==null&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(`${value.slice(0,10)}T12:00:00Z`).toISOString().slice(0,10)!==value.slice(0,10)))throw Error("invalid_response");return value};
@@ -43,7 +44,10 @@ function parseOrderLine(value:unknown,version:StoreCommerceVersion):StoreOrderLi
     cashSubtotalVnd!==storeLineSubtotalVnd(mode,cashQuantity,unitPriceVnd))throw Error("invalid_response");
  const unitSize=str(row.unit_size);
  if(!/^\d+\.\d{3}$/.test(unitSize))throw Error("invalid_response");
- return {...sale,id:storeOrderUuid(row.id),productId:storeOrderUuid(row.product_id),
+ const orderedQuantity=integer(row.ordered_quantity),orderedQuotaQuantity=integer(row.ordered_quota_quantity),orderedCashQuantity=integer(row.ordered_cash_quantity),orderedCashSubtotalVnd=pos(row.ordered_cash_subtotal_vnd);
+ if(quantity>orderedQuantity||orderedQuotaQuantity+orderedCashQuantity!==orderedQuantity||quotaQuantity>orderedQuotaQuantity||
+    orderedCashSubtotalVnd!==storeLineSubtotalVnd(mode,orderedCashQuantity,unitPriceVnd))throw Error("invalid_response");
+ return {...sale,orderedQuantity,orderedQuotaQuantity,orderedCashQuantity,orderedCashSubtotalVnd,id:storeOrderUuid(row.id),productId:storeOrderUuid(row.product_id),
    imageUrl:typeof row.image_url==="string"&&/^https?:\/\//i.test(row.image_url)?row.image_url:null,
    sku:nonempty(row.sku),name:nonempty(row.name),unitSize,unitLabel:nonempty(row.unit_label),
    unitPriceVnd,quantity,quotaGroupId,quotaCost:quotaCost/100,quotaQuantity,quotaUnits:quotaUnits/100,cashQuantity,cashSubtotalVnd};
@@ -55,46 +59,33 @@ export function parseStoreOrder(value:unknown,version:StoreCommerceVersion=1):St
  const csa=v.csa==null?undefined:(()=>{const data=rec(v.csa),round=parseCsaRound(data.round),selection=parseCsaSelection(data.selection);if(selection.roundId!==round.id||selection.orderId!==id)throw Error("invalid_response");return {round,selection}})();
  const deliveryDate=v.delivery_date??null;
  if(deliveryDate!==null&&!isStoreDeliveryDate(deliveryDate))throw Error("invalid_response");
- const historical=v.is_historical;
- if(historical!==undefined&&typeof historical!=="boolean")throw Error("invalid_response");
- const isHistorical=historical===true;
+ const source=v.source;
+ if(source!=="customer"&&source!=="admin"&&source!=="csa_round")throw Error("invalid_response");
+ if(!Array.isArray(v.allowed_actions)||v.allowed_actions.some(action=>typeof action!=="string"))throw Error("invalid_response");
  const paymentMethod=v.payment_method;
  if(paymentMethod!==null&&paymentMethod!=="bank_transfer"&&paymentMethod!=="cash")throw Error("invalid_response");
- if(typeof v.created_by_admin!=="boolean")throw Error("invalid_response");
  const placedAt=previewTimestamp(v.placed_at);
- if(isHistorical&&(csa||status!=="delivered"&&status!=="completed"||deliveryDate===null))throw Error("invalid_response");
  const lines=v.lines.map(line=>parseOrderLine(line,version));
  if(csa&&lines.some(line=>line.saleMode==="weight"))throw Error("invalid_response");
  if(new Set(lines.map(line=>line.id)).size!==lines.length||new Set(lines.map(line=>line.productId)).size!==lines.length)
    throw Error("invalid_response");
- const subtotalVnd=pos(v.subtotal_vnd),discountAmountVnd=v.discount_amount_vnd===undefined?0:pos(v.discount_amount_vnd);
- const shippingFeeVnd=pos(v.shipping_fee_vnd),totalVnd=pos(v.total_vnd);
- if(discountAmountVnd>subtotalVnd||totalVnd-shippingFeeVnd!==subtotalVnd-discountAmountVnd||
-    lines.reduce((sum,line)=>sum+line.cashSubtotalVnd,0)!==subtotalVnd)throw Error("invalid_response");
- const coupon=v.coupon===undefined||v.coupon===null?null:parseStoreCouponSnapshot(v.coupon);
- if(coupon&&(coupon.subtotalVnd!==subtotalVnd||coupon.discountAmountVnd!==discountAmountVnd||coupon.totalVnd!==totalVnd))
-   throw Error("invalid_response");
- return {...(csa?{csa}:{}),canBuyAgain:!csa&&v.can_buy_again===true,isHistorical,createdByAdmin:v.created_by_admin,paymentMethod,placedAt,id,referenceCode:nonempty(v.reference_code),approvedBy:actor(v.approved_by),paymentReceivedAt:stamp(v.payment_received_at),paymentReceivedBy:actor(v.payment_received_by),cancelledBy:actor(v.cancelled_by),deliveredBy:actor(v.delivered_by),status,paymentStatus,locale,lines,shippingAddress:{recipientName:str(address.recipient_name),phoneNumber:str(address.phone_number),provinceCode:str(address.province_code),wardCode:str(address.ward_code),address:str(address.address)},subtotalVnd,discountAmountVnd,coupon,shippingFeeVnd,shippingDiscountReason:nullable(v.shipping_discount_reason),deliveryDate,totalVnd,expiresAt:stamp(v.expires_at),serverTime:previewTimestamp(v.server_time),approvedAt:stamp(v.approved_at),deliveredAt:stamp(v.delivered_at),cancelledAt:stamp(v.cancelled_at),cancellationReason:nullable(v.cancellation_reason),reconciliationNote:str(v.reconciliation_note),createdAt:previewTimestamp(v.created_at),updatedAt:previewTimestamp(v.updated_at)};
+ const subtotalVnd=pos(v.subtotal_vnd),orderedSubtotalVnd=pos(v.ordered_subtotal_vnd);
+ const shippingFeeVnd=pos(v.shipping_fee_vnd),totalVnd=pos(v.total_vnd),orderedTotalVnd=pos(v.ordered_total_vnd);
+ if(totalVnd-shippingFeeVnd!==subtotalVnd||orderedTotalVnd-shippingFeeVnd!==orderedSubtotalVnd||
+    lines.reduce((sum,line)=>sum+line.cashSubtotalVnd,0)!==subtotalVnd||
+    lines.reduce((sum,line)=>sum+line.orderedCashSubtotalVnd,0)!==orderedSubtotalVnd)throw Error("invalid_response");
+ return {...(csa?{csa}:{}),canBuyAgain:!csa&&v.can_buy_again===true,source,allowedActions:v.allowed_actions as string[],orderedSubtotalVnd,orderedTotalVnd,confirmedAt:stamp(v.confirmed_at),preparedAt:stamp(v.prepared_at),shippingAt:stamp(v.shipping_at),paymentMethod,placedAt,id,referenceCode:nonempty(v.reference_code),paymentReceivedAt:stamp(v.payment_received_at),paymentReceivedBy:actor(v.payment_received_by),cancelledBy:actor(v.cancelled_by),deliveredBy:actor(v.delivered_by),status,paymentStatus,locale,lines,shippingAddress:{recipientName:str(address.recipient_name),phoneNumber:str(address.phone_number),provinceCode:str(address.province_code),wardCode:str(address.ward_code),address:str(address.address)},subtotalVnd,shippingFeeVnd,shippingDiscountReason:nullable(v.shipping_discount_reason),deliveryDate,totalVnd,serverTime:previewTimestamp(v.server_time),deliveredAt:stamp(v.delivered_at),cancelledAt:stamp(v.cancelled_at),cancellationReason:nullable(v.cancellation_reason),reconciliationNote:str(v.reconciliation_note),createdAt:previewTimestamp(v.created_at),updatedAt:previewTimestamp(v.updated_at)};
 }
 
-export type StoreCouponSnapshot={id:string;code:string;discountType:"percent"|"fixed";discountValue:string;maximumDiscountAmount:string|null;subtotalVnd:number;eligibleSubtotalVnd:number;discountAmountVnd:number;totalVnd:number};
 export type StoreCheckoutExpectedLine={sale_mode?:StoreSaleMode;product_id:string;quantity:number;use_quota:boolean;expected_unit_price_vnd:number;expected_available_quantity:number;expected_quota_quantity:number;expected_sale_configuration_fingerprint?:string};
-export type StoreVoucherExpectedLine=StoreCheckoutExpectedLine&{price_basis_quantity?:1|1000;cash_subtotal_vnd:number};
-export type StoreCheckoutQuote={subtotalVnd:number;eligibleSubtotalVnd:number;discountAmountVnd:number;shippingFeeVnd:number;totalVnd:number;deliveryDate:string;shippingDiscountReason:"csa_companion_delivery"|null;coupon:StoreCouponSnapshot|null;voucherQuote:string|null;shippingAddressUpdatedAt:string|null;shippingAddressVersion?:string;lines:StoreVoucherExpectedLine[]};
+export type StoreQuoteLine=StoreCheckoutExpectedLine&{price_basis_quantity?:1|1000;cash_subtotal_vnd:number};
+export type StoreCheckoutQuote={subtotalVnd:number;shippingFeeVnd:number;totalVnd:number;deliveryDate:string;shippingDiscountReason:"csa_companion_delivery"|null;shippingAddressUpdatedAt:string|null;shippingAddressVersion?:string;lines:StoreQuoteLine[]};
 /** Parsed quotes have a canonical shape; include date/token even when the displayed money is equal. */
 export function sameStoreCheckoutQuote(previous:StoreCheckoutQuote,next:StoreCheckoutQuote){
  return JSON.stringify(previous)===JSON.stringify(next);
 }
 const integer=(v:unknown)=>{if(typeof v!=="number")throw Error("invalid_response");return pos(v)};
 const nonempty=(v:unknown)=>{const value=str(v);if(!value.trim())throw Error("invalid_response");return value};
-const decimal=(v:unknown)=>{const value=str(v);if(!/^\d+(?:\.\d{1,2})?$/.test(value))throw Error("invalid_response");return value};
-export function parseStoreCouponSnapshot(value:unknown):StoreCouponSnapshot{
- const v=rec(value),discountType=str(v.discount_type);
- if(discountType!=="percent"&&discountType!=="fixed")throw Error("invalid_response");
- const snapshot:StoreCouponSnapshot={id:nonempty(v.id),code:nonempty(v.code),discountType,discountValue:decimal(v.discount_value),maximumDiscountAmount:v.maximum_discount_amount===null?null:decimal(v.maximum_discount_amount),subtotalVnd:integer(v.subtotal_vnd),eligibleSubtotalVnd:integer(v.eligible_subtotal_vnd),discountAmountVnd:integer(v.discount_amount_vnd),totalVnd:integer(v.total_vnd)};
- if(snapshot.discountAmountVnd>snapshot.eligibleSubtotalVnd||snapshot.eligibleSubtotalVnd>snapshot.subtotalVnd)throw Error("invalid_response");
- return snapshot;
-}
 const previewTimestamp=(v:unknown)=>{const value=str(v);stamp(value);return value};
 export function parseStoreCheckoutQuote(value:unknown,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion):StoreCheckoutQuote{
  const v=rec(value);
@@ -104,7 +95,7 @@ export function parseStoreCheckoutQuote(value:unknown,version:StoreCommerceVersi
  const addressVersion=v.shipping_address_version??undefined;
  if(addressVersion!==undefined&&(typeof addressVersion!=="string"||!/^[a-f0-9]{64}$/.test(addressVersion)||!v.shipping_address_updated_at))throw Error("invalid_response");
  const money=(value:unknown)=>{if(typeof value!=="string"||!/^\d+$/.test(value))throw Error("invalid_response");return pos(value)};
- const result={deliveryDate:v.delivery_date,shippingDiscountReason:v.shipping_discount_reason as "csa_companion_delivery"|null,subtotalVnd:money(v.subtotal_vnd),eligibleSubtotalVnd:money(v.eligible_subtotal_vnd),discountAmountVnd:money(v.discount_amount_vnd),shippingFeeVnd:money(v.shipping_fee_vnd),totalVnd:money(v.total_vnd),coupon:v.coupon===null?null:parseStoreCouponSnapshot(v.coupon),voucherQuote:v.voucher_quote===null?null:nonempty(v.voucher_quote),shippingAddressUpdatedAt:v.shipping_address_updated_at===null?null:previewTimestamp(v.shipping_address_updated_at),lines:v.lines.map(row=>{
+ const result={deliveryDate:v.delivery_date,shippingDiscountReason:v.shipping_discount_reason as "csa_companion_delivery"|null,subtotalVnd:money(v.subtotal_vnd),shippingFeeVnd:money(v.shipping_fee_vnd),totalVnd:money(v.total_vnd),shippingAddressUpdatedAt:v.shipping_address_updated_at===null?null:previewTimestamp(v.shipping_address_updated_at),lines:v.lines.map(row=>{
   const l=rec(row),quantity=integer(l.quantity),quota=integer(l.expected_quota_quantity),price=integer(l.expected_unit_price_vnd);
   const sale=parseLineSale(l,version),mode=sale?.saleMode??"unit";
   const fingerprint=l.expected_sale_configuration_fingerprint;
@@ -116,12 +107,9 @@ export function parseStoreCheckoutQuote(value:unknown,version:StoreCommerceVersi
     throw Error("invalid_response");
   return {...(sale?{sale_mode:mode,price_basis_quantity:sale.priceBasisQuantity}:{}),...(typeof fingerprint==="string"?{expected_sale_configuration_fingerprint:fingerprint}:{}),product_id:storeOrderUuid(l.product_id),quantity,use_quota:l.use_quota,expected_unit_price_vnd:price,expected_available_quantity:integer(l.expected_available_quantity),expected_quota_quantity:quota,cash_subtotal_vnd:subtotal};
  })};
- const c=result.coupon;
- if(c?(!result.voucherQuote||!result.shippingAddressUpdatedAt||! /^[a-f0-9]{40}$/.test(result.voucherQuote)||!uuidPattern.test(c.id)||!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(c.code)):result.voucherQuote!==null||result.discountAmountVnd!==0)throw Error("invalid_response");
- const {lines,subtotalVnd,eligibleSubtotalVnd,discountAmountVnd,shippingFeeVnd,totalVnd}=result;
+ const {lines,subtotalVnd,shippingFeeVnd,totalVnd}=result;
  if(new Set(lines.map(line=>line.product_id)).size!==lines.length||
-    (c&&(subtotalVnd!==c.subtotalVnd||eligibleSubtotalVnd!==c.eligibleSubtotalVnd||discountAmountVnd!==c.discountAmountVnd||totalVnd!==c.totalVnd))||
-    discountAmountVnd>subtotalVnd||eligibleSubtotalVnd>subtotalVnd||totalVnd-shippingFeeVnd!==subtotalVnd-discountAmountVnd||
+    totalVnd-shippingFeeVnd!==subtotalVnd||
     lines.reduce((sum,line)=>sum+line.cash_subtotal_vnd,0)!==subtotalVnd)throw Error("invalid_response");
  return {...result,...(addressVersion?{shippingAddressVersion:addressVersion}:{})};
 }

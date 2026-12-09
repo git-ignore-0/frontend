@@ -6,11 +6,11 @@ const token="ad".repeat(32), id="11111111-1111-4111-8111-111111111111", time="20
 const order={
  id,reference_code:"SO1",status:"pending_delivery",payment_status:"unconfirmed",locale:"en",lines:[],
  shipping_address:{recipient_name:"An",phone_number:"0901234567",province_code:"66",ward_code:"1",address:"12 Street"},
- subtotal_vnd:0,shipping_fee_vnd:10000,shipping_discount_reason:null,total_vnd:10000,expires_at:null,
- approved_at:null,approved_by:null,
+ source:"customer",allowed_actions:[],ordered_subtotal_vnd:0,ordered_total_vnd:10000,confirmed_at:null,prepared_at:null,shipping_at:null,
+ subtotal_vnd:0,shipping_fee_vnd:10000,shipping_discount_reason:null,total_vnd:10000,
  payment_received_at:null,payment_received_by:null,
  cancelled_by:null,delivered_by:null,delivered_at:null,cancelled_at:null,cancellation_reason:null,
- reconciliation_note:"",server_time:time,placed_at:time,payment_method:null,created_by_admin:false,created_at:time,updated_at:time,
+ reconciliation_note:"",server_time:time,placed_at:time,payment_method:null,created_at:time,updated_at:time,
 };
 
 test("Share service sends the token only in the body of its unbound Commerce v2 lookup",async()=>{

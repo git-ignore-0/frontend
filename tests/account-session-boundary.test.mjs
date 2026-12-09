@@ -435,7 +435,7 @@ test('actual guest verification keeps Buy Again review dormant for same-owner re
  buyAgain.saveBuyAgain(tab.storage,source);
  const saved=continuation.saveCheckoutContinuation(tab.storage,{
   owner:userA.sub,returnTo:'/store/checkout/vi?source=buy-again',
-  draft:{kind:'store',mode:'buy-again',buyAgainSessionId:source.sessionId,buyAgainOrderId:source.orderId,deliveryDate:'',quota:{},voucher:''},
+  draft:{kind:'store',mode:'buy-again',buyAgainSessionId:source.sessionId,buyAgainOrderId:source.orderId,deliveryDate:'',quota:{}},
  },nonce);
  const href=continuation.checkoutResumeHref(saved);
  const rawContinuation=tab.storage.getItem(continuation.CHECKOUT_CONTINUATION_KEY);

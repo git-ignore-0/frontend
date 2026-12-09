@@ -50,7 +50,7 @@ test("Ward fetch has in-flight de-duplication and separate ready/error statuses"
 test("Checkout validates a versioned saved address and supported shipping quote before submission", () => {
   assert.match(checkout, /const addressBlocked=[^;\n]*\baddress\.isSupported===false\b/);
   assert.match(checkout, /const ready=[^;\n]*\(authenticated\?!!address\?\.updatedAt&&!!address\.shippingAddressVersion&&!addressBlocked&&!missingContact:guestValid\)/);
-  assert.match(checkout, /if\(!ready\|\|!selectedDay\|\|delivery\.invalidDate\|\|delivery\.calendarError\|\|!voucherReady\|\|voucherLoading\|\|requote\)return/);
+  assert.match(checkout, /if\(!ready\|\|!selectedDay\|\|delivery\.invalidDate\|\|delivery\.calendarError\|\|requote\)return/);
   assert.match(checkout, /getShippingQuote\(provinceCode,wardCode\)/);
 });
 

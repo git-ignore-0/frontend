@@ -10,8 +10,8 @@ const compile=path=>ts.transpileModule(readFileSync(new URL(path,root),"utf8"),{
 const jsx={jsx:(type,props)=>typeof type==="function"?type(props):({type,props}),jsxs:(type,props)=>typeof type==="function"?type(props):({type,props})};
 const all=tree=>!tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(all)];
 const text=tree=>all(tree).flatMap(node=>[node.props?.children].flat(Infinity)).filter(value=>typeof value==="string").join(" ");
-const line=(overrides={})=>({id:"l1",productId:"p1",sku:"P1",name:"Rau",unitSize:"1.000",unitLabel:"kg",unitPriceVnd:40000,quantity:3,quotaGroupId:null,quotaCost:0,quotaQuantity:0,quotaUnits:0,cashQuantity:3,cashSubtotalVnd:120000,...overrides});
-const order=(overrides={})=>({id:"11111111-1111-4111-8111-111111111111",referenceCode:"SO-1",status:"pending_review",paymentStatus:"unconfirmed",locale:"vi",lines:[line()],shippingAddress:{recipientName:"An",phoneNumber:"+84901234567",provinceCode:"66",wardCode:"22015",address:"Số 12"},subtotalVnd:120000,shippingFeeVnd:30000,shippingDiscountReason:null,totalVnd:150000,expiresAt:"2026-11-01T01:05:00Z",serverTime:"2026-11-01T01:00:00Z",approvedAt:null,deliveredAt:null,cancelledAt:null,cancellationReason:null,reconciliationNote:"",createdAt:"2026-11-01T01:00:00Z",placedAt:"2026-11-01T01:00:00Z",paymentMethod:null,createdByAdmin:false,updatedAt:"2026-11-01T01:00:00Z",...overrides});
+const line=(overrides={})=>({id:"l1",productId:"p1",sku:"P1",name:"Rau",unitSize:"1.000",unitLabel:"kg",unitPriceVnd:40000,quantity:3,quotaGroupId:null,quotaCost:0,quotaQuantity:0,quotaUnits:0,cashQuantity:3,cashSubtotalVnd:120000,orderedQuantity:3,orderedQuotaQuantity:0,orderedCashQuantity:3,orderedCashSubtotalVnd:120000,...overrides});
+const order=(overrides={})=>({id:"11111111-1111-4111-8111-111111111111",referenceCode:"SO-1",status:"pending_review",paymentStatus:"unconfirmed",locale:"vi",lines:[line()],shippingAddress:{recipientName:"An",phoneNumber:"+84901234567",provinceCode:"66",wardCode:"22015",address:"Số 12"},subtotalVnd:120000,shippingFeeVnd:30000,shippingDiscountReason:null,totalVnd:150000,serverTime:"2026-11-01T01:00:00Z",source:"customer",allowedActions:["cancel"],orderedSubtotalVnd:120000,orderedTotalVnd:150000,confirmedAt:null,preparedAt:null,shippingAt:null,deliveredAt:null,cancelledAt:null,cancellationReason:null,reconciliationNote:"",createdAt:"2026-11-01T01:00:00Z",placedAt:"2026-11-01T01:00:00Z",paymentMethod:null,updatedAt:"2026-11-01T01:00:00Z",...overrides});
 
 function presentation(){const exports={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports,URL,URLSearchParams,require:name=>loadStoreDependency(name)??{}});return exports}
 
@@ -65,12 +65,11 @@ const lookup=orderId=>({mode:"lookup",orderId,entryId:1});
 
 function detailModule(settings=null,authStatus="authenticated"){
   const h=hooks(),presentationExports=(()=>{const value={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports:value,URL,URLSearchParams,require:name=>loadStoreDependency(name)??{}});return value})(),exports={};
-  const shared={},format={},primitives={},phoneNumber={},contact={};
+  const format={},primitives={},phoneNumber={},contact={};
   vm.runInNewContext(compile("src/lib/phone-number.ts"),{exports:phoneNumber});
   vm.runInNewContext(compile("src/lib/contact-settings.ts"),{exports:contact,require:()=>phoneNumber});
   vm.runInNewContext(compile("src/components/store/StorePrimitives.tsx"),{exports:primitives,require:name=>name==="react/jsx-runtime"?jsx:name==="@/lib/phone-number"?phoneNumber:{Icon:"Icon",MoneyLine:"MoneyLine"}});
   vm.runInNewContext(compile("src/store/store-format.ts"),{exports:format,require:name=>loadStoreDependency(name)??{}});
-  vm.runInNewContext(compile("src/components/BankTransferPanel.tsx"),{exports:shared,require:name=>name==="@/state/NFVContext"?{useNFV:()=>({copyToClipboard:async()=>true})}:name==="react"?h.react:name==="react/jsx-runtime"?jsx:name==="@/components/UI"?{Icon:"Icon"}:loadStoreDependency(name)??{}});
   const modules=new Map();
   const auth={status:authStatus,session:authStatus==="authenticated"?{subject:"test-user"}:null};
   const orderClock={now:()=>0};
@@ -85,7 +84,6 @@ function detailModule(settings=null,authStatus="authenticated"){
     if(name==="./order-detail-controller")return load("src/store/order-detail-controller.ts");
     if(name==="@/store/store-order-access"||name==="./store-order-access")return load("src/store/store-order-access.ts");
     if(name==="./store-order-deadline"||name==="@/store/store-order-deadline")return load("src/store/store-order-deadline.ts");
-    if(name==="@/components/store/StoreOrderCountdown")return load("src/components/store/StoreOrderCountdown.tsx");
     if(name==="../account/csa-rounds-model")return loadStoreModule(new URL("src/account/csa-rounds-model.ts",root));
     if(name==="@/account/account-api")return {AccountApiError:Error};
     if(name==="@/auth/auth-service")return {isUnauthorized:()=>false};
@@ -94,7 +92,6 @@ function detailModule(settings=null,authStatus="authenticated"){
     if(name==="@/store/store-delivery"||name==="./store-delivery"){const value={};vm.runInNewContext(compile("src/store/store-delivery.ts"),{exports:value,Date,Intl});return value;}
     if(name==="@/state/NFVContext")return {useNFV:()=>({copyToClipboard:async()=>true})};
     if(name==="@/components/store/StorePrimitives")return primitives;
-    if(name==="@/components/BankTransferPanel")return shared;
     if(name==="@/store/store-format")return format;
     if(name==="@/store/use-buy-again")return {useBuyAgain:()=>({start(){},busy:null,error:""})};
     if(name==="react")return h.react;
@@ -103,7 +100,7 @@ function detailModule(settings=null,authStatus="authenticated"){
     if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
     if(name==="@/components/UI")return Object.fromEntries(["Button","DataState","Icon","MoneyLine","Photo","Status"].map(value=>[value,value]));
     if(name==="@/lib/format")return {money:value=>`${value}đ`};
-    if(name==="@/store/store-order-service")return {getStoreOrder:async()=>{throw Error()},cancelStoreOrder:async()=>{throw Error()},reportStoreTransfer:async()=>{throw Error()}};
+    if(name==="@/store/store-order-service")return {getStoreOrder:async()=>{throw Error()},cancelStoreOrder:async()=>{throw Error()}};
     if(name==="@/store/store-order-presentation"||name==="./store-order-presentation")return presentationExports;
     if(name==="@/account/administrative-units-service")return {resolveAdministrativeAddressNames:async()=>({provinceName:"Đắk Lắk",wardName:"Phường Tuy Hoà"})};
     if(name==="@/hooks/useSiteSettings")return {useSiteSettings:()=>settings};
@@ -193,51 +190,26 @@ test("admin-entered prototype property names remain literal cancellation reasons
  for(const locale of ["vi","en"])for(const reason of ["__proto__","constructor","toString","hasOwnProperty"])assert.equal(storeCancellationReason(reason,locale),reason);
 });
 
-// Catch using live coupon economics or double deductions.
-test("voucher detail shows one snapshot discount and backend cash subtotal and total in both locales",()=>{
+test("finalized order shows ordered and current figures per line and for the total",()=>{
  for(const locale of ["vi","en"]){
-  const value=order({coupon:{id:"coupon-old",code:"HARVEST30",discountType:"percent",discountValue:"25.00",maximumDiscountAmount:null,subtotalVnd:120000,eligibleSubtotalVnd:120000,discountAmountVnd:30000,totalVnd:120000},discountAmountVnd:30000,totalVnd:120000});
+  const value=order({status:"pending_delivery",allowedActions:[],confirmedAt:"2026-11-02T01:00:00Z",preparedAt:"2026-11-02T02:00:00Z",lines:[line({quantity:2,orderedQuantity:3,cashQuantity:2,orderedCashQuantity:3,cashSubtotalVnd:80000,orderedCashSubtotalVnd:120000})],subtotalVnd:80000,orderedSubtotalVnd:120000,totalVnd:110000,orderedTotalVnd:150000});
   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
-  const lines=all(tree).filter(node=>node.type==="MoneyLine"),voucher=lines.filter(node=>node.props.label.includes("HARVEST30"));
-  assert.equal(voucher.length,1);
-  assert.equal(voucher[0].props.value,"−30000đ");
-  assert.equal(lines.find(node=>node.props.label===(locale==="vi"?"Tiền hàng cần trả":"Cash goods subtotal")).props.value,"120000đ");
-  assert.equal(lines.find(node=>node.props.label===(locale==="vi"?"Tổng đơn hàng":"Order total")).props.value,"120000đ");
-  assert.equal(all(tree).some(node=>node.type==="img"&&String(node.props.src).includes("vietqr")),false);
-  assert.match(text(tree),/120000đ/);
+  const all_=text(tree);
+  assert.match(all_,/3 × 1 kg → 2 × 1 kg/);
+  assert.match(all_,/120000đ → 80000đ/);
+  const total=all(tree).filter(node=>node.type==="MoneyLine").find(node=>node.props.label===(locale==="vi"?"Tổng đơn hàng":"Order total"));
+  assert.match(String(total.props.value),/150000đ\s*→\s*110000đ/);
  }
 });
 
-test("mixed quota voucher keeps goods, CSA deduction and backend totals without double deductions",()=>{
- const value=order({lines:[line({quotaQuantity:2,quotaUnits:2,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,discountAmountVnd:10000,coupon:{id:"coupon-old",code:"MIXED10",discountType:"fixed",discountValue:"10000.00",maximumDiscountAmount:null,subtotalVnd:40000,eligibleSubtotalVnd:40000,discountAmountVnd:10000,totalVnd:60000},totalVnd:60000});
- const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
- const lines=all(tree).filter(node=>node.type==="MoneyLine"),amount=label=>lines.find(node=>node.props.label===label)?.props.value;
- assert.equal(amount("Tiền hàng"),"120000đ");
- assert.equal(amount("CSA thanh toán"),"−80000đ");
- assert.equal(amount("Tiền hàng cần trả"),"40000đ");
- assert.equal(amount("Voucher · MIXED10"),"−10000đ");
- assert.equal(amount("Phí giao"),"30000đ");
- assert.equal(amount("Tổng đơn hàng"),"60000đ");
-});
-
-test("fully discounted order keeps zero payable review workflow without QR or transfer instructions",()=>{
- const value=order({discountAmountVnd:120000,coupon:{id:"coupon-old",code:"FULL",discountType:"fixed",discountValue:"120000.00",maximumDiscountAmount:null,subtotalVnd:120000,eligibleSubtotalVnd:120000,discountAmountVnd:120000,totalVnd:0},shippingFeeVnd:0,totalVnd:0,status:"pending_review",paymentStatus:"not_required"});
- const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
+test("an unchanged order shows no old-to-new arrows, voucher row or payment instructions",()=>{
+ const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(order().id),locale:"vi",initialOrder:order()});
  const lines=all(tree).filter(node=>node.type==="MoneyLine");
- assert.equal(lines.find(node=>node.props.label==="Voucher · FULL")?.props.value,"−120000đ");
- assert.equal(lines.find(node=>node.props.label==="Tổng đơn hàng")?.props.value,"0đ");
- assert.match(text(tree),/đang chờ cửa hàng duyệt/);
- assert.equal(all(tree).some(node=>node.type==="img"&&node.props.src.includes("vietqr")),false);
- assert.doesNotMatch(text(tree),/998877|Tôi đã chuyển khoản/);
-});
-
-test("legacy and current no-coupon orders show no artificial voucher or cash subtotal row",()=>{
- for(const value of [order(),order({coupon:null,discountAmountVnd:0})]){
-  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
-  const lines=all(tree).filter(node=>node.type==="MoneyLine");
-  assert.equal(lines.some(node=>/Voucher|Tiền hàng cần trả/.test(node.props.label)),false);
-  assert.equal(lines.find(node=>node.props.label==="Tổng đơn hàng")?.props.value,"150000đ");
- }
+ assert.doesNotMatch(text(tree),/→|Voucher|Tôi đã chuyển khoản|998877/);
+ assert.equal(lines.some(node=>/Voucher|Tiền hàng cần trả/.test(node.props.label)),false);
+ assert.equal(lines.find(node=>node.props.label==="Tổng đơn hàng")?.props.value,"150000đ");
+ assert.equal(all(tree).some(node=>node.type==="img"&&String(node.props.src).includes("vietqr")),false);
+ assert.match(text(tree),/đang chờ cửa hàng duyệt|chờ/);
 });
 
 test("CSA round orders show delivery and reselection link without retail countdown or buy again",()=>{
@@ -250,15 +222,18 @@ test("CSA round orders show delivery and reselection link without retail countdo
  }
 });
 
-test("customers can cancel only their own order while it awaits review",()=>{
+test("the cancel button follows allowed_actions only",()=>{
  const {storeOrderActions}=presentation();
  assert.equal(storeOrderActions(order()).cancel,true);
- assert.equal(storeOrderActions(order({createdByAdmin:true})).cancel,false);
- for(const status of ["pending_delivery","delivered","completed","cancelled"])assert.equal(storeOrderActions(order({status})).cancel,false);
+ for(const status of ["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled"])assert.equal(storeOrderActions(order({status,allowedActions:[]})).cancel,false);
+ for(const locale of ["vi","en"])for(const [allowedActions,want] of [[["cancel"],true],[[],false]]){
+  const value=order({allowedActions}),{h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
+  assert.equal(all(tree).some(node=>node.type==="Button"&&node.props.onClick&&/Hủy đơn|Cancel order/.test(String(node.props.children))),want);
+ }
 });
 
 test("Admin-created order history is labelled and dated from the placed date",()=>{
- const placedAt="2026-10-20T02:00:00Z",value=order({createdByAdmin:true,placedAt});
+ const placedAt="2026-10-20T02:00:00Z",value=order({source:"admin",placedAt});
  const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
  const history=all(tree).find(node=>node.type==="ol"&&node.props["aria-label"]==="Lịch sử");
  assert.match(text(history),/Admin tạo đơn/);
@@ -389,21 +364,15 @@ test('member and guest retail detail use saved delivery dates, legacy remains bl
  }
 });
 
-test("historical detail distinguishes delivery and recording without inventing workflow events",()=>{
- const deliveryDate="2026-10-14",createdAt="2026-11-01T18:00:00Z";
- for(const [locale,mode,status,deliveryLabel,recordedLabel,paymentLabel] of [
-  ["vi",owner,"received","Ngày giao thực tế","Ngày ghi nhận","Đã nhận tiền"],
-  ["en",lookup,"not_required","Actual delivery date","Recorded on","No payment required"],
- ]){
-  const value=order({status:"delivered",isHistorical:true,deliveryDate,createdAt,paymentStatus:status,expiresAt:null});
+test("delivered detail shows the delivery date, payment state and no cancel or buy-again workflow",()=>{
+ const deliveryDate="2026-10-14";
+ for(const [locale,mode,status,paymentLabel] of [["vi",owner,"received","Đã nhận tiền"],["en",lookup,"not_required","No payment required"]]){
+  const value=order({status:"delivered",deliveryDate,deliveredAt:"2026-10-14T05:00:00Z",allowedActions:[],paymentStatus:status});
   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:mode(value.id),locale,initialOrder:value});
-  const times=all(tree).filter(node=>node.type==="time");
-  assert.deepEqual(times.map(node=>[node.props.dateTime,node.props.children]),[[deliveryDate,"14/10/2026"],[createdAt,"02/11/2026 01:00"]]);
-  const termLabels=all(tree).filter(node=>node.type==="dt").map(node=>node.props.children);
-  assert.deepEqual(termLabels,[deliveryLabel,recordedLabel]);
-  assert.equal(all(tree).find(node=>node.type==="Status").props.label,locale==="vi"?"Đã giao":"Delivered");
+  assert.ok(all(tree).some(node=>node.type==="time"&&node.props.dateTime===deliveryDate&&node.props.children==="14/10/2026"));
+  assert.equal(all(tree).find(node=>node.type==="Status").props.label,presentation().storeOrderStatusLabel("delivered",locale));
   assert.ok(all(tree).some(node=>node.type==="MoneyLine"&&node.props.value===paymentLabel));
-  assert.ok(!all(tree).some(node=>node.type==="details"||node.props?.className==="store-order-actions"));
+  assert.ok(!all(tree).some(node=>node.props?.className==="store-order-actions"));
  }
 });
 
@@ -423,8 +392,8 @@ test("order history and CSA reselection use Vietnam time even on an overseas dev
 
 
 test("cancelled order detail shows one cancelled badge in both locales",()=>{
- for(const [locale,label] of [["vi","Đã hủy"],["en","Cancelled"]]){
-  const value=order({status:"cancelled",expiresAt:null});
+ for(const [locale,label] of [["vi","Đơn đã hủy"],["en",presentation().storeOrderStatusLabel("cancelled","en")]]){
+  const value=order({status:"cancelled",allowedActions:[]});
   const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale,initialOrder:value});
   const badges=all(tree).filter(n=>n.type==="Status");
   assert.equal(badges.length,1);

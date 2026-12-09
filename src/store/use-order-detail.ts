@@ -39,7 +39,7 @@ export function useOrderDetail(
  },[retired,onRetired]);
 
  const active=!!order;
- const polling=active&&(order.status==="pending_review"||order.status==="pending_delivery"||order.status==="delivered");
+ const polling=active&&(order.status!=="completed"&&order.status!=="cancelled");
  useEffect(()=>{
   if(!active)return;
   const refresh=()=>{
@@ -83,8 +83,6 @@ export function useOrderDetail(
   blocking:resource?.status==="refreshing"&&resource.blocking,
   mutation:current?detail.mutation:null,
   canMutate:canSubmitOrder(resource),
-  deadline:snapshot?.deadline,
-  expired:current&&detail.timing.expired,
   canReselect:current&&capabilities.manageCsa&&detail.timing.canReselect,
   isViewCurrent:()=>controller.canView(detail.scope),
   retry:()=>controller.retry(detail.scope),

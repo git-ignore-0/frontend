@@ -6,8 +6,6 @@ import {StoreSection,StorePageHeading,StoreProductRow,StoreRecipientSummary,Stor
 import {StoreWeightInput} from "@/components/store/StoreWeightInput";
 import {SideDrawer} from "@/components/overlays/OverlayPrimitives";
 import {Button,DataState,Icon,MoneyLine,Photo,Quantity} from "@/components/UI";
-import {DiscountCodeField} from "@/components/DiscountCodeField";
-import {VOUCHER_COPY,couponErrorMessage} from "@/lib/voucher-copy";
 import {useNFV} from "@/state/NFVContext";
 import {useAuth} from "@/auth/AuthProvider";
 import {isUnauthorized} from "@/auth/auth-service";
@@ -144,12 +142,6 @@ type Guest=ShippingAddressDraft;
 const EMPTY=EMPTY_SHIPPING_ADDRESS;
 const GUEST_DRAFT="nfv_store_checkout_guest_v1";
 function storeMembershipFrozenMessage(locale:"vi"|"en"){return locale==="vi"?"Gói CSA đã đóng băng. Bạn vẫn có thể xem và xử lý các đợt CSA cũ trong My CSA; hãy đăng ký gói mới để tiếp tục dùng quyền lợi khi mua hàng.":"Your CSA membership is frozen. You can still view and manage previous CSA rounds in My CSA; register a new membership to use benefits for store purchases.";}
-function voucherMessage(error:unknown,locale:"vi"|"en"){
- const c=VOUCHER_COPY[locale],code=error instanceof AccountApiError?error.code:"";
- if(code.startsWith("coupon_"))return couponErrorMessage(code,locale);
- const messages:Record<string,string>={store_phone_invalid:COPY[locale].addressRequote};
- return Object.prototype.hasOwnProperty.call(messages,code)?messages[code]:c.failed;
-}
 function matchesShippingAddress(quote:StoreCheckoutQuote,address:Address|null){
  if(!address?.shippingAddressVersion||address.shippingAddressVersion!==quote.shippingAddressVersion||!address.updatedAt||!quote.shippingAddressUpdatedAt)return false;
  const left=address.updatedAt,right=quote.shippingAddressUpdatedAt;
@@ -173,8 +165,6 @@ export function Checkout(){
  const owner=authPending?auth.lastConfirmedSubject??"guest":authenticated?auth.session?.subject??"":"guest";
  const [areas,setAreas]=useState<SupportedShippingProvince[]>([]),[guest,setGuest]=useState<Guest>(EMPTY),[quota,setQuota]=useState<{active:boolean;products:{productId:string;availableUnits:number}[]}>({active:false,products:[]});
  const [shipping,setShipping]=useState<number|null>(null),[supported,setSupported]=useState(false),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(false),[shippingError,setShippingError]=useState(false),[error,setError]=useState(""),[requote,setRequote]=useState<string|null>(null),[busy,setBusy]=useState(false);
- const [discountDraft,setDiscountDraft]=useState({owner,code:""});
- const discountCode=discountDraft.owner===owner?discountDraft.code:"";
  const [quoteLoad,setQuoteLoad]=useState({key:"",session:auth.session});
  const [shippingKey,setShippingKey]=useState(""),[requoteState,setRequoteState]=useState<"idle"|"loading"|"ready"|"error">("idle");
  const previousOwner=useRef(owner),lifecycle=useRef(0),requoteRequest=useRef(0);
@@ -334,22 +324,8 @@ export function Checkout(){
   setAddressDialog({scope:addressScope});
  };
  const ready=quoteFinal&&accountSessionKey===owner&&(authenticated?!!address?.updatedAt&&!!address.shippingAddressVersion&&!addressBlocked&&!missingContact:guestValid);
- const voucherCopy=VOUCHER_COPY[ui.locale];
 
  const quoteSessionScope=auth.session?.binding??owner;
- const couponScopeKey=JSON.stringify({owner,quoteSessionScope,locale:ui.locale,products,quantities,useQuota,address,quota,sourceKey,source:buyAgainSession});
- const [applied,setAppliedCoupon]=useState<{code:string;scope:string}|null>(null),[voucherVersion,setVoucherVersion]=useState(0);
- const appliedCoupon=authenticated&&applied?.scope===couponScopeKey?applied.code:"";
- const applyingCoupon=useRef<{started:boolean}|null>(null);
-
- const [voucherError,setVoucherError]=useState<string|null>(null);
- const voucherScopeReady=authenticated&&accountSessionKey===owner&&!quotePending&&addressState==="ready"&&(!buyAgainMode||sourceCurrent);
- if(!authPending&&discountDraft.owner!==owner){
-  setDiscountDraft({owner,code:""});setAppliedCoupon(null);setVoucherError(null);
- }else if(applied&&voucherScopeReady&&applied.scope!==couponScopeKey){
-  setAppliedCoupon(null);
- }
- useLayoutEffect(()=>{if(authPending)applyingCoupon.current=null},[authPending]);
  const guestAddress=guestReview.value?{recipient_name:guestReview.value.name,phone_number:guestReview.value.phone,province_code:guestReview.value.provinceCode,ward_code:guestReview.value.wardCode,address:guestReview.value.address}:undefined;
  const saleReviewPending=isSaleConfigurationChange(requote);
  const recordSaleConfigurationConflict=(failure:unknown,lines:ReadonlyArray<{product_id:string}>,snapshot=ui.cart,session=buyAgainSession)=>{
@@ -368,10 +344,10 @@ export function Checkout(){
   return conflict;
  };
  const delivery=useCheckoutDelivery({buyer:owner,session:auth.session,sessionScope:quoteSessionScope,locale:ui.locale,enabled:authReady&&(!memberRequired||pendingOwner==="guest")&&!resumeProblem&&intentOwner===owner&&accountSessionKey===owner&&!recovering&&!intentError&&(pendingOwner===null||pendingOwner===owner),ready:ready&&!saleReviewPending,locked:busy||recovering||pendingOwner!==null,request:{locale:ui.locale,lines:quote.lines.map(line=>({product_id:line.product.id,sale_mode:line.product.sale_mode??"unit",quantity:line.quantity,use_quota:line.useQuota,
-    expected_sale_configuration_fingerprint:buyAgainMode?buyAgainSession?.products?.[line.product.id]?.saleConfigurationFingerprint:ui.cart[line.product.id]?.saleConfigurationFingerprint})),...(authenticated?{}:{guest:guestAddress}),...(authenticated&&appliedCoupon?{coupon_code:appliedCoupon}:{})},context:JSON.stringify({address,quota,products,source:buyAgainSession,sourceKey,voucherVersion}),onQuoteConflict:(failure,request)=>{
+    expected_sale_configuration_fingerprint:buyAgainMode?buyAgainSession?.products?.[line.product.id]?.saleConfigurationFingerprint:ui.cart[line.product.id]?.saleConfigurationFingerprint})),...(authenticated?{}:{guest:guestAddress}) },context:JSON.stringify({address,quota,products,source:buyAgainSession,sourceKey}),onQuoteConflict:(failure,request)=>{
      const conflict=recordSaleConfigurationConflict(failure,request.lines);
      if(!conflict)return;
-     handledQuoteError.current=failure;setAppliedCoupon(null);setRequote(conflict.kind);setError(requoteMessage(conflict.kind));void refreshRequote(conflict.kind);
+     handledQuoteError.current=failure;setRequote(conflict.kind);setError(requoteMessage(conflict.kind));void refreshRequote(conflict.kind);
     },run:storeRequest});
  const requestDeliveryQuote=delivery.requestQuote;
  const quoteErrorCode=delivery.error instanceof AccountApiError?delivery.error.code:null;
@@ -415,14 +391,13 @@ export function Checkout(){
    continuation.current=saved;
    setContinuationReady(saved.id);
    if(buyAgainMode)setBuyAgainCSA(saved.draft.quota);else patch({applyCSA:saved.draft.quota});
-   setDiscountDraft({owner,code:saved.draft.voucher});setAppliedCoupon(null);
    delivery.select(saved.draft.deliveryDate);setResumePreview(true);
   }catch{setResumeProblem(true);setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);}
   });return()=>{active=false};
  // Restore once per verified owner/source. Existing cart, quota and calendar checks validate selections.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[authenticated,authPending,accountSessionKey,owner,intentOwner,sourceInitialized,buyAgainMode,buyAgainRequested,sourceCurrent,sourceMissing,sourceError,buyAgainSession?.sessionId,intentError,recovering,pendingOwner,currentHref,resumeVersion,ui.locale,patch]);
- const editableDraft:StoreContinuationDraft={kind:"store",mode:buyAgainMode?"buy-again":"cart",buyAgainSessionId:buyAgainMode?buyAgainSession?.sessionId??null:null,...(buyAgainMode&&buyAgainSession?{buyAgainOrderId:buyAgainSession.orderId}:{}),deliveryDate:delivery.date,quota:useQuota,voucher:discountCode};
+ const editableDraft:StoreContinuationDraft={kind:"store",mode:buyAgainMode?"buy-again":"cart",buyAgainSessionId:buyAgainMode?buyAgainSession?.sessionId??null:null,...(buyAgainMode&&buyAgainSession?{buyAgainOrderId:buyAgainSession.orderId}:{}),deliveryDate:delivery.date,quota:useQuota};
  const editableDraftKey=JSON.stringify(editableDraft);
  useLayoutEffect(()=>{
   currentCheckout.current={auth,owner:accountSessionKey,resumeProblem,addressEditingSafe,addressCorrectionAvailable,addressPrerequisite,addressScope,addressPrompt,editableDraftKey};
@@ -466,7 +441,7 @@ export function Checkout(){
   if(request!==lifecycle.current)return null;
   if(!fresh||!authenticated||matchesShippingAddress(fresh,address))return fresh;
   const sequence=++requoteRequest.current;
-  setAppliedCoupon(null);setRequote("shipping_address_changed");setRequoteState("loading");setError(copy.addressRequote);
+  setRequote("shipping_address_changed");setRequoteState("loading");setError(copy.addressRequote);
   try{
    await refreshResource("address");
    if(request===lifecycle.current&&sequence===requoteRequest.current)setRequoteState("ready");
@@ -475,20 +450,9 @@ export function Checkout(){
   }
   return null;
  },[requestDeliveryQuote,authenticated,address,copy.addressRequote,refreshResource]);
- // This effect consumes only an explicit Apply action, never ordinary date/quota edits.
- useEffect(()=>{
-  const attempt=applyingCoupon.current;
-  if(!attempt||attempt.started||!appliedCoupon||!authReady)return;
-  attempt.started=true;
-  void requestVerifiedQuote().catch(()=>{}).finally(()=>{if(applyingCoupon.current===attempt)applyingCoupon.current=null});
- },[voucherVersion,appliedCoupon,requestVerifiedQuote,authReady]);
  const serverQuote=delivery.quote&&(!authenticated||matchesShippingAddress(delivery.quote,address))?delivery.quote:null;
- const voucherWanted=authenticated&&!!discountCode.trim();
- const voucherLoading=!!appliedCoupon&&delivery.quoteLoading;
  const previousQuote=delivery.previousQuote&&(!authenticated||matchesShippingAddress(delivery.previousQuote,address))?delivery.previousQuote:null;
  const itemQuote=serverQuote??previousQuote;
- const voucherSummary=itemQuote?.coupon?itemQuote:undefined;
- const voucherReady=!voucherWanted||!!voucherSummary&&voucherSummary.coupon?.code===discountCode.trim().toUpperCase();
  const displayQuote=itemQuote?(()=>{
   const lines=quote.lines.map(line=>{
    const expected=itemQuote.lines.find(item=>item.product_id===line.product.id.toLowerCase())!;
@@ -500,30 +464,22 @@ export function Checkout(){
  const selectedDay=delivery.calendar?.dates.find(day=>day.date===delivery.date);
  const localShipping=selectedDay&&shippingKnown&&!delivery.invalidDate?(selectedDay.freeShipping?0:shipping):null;
  const displayShipping=serverQuote?.shippingFeeVnd??localShipping;
- const displayDiscount=voucherSummary?.discountAmountVnd??0;
  // Hide estimates outside the wire range while leaving Core's read-only quote available.
  const subtotalOutOfRange=!Number.isSafeInteger(displayQuote.cashSubtotalVnd);
- const estimatedTotal=subtotalOutOfRange||displayShipping===null?null:displayQuote.cashSubtotalVnd-displayDiscount+displayShipping;
- const displayTotal=ready&&voucherReady?serverQuote?.totalVnd??(Number.isSafeInteger(estimatedTotal)?estimatedTotal:null):null;
+ const estimatedTotal=subtotalOutOfRange||displayShipping===null?null:displayQuote.cashSubtotalVnd+displayShipping;
+ const displayTotal=ready?serverQuote?.totalVnd??(Number.isSafeInteger(estimatedTotal)?estimatedTotal:null):null;
  const amountOutOfRange=subtotalOutOfRange||estimatedTotal!==null&&!Number.isSafeInteger(estimatedTotal);
  const freeCompanion=serverQuote?serverQuote.shippingDiscountReason==="csa_companion_delivery":!!selectedDay?.freeShipping;
- const applyVoucher=()=>{
-  if(!authenticated||!ready||saleReviewPending||!selectedDay||delivery.invalidDate||delivery.calendarError||busy||intent.current||checkoutCompleted.current||applyingCoupon.current)return;
-  if(!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(discountCode.trim().toUpperCase())){setVoucherError(voucherCopy.invalid);return;}
-  applyingCoupon.current={started:false};setVoucherError(null);setAppliedCoupon({code:discountCode.trim().toUpperCase(),scope:couponScopeKey});setVoucherVersion(value=>value+1);
- };
- const removeVoucher=()=>{if(busy||intent.current||checkoutCompleted.current)return;applyingCoupon.current=null;setDiscountDraft({owner,code:""});setAppliedCoupon(null);setVoucherError(null);setVoucherVersion(value=>value+1)};
  useEffect(()=>{
   if(!resumePreview||!authenticated||!ready||saleReviewPending||!selectedDay||delivery.invalidDate||delivery.calendarError||busy||recovering||intentError||pendingOwner!==null)return;
   let active=true;
   queueMicrotask(()=>{if(!active)return;
   // Preview only; restoring a draft never calls submit or creates an order.
   setResumePreview(false);
-  if(voucherWanted)applyVoucher();else void requestVerifiedQuote().catch(()=>{});
+  void requestVerifiedQuote().catch(()=>{});
   });return()=>{active=false};
- // Consume one restored draft, using the current preview/application mechanisms.
- // eslint-disable-next-line react-hooks/exhaustive-deps
- },[resumePreview,authenticated,ready,saleReviewPending,selectedDay,delivery.invalidDate,delivery.calendarError,busy,recovering,intentError,pendingOwner,voucherWanted,requestVerifiedQuote]);
+ // Consume one restored draft through the ordinary quote request.
+ },[resumePreview,authenticated,ready,saleReviewPending,selectedDay,delivery.invalidDate,delivery.calendarError,busy,recovering,intentError,pendingOwner,requestVerifiedQuote]);
  const refreshRequote=async(reason=requote)=>{
   const request=lifecycle.current,sequence=++requoteRequest.current;setRequoteState("loading");setShippingVersion(value=>value+1);
   const sourceSequence=++sourceRequest.current;
@@ -562,8 +518,7 @@ export function Checkout(){
   const failure=delivery.error;
   if(failure instanceof AccountApiError){
    const reason=checkoutRequoteReason(failure);
-   if(reason&&reason!=="voucher_changed"&&reason!=="delivery_date_invalid"){
-    setAppliedCoupon(null);
+   if(reason&&reason!=="delivery_date_invalid"){
     setRequote(reason);setError(requoteMessage(reason));void refreshRequote(reason);
    }
   }
@@ -582,7 +537,7 @@ export function Checkout(){
   if(!authReady||checkoutCompleted.current||submitting.current||intentOwner!==owner||intentError||pendingOwner!==null&&pendingOwner!==owner)return;
   if(!intent.current){
    if(!authenticated){setGuestSubmitted(true);if(!guestReview.complete)return;}
-   if(!ready||!selectedDay||delivery.invalidDate||delivery.calendarError||!voucherReady||voucherLoading||requote)return;
+   if(!ready||!selectedDay||delivery.invalidDate||delivery.calendarError||requote)return;
   }
   const request=lifecycle.current;
   let attempt=intent.current;
@@ -591,7 +546,7 @@ export function Checkout(){
    if(!attempt){
     const fresh=await requestVerifiedQuote();
     if(request!==lifecycle.current||!fresh)return;
-    if(displayShipping===null||displayTotal===null||!matchesCheckoutEstimate(fresh,{quote:displayQuote,deliveryDate:delivery.date,shippingFeeVnd:displayShipping,discountAmountVnd:displayDiscount,totalVnd:displayTotal,voucherCode:appliedCoupon})){
+    if(displayShipping===null||displayTotal===null||!matchesCheckoutEstimate(fresh,{quote:displayQuote,deliveryDate:delivery.date,shippingFeeVnd:displayShipping,totalVnd:displayTotal})){
      setRequote("changed");setRequoteState("ready");setError(copy.changed);return;
     }
     const payload=checkoutPayload({quote:fresh,locale:ui.locale,guest:authenticated?undefined:guestAddress,idempotencyKey:crypto.randomUUID()});
@@ -624,9 +579,8 @@ export function Checkout(){
     try{recordSaleConfigurationConflict(reason,attempt.payload.lines,snapshot,attempt.buyAgain?{owner:attempt.owner,...attempt.buyAgain}:null)}catch{return;}
     try{clearCheckoutIntent(window.sessionStorage,attempt.owner);clearCheckoutSignIn(window.sessionStorage,attempt.owner);setReauthOwner(null);setPendingOwner(null);intent.current=null;setRecovering(false)}catch{setIntentError(true);return;}
     const refreshReason=checkoutRequoteReason(reason);
-    setVoucherVersion(value=>value+1);delivery.refresh();
-    if(refreshReason==="voucher_changed"){setAppliedCoupon(null);setVoucherError(null);setRequote(refreshReason);setRequoteState("ready");setError(reason.code.startsWith("coupon_")?voucherMessage(reason,ui.locale):voucherCopy.changed)}
-    else if(refreshReason){setRequote(refreshReason);setError(requoteMessage(refreshReason));await refreshRequote(refreshReason)}else setError(reason.code==="store_membership_frozen"?storeMembershipFrozenMessage(ui.locale):reason.code==="commerce_weight_disabled"?STORE_COPY[ui.locale].weightDisabled:reason.code==="store_order_amount_out_of_range"?STORE_COPY[ui.locale].amountOutOfRange:copy.failed);
+    delivery.refresh();
+    if(refreshReason){setRequote(refreshReason);setError(requoteMessage(refreshReason));await refreshRequote(refreshReason)}else setError(reason.code==="store_membership_frozen"?storeMembershipFrozenMessage(ui.locale):reason.code==="commerce_weight_disabled"?STORE_COPY[ui.locale].weightDisabled:reason.code==="store_order_amount_out_of_range"?STORE_COPY[ui.locale].amountOutOfRange:copy.failed);
    }else{setRecoveryDate(attempt.payload.delivery_date??null);setRecoveryTotal(attempt.payload.expected_total_vnd);setRecovering(true);setError("");}
   }finally{if(request===lifecycle.current&&!checkoutCompleted.current){submitting.current=false;setBusy(false)}}
  };
@@ -676,7 +630,7 @@ export function Checkout(){
   <div className="checkout-flow-layout store-checkout" aria-busy={updating}>
    <div className="checkout-flow-main">
     <StoreSection title={copy.recipient}><fieldset disabled={busy||recovering} className="store-recipient-fields">{addressPanel}</fieldset></StoreSection>
-    <StoreSection title={DELIVERY_COPY[ui.locale].title}><StoreDeliveryDates locale={ui.locale} calendar={delivery.calendar} selected={delivery.date} disabled={busy||recovering} loading={delivery.calendarLoading} error={!!delivery.calendarError} errorMessage={delivery.calendarError instanceof AccountApiError&&delivery.calendarError.code==="store_membership_frozen"?storeMembershipFrozenMessage(ui.locale):undefined} invalid={delivery.invalidDate} onSelect={date=>{applyingCoupon.current=null;delivery.select(date);setError(requote?copy.changed:"");setVoucherError(null)}} onRetry={delivery.refresh}/></StoreSection>
+    <StoreSection title={DELIVERY_COPY[ui.locale].title}><StoreDeliveryDates locale={ui.locale} calendar={delivery.calendar} selected={delivery.date} disabled={busy||recovering} loading={delivery.calendarLoading} error={!!delivery.calendarError} errorMessage={delivery.calendarError instanceof AccountApiError&&delivery.calendarError.code==="store_membership_frozen"?storeMembershipFrozenMessage(ui.locale):undefined} invalid={delivery.invalidDate} onSelect={date=>{delivery.select(date);setError(requote?copy.changed:"")}} onRetry={delivery.refresh}/></StoreSection>
     <StoreSection title={ui.locale==="vi"?"Sản phẩm":"Products"}>{displayQuote.lines.map(line=>{
      const available=buyAgainMode?undefined:storeAvailability[line.product.id];
      const bounds=storePurchaseBounds(line.product,available);
@@ -715,20 +669,17 @@ export function Checkout(){
     {requoteState==="error"&&<DataState kind="error" title={copy.loadFailed} action={{label:copy.retry,onClick:()=>void refreshRequote()}}/>}
     {loadError&&authenticated&&<DataState kind="error" title={copy.loadFailed} action={{label:copy.retry,onClick:()=>setLoadVersion(value=>value+1)}}/>}
     {shippingError&&<DataState kind="error" title={copy.loadFailed} action={{label:copy.retry,onClick:()=>setShippingVersion(value=>value+1)}}/>}
-    {!!delivery.error&&(basketQuoteError||!appliedCoupon)&&!requote&&<DataState compact kind="error"
+    {!!delivery.error&&!requote&&<DataState compact kind="error"
      title={basketQuoteError??(quoteErrorCode==="store_membership_frozen"?storeMembershipFrozenMessage(ui.locale):DELIVERY_COPY[ui.locale].quoteFailed)}
      action={basketQuoteError&&!buyAgainMode?{label:copy.cart,onClick:()=>patch({cartOpen:true})}:{label:copy.retry,onClick:()=>void requestVerifiedQuote().catch(()=>{})}}/>}
     {error&&<div className="callout" role="alert">{error}</div>}
    </div>
    <StoreSection as="aside" className="store-summary" title={ui.locale==="vi"?"Đơn hàng của bạn":"Your order"}>
-    <StoreSummaryAmounts totalLabel={ui.locale==="vi"?"Tổng đơn hàng":"Order total"} locale={ui.locale} goods={pendingWeightEdit?"—":money(displayQuote.goodsValueVnd)} shipping={displayShipping===null?"—":freeCompanion?copy.freeShipping:displayShipping===0?(ui.locale==="vi"?"Miễn phí":"Free"):money(displayShipping)} benefit={authenticated&&displayQuote.quotaValueVnd>0?`−${money(displayQuote.quotaValueVnd)}`:undefined} reserveBenefit={authenticated&&quota.active&&displayQuote.lines.some(line=>!!line.product.csa_quota_group)} total={displayTotal===null?"—":money(displayTotal)} voucher={voucherSummary?.coupon?{code:voucherSummary.coupon.code,discount:`−${money(voucherSummary.discountAmountVnd)}`}:undefined} cashSubtotal={voucherSummary?money(voucherSummary.subtotalVnd):undefined} discounts={
-    <div className="store-discount-code">
-     <DiscountCodeField id="storeDiscountCode" locale={ui.locale} value={authenticated?discountCode:""} disabled={!authenticated||busy} loading={voucherLoading} applyDisabled={!ready||saleReviewPending||!selectedDay||delivery.invalidDate||!!delivery.calendarError} error={voucherError??(appliedCoupon&&delivery.error&&!basketQuoteError?voucherMessage(delivery.error,ui.locale):undefined)} signInHref={!authenticated?siteAuthHref("login",ui.locale,`/store/checkout/${ui.locale}${buyAgainMode||buyAgainRequested?"?source=buy-again":""}`):undefined} onChange={value=>{if(busy||intent.current)return;applyingCoupon.current=null;setDiscountDraft({owner,code:value});setAppliedCoupon(null);setVoucherError(null)}} onClear={removeVoucher} onApply={()=>void applyVoucher()}/>
-    </div>}/>
+    <StoreSummaryAmounts totalLabel={ui.locale==="vi"?"Tổng đơn hàng":"Order total"} locale={ui.locale} goods={pendingWeightEdit?"—":money(displayQuote.goodsValueVnd)} shipping={displayShipping===null?"—":freeCompanion?copy.freeShipping:displayShipping===0?(ui.locale==="vi"?"Miễn phí":"Free"):money(displayShipping)} benefit={authenticated&&displayQuote.quotaValueVnd>0?`−${money(displayQuote.quotaValueVnd)}`:undefined} reserveBenefit={authenticated&&quota.active&&displayQuote.lines.some(line=>!!line.product.csa_quota_group)} total={displayTotal===null?"—":money(displayTotal)}/>
    <p className="sm muted">{copy.payOnDelivery}</p>
    <div className="checkout-flow-actions store-checkout-actions">
     {requote&&<Button variant="outline" disabled={busy||requoteState!=="ready"||!ready} onClick={()=>{setRequote(null);setError("")}}>{copy.acceptQuote}</Button>}
-    <Button loading={busy||delivery.quoteLoading} disabled={!addressPrerequisite&&(busy||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||voucherLoading||!voucherReady||intentError||intentOwner!==owner||!!requote||pendingOwner!==null&&pendingOwner!==owner)} onClick={()=>addressPrerequisite?requestAddress(true):submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
+    <Button loading={busy||delivery.quoteLoading} disabled={!addressPrerequisite&&(busy||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||intentError||intentOwner!==owner||!!requote||pendingOwner!==null&&pendingOwner!==owner)} onClick={()=>addressPrerequisite?requestAddress(true):submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
    </div>
    </StoreSection>
   </div>

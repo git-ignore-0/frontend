@@ -30,12 +30,12 @@ const prepared=(locale="vi",available=true)=>Response.json({data:{order_id:order
 const orderPayload=id=>({
  id,reference_code:"SO1",status:"pending_delivery",payment_status:"not_required",locale:"en",
  lines:[],shipping_address:{recipient_name:"An",phone_number:"0901234567",province_code:"66",ward_code:"1",address:"12 Street"},
- subtotal_vnd:0,shipping_fee_vnd:0,shipping_discount_reason:null,total_vnd:0,payment:null,expires_at:null,
- approved_at:null,approved_by:null,
+ source:"customer",allowed_actions:["cancel"],ordered_subtotal_vnd:0,ordered_total_vnd:0,confirmed_at:null,prepared_at:null,shipping_at:null,
+ subtotal_vnd:0,shipping_fee_vnd:0,shipping_discount_reason:null,total_vnd:0,payment:null,
  payment_received_at:null,payment_received_by:null,
  
  cancelled_by:null,delivered_by:null,
- delivered_at:null,cancelled_at:null,cancellation_reason:null,reconciliation_note:"",server_time:time,placed_at:time,payment_method:"bank_transfer",created_by_admin:false,created_at:time,updated_at:time,
+ delivered_at:null,cancelled_at:null,cancellation_reason:null,reconciliation_note:"",server_time:time,placed_at:time,payment_method:null,created_at:time,updated_at:time,
 });
 
 function runtime(initialAuth=authenticated()){

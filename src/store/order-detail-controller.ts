@@ -1,15 +1,15 @@
 import {AccountApiError} from "@/account/account-api";
 import {isOrderAccessLost,type OrderAccessAdapter,type OrderMutation} from "./store-order-access";
 import {isStoreContractUpgrade} from "./store-contract";
-import {orderClock,orderDeadline,orderReselectionDeadline,type OrderDeadline} from "./store-order-deadline";
+import {orderClock,orderReselectionDeadline,type OrderDeadline} from "./store-order-deadline";
 import type {StoreOrder} from "./store-order-model";
 import {storeOrderActions} from "./store-order-presentation";
 
 type Scope = Pick<OrderAccessAdapter,"identity"|"revision">;
 type Connection = Pick<OrderAccessAdapter,"identity"|"revision"|"verification"|"orderId"|"mode"|"read"|"mutate"|"capabilities"|"isCurrent">;
-type TimingAnchors = {deadline:OrderDeadline|null;reselection:OrderDeadline|null};
+type TimingAnchors = {reselection:OrderDeadline|null};
 type Snapshot = TimingAnchors & {order:StoreOrder;supplied:boolean};
-type ReadTrigger = "initial"|"manual"|"background"|"deadline"|"conflict";
+type ReadTrigger = "initial"|"manual"|"background"|"conflict";
 type Resource =
  | {status:"loading"|"upgrade"|"retired";snapshot:null}
  | {status:"ready";snapshot:Snapshot;interruptedTrigger?:ReadTrigger}
@@ -21,10 +21,10 @@ type Mutation =
  | {status:"pending";intent:Intent;replaying:boolean}
  | {status:"uncertain";intent:Intent};
 type ReadOperation = {abort:AbortController};
-type Timing = {expired:boolean;canReselect:boolean};
+type Timing = {canReselect:boolean};
 const idle:Mutation={status:"idle",failed:false};
 const loading:Resource={status:"loading",snapshot:null};
-const noTiming:Timing={expired:false,canReselect:false};
+const noTiming:Timing={canReselect:false};
 export const ORDER_DETAIL_REFRESH_INTERVAL=30_000;
 const sameScope=(left:Scope,right:Scope)=>left.identity===right.identity&&left.revision===right.revision;
 const clampDeadline=(next:OrderDeadline|null,previous?:OrderDeadline|null)=>next&&previous?.key===next.key
@@ -56,7 +56,6 @@ export class OrderDetailController {
  private mutationOperation:object|null=null;
  private boundary:{at:number;timer:number}|null=null;
  private anchors:TimingAnchors|null=null;
- private reconciledDeadline:string|null=null;
  private nextAutomaticRead=0;
  private nextShareBackgroundRead=0;
  private shareOrderId:string|null=null;
@@ -86,7 +85,6 @@ export class OrderDetailController {
   const sameIdentity=scope.identity===connection.identity;
   if(!sameIdentity){
    this.anchors=null;
-   this.reconciledDeadline=null;
    this.nextAutomaticRead=0;
    this.nextShareBackgroundRead=0;
    this.shareOrderId=null;
@@ -133,9 +131,8 @@ export class OrderDetailController {
 
  private snapshot(order:StoreOrder,supplied:boolean):Snapshot{
   const receivedAt=orderClock();
-  // Keep only deadline identities and monotonic anchors while verification hides the order.
+  // Keep only the reselection identity and monotonic anchor while verification hides the order.
   const anchors={
-   deadline:clampDeadline(orderDeadline(order,receivedAt),this.anchors?.deadline),
    reselection:clampDeadline(orderReselectionDeadline(order,receivedAt),this.anchors?.reselection),
   };
   this.anchors=anchors;
@@ -146,7 +143,6 @@ export class OrderDetailController {
   if(!snapshot)return noTiming;
   const now=orderClock();
   return {
-   expired:!!snapshot.deadline&&snapshot.deadline.at<=now,
    canReselect:!!snapshot.reselection&&snapshot.reselection.at>now,
   };
  }
@@ -165,8 +161,7 @@ export class OrderDetailController {
 
  private scheduleBoundary(){
   const snapshot=this.state.resource.snapshot;
-  const next=snapshot?.deadline&&!this.state.timing.expired
-   ?snapshot.deadline.at:this.state.timing.canReselect?snapshot?.reselection?.at:null;
+  const next=this.state.timing.canReselect?snapshot?.reselection?.at:null;
   if(next===null||next===undefined||this.connection?.verification!=="ready"){
    this.clearBoundary();
   }else if(this.boundary?.at!==next){
@@ -183,12 +178,8 @@ export class OrderDetailController {
   const {resource,timing}=this.state,connection=this.connection;
   if(!connection||connection.verification!=="ready"||!resource.snapshot)return;
   const next=this.timing(resource.snapshot);
-  if(timing.expired!==next.expired||timing.canReselect!==next.canReselect)this.update(resource);
+  if(timing.canReselect!==next.canReselect)this.update(resource);
   else this.scheduleBoundary();
-  const deadline=resource.snapshot.deadline;
-  if(next.expired&&deadline&&this.reconciledDeadline!==deadline.key){
-   void this.load(connection,"deadline");
-  }
  }
 
  private current(scope:Scope){
@@ -234,10 +225,7 @@ export class OrderDetailController {
   const connection=this.current(scope);
   if(!connection||this.readOperation||this.mutationOperation)return;
   const share=connection.mode==="share",now=orderClock();
-  const deadline=this.anchors?.deadline;
-  const deadlineAtDispatch=deadline&&deadline.at<=now?deadline.key:null;
-  if(share&&trigger==="background"&&deadlineAtDispatch&&this.reconciledDeadline!==deadlineAtDispatch)trigger="deadline";
-  const automatic=trigger==="background"||trigger==="deadline";
+  const automatic=trigger==="background";
   if(automatic&&now<this.nextAutomaticRead)return;
   if(share&&trigger==="background"&&!replacing&&now<this.nextShareBackgroundRead)return;
   if(share)this.nextShareBackgroundRead=now+ORDER_DETAIL_REFRESH_INTERVAL;
@@ -271,7 +259,6 @@ export class OrderDetailController {
   }finally{
    if(isCurrent()){
     this.readOperation=null;
-    if(deadlineAtDispatch)this.reconciledDeadline=deadlineAtDispatch;
     this.checkDeadline();
    }
   }
@@ -286,14 +273,10 @@ export class OrderDetailController {
   const connection=this.current(scope),{resource,mutation}=this.state;
   if(!connection?.mutate||!connection.capabilities[action]||!resource.snapshot||
    this.mutationOperation||!canSubmitOrder(resource))return false;
-  const {order,deadline}=resource.snapshot;
+  const {order}=resource.snapshot;
   const retry=mutation.status==="uncertain"?mutation.intent:null;
   if(retry&&retry.action!==action)return false;
   if(!retry&&!orderDetailActions(order,connection.capabilities)[action])return false;
-  if(!retry&&deadline&&deadline.at<=orderClock()){
-   this.checkDeadline();
-   return false;
-  }
 
   this.abortRead();
   const operation={},intent=retry??{action,key:crypto.randomUUID()};

@@ -2322,7 +2322,7 @@ for(const problem of ['invalid JSON','invalid phase','unknown version']){
 test('C06 automatic member retirement preserves an existing Store continuation',async()=>{
  const saved=continuationModel.saveCheckoutContinuation(cStorage(new Map()),{
   owner:cOwner,returnTo:'/store/checkout/en',draft:{kind:'store',mode:'cart',buyAgainSessionId:null,
-   deliveryDate:'',quota:{},voucher:'STORE-KEEP'}
+   deliveryDate:'',quota:{}}
  },cIntent);
  const raw=JSON.stringify(saved),sessionValues=new Map([[f06StorageKey,raw]]);
  const r=f06Csa({sessionValues});

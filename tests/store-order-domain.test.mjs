@@ -3,20 +3,26 @@ import {loadStoreService} from "./helpers/load-store-service.mjs";
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const ts=createRequire(import.meta.url)('typescript');function load(path){const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URL,URLSearchParams,Date,require:name=>loadStoreDependency(name)??load(new URL(name.endsWith('.ts')?name:name+'.ts',new URL(path,`file://${process.cwd()}/`)))});return exports;}
 const p=load('src/store/store-order-presentation.ts'),b=load('src/store/order-bff.ts');
-const statuses=['pending_review','pending_delivery','delivered','completed','cancelled'];
-test('only a customer retail order waiting for review can be cancelled by the buyer',()=>{
- const o={status:'pending_review',createdByAdmin:false,canBuyAgain:true};
+const statuses=['pending_review','preparing','pending_delivery','shipping','delivered','completed','cancelled'];
+test('the buyer may cancel a retail order only when Core allows it',()=>{
+ const o={allowedActions:['cancel'],canBuyAgain:true};
  assert.deepEqual({...p.storeOrderActions(o)},{cancel:true,buyAgain:true});
- for(const status of statuses.slice(1))assert.equal(p.storeOrderActions({...o,status}).cancel,false);
- assert.equal(p.storeOrderActions({...o,createdByAdmin:true}).cancel,false);
+ assert.equal(p.storeOrderActions({...o,allowedActions:[]}).cancel,false);
  assert.deepEqual({...p.storeOrderActions({...o,csa:{}})},{cancel:false,buyAgain:false});
 });
 test('every order status has one label and tone',()=>{
- assert.deepEqual([...statuses.map(status=>p.storeOrderStatusLabel(status,"vi"))],['Chờ xác nhận đơn','Chờ giao','Đã giao','Hoàn thành','Đã hủy']);
- assert.deepEqual(statuses.map(status=>p.storeOrderStatusLabel(status,'en')),['Awaiting order confirmation','Awaiting delivery','Delivered','Completed','Cancelled']);
- assert.deepEqual(statuses.map(p.storeOrderStatusTone),['pending','confirmed','confirmed','confirmed','cancelled']);
- assert.equal(p.storeOrderHasDeadline({status:'pending_review',expiresAt:'x'}),true);
- for(const status of statuses.slice(1))assert.equal(p.storeOrderHasDeadline({status,expiresAt:'x'}),false);
+ assert.deepEqual(statuses.map(status=>p.storeOrderStatusLabel(status,'vi')),['Đã gửi đơn, chờ NFV xác nhận','NFV đã xác nhận và đang chuẩn bị hàng','Số lượng và tổng tiền đã chốt','Hàng đang được giao','Đã giao, chờ xác nhận thanh toán','Đã giao và thanh toán xong','Đơn đã hủy']);
+ assert.equal(new Set(statuses.map(status=>p.storeOrderStatusLabel(status,'en'))).size,7);
+ assert.deepEqual(statuses.map(status=>p.storeOrderStatusTabLabel(status,'vi')),['Chờ xác nhận','Đang chuẩn bị','Đã sẵn sàng','Đang giao','Chờ thanh toán','Hoàn thành','Đã hủy']);
+ assert.deepEqual(statuses.map(p.storeOrderStatusTone),['pending','confirmed','confirmed','confirmed','confirmed','confirmed','cancelled']);
+});
+test('finalized lines and totals show the ordered figure only when they changed',()=>{
+ const line={saleMode:'unit',unitPriceVnd:45000,quantity:2,orderedQuantity:3,cashSubtotalVnd:90000,orderedCashSubtotalVnd:135000,unitSize:'1.000',unitLabel:'kg'};
+ assert.equal(p.storeOrderLineChanged(line),true);assert.equal(p.storeOrderLineChanged({...line,quantity:3}),false);
+ assert.equal(p.storeOrderLineAmount(line),90000);assert.equal(p.storeOrderLineAmount(line,true),135000);
+ const weight={...line,saleMode:'weight',quantity:535,orderedQuantity:600,cashSubtotalVnd:96568,orderedCashSubtotalVnd:108300};
+ assert.equal(p.storeOrderLineAmount(weight),96568);assert.equal(p.storeOrderLineAmount(weight,true),108300);
+ assert.equal(p.storeOrderTotalChanged({totalVnd:1,orderedTotalVnd:2}),true);assert.equal(p.storeOrderTotalChanged({totalVnd:2,orderedTotalVnd:2}),false);
 });
 test('order BFF forwards only cancellation and the new status filters',()=>{
  const id='11111111-1111-4111-8111-111111111111';

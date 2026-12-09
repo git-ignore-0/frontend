@@ -32,7 +32,7 @@ export function buildStoreQuote(input:{products:StoreProductCard[];quantities:Re
 type GuestAddress={recipient_name:string;phone_number:string;province_code:string;ward_code:string;address:string};
 export function checkoutPayload(input:{quote:StoreCheckoutQuote;locale:StoreLocale;idempotencyKey:string;guest?:GuestAddress}){
  const q=input.quote;
- if(input.guest?(q.coupon||q.shippingAddressUpdatedAt||q.shippingAddressVersion):(!q.shippingAddressUpdatedAt||!q.shippingAddressVersion))throw Error("invalid_checkout_intent");
+ if(input.guest?(q.shippingAddressUpdatedAt||q.shippingAddressVersion):(!q.shippingAddressUpdatedAt||!q.shippingAddressVersion))throw Error("invalid_checkout_intent");
  return {idempotency_key:input.idempotencyKey,locale:input.locale,delivery_date:q.deliveryDate,
   lines:q.lines.map((line):StoreCheckoutExpectedLine=>({
    product_id:line.product_id,...(line.sale_mode?{sale_mode:line.sale_mode}:{}),quantity:line.quantity,use_quota:line.use_quota,
@@ -41,13 +41,12 @@ export function checkoutPayload(input:{quote:StoreCheckoutQuote;locale:StoreLoca
    ...(line.expected_sale_configuration_fingerprint!==undefined?{expected_sale_configuration_fingerprint:line.expected_sale_configuration_fingerprint}:{}),
   })),expected_shipping_fee_vnd:q.shippingFeeVnd,expected_total_vnd:q.totalVnd,
   ...(q.shippingAddressUpdatedAt?{shipping_address_updated_at:q.shippingAddressUpdatedAt}:{}),...(input.guest?{guest:input.guest}:{}),
-  ...(q.shippingAddressVersion?{shipping_address_version:q.shippingAddressVersion}:{}),
-  ...(q.coupon&&q.voucherQuote?{coupon_code:q.coupon.code,expected_voucher_quote:q.voucherQuote}:{})};
+  ...(q.shippingAddressVersion?{shipping_address_version:q.shippingAddressVersion}:{}),};
 }
 
-// Compare the values the buyer reviewed, not the opaque voucher token or only the final total.
-export function matchesCheckoutEstimate(server:StoreCheckoutQuote,input:{quote:StoreQuote;deliveryDate:string;shippingFeeVnd:number;discountAmountVnd:number;totalVnd:number;voucherCode:string}){
- return server.deliveryDate===input.deliveryDate&&server.subtotalVnd===input.quote.cashSubtotalVnd&&server.shippingFeeVnd===input.shippingFeeVnd&&server.discountAmountVnd===input.discountAmountVnd&&server.totalVnd===input.totalVnd&&(server.coupon?.code??'')===input.voucherCode&&server.lines.length===input.quote.lines.length&&server.lines.every(line=>{
+// Compare the values the buyer reviewed, not only the final total.
+export function matchesCheckoutEstimate(server:StoreCheckoutQuote,input:{quote:StoreQuote;deliveryDate:string;shippingFeeVnd:number;totalVnd:number}){
+ return server.deliveryDate===input.deliveryDate&&server.subtotalVnd===input.quote.cashSubtotalVnd&&server.shippingFeeVnd===input.shippingFeeVnd&&server.totalVnd===input.totalVnd&&server.lines.length===input.quote.lines.length&&server.lines.every(line=>{
   const shown=input.quote.lines.find(item=>item.product.id.toLowerCase()===line.product_id);
   const mode=shown?.product.sale_mode??"unit";
   return !!shown&&line.expected_sale_configuration_fingerprint===shown.product.sale_configuration_fingerprint&&

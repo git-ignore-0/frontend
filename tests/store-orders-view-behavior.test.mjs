@@ -9,10 +9,10 @@ const require=createRequire(import.meta.url),ts=require("typescript");
 const source=readFileSync(new URL("../src/screens/AccountOrders.tsx",import.meta.url),"utf8");
 const element=(type,props,key)=>typeof type==="function"?type(props):({type,props,key});
 const jsx={jsx:element,jsxs:element};
-const statuses=["pending_review","pending_delivery","delivered","completed","cancelled"];
+const statuses=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled"];
 const all=tree=>!tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(all)];
 const label=node=>[node.props?.children].flat(Infinity).filter(value=>typeof value==="string").join("");
-const order=(id,status="pending_review")=>({id,referenceCode:id,status,paymentStatus:"unconfirmed",createdAt:"2026-10-31T00:00:00Z",totalVnd:100000,lines:[{id:"line-1",name:id,quantity:1,unitSize:"1.000",unitLabel:"kg",imageUrl:"https://example.com/produce.webp"}]});
+const order=(id,status="pending_review")=>({id,referenceCode:id,status,paymentStatus:"unconfirmed",source:"customer",placedAt:"2026-10-31T00:00:00Z",createdAt:"2026-10-31T00:00:00Z",totalVnd:100000,lines:[{id:"line-1",name:id,quantity:1,unitSize:"1.000",unitLabel:"kg",imageUrl:"https://example.com/produce.webp"}]});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const {AccountApiError,isPublicAccessDenied}=loadStoreModule(new URL("../src/account/account-api.ts",import.meta.url));
 
@@ -312,25 +312,25 @@ test("clicking All again on page one preserves ready data and does not start a p
   h.dispose();
 });
 
-test("account order history labels recording date only for historical orders",async()=>{
-  const historical={...order("historical","delivered"),isHistorical:true,deliveryDate:"2026-10-04"};
+test("account order cards show the placed date, an admin marker and the delivery date",async()=>{
+  const admin={...order("admin-order","delivered"),source:"admin",deliveryDate:"2026-10-04"};
   const regular={...order("regular","delivered"),deliveryDate:"2026-10-04"};
-  const h=viewHarness(async()=>({items:[historical,regular],meta:{total:2}}));
+  const h=viewHarness(async()=>({items:[admin,regular],meta:{total:2}}));
   h.render();await h.settle();
   const cards=all(h.tree).filter(node=>node.type==="article");
   const dates=card=>all(card).filter(node=>node.props?.className==="store-order-date").map(label);
-  assert.deepEqual(dates(cards[0]),["Ngày ghi nhận ","Ngày giao thực tế: 04/10/2026"]);
+  assert.deepEqual(dates(cards[0]),["Đặt ngày  · Admin tạo","Ngày giao hàng: 04/10/2026"]);
   assert.deepEqual(dates(cards[1]),["Đặt ngày ","Ngày giao hàng: 04/10/2026"]);
-  assert.equal(all(cards[0]).find(node=>node.type==="time").props.dateTime,historical.createdAt);
+  assert.equal(all(cards[0]).find(node=>node.type==="time").props.dateTime,admin.placedAt);
   h.dispose();
 });
 
 test("clicking the selected status again preserves the ready list without another request",async()=>{
   const calls=[],h=viewHarness(async input=>{calls.push({...input});return {items:[order(`page-${input.page}`,input.status)],meta:{total:60}}});
   h.render();await h.settle();
-  h.button("Chờ xác nhận đơn").props.onClick();h.render();await h.settle();
+  h.button('Chờ xác nhận').props.onClick();h.render();await h.settle();
   const afterSelect=calls.length;
-  h.button("Chờ xác nhận đơn").props.onClick();h.render();await tick();h.render();
+  h.button('Chờ xác nhận').props.onClick();h.render();await tick();h.render();
   assert.equal(calls.length,afterSelect);
   assert.equal(h.dataState(),undefined);
   assert.ok(all(h.tree).some(n=>n.props?.className==="store-order-id"&&label(n)==="page-1"));
@@ -340,10 +340,10 @@ test("clicking the selected status again preserves the ready list without anothe
 test("changing status from page two resets the server query to page one",async()=>{
   const calls=[],h=viewHarness(async input=>{calls.push({...input});return {items:[order(`page-${input.page}`,input.status)],meta:{total:60}}});
   h.render();await h.settle();
-  h.button("Chờ xác nhận đơn").props.onClick();h.render();await h.settle();
+  h.button('Chờ xác nhận').props.onClick();h.render();await h.settle();
   h.button("Xem thêm 20 mục").props.onClick();h.render();await h.settle();
   assert.deepEqual(calls.at(-1),{page:2,status:"pending_review"});
-  h.button("Chờ giao").props.onClick();h.render();await h.settle();
+  h.button("Đã sẵn sàng").props.onClick();h.render();await h.settle();
   assert.deepEqual(calls.at(-1),{page:1,status:"pending_delivery"});
   h.dispose();
 });
@@ -366,7 +366,7 @@ test("an older page response cannot overwrite the newer filter response",async()
   pending.shift().resolve({items:[order("initial")],meta:{total:60}});await initialSettling;
   h.button("Xem thêm 20 mục").props.onClick();h.render();const oldSettling=h.settle();
   const old=pending.shift();
-  h.button("Chờ xác nhận đơn").props.onClick();h.render();const freshSettling=h.settle();
+  h.button('Chờ xác nhận').props.onClick();h.render();const freshSettling=h.settle();
   const fresh=pending.shift();
   fresh.resolve({items:[order("fresh","pending_review")],meta:{total:1}});await freshSettling;
   old.resolve({items:[order("stale")],meta:{total:60}});await oldSettling;h.render();
@@ -408,7 +408,7 @@ test("load more appends orders, keeps the list visible and retries the failed pa
 test("complete All data filters immediately without requests or a loading state",async()=>{
  const calls=[],h=viewHarness(async input=>{calls.push({...input});return {items:[order("pending","pending_review"),order("done","delivered")],meta:{total:2}}});
  h.render();await h.settle();
- h.button("Chờ xác nhận đơn").props.onClick();h.render();
+ h.button('Chờ xác nhận').props.onClick();h.render();
  assert.equal(h.dataState(),undefined);
  assert.deepEqual(all(h.tree).filter(n=>n.props?.className==="store-order-id").map(label),["pending"]);
  await h.settle();assert.equal(calls.length,1);
@@ -422,10 +422,10 @@ test("complete All data filters immediately without requests or a loading state"
 test("partial All data fetches a new filter once and reuses both cached lists",async()=>{
  const calls=[],h=viewHarness(async input=>{calls.push({...input});return {items:[order(input.status??"all",input.status??"delivered")],meta:{total:60}}});
  h.render();await h.settle();
- h.button("Chờ xác nhận đơn").props.onClick();h.render();await h.settle();
+ h.button('Chờ xác nhận').props.onClick();h.render();await h.settle();
  assert.equal(calls.length,2);
  h.button("Tất cả").props.onClick();h.render();assert.equal(h.dataState(),undefined);await h.settle();
- h.button("Chờ xác nhận đơn").props.onClick();h.render();assert.equal(h.dataState(),undefined);await h.settle();
+ h.button('Chờ xác nhận').props.onClick();h.render();assert.equal(h.dataState(),undefined);await h.settle();
  assert.equal(calls.length,2);
  h.dispose();
 });
@@ -433,7 +433,7 @@ test("partial All data fetches a new filter once and reuses both cached lists",a
 test('returning from detail restores the selected filter and reloads every previously loaded page',async()=>{
  const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
  const calls=[],get=async input=>{calls.push({...input});return {items:[order(`page-${input.page}`,input.status??'pending_review')],meta:{total:60}}};
- let h=viewHarness(get,storage);h.render();await h.settle();h.button('Chờ xác nhận đơn').props.onClick();h.render();await h.settle();
+ let h=viewHarness(get,storage);h.render();await h.settle();h.button('Chờ xác nhận').props.onClick();h.render();await h.settle();
  h.button('Xem thêm 20 mục').props.onClick();h.render();await h.settle();await h.settle();h.dispose();calls.length=0;
  h=viewHarness(get,storage);h.render();for(let i=0;i<5;i++)await h.settle();
  assert.deepEqual(calls,[{page:1,status:'pending_review'},{page:2,status:'pending_review'}]);
@@ -443,6 +443,6 @@ test('returning from detail restores the selected filter and reloads every previ
 test('completed is a server filter and each card shows one status badge',async()=>{
  const calls=[],h=viewHarness(async input=>{calls.push(input);return {items:[order('done','completed'),order('paid','delivered'),order('stopped','cancelled')],meta:{page:1,pageSize:20,total:40}}});
  h.render();await h.settle();
- assert.deepEqual(all(h.tree).filter(n=>n.type==='Status').map(n=>[n.props.label,n.props.status]),[['Hoàn thành','confirmed'],['Đã giao','confirmed'],['Đã hủy','cancelled']]);
+ assert.deepEqual(all(h.tree).filter(n=>n.type==='Status').map(n=>[n.props.label,n.props.status]),[['Đã giao và thanh toán xong','confirmed'],['Đã giao, chờ xác nhận thanh toán','confirmed'],['Đơn đã hủy','cancelled']]);
  h.button('Hoàn thành').props.onClick();h.render();await h.settle();assert.deepEqual({...calls.at(-1)},{page:1,status:'completed'});h.dispose();
 });

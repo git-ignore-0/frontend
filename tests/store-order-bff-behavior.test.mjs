@@ -460,11 +460,10 @@ test("Commerce v2 leaves quote and checkout numbers to Core and rejects combined
 });
 
 
-test("the sale configuration opt-in is forwarded only for the three guarded purchase targets",async()=>{
+test("the sale configuration opt-in is forwarded only for the two guarded purchase targets",async()=>{
  const cases=[
   ["quote","/api/v1/public/store-quotes"],
   ["checkout","/api/v1/public/store-checkouts"],
-  ["voucher-preview","/api/v1/store-voucher-preview"],
  ];
  const raw='{  "lines":[{"expected_sale_configuration_fingerprint":"'+"a".repeat(64)+'"}]}';
  for(const [target,path] of cases){
@@ -476,9 +475,9 @@ test("the sale configuration opt-in is forwarded only for the three guarded purc
   assert.equal(h.calls[0].init.headers["X-NFV-Store-Sale-Configuration"],"1");
   assert.equal(h.calls[0].init.body,raw);
  }
- const member=routeHarness();
- assert.equal((await member.call(["voucher-preview"],{method:"POST",version:"2",saleConfiguration:"1",raw})).status,401);
- assert.equal(member.calls.length,0);
+ const removed=routeHarness({storedSession:{accessToken:"owner-token"}});
+ assert.equal((await removed.call(["voucher-preview"],{method:"POST",version:"2",saleConfiguration:"1",raw})).status,404);
+ assert.equal(removed.calls.length,0);
  for(const [path,version,saleConfiguration] of [[["quote"],undefined,"1"],[["quote"],"2","2"],[["lookup"],"2","1"],[["shipping-quote"],undefined,"1"]]){
   const h=routeHarness();
   assert.equal((await h.call(path,{method:"POST",version,saleConfiguration,raw})).status,400);

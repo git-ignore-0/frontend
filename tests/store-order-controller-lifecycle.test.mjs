@@ -19,8 +19,8 @@ class AccountApiError extends Error{
 const upgrade=()=>new AccountApiError("commerce_contract_upgrade_required",409);
 
 const retail={
- id:"A",status:"pending_review",totalVnd:10000,
- approvedAt:null,serverTime:"2026-12-04T16:59:55Z",expiresAt:"2026-12-04T17:00:00Z",
+ id:"A",status:"pending_review",totalVnd:10000,allowedActions:["cancel"],
+ serverTime:"2026-12-04T16:59:55Z",
 };
 const csa={
  ...retail,csa:{round:{id:"round",status:"closed",deliveryDate:"2026-12-05"},
@@ -80,41 +80,20 @@ function harness(initialOrder=retail,options={}){
  };
 }
 
-for(const [kind,snapshot] of [["review",retail],["CSA",csa]]){
- test(`same-access verification retains the ${kind} boundary across a delayed response`,async()=>{
-  const h=harness(snapshot);h.connect();await tick();
-  h.now(2000);
-  h.connect({...h.access,revision:null,verification:"checking"});
-  assert.equal(h.state().resource.snapshot,null);
-  assert.equal(h.timers.size,0);
-  h.connect({...h.access,revision:"two"});
-  await tick();assert.equal(h.reads.length,1);
-  h.now(6000);
-  h.reads[0].resolve(snapshot);
-  await tick();
-  assert.equal(h.state().timing.expired,kind==="review");
-  assert.equal(h.state().timing.canReselect,false);
-  if(kind==="review"){
-   assert.equal(h.state().resource.snapshot.deadline.at,5000);
-   assert.equal(h.reads.length,2);
-   h.reads[1].resolve(snapshot);await tick();
-   assert.equal(h.state().resource.status,"ready");
-   assert.equal(await h.controller.submit(h.state().scope,"cancel"),false);
-  }
-  h.now(15000);await tick();
-  assert.equal(h.reads.length,kind==="review"?2:1);
-  h.disconnect();
- });
-}
-
-test("an already reconciled review deadline stays expired across same-credential re-verification",async()=>{
- const h=harness();h.connect();await tick();h.now(5000);
- h.reads[0].resolve({...retail,serverTime:retail.expiresAt});await tick();
- assert.equal(h.state().timing.expired,true);
- h.connect({...h.access,revision:"two"});await tick();
- h.now(6000);h.reads[1].resolve(retail);await tick();
- assert.equal(h.state().timing.expired,true);
- assert.equal(h.reads.length,2);
+test("same-access verification retains the CSA boundary across a delayed response",async()=>{
+ const h=harness(csa);h.connect();await tick();
+ h.now(2000);
+ h.connect({...h.access,revision:null,verification:"checking"});
+ assert.equal(h.state().resource.snapshot,null);
+ assert.equal(h.timers.size,0);
+ h.connect({...h.access,revision:"two"});
+ await tick();assert.equal(h.reads.length,1);
+ h.now(6000);
+ h.reads[0].resolve(csa);
+ await tick();
+ assert.equal(h.state().timing.canReselect,false);
+ h.now(15000);await tick();
+ assert.equal(h.reads.length,1);
  h.disconnect();
 });
 
@@ -130,36 +109,6 @@ test("an authoritative CSA delivery change can establish a new reselection deadl
  assert.equal(h.reads.length,1);
  h.disconnect();
 });
-
-test("a same-key refresh started after the retained deadline reconciles without a redundant GET",async()=>{
- const h=harness();h.connect();await tick();
- h.now(1000);
- h.connect({...h.access,revision:null,verification:"checking"});
- h.now(6000);
- h.connect({...h.access,revision:"two"});await tick();
- h.reads[0].resolve(retail);await tick();
- assert.equal(h.state().timing.expired,true);
- assert.equal(h.reads.length,1);
- h.disconnect();
-});
-
-for(const change of ["deadline","order","credential"]){
- test(`a new authoritative ${change} has a fresh review boundary`,async()=>{
-  const h=harness();h.connect();await tick();
-  h.now(2000);
-  const next={
-   ...retail,
-   id:change==="order"?"B":"A",
-   expiresAt:change==="deadline"?"2026-12-04T17:00:10Z":retail.expiresAt,
-  };
-  h.connect({...h.access,revision:"two",orderId:next.id,identity:change==="deadline"?"owner:A":`new:${next.id}`});
-  await tick();h.now(6000);h.reads[0].resolve(next);await tick();
-  assert.equal(h.state().resource.snapshot.deadline.at,change==="deadline"?21000:11000);
-  assert.equal(h.state().timing.expired,false);
-  assert.equal(h.reads.length,1);
-  h.disconnect();
- });
-}
 
 for(const [action,snapshot] of [["cancel",retail]]){
  test(`read upgrade preserves an unknown ${action} without replaying or reopening on reconnection`,async()=>{
@@ -241,8 +190,8 @@ for(const background of [true,false]){
   old.reject(Error("late failure"));await first;
   h.reads[1].resolve(retail);await tick();
   assert.equal(h.state().resource.status,"ready");
-  assert.equal(h.timers.size,1);
-  h.disconnect();assert.equal(h.timers.size,0);
+  assert.equal(h.timers.size,0);
+  h.disconnect();
  });
 
  test(`only the final same-scope connection restarts an interrupted ${background?"background":"blocking"} refresh`,async()=>{
@@ -389,43 +338,6 @@ test("A → B → A across credentials dispatches only for the returned access",
  h.reads[1].resolve({...retail,status:"delivered"});await tick();
  assert.equal(h.state().scope.revision,"three");
  assert.equal(h.state().resource.snapshot.order.status,"delivered");
- h.disconnect();
-});
-
-test("a deadline crossed between reconnects is reconciled by the replacement read once",async()=>{
- const h=harness();h.connect();await tick();
- const first=h.controller.refresh(h.state().scope);
- h.connect();h.disconnect();h.now(5000);h.connect();await tick();
- assert.equal(h.reads.length,2);
- assert.equal(h.state().timing.expired,true);
- assert.equal(h.state().resource.snapshot.deadline.at,5000);
- assert.equal(await h.controller.submit(h.state().scope,"cancel"),false);
- h.reads[1].resolve(retail);await tick();
- h.reads[0].resolve(retail);await first;
- assert.equal(h.state().timing.expired,true);
- assert.equal(h.state().resource.snapshot.deadline.at,5000);
- assert.equal(h.reads.length,2);
- assert.equal(h.writes.length,0);
- assert.equal(h.timers.size,0);
- h.disconnect();
-});
-
-test("reconnect respects the existing 429 cooldown for deadline and background reads",async()=>{
- const h=harness();h.connect();await tick();
- const rateLimited=h.controller.refresh(h.state().scope);
- h.reads[0].reject(new AccountApiError("throttled",429));await rateLimited;
- h.connect();h.disconnect();h.now(5000);h.connect();await tick();
- await h.controller.refresh(h.state().scope);
- assert.equal(h.state().timing.expired,true);
- assert.equal(h.state().resource.status,"error");
- assert.equal(h.reads.length,1);
- h.now(30_000);
- const recovered=h.controller.refresh(h.state().scope);
- assert.equal(h.reads.length,2);
- assert.equal(h.state().resource.blocking,true);
- h.reads[1].resolve(retail);await recovered;
- assert.equal(h.state().resource.status,"ready");
- assert.equal(h.reads.length,2);
  h.disconnect();
 });
 
@@ -641,84 +553,3 @@ for(const readType of ["initial","background"]){
   });
  }
 }
-
-for(const status of [429,0,502]){
- test(`Share deadline failure ${status} leaves a blocked snapshot and waits for normal recovery`,async()=>{
-  const h=harness(undefined,shareAccess);
-  h.connect();await tick();h.reads[0].resolve(retail);await tick();
-  h.now(5000);
-  assert.equal(h.reads.length,2);
-  assert.equal(h.state().resource.trigger,"deadline");
-  assert.equal(h.state().resource.blocking,true);
-  assert.equal(h.state().timing.expired,true);
-  h.reads[1].reject(new AccountApiError("read_failed",status,status===429?60_000:undefined));await tick();
-  assert.equal(h.state().resource.status,"error");
-  assert.equal(h.state().resource.snapshot.order.id,"A");
-  assert.equal(h.state().mutation.status,"idle");
-  assert.equal(await h.controller.submit(h.state().scope,"cancel"),false);
-  assert.equal(h.timers.size,0);
-  const nextAt=status===429?65_000:35_000;
-  h.now(nextAt-1);h.connect();await tick();
-  await h.controller.refresh(h.state().scope);
-  assert.equal(h.reads.length,2);
-  h.now(nextAt);
-  const recover=h.controller.refresh(h.state().scope);
-  assert.equal(h.reads.length,3);
-  assert.equal(h.state().resource.trigger,"background");
-  assert.equal(h.state().resource.blocking,true);
-  h.reads[2].resolve(retail);await recover;
-  assert.equal(h.state().resource.status,"ready");
-  assert.equal(h.state().timing.expired,true);
-  assert.equal(h.reads.length,3);
-  assert.equal(h.timers.size,0);
-  h.disconnect();
- });
-}
-
-for(const busy of ["read"]){
- test(`Share deadline waits for the current ${busy} and dispatches one reconciliation`,async()=>{
-  const h=harness(undefined,shareAccess);
-  h.connect();await tick();h.reads[0].resolve(retail);await tick();
-  h.now(4000);
-  const pending=h.controller.retry(h.state().scope);
-  h.now(5000);
-  const priorCount=busy==="read"?2:1;
-  assert.equal(h.reads.length,priorCount);
-  assert.equal(h.state().timing.expired,true);
-  assert.equal(h.state().mutation.status,busy==="read"?"idle":"pending");
-  assert.equal(await h.controller.submit(h.state().scope,"cancel"),false);
-  if(busy==="read")h.reads[1].resolve(retail);
-  else h.writes[0].reject(new AccountApiError("upstream_unavailable",502));
-  await pending;
-  assert.equal(h.reads.length,priorCount+1);
-  assert.equal(h.state().resource.trigger,"deadline");
-  assert.equal(h.state().resource.blocking,true);
-  const intent=h.state().mutation.intent;
-  h.reads.at(-1).resolve(retail);await tick();
-  assert.equal(h.state().mutation.intent,intent);
-  assert.equal(h.state().mutation.status,busy==="read"?"idle":"uncertain");
-  assert.equal(h.reads.length,priorCount+1);
-  assert.equal(h.timers.size,0);
-  h.disconnect();
- });
-}
-
-test("Share reconnect carries an interrupted deadline read through consecutive cleanup cycles",async()=>{
- const h=harness(undefined,shareAccess);
- const oldest=h.connect();await tick();h.reads[0].resolve(retail);await tick();
- h.now(5000);
- const expired=h.reads[1];
- assert.equal(h.state().resource.trigger,"deadline");
- h.connect();h.disconnect();h.connect();await tick();
- assert.equal(h.reads.length,3);
- assert.equal(expired.signal.aborted,true);
- assert.equal(h.state().resource.trigger,"deadline");
- oldest();expired.reject(new AccountApiError("read_failed",502));await tick();
- assert.equal(h.reads[2].signal.aborted,false);
- assert.equal(h.state().resource.status,"refreshing");
- h.reads[2].resolve(retail);await tick();
- assert.equal(h.state().resource.status,"ready");
- assert.equal(h.state().timing.expired,true);
- assert.equal(h.reads.length,3);
- h.disconnect();
-});

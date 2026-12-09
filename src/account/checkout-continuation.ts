@@ -5,7 +5,7 @@ import type {CsaSelection} from "../screens/account-csa/csa-selection-model";
 import type {BuyAgainSession} from "../store/buy-again-session";
 
 type StorageAccess=Pick<Storage,"getItem"|"setItem"|"removeItem">;
-export type StoreContinuationDraft={kind:"store";mode:"cart"|"buy-again";buyAgainSessionId:string|null;buyAgainOrderId?:string;deliveryDate:string;quota:Record<string,boolean>;voucher:string};
+export type StoreContinuationDraft={kind:"store";mode:"cart"|"buy-again";buyAgainSessionId:string|null;buyAgainOrderId?:string;deliveryDate:string;quota:Record<string,boolean>};
 export type CsaContinuationDraft={kind:"csa";selection:CsaSelection;voucher:string;stage:"account"};
 export type CheckoutDraft=StoreContinuationDraft|CsaContinuationDraft;
 export type CheckoutContinuation={version:1;id:string;owner:string;createdAt:number;returnTo:string;draft:CheckoutDraft};
@@ -59,9 +59,9 @@ function continuationLocale(value:CheckoutContinuation,locale:string):CheckoutCo
 }
 
 function validDraft(value:unknown):value is CheckoutDraft{
- if(!record(value)||!voucher(value.voucher))return false;
- if(value.kind==="csa")return keys(value,["kind","selection","voucher","stage"])&&value.stage==="account"&&record(value.selection)&&keys(value.selection,["packageId","priceOptionId","paymentPlanId"])&&uuid(value.selection.packageId)&&uuid(value.selection.priceOptionId)&&(value.selection.paymentPlanId===null||uuid(value.selection.paymentPlanId));
- return value.kind==="store"&&keys(value,["kind","mode","buyAgainSessionId","buyAgainOrderId","deliveryDate","quota","voucher"])&&(value.mode==="cart"&&value.buyAgainSessionId===null&&value.buyAgainOrderId===undefined||value.mode==="buy-again"&&uuid(value.buyAgainSessionId)&&(value.buyAgainOrderId===undefined||uuid(value.buyAgainOrderId)))&&(value.deliveryDate===""||isStoreDeliveryDate(value.deliveryDate))&&record(value.quota)&&Object.keys(value.quota).length<=STORE_MAX_ORDER_LINES&&Object.entries(value.quota).every(([id,enabled])=>uuid(id)&&typeof enabled==="boolean");
+ if(!record(value))return false;
+ if(value.kind==="csa")return voucher(value.voucher)&&keys(value,["kind","selection","voucher","stage"])&&value.stage==="account"&&record(value.selection)&&keys(value.selection,["packageId","priceOptionId","paymentPlanId"])&&uuid(value.selection.packageId)&&uuid(value.selection.priceOptionId)&&(value.selection.paymentPlanId===null||uuid(value.selection.paymentPlanId));
+ return value.kind==="store"&&keys(value,["kind","mode","buyAgainSessionId","buyAgainOrderId","deliveryDate","quota"])&&(value.mode==="cart"&&value.buyAgainSessionId===null&&value.buyAgainOrderId===undefined||value.mode==="buy-again"&&uuid(value.buyAgainSessionId)&&(value.buyAgainOrderId===undefined||uuid(value.buyAgainOrderId)))&&(value.deliveryDate===""||isStoreDeliveryDate(value.deliveryDate))&&record(value.quota)&&Object.keys(value.quota).length<=STORE_MAX_ORDER_LINES&&Object.entries(value.quota).every(([id,enabled])=>uuid(id)&&typeof enabled==="boolean");
 }
 
 function parseContinuation(value:unknown,now:number):CheckoutContinuation|null{

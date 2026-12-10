@@ -47,6 +47,12 @@ export function accountUpstreamTarget(
   if(path.length===2&&path[0]==="csa-purchase-requests"&&/^[a-z0-9-]{1,20}$/i.test(path[1])&&method==="GET"){
     return {path:`/api/v1/csa-purchase-requests/${path[1]}`,session:"required",query:"none"};
   }
+  if(path.length===3&&path[0]==="csa-purchase-requests"&&/^[a-z0-9-]{1,20}$/i.test(path[1])&&path[2]==="cancel"&&method==="POST"){
+    return {path:`/api/v1/csa-purchase-requests/${path[1]}/cancel`,session:"required",query:"none"};
+  }
+  if(path.length===3&&path[0]==="csa-purchase-requests"&&uuid.test(path[1])&&path[2]==="confirm-payment"&&method==="POST"){
+    return {path:`/api/v1/public/csa-purchase-requests/${path[1]}/confirm-payment`,session:"required",query:"none"};
+  }
   if (path.length !== 1) return null;
   if (path[0] === "csa-overview" && method === "GET") {
     return {path:"/api/v1/memberships/overview",session:"required",query:"localized"};
@@ -60,11 +66,11 @@ export function accountUpstreamTarget(
   if (path[0] === "csa-voucher-preview" && method === "POST") {
     return {path:"/api/v1/csa-voucher-preview",session:"required",query:"none"};
   }
-  if (path[0] === "csa-payment-quotes" && method === "POST") {
-    return {path:"/api/v1/public/csa-payment-quotes",session:"required",query:"none"};
+  if (path[0] === "csa-purchase-requests" && method === "GET") {
+    return {path:"/api/v1/csa-purchase-requests",session:"required",query:"page"};
   }
-  if (path[0] === "csa-confirm-transfer" && method === "POST") {
-    return {path:"/api/v1/public/csa-purchase-requests/confirm-transfer",session:"required",query:"none"};
+  if (path[0] === "csa-purchase-requests" && method === "POST") {
+    return {path:"/api/v1/public/csa-purchase-requests",session:"required",query:"none"};
   }
   if (path[0] === "administrative-provinces" && method === "GET") {
     return {path:"/api/v1/administrative-units/provinces",session:"none",query:"none"};

@@ -57,11 +57,14 @@ See the [Backend documentation](https://github.com/git-ignore-0/backend/blob/dev
 
 ## CSA
 
-- Customers sign in to buy a plan, review their profile and address, accept the terms, and get a signed quote.
-  The purchase flow uses the quote to display bank details and submit confirmation that the customer sent the transfer. Store staff verify the transfer in the CMS.
+- Customers sign in to buy a plan, review their profile and address, and accept the terms.
+  The server then creates one open purchase request for the account, holds any voucher, and the customer is sent to the request page.
+  The purchase page only buys: when the account already has an open request it shows a dialog that links to that request instead.
   See the [CSA purchase API](../src/account/csa-service.ts) and [plan purchase page](../src/screens/csa/CsaPurchasePage.tsx).
-- If a submission's outcome is uncertain, the frontend stores the reference by account owner for reconciliation.
-  Tabs on the same origin coordinate through Web Locks. See [pending request storage](../src/screens/account-csa/csa-pending-storage.ts).
+- The request page (`/account/csa-requests/<code>/<locale>`) shows the bank details and QR, "I have transferred" and cancellation while the request is pending, and the outcome afterwards.
+  My CSA lists every purchase request, open or closed, in its collapsed "Lịch sử mua" section; upcoming plans there are only scheduled memberships.
+  No purchase state is kept in the browser: the account is the single source. Only the checkout draft (package, voucher and step) lives in `sessionStorage` so a customer can leave to edit their address and come back.
+  See the [request page](../src/screens/account-csa/CsaRequestPage.tsx) and [purchase history](../src/screens/account-csa/AccountCsaPurchaseHistory.tsx).
 - CSA selection requests include the round revision.
   If a conflict occurs, reload the data so users can review their selections. A draft belongs to the open CSA round.
   See the [selection API](../src/account/csa-rounds-service.ts) and [saving and confirming selections](../src/screens/account-csa/csa-round-submit.ts).

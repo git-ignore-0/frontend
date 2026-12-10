@@ -4,6 +4,7 @@ import {useState} from "react";
 import {Button,Icon,Section} from "@/components/UI";
 import {copyText} from "@/data/account-copy";
 import {dateLabel} from "@/lib/format";
+import {csaRequestStatusView} from "./csa-request-status";
 import {csaMoney} from "@/screens/csa/csa-packages-model";
 import type {CSAUpcoming,Locale} from "@/types";
 
@@ -31,9 +32,9 @@ export function AccountCsaPlanSummary({planName,statusLabel,statusTone,locale,du
 }
 
 function UpcomingItem({item,locale}:{item:CSAUpcoming;locale:Locale}){
-  const L=(key:string)=>copyText(locale,key),scheduled=item.kind==="membership";
-  const statusKey=scheduled?"csa.requestApproved":item.status==="payment_confirmed"?"csa.pendingTitle":"csa.requestPending";
-  return <article className="csa-upcoming-item"><AccountCsaPlanSummary planName={item.planName} statusLabel={L(statusKey)} statusTone={scheduled?"completed":"processing"} locale={locale} durationMonths={item.durationMonths} amount={item.amount} requestCode={item.requestCode} startDate={item.startDate} endDate={item.endDate}/></article>;
+  const L=(key:string)=>copyText(locale,key),view=csaRequestStatusView(item);
+  return <article className="csa-upcoming-item"><AccountCsaPlanSummary planName={item.planName} statusLabel={L(view.labelKey)} statusTone={view.tone} locale={locale} durationMonths={item.durationMonths} amount={item.amount} requestCode={item.requestCode} startDate={item.startDate} endDate={item.endDate}/>
+  </article>;
 }
 
 export function AccountCsaUpcoming({items,locale}:{items:CSAUpcoming[];locale:Locale}){

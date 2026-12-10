@@ -64,3 +64,5 @@ export function csaAccountHref(locale:Locale):string{
 }
 
 export function csaRoundHref(id:string,locale:Locale):string{return `/account/csa-rounds/${encodeURIComponent(id)}/${locale}`;}
+
+export function csaRequestHref(requestCode:string,locale:Locale):string{return `/account/csa-requests/${encodeURIComponent(requestCode)}/${locale}`;}

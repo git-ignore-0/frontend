@@ -73,8 +73,7 @@ test("account BFF only allows the account endpoints used by v1", () => {
   assert.deepEqual(target(["csa-usage"], "GET"), {path:"/api/v1/memberships/usage",session:"required",query:"localized-page"});
   assert.deepEqual(target(["csa-voucher-preview"], "POST"), {path:"/api/v1/csa-voucher-preview",session:"required",query:"none"});
   assert.equal(target(["csa-voucher-preview"], "GET"), null);
-  assert.deepEqual(target(["csa-payment-quotes"], "POST"), {path:"/api/v1/public/csa-payment-quotes",session:"required",query:"none"});
-  assert.deepEqual(target(["csa-confirm-transfer"], "POST"), {path:"/api/v1/public/csa-purchase-requests/confirm-transfer",session:"required",query:"none"});
+  assert.deepEqual(target(["csa-purchase-requests"], "POST"), {path:"/api/v1/public/csa-purchase-requests",session:"required",query:"none"});
   assert.equal(target(["csa-purchase-status"], "POST"), null);
   assert.deepEqual(target(["csa-contract-tracker","lookup"], "POST"), {path:"/api/v1/public/csa-contract-tracker/lookup",session:"none",query:"none",trackerCookie:true});
   const id="11111111-1111-4111-8111-111111111111";
@@ -196,10 +195,10 @@ test("legacy CSA recovery is an authenticated, uncached GET by request code", as
 
 
 test("CSA financial mutations reject anonymous sessions before forwarding upstream",async()=>{
-  for(const path of ["csa-payment-quotes","csa-confirm-transfer"]){
+  for(const path of [["csa-purchase-requests"],["csa-purchase-requests","CSA-001","cancel"]]){
     const guest=routeHarness();
-    const request=new Request(`http://localhost:3000/api/account/${path}`,{method:"POST",headers:{Origin:"http://localhost:3000","Content-Type":"application/json","X-NFV-Public-Request":"1","X-NFV-Public-Session":"guest"},body:JSON.stringify({quote_token:"token"})});
-    const response=await guest.route.POST(request,{params:Promise.resolve({path:[path]})});
+    const request=new Request(`http://localhost:3000/api/account/${path.join("/")}`,{method:"POST",headers:{Origin:"http://localhost:3000","Content-Type":"application/json","X-NFV-Public-Request":"1","X-NFV-Public-Session":"guest"},body:JSON.stringify({quote_token:"token"})});
+    const response=await guest.route.POST(request,{params:Promise.resolve({path})});
     assert.equal(response.status,401);
     assert.equal(response.headers.get("Cache-Control"),"private, no-store");
     assert.equal(guest.calls.length,0);

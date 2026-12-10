@@ -24,59 +24,6 @@ test("CSA service preserves upcoming items when there is no active membership",(
   const result=await service.getCSA('vi');assert.equal(result.active,null);assert.equal(result.upcoming.length,1);assert.equal(result.upcoming[0].status,'pending');
 `));
 
-test("CSA purchase service binds the payment quote to the terms the buyer accepted",()=>run(`
-  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});const calls=[];
-  globalThis.fetch=async (path,options)=>{calls.push({path,body:JSON.parse(options.body)});const data=path.endsWith('csa-payment-quotes')?{quote_token:'signed',expires_at:'2026-10-25T01:00:00Z',request_code:'CSA-1',shipping_address_updated_at:'2026-10-24T01:00:00.123456+00:00',shipping_address_version:'a'.repeat(64),payment:{amount:'500000',bank_code:'970436',bank_name:'VCB',account_number:'123',account_name:'NFV',transfer_content:'CSA-1'},payment_summary:{payment_type:'installment',total_amount:'3000000',initial_payment_amount:'500000',installment_count:2,installments:[{sequence:1,amount:'500000',cycle_count:1},{sequence:2,amount:'2500000',cycle_count:5}]},terms:{version:'v1',locale:'vi',hash:'abc'},qr_payload:{acqId:'970436',accountNo:'123',accountName:'NFV',amount:'500000',addInfo:'CSA-1',format:'text',template:'compact2'}}:{id:'purchase-1',request_code:'CSA-1',status:'payment_confirmed',package_snapshot:{name:'Gói Rau'},price_option_snapshot:{duration_months:6},amount:'3000000',initial_payment_amount:'500000',expires_at:'2026-11-01T00:00:00Z'};return new Response(JSON.stringify({data}),{status:200,headers:{'Content-Type':'application/json'}})};
-  const quote=await service.createCsaPaymentQuote({packageId:'p',priceOptionId:'o',paymentPlanId:'plan',locale:'vi',termsVersion:'CSA_TERMS_V3',termsHash:'${"a".repeat(64)}'});assert.equal(quote.payment.amount,'500000');assert.deepEqual(quote.summary.installments,[{sequence:1,amount:'500000',cycleCount:1},{sequence:2,amount:'2500000',cycleCount:5}]);assert.deepEqual(calls[0].body,{package_id:'p',price_option_id:'o',payment_plan_id:'plan',terms_accepted:true,terms_locale:'vi',terms_version:'CSA_TERMS_V3',terms_hash:'${"a".repeat(64)}'});
-  assert.equal(quote.shippingAddressUpdatedAt,'2026-10-24T01:00:00.123456+00:00');
-  assert.equal(quote.shippingAddressVersion,'a'.repeat(64));
-  const confirmed=await service.confirmCsaTransfer(quote.quoteToken);assert.equal(confirmed.status,'payment_confirmed');assert.equal(confirmed.expiresAt,'2026-11-01T00:00:00Z');assert.deepEqual(calls[1].body,{quote_token:'signed'});
-`));
-
-test("CSA confirmation ignores unused recipient phone and supports responses without it",()=>run(`
-  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
-  const confirmed={id:'purchase-1',request_code:'CSA-1',status:'payment_confirmed',package_snapshot:{name:'Gói Rau'},price_option_snapshot:{duration_months:1},amount:'500000',initial_payment_amount:'500000',expires_at:'2026-11-01T00:00:00Z'};
-  for(const recipient_phone of ['+84922222222',undefined]){
-    globalThis.fetch=async()=>Response.json({data:{...confirmed,recipient_phone}});
-    const result=await service.confirmCsaTransfer('signed');
-    assert.equal(result.status,'payment_confirmed');
-    assert.equal("recipientPhone" in result,false);
-  }
-`));
-
-test("CSA authenticated purchase ignores injected guest identity and sends only approved fields",()=>run(`
-  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});const calls=[];
-  globalThis.fetch=async (path,options)=>{calls.push({path,body:JSON.parse(options.body)});const data=path.endsWith('csa-payment-quotes')?{quote_token:'signed',expires_at:'2026-10-25T01:00:00Z',request_code:'CSA-1',payment:{amount:'500000',bank_code:'970436',bank_name:'VCB',account_number:'123',account_name:'NFV',transfer_content:'CSA-1'},payment_summary:{payment_type:'full',total_amount:'500000',initial_payment_amount:'500000',installment_count:1,installments:[{sequence:1,amount:'500000',cycle_count:1}]},terms:{version:'v1',locale:'vi',hash:'abc'},qr_payload:{acqId:'970436',accountNo:'123',accountName:'NFV',amount:'500000',addInfo:'CSA-1',format:'text',template:'compact2'}}:{id:'purchase-1',request_code:'CSA-1',status:'payment_confirmed',package_snapshot:{name:'Gói Rau'},price_option_snapshot:{duration_months:1},amount:'500000',initial_payment_amount:'500000',expires_at:'2026-11-01T00:00:00Z'};return new Response(JSON.stringify({data}),{status:200,headers:{'Content-Type':'application/json'}})};
-  const guestIdentity={name:'Nguyễn Văn An',phone:'+84901234567',province_code:'66',ward_code:'22015',address:'Số 12, ngõ 5'};
-  const quote=await service.createCsaPaymentQuote({packageId:'p',priceOptionId:'o',paymentPlanId:null,locale:'vi',termsVersion:'CSA_TERMS_V3',termsHash:'${"b".repeat(64)}',guestIdentity});
-  assert.equal(quote.shippingAddressUpdatedAt,undefined);
-  assert.equal(quote.shippingAddressVersion,undefined);
-  await service.confirmCsaTransfer(quote.quoteToken,guestIdentity);
-  assert.equal(calls[0].body.guest_identity,undefined);
-  assert.deepEqual(calls[0].body,{package_id:'p',price_option_id:'o',terms_accepted:true,terms_locale:'vi',terms_version:'CSA_TERMS_V3',terms_hash:'${"b".repeat(64)}'});
-  assert.deepEqual(calls[1].body,{quote_token:'signed'});
-`));
-
-test("CSA purchase status is read only from the authenticated owner endpoint",()=>run(`
-  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});const calls=[];
-  globalThis.fetch=async (path,options)=>{calls.push({path,options});return new Response(JSON.stringify({data:{reference_code:'CSA-001',status:'rejected',package_snapshot:{name:'Gói Rau'},duration_months:6,amount:'3000000',initial_payment_amount:'500000',expires_at:'2026-11-01T00:00:00Z',rejection_reason:'Không tìm thấy giao dịch'}}),{status:200,headers:{'Content-Type':'application/json'}})};
-  const result=await service.getOwnedCsaPurchaseStatus('CSA-001');
-  assert.deepEqual(result,{requestCode:'CSA-001',status:'rejected',packageName:'Gói Rau',durationMonths:6,amount:'3000000',initialPaymentAmount:'500000',expiresAt:'2026-11-01T00:00:00Z',rejectionReason:'Không tìm thấy giao dịch'});
-  assert.equal(calls[0].path,'/api/account/csa-purchase-requests/CSA-001');
-  assert.equal(calls[0].options.body,undefined);
-  assert.equal(service.getCsaPurchaseStatus,undefined);
-`));
-
-test("approved CSA purchase status preserves the scheduled membership dates",()=>run(`
-  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
-  globalThis.fetch=async ()=>new Response(JSON.stringify({data:{reference_code:'CSA-002',status:'approved',package_snapshot:{name:'Gói Rau'},duration_months:6,amount:'3000000',initial_payment_amount:'3000000',expires_at:'2026-11-01T00:00:00Z',membership_start_date:'2026-12-01',membership_end_date:'2027-06-01'}}),{status:200,headers:{'Content-Type':'application/json'}});
-  const result=await service.getOwnedCsaPurchaseStatus('CSA-002');
-  assert.equal(result.status,'approved');
-  assert.equal(result.membershipStartDate,'2026-12-01');
-  assert.equal(result.membershipEndDate,'2027-06-01');
-`));
-
-
 test("CSA history keeps its cursor in transaction units without reporting transaction totals as group-row totals",()=>run(`
  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
  const entry=i=>({id:'usage-'+i,created_at:'2026-11-01',status:'applied',lines:['Rau','Củ quả','Gia vị'].map(product_name=>({product_name,units:1,unit_label_vi:'Túi'}))});
@@ -97,27 +44,6 @@ test("CSA service preserves fractional balances and usage with integer package g
   };
   globalThis.fetch=async path=>new Response(JSON.stringify(payloads[path]),{status:200,headers:{'Content-Type':'application/json'}});
   const result=await service.getCSA('vi');assert.equal(result.active.planName,'Gói Rau');assert.equal(result.active.quotas[0].remaining,3.5);assert.equal(result.active.quotas[0].reserved,.25);assert.equal(result.active.quotas[0].used,.25);assert.equal(result.active.usage[0].quantity,.25);assert.equal(result.active.usage[0].orderId,undefined);assert.equal(result.active.usage[1].orderId,'12345678-1234-4123-8123-123456789012');assert.equal(result.active.pagination.usage.nextCursor,'2');assert.equal(result.active.contract.downloadUrl,'/api/account/memberships/'+id+'/contract/pdf?locale=vi');assert.deepEqual(result.upcoming,[{kind:'membership',id:'scheduled-1',planName:'Gói Rau 3 tháng',status:'scheduled',durationMonths:3,amount:'1500000',currency:'VND',startDate:'2027-03-31',endDate:'2027-06-30'},{kind:'purchase_request',id:'request-1',requestCode:'CSA-001',planName:'Gói Rau 6 tháng',status:'payment_confirmed',durationMonths:6,amount:'3000000',currency:'VND',createdAt:'2026-10-29T00:00:00Z'}]);
-`));
-
-test("CSA voucher quote preserves discounted totals, installment amounts and signed confirmation",()=>run(`
- import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)}),calls=[];
- const base={quote_token:'signed-voucher',expires_at:'2099-01-01T00:00:00Z',request_code:'CSA-SAVE',payment:{amount:'400000',bank_code:'970422',bank_name:'MB',account_number:'123',account_name:'NFV',transfer_content:'CSA-SAVE'},payment_summary:{payment_type:'installment',total_amount:'3000000',initial_payment_amount:'400000',installment_count:2,installments:[{sequence:1,amount:'400000',cycle_count:1},{sequence:2,amount:'2500000',cycle_count:5}],contract_total_before_discount:'3000000',payment_plan_total_before_discount:'3000000',initial_payment_before_discount:'500000',discount_amount:'100000',customer_payable_total:'2900000'},coupon:{code:'SAVE',discount_type:'fixed',discount_value:'100000',maximum_discount_amount:null,discount_amount:'100000'},terms:{version:'v1',locale:'vi',hash:'${"a".repeat(64)}'},qr_payload:{acqId:'970422',accountNo:'123',accountName:'NFV',amount:'400000',addInfo:'CSA-SAVE',format:'text',template:'compact2'}};
- let response=base;
- globalThis.fetch=async(path,options)=>{calls.push({path,body:JSON.parse(options.body)});return new Response(JSON.stringify({data:response}),{status:200,headers:{'Content-Type':'application/json'}})};
- const input={packageId:'p',priceOptionId:'o',paymentPlanId:'plan',locale:'vi',termsVersion:'v1',termsHash:'${"a".repeat(64)}',couponCode:' save '};
- const preview=await service.previewCsaVoucher({packageId:'p',priceOptionId:'o',paymentPlanId:'plan',couponCode:' save '});assert.equal(calls[0].path,'/api/account/csa-voucher-preview');assert.deepEqual(calls[0].body,{package_id:'p',price_option_id:'o',payment_plan_id:'plan',coupon_code:'SAVE'});assert.equal(preview.summary.initialPaymentAmount,'400000');assert.equal(preview.coupon.customerPayableTotal,'2900000');assert.equal(preview.quoteToken,undefined);calls.length=0;
- const quote=await service.createCsaPaymentQuote(input);assert.equal(calls[0].body.coupon_code,'SAVE');assert.equal(quote.quoteToken,'signed-voucher');assert.equal(quote.coupon.customerPayableTotal,'2900000');assert.equal(quote.payment.amount,'400000');assert.equal(quote.qr.amount,'400000');assert.deepEqual(quote.summary.installments.map(row=>row.amount),['400000','2500000']);
- for(const bad of [
-  {...base,coupon:undefined},
-  {...base,coupon:{...base.coupon,code:'OTHER'}},
-  {...base,payment_summary:{...base.payment_summary,customer_payable_total:'3000000'}},
-  {...base,payment_summary:{...base.payment_summary,discount_amount:'200000'}},
-  {...base,qr_payload:{...base.qr_payload,amount:'500000'}},
-  {...base,payment_summary:{...base.payment_summary,installments:[{sequence:1,amount:'500000',cycle_count:1},{sequence:2,amount:'2500000',cycle_count:5}]}},
- ]){response=bad;await assert.rejects(()=>service.createCsaPaymentQuote(input),error=>error.code==='invalid_response');}
- response=base;await assert.rejects(()=>service.createCsaPaymentQuote({...input,couponCode:undefined}),error=>error.code==='invalid_response');
- response={...base,payment:{...base.payment,amount:'900000'},qr_payload:{...base.qr_payload,amount:'900000'},payment_summary:{...base.payment_summary,payment_type:'full',total_amount:'1000000',initial_payment_amount:'900000',installment_count:1,installments:[{sequence:1,amount:'900000',cycle_count:1}],contract_total_before_discount:'1000000',payment_plan_total_before_discount:'1000000',initial_payment_before_discount:'1000000',customer_payable_total:'900000'}};
- const full=await service.createCsaPaymentQuote(input);assert.equal(full.coupon.customerPayableTotal,'900000');assert.equal(full.summary.initialPaymentAmount,'900000');
 `));
 
 test("frozen membership retains its contract and history without requesting active quota",()=>run(`
@@ -174,24 +100,6 @@ test("CSA overview shares only in-flight reads within a verified page session",(
   await assert.rejects(()=>stale,error=>error.code==='session_changed');
 `));
 
-test("owned purchase 404 means absence only for the exact backend error",()=>run(`
-  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
-  globalThis.fetch=async()=>Response.json({errors:[{code:'csa_purchase_request_not_found'}]},{status:404});
-  assert.equal(await service.getOwnedCsaPurchaseStatus('CSA-MISSING'),null);
-  globalThis.fetch=async()=>Response.json({errors:[{code:'not_found'}]},{status:404});
-  await assert.rejects(()=>service.getOwnedCsaPurchaseStatus('CSA-MISSING'),error=>error.status===404&&error.code==='not_found');
-  globalThis.fetch=async()=>{throw Error('offline')};
-  await assert.rejects(()=>service.getOwnedCsaPurchaseStatus('CSA-MISSING'),error=>error.code==='network_error');
-  globalThis.fetch=async()=>Response.json({errors:[{code:'upstream_unavailable'}]},{status:502});
-  await assert.rejects(()=>service.getCsaOverview('vi'),error=>error.code==='upstream_unavailable');
-`));
-
-test("owned purchase lookup rejects a valid-shaped response for a different request code",()=>run(`
- import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
- globalThis.fetch=async()=>Response.json({data:{reference_code:'CSA-OTHER',status:'payment_confirmed',package_snapshot:{name:'Plan'},duration_months:6,amount:'3000000',initial_payment_amount:'500000',expires_at:null}});
- await assert.rejects(()=>service.getOwnedCsaPurchaseStatus('CSA-EXPECTED'),error=>error.code==='invalid_response'&&error.status===502);
-`));
-
 test("authoritative recovery bypasses an overview read begun before confirmation",()=>run(`
  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
  const session=await import(${JSON.stringify(new URL("../src/auth/public-session-context.ts",import.meta.url).href)});
@@ -204,35 +112,83 @@ test("authoritative recovery bypasses an overview read begun before confirmation
  assert.equal((await fresh).upcoming[0].requestCode,'CSA-COMMITTED');release();assert.deepEqual((await old).upcoming,[]);
 `));
 
-test("C02 confirmation rejection classification uses Backend envelope, expected code/status, and first-dispatch evidence",()=>run(`
+const voucherBase="{coupon:{code:'SAVE',discount_type:'fixed',discount_value:'100000',maximum_discount_amount:null,discount_amount:'100000'},payment_summary:{payment_type:'installment',total_amount:'3000000',initial_payment_amount:'400000',installment_count:2,installments:[{sequence:1,amount:'400000',cycle_count:1},{sequence:2,amount:'2500000',cycle_count:5}],contract_total_before_discount:'3000000',payment_plan_total_before_discount:'3000000',initial_payment_before_discount:'500000',discount_amount:'100000',customer_payable_total:'2900000'}}";
+
+test("CSA voucher preview preserves discounted totals and installment amounts and rejects inconsistent ones",()=>run(`
+ import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)}),calls=[];
+ const base=${voucherBase};
+ let response=base;
+ globalThis.fetch=async(path,options)=>{calls.push({path,body:JSON.parse(options.body)});return new Response(JSON.stringify({data:response}),{status:200,headers:{'Content-Type':'application/json'}})};
+ const input={packageId:'p',priceOptionId:'o',paymentPlanId:'plan',couponCode:' save '};
+ const preview=await service.previewCsaVoucher(input);
+ assert.equal(calls[0].path,'/api/account/csa-voucher-preview');
+ assert.deepEqual(calls[0].body,{package_id:'p',price_option_id:'o',payment_plan_id:'plan',coupon_code:'SAVE'});
+ assert.equal(preview.summary.initialPaymentAmount,'400000');assert.equal(preview.coupon.customerPayableTotal,'2900000');
+ for(const bad of [
+  {...base,coupon:undefined},
+  {...base,coupon:{...base.coupon,code:'OTHER'}},
+  {...base,payment_summary:{...base.payment_summary,customer_payable_total:'3000000'}},
+  {...base,payment_summary:{...base.payment_summary,discount_amount:'200000'}},
+  {...base,payment_summary:{...base.payment_summary,installments:[{sequence:1,amount:'500000',cycle_count:1},{sequence:2,amount:'2500000',cycle_count:5}]}},
+ ]){response=bad;await assert.rejects(()=>service.previewCsaVoucher(input),error=>error.code==='invalid_response');}
+`));
+
+test("creating a purchase request sends only the chosen plan, the accepted terms and an upper-cased voucher",()=>run(`
+ import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)}),calls=[];
+ globalThis.fetch=async(path,options)=>{calls.push({path,method:options.method,body:JSON.parse(options.body)});return Response.json({data:{id:'11111111-1111-4111-8111-111111111111',request_code:'CSA-1',status:'pending'}},{status:201});};
+ const terms={locale:'vi',termsVersion:'CSA_TERMS_V3',termsHash:'${"a".repeat(64)}'};
+ const created=await service.createCsaPurchaseRequest({packageId:'p',priceOptionId:'o',paymentPlanId:'plan',couponCode:' save ',guestIdentity:{name:'x'},...terms});
+ assert.deepEqual(created,{id:'11111111-1111-4111-8111-111111111111',requestCode:'CSA-1'});
+ assert.equal(calls[0].path,'/api/account/csa-purchase-requests');assert.equal(calls[0].method,'POST');
+ assert.deepEqual(calls[0].body,{package_id:'p',price_option_id:'o',payment_plan_id:'plan',terms_accepted:true,terms_locale:'vi',terms_version:'CSA_TERMS_V3',terms_hash:'${"a".repeat(64)}',coupon_code:'SAVE'});
+ await service.createCsaPurchaseRequest({packageId:'p',priceOptionId:'o',paymentPlanId:null,...terms});
+ assert.deepEqual(Object.keys(calls[1].body).sort(),['package_id','price_option_id','terms_accepted','terms_hash','terms_locale','terms_version']);
+`));
+
+const requestPayload="{id:'11111111-1111-4111-8111-111111111111',reference_code:'CSA-1',status:'pending',package_snapshot:{name:'Gói Rau'},duration_months:6,amount:'3000000',initial_payment_amount:'500000',currency:'VND',created_at:'2026-12-01T00:00:00Z',expires_at:'2026-12-08T00:00:00Z',allowed_actions:['confirm_payment','cancel'],payment_plan:{payment_type:'installment',installment_count:2},payment:{bank_bin:'970422',bank_name:'MB',account_number:'123',account_name:'NFV',transfer_content:'CSA-1',qr_payload:{acqId:'970422',accountNo:'123',accountName:'NFV',amount:'500000',addInfo:'CSA-1',format:'text',template:'compact2'}}}";
+
+test("an owned purchase request carries its bank details, allowed actions and how it ended",()=>run(`
  import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
- const cases=[['csa_payment_quote_identity_mismatch',404,'account'],['csa_purchase_auth_account_incomplete',400,'account'],['coupon_invalid',400,'voucher'],['coupon_usage_exhausted',400,'voucher'],['coupon_scope_mismatch',400,'voucher'],['coupon_already_used',400,'voucher'],['csa_payment_quote_unavailable',404,'quote'],['csa_payment_quote_expired',409,'quote']];
- for(const [code,status,correction] of cases){
-  globalThis.fetch=async()=>Response.json({errors:[{code}]},{status});
-  let error;try{await service.confirmCsaTransfer('signed')}catch(value){error=value}
-  assert.equal(error.source,'backend');assert.deepEqual(service.csaConfirmationRejection(error,false),{code,correction});assert.equal(service.csaConfirmationRejection(error,true),null);
-  globalThis.fetch=async()=>Response.json({error:code},{status});
-  try{await service.confirmCsaTransfer('signed');assert.fail('expected BFF error')}catch(value){assert.equal(value.source,'bff');assert.equal(service.csaConfirmationRejection(value,false),null)}
+ const base=${requestPayload};
+ globalThis.fetch=async()=>Response.json({data:base});
+ const open=await service.getCsaPurchaseRequest('CSA-1');
+ assert.equal(open.id,base.id);assert.equal(open.status,'pending');assert.deepEqual(open.allowedActions,['confirm_payment','cancel']);
+ assert.equal(open.paymentType,'installment');assert.equal(open.payment.amount,'500000');assert.equal(open.payment.qr.amount,'500000');assert.equal(open.payment.bankBin,'970422');
+ const {payment,...closed}=base;
+ globalThis.fetch=async()=>Response.json({data:{...closed,status:'expired',expired_reason:'customer_cancelled',allowed_actions:[]}});
+ const cancelled=await service.getCsaPurchaseRequest('CSA-1');
+ assert.equal(cancelled.expiredReason,'customer_cancelled');assert.equal(cancelled.payment,undefined);assert.deepEqual(cancelled.allowedActions,[]);
+ globalThis.fetch=async()=>Response.json({data:{...closed,status:'rejected',rejection_reason:'Sai số tiền',allowed_actions:[]}});
+ assert.equal((await service.getCsaPurchaseRequest('CSA-1')).rejectionReason,'Sai số tiền');
+ for(const bad of [{...base,status:'unknown'},{...base,allowed_actions:['delete']},{...base,expired_reason:'other'},{...base,payment:{...base.payment,qr_payload:undefined}}]){
+  globalThis.fetch=async()=>Response.json({data:bad});
+  await assert.rejects(()=>service.getCsaPurchaseRequest('CSA-1'),error=>error.code==='invalid_response'&&error.status===502);
  }
- for(const [payload,status] of [[{errors:[{code:'csa_purchase_request_open_exists'}]},409],[{error:'session_changed'},409],[{errors:[{code:'validation_error'}]},400],[{errors:[{code:'csa_payment_quote_expired'}]},400],[{data:{}},200]]){
-  globalThis.fetch=async()=>Response.json(payload,{status});
-  await assert.rejects(()=>service.confirmCsaTransfer('signed'),value=>{assert.equal(service.csaConfirmationRejection(value,false),null);return true});
- }
+`));
+
+test("owned purchase 404 means absence only for the exact backend error, and a different request code is refused",()=>run(`
+ import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
+ globalThis.fetch=async()=>Response.json({errors:[{code:'csa_purchase_request_not_found'}]},{status:404});
+ assert.equal(await service.getCsaPurchaseRequest('CSA-MISSING'),null);
+ globalThis.fetch=async()=>Response.json({errors:[{code:'not_found'}]},{status:404});
+ await assert.rejects(()=>service.getCsaPurchaseRequest('CSA-MISSING'),error=>error.status===404&&error.code==='not_found');
  globalThis.fetch=async()=>{throw Error('offline')};
- await assert.rejects(()=>service.confirmCsaTransfer('signed'),value=>{assert.equal(value.code,'network_error');assert.equal(service.csaConfirmationRejection(value,false),null);return true});
+ await assert.rejects(()=>service.getCsaPurchaseRequest('CSA-MISSING'),error=>error.code==='network_error');
+ globalThis.fetch=async()=>Response.json({data:${requestPayload}});
+ await assert.rejects(()=>service.getCsaPurchaseRequest('CSA-EXPECTED'),error=>error.code==='invalid_response'&&error.status===502);
 `));
 
-test("C02 BFF-shaped 404 cannot establish exact owner absence",()=>run(`
- import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
- globalThis.fetch=async()=>Response.json({error:'csa_purchase_request_not_found'},{status:404});
- await assert.rejects(()=>service.getOwnedCsaPurchaseStatus('CSA-EXACT'),error=>error.source==='bff'&&error.code==='csa_purchase_request_not_found');
-`));
-
-test("C02 retired page session takes precedence over a late deterministic Backend envelope",()=>run(`
- import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});
- const session=await import(${JSON.stringify(new URL("../src/auth/public-session-context.ts",import.meta.url).href)});
- globalThis.document={cookie:''};assert.equal(session.verifyPageSession('11111111-1111-4111-8111-111111111111',session.browserSessionEpoch()),true);
- let release;globalThis.fetch=()=>new Promise(resolve=>{release=()=>resolve(Response.json({errors:[{code:'csa_payment_quote_identity_mismatch'}]},{status:404}))});
- const confirmation=service.confirmCsaTransfer('signed');session.retirePageSession();release();
- await assert.rejects(()=>confirmation,error=>{assert.equal(error.code,'session_changed');assert.equal(service.csaConfirmationRejection(error,false),null);return true});
+test("purchase requests are listed page by page, reported and cancelled through their own endpoints",()=>run(`
+ import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)}),calls=[];
+ const {payment,allowed_actions,...summary}=${requestPayload};
+ globalThis.fetch=async(path,options={})=>{calls.push({path,method:options.method??'GET',body:options.body});
+  if(path.includes('?page='))return Response.json({data:[{...summary,allowed_actions:[]}],meta:{page:2,page_size:30,total:61}});
+  return Response.json({data:{...summary,allowed_actions:[]}});};
+ const list=await service.getCsaPurchaseRequests('2');
+ assert.equal(calls[0].path,'/api/account/csa-purchase-requests?page=2');
+ assert.equal(list.items.length,1);assert.equal(list.items[0].payment,undefined);assert.equal(list.nextCursor,'3');assert.equal(list.total,61);
+ await service.reportCsaPayment('11111111-1111-4111-8111-111111111111');
+ await service.cancelCsaPurchaseRequest('CSA-1');
+ assert.deepEqual(calls.slice(1).map(call=>[call.path,call.method]),[['/api/account/csa-purchase-requests/11111111-1111-4111-8111-111111111111/confirm-payment','POST'],['/api/account/csa-purchase-requests/CSA-1/cancel','POST']]);
+ for(const removed of ['createCsaPaymentQuote','confirmCsaTransfer','getOwnedCsaPurchaseStatus','csaConfirmationRejection'])assert.equal(service[removed],undefined);
 `));

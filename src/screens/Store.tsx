@@ -45,6 +45,7 @@ export const ProductCard=memo(function ProductCard({product,locale}:{product:Sto
  return <article className="product-card">
   <a className="product-img" href={`/store/${product.slug}/${locale}`} aria-label={`${copy.view} ${product.name}`}>{product.csa_quota_group&&<span className="corner-tag">{formatCsaQuotaBadge(product.csa_quota_group,locale)}</span>}<Photo src={image??undefined} alt={product.name} locale={locale}/></a>
   <div className="card-copy"><a className="card-title" href={`/store/${product.slug}/${locale}`}>{product.name}</a>
+   {product.subtitle?.trim()&&<p className="card-subtitle">{product.subtitle}</p>}
    <div className="card-bottom"><div className="card-price-line"><div className="price">{money(displayProduct.retail_price_vnd)}</div><div className="unit">/ {byWeight?"kg":<>{formatUnitSize(displayProduct.unit_size)} {displayProduct.unit_label}</>}</div></div></div>
    <div className="card-cart-action">
     {modeConflict||unavailable||max===0?<span className="status neutral">{modeConflict?copy.saleModeChanged:unavailable?copy.unavailable:stock>0?copy.insufficientStock:copy.outOfStock}</span>:

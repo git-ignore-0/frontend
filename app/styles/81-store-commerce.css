@@ -1,4 +1,6 @@
 /* Store purchase screens share the catalogue's surfaces, type and colour tokens. */
+.card-subtitle{margin:0 0 6px;color:var(--ink2);font-size:var(--store-meta-size);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.detail-subtitle{margin:0 0 10px;color:var(--ink2);font-size:var(--store-body-size);line-height:1.5;overflow-wrap:anywhere}
 .store-commerce{font-size:var(--store-body-size);color:var(--ink)}
 .store-page-breadcrumb .store-page-parent{border:0;background:none;padding:0;text-align:start}
 button.store-page-parent{color:var(--green)}

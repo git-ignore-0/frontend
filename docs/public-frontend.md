@@ -46,6 +46,7 @@ See the [Backend documentation](https://github.com/git-ignore-0/backend/blob/dev
 
 ## Store
 
+- Products may have an optional subtitle, independent of the short description. Catalog cards show it below the name (up to two lines); product detail shows the full text below the heading and before the price. Empty subtitles are hidden. Name and subtitle use the same resolved translation. The [product parser](../src/store/store-model.ts) accepts old responses and saved cart products without the field as an empty subtitle, and validates present subtitles as strings of at most 150 Unicode code points. See the [Backend contract](https://github.com/git-ignore-0/backend/blob/dev/docs/backend.md#product-subtitles).
 - The catalog and orders use Commerce Contract 2.
   At checkout, the frontend gets a fresh quote from Core to confirm prices, inventory, quotas, the address, the delivery date, and fees before placing the order. Store orders have no voucher and no payment choice: checkout states that the customer pays on delivery, in cash or by bank transfer.
   See the [contract](../src/store/store-contract.ts), [quote](../src/store/store-quote.ts), and [checkout](../src/screens/Checkout.tsx).

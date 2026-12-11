@@ -55,6 +55,7 @@ export function ProductDetail({product,locale}:{product:StoreProductDetail;local
   <nav className="breadcrumbs" aria-label={copy.store}><a href={`/store/${locale}`}>{copy.store}</a><Icon name="chev" size={13}/><a href={`/store/${locale}?category_id=${product.category.id}`}>{product.category.name}</a><Icon name="chev" size={13}/><strong style={{color:"var(--ink)"}}>{product.name}</strong></nav>
   <div className="detail-layout"><div><div className="detail-photo"><Photo src={image??undefined} alt={product.name} locale={locale}/></div>{image&&<div className="detail-thumbs"><span className="detail-thumb"><Photo src={image} alt={product.name} locale={locale}/></span></div>}</div>
    <article className="detail-info">{product.csa_quota_group&&<span className="status">{formatCsaQuotaBadge(product.csa_quota_group,locale)}</span>}<h1>{product.name}</h1>
+    {product.subtitle?.trim()&&<p className="detail-subtitle">{product.subtitle}</p>}
     <div className="detail-price-line"><div className="detail-price">{money(unitPrice)}</div><div className="detail-unit">/ {byWeight?"kg":<>{formatUnitSize(displayProduct.unit_size)} {displayProduct.unit_label}</>}</div></div>
     {product.short_description&&<p className="detail-desc">{product.short_description}</p>}
     {product.is_fallback&&<p className="store-locale-notice">{copy.fallback}</p>}

@@ -3204,28 +3204,50 @@ async function orderDetail(overrides){
  return detail;
 }
 const summaryLine=(r,start)=>nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label.startsWith(start))?.props;
-const discounted={couponCode:"SALE10",discountVnd:4000,orderedDiscountVnd:4000,subtotalVnd:36000,orderedSubtotalVnd:36000,totalVnd:36000,orderedTotalVnd:36000};
+const discounted={couponCode:"SALE10",couponTerms:{type:"percent",percent:10},discountVnd:4000,orderedDiscountVnd:4000,subtotalVnd:40000,orderedSubtotalVnd:40000,totalVnd:36000,orderedTotalVnd:36000};
 
 test("order detail has a discount line only for an order with a code",async()=>{
  const without=await orderDetail({couponCode:null,discountVnd:0,orderedDiscountVnd:0}),withCode=await orderDetail(discounted);
  try{
   assert.equal(summaryLine(without,"Discount"),undefined);
-  assert.equal(summaryLine(withCode,"Discount").label,"Discount (SALE10)");
+  assert.equal(summaryLine(withCode,"Discount").label,"Discount (10%)");
+  assert.match(text(withCode.tree),/Code\s*:\s*SALE10/);
   assert.equal(summaryLine(withCode,"Discount").value,"−4000");
  }finally{without.dispose();withCode.dispose()}
 });
 
-test("order detail shows the ordered discount once preparation changed it",async()=>{
- const changed={...discounted,discountVnd:3000,subtotalVnd:27000,totalVnd:27000};
+test("a 64-character code stays outside the discount amount row",async()=>{
+ const couponCode="A".repeat(64);
+ const r=await orderDetail({...discounted,couponCode});
+ try{
+  assert.equal(summaryLine(r,"Discount").label,"Discount (10%)");
+  assert.equal(summaryLine(r,"Discount").value,"−4000");
+  const caption=nodes(r.tree).find(n=>n.props?.className==="store-summary-code");
+  assert.ok(text(caption).includes(couponCode));
+ }finally{r.dispose()}
+});
+
+test("the preparation notice compares order totals without repeating the voucher",async()=>{
+ const changed={...discounted,discountVnd:3000,subtotalVnd:30000,totalVnd:27000};
  const r=await orderDetail(changed);
- try{assert.equal(summaryLine(r,"Discount").value,"−4000 → −3000")}finally{r.dispose()}
+ try{
+  assert.equal(summaryLine(r,"Items subtotal").value,"30000");
+  assert.equal(summaryLine(r,"Discount").value,"−3000");
+  const note=nodes(r.tree).find(n=>n.props?.className==="store-order-adjustment");
+  assert.match(text(note),/decreased from 36000 to 27000/);
+  assert.doesNotMatch(text(note),/SALE10|Discount|→/);
+ }finally{r.dispose()}
 });
 
 test("a discount that absorbs a shortage adjusts the goods without claiming the total changed",async()=>{
- const r=await orderDetail({couponCode:"ALL",discountVnd:30000,orderedDiscountVnd:40000,subtotalVnd:30000,orderedSubtotalVnd:40000,totalVnd:0,orderedTotalVnd:0});
+ const r=await orderDetail({couponCode:"ALL",couponTerms:{type:"fixed",amountVnd:"40000"},discountVnd:30000,orderedDiscountVnd:40000,subtotalVnd:30000,orderedSubtotalVnd:40000,totalVnd:0,orderedTotalVnd:0});
  try{
-  assert.equal(summaryLine(r,"Adjusted at confirmation").value,"−10000");
-  assert.ok(!nodes(r.tree).some(n=>n.props?.className==="store-order-adjustment"));
+  assert.equal(summaryLine(r,"Adjusted at confirmation"),undefined);
+  assert.equal(summaryLine(r,"Items subtotal").value,"30000");
+  const note=nodes(r.tree).find(n=>n.props?.className==="store-order-adjustment");
+  assert.equal(note,undefined);
+  assert.equal(summaryLine(r,"Discount").label,"Discount (40.000đ)");
+  assert.equal(summaryLine(r,"Discount").value,"−30000");
  }finally{r.dispose()}
 });
 

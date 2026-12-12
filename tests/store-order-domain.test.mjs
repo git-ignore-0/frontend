@@ -16,14 +16,12 @@ test('every order status has one label and tone',()=>{
  assert.deepEqual(statuses.map(status=>p.storeOrderStatusTabLabel(status,'vi')),['Chờ xác nhận','Đang chuẩn bị','Đã sẵn sàng','Đang giao','Chờ thanh toán','Hoàn thành','Đã hủy']);
  assert.deepEqual(statuses.map(p.storeOrderStatusTone),['pending','confirmed','confirmed','confirmed','confirmed','confirmed','cancelled']);
 });
-test('finalized lines and totals show the ordered figure only when they changed',()=>{
+test('finalized lines retain their ordered quantity and amount',()=>{
  const line={saleMode:'unit',unitPriceVnd:45000,quantity:2,orderedQuantity:3,cashSubtotalVnd:90000,orderedCashSubtotalVnd:135000,unitSize:'1.000',unitLabel:'kg'};
  assert.equal(p.storeOrderLineChanged(line),true);assert.equal(p.storeOrderLineChanged({...line,quantity:3}),false);
  assert.equal(p.storeOrderLineAmount(line),90000);assert.equal(p.storeOrderLineAmount(line,true),135000);
  const weight={...line,saleMode:'weight',quantity:535,orderedQuantity:600,cashSubtotalVnd:96568,orderedCashSubtotalVnd:108300};
  assert.equal(p.storeOrderLineAmount(weight),96568);assert.equal(p.storeOrderLineAmount(weight,true),108300);
- const base={lines:[],subtotalVnd:1,orderedSubtotalVnd:3,shippingFeeVnd:0,totalVnd:1,orderedTotalVnd:3};const cut=p.storeOrderAdjustment(base);assert.equal(`${cut.deltaVnd},${cut.orderedGoodsValueVnd},${cut.lowered}`,"-2,3,true");assert.equal(p.storeOrderAdjustment({...base,orderedSubtotalVnd:1,orderedTotalVnd:1}),null);
- assert.equal(p.storeOrderProvisional({status:"preparing",preparedAt:null}),true);assert.equal(p.storeOrderProvisional({status:"pending_delivery",preparedAt:"2026-11-02T02:00:00Z"}),false);assert.equal(p.storeOrderProvisional({status:"cancelled",preparedAt:null}),false);
 });
 test('order BFF forwards only cancellation and the new status filters',()=>{
  const id='11111111-1111-4111-8111-111111111111';
@@ -44,11 +42,12 @@ test('cancellation sends only the idempotency key',async()=>{
  for(const name of ['reportStoreTransfer','requestStoreRefund','reportSharedStoreTransfer'])assert.equal(service[name],undefined);
 });
 
-test('with a discount the adjustment is the change in goods, even when the total stays',()=>{
- const order={lines:[],subtotalVnd:80000,orderedSubtotalVnd:90000,shippingFeeVnd:30000,discountVnd:8000,totalVnd:102000,orderedTotalVnd:111000};
- const cut=p.storeOrderAdjustment(order);
- assert.equal(`${cut.deltaVnd},${cut.orderedGoodsValueVnd}`,'-10000,90000');
- assert.equal(Number(cut.orderedGoodsValueVnd)+cut.deltaVnd-order.discountVnd+order.shippingFeeVnd,order.totalVnd);
- assert.equal(p.storeOrderAdjustment({...order,discountVnd:80000,totalVnd:30000,orderedTotalVnd:30000}).deltaVnd,-10000);
- assert.equal(p.storeOrderTotals(order).discountVnd,8000);
+test("payment summary distinguishes estimates, final amounts, zero, paid and cancelled orders",()=>{
+ const base={status:"preparing",paymentStatus:"unconfirmed",totalVnd:30000,preparedAt:null};
+ const final={...base,status:"pending_delivery",preparedAt:"2026-11-02T02:00:00Z"};
+ assert.equal(p.storeOrderTotalLabel(base,"vi"),"Tạm tính");
+ assert.equal(p.storeOrderTotalLabel(final,"vi"),"Tổng thanh toán");
+ assert.equal(p.storeOrderTotalLabel({...final,totalVnd:0},"vi"),"Không cần thanh toán");
+ assert.equal(p.storeOrderTotalLabel({...final,paymentStatus:"received"},"vi"),"Tổng đơn hàng · Đã thanh toán");
+ assert.equal(p.storeOrderTotalLabel({...base,status:"cancelled",totalVnd:0},"vi"),"Tổng đơn hàng · Đã hủy");
 });

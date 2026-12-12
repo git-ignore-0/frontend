@@ -9,8 +9,7 @@ export function storeOrderTotals(order:StoreOrder){
   const quotaValueVnd=order.lines.reduce((sum,line)=>sum+BigInt(line.quotaQuantity)*BigInt(line.unitPriceVnd),BigInt(0));
   return {
     goodsValueVnd:BigInt(order.subtotalVnd)+quotaValueVnd,
-    quotaValueVnd:Number(quotaValueVnd),
-    cashSubtotalVnd:order.subtotalVnd,
+    quotaValueVnd,
     discountVnd:order.discountVnd,
     shippingFeeVnd:order.shippingFeeVnd,
     totalVnd:order.totalVnd,
@@ -138,13 +137,18 @@ export function storeOrderTimeline(order:StoreOrder,locale:StoreLocale):StoreOrd
     .sort((left,right)=>Date.parse(left.time)-Date.parse(right.time));
 }
 
-/** What the store changed when it set the final quantities; null while the order still matches the request. */
-export function storeOrderAdjustment(order:StoreOrder,totals=storeOrderTotals(order)){
-  // The goods change, not the total: a discount can absorb part or all of a shortage.
-  if(order.subtotalVnd===order.orderedSubtotalVnd)return null;
-  const deltaVnd=order.subtotalVnd-order.orderedSubtotalVnd;
-  return {orderedTotalVnd:order.orderedTotalVnd,totalVnd:order.totalVnd,deltaVnd,lowered:deltaVnd<0,orderedGoodsValueVnd:totals.goodsValueVnd-BigInt(deltaVnd)};
+export function storeOrderDiscountLabel(couponTerms:StoreOrder["couponTerms"],locale:StoreLocale){
+  if(!couponTerms)return undefined;
+  return couponTerms.type==="fixed"
+    ?money(BigInt(couponTerms.amountVnd))
+    :`${couponTerms.percent.toLocaleString(locale==="vi"?"vi-VN":"en-US")}%`;
 }
 
-/** Until the store sets final quantities every figure on the order is an estimate. */
-export function storeOrderProvisional(order:Pick<StoreOrder,"status"|"preparedAt">){return order.preparedAt===null&&order.status!=="cancelled"}
+export function storeOrderTotalLabel(order:Pick<StoreOrder,"status"|"paymentStatus"|"totalVnd"|"preparedAt">,locale:StoreLocale){
+  const vi=locale==="vi";
+  if(order.status==="cancelled")return vi?"Tổng đơn hàng · Đã hủy":"Order total · Cancelled";
+  if(order.paymentStatus==="received")return vi?"Tổng đơn hàng · Đã thanh toán":"Order total · Paid";
+  if(order.totalVnd===0)return vi?"Không cần thanh toán":"No payment required";
+  if(order.preparedAt===null)return vi?"Tạm tính":"Estimated total";
+  return vi?"Tổng thanh toán":"Total due";
+}

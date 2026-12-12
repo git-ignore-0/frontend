@@ -39,6 +39,26 @@ export function StoreRecipientSummary({name,phone,address,actions}:{name:string;
  return <div className="store-recipient-summary"><div className="store-recipient-contact"><strong>{name}</strong><span>{formatVietnamPhone(phone)}</span></div><p className="store-recipient-location"><Icon name="pin" size={16}/><span>{address}</span></p>{actions&&<div className="store-address-actions">{actions}</div>}</div>;
 }
 
-export function StoreSummaryAmounts({locale,goods,shipping,benefit,adjustment,discount,discountCode,total,reserveBenefit=false,totalLabel,children}:{locale:Locale;goods:string;shipping:string;benefit?:string;adjustment?:string;discount?:string;discountCode?:string;total:string;reserveBenefit?:boolean;totalLabel?:string;children?:ReactNode}){
- return <><div className="store-summary-lines"><MoneyLine label={locale==="vi"?"Tiền hàng":"Items subtotal"} value={goods}/>{adjustment&&<MoneyLine label={locale==="vi"?"Điều chỉnh khi chốt":"Adjusted at confirmation"} value={adjustment}/>}<MoneyLine label={locale==="vi"?"Phí giao":"Delivery"} value={shipping}/>{(benefit||reserveBenefit)&&<div className="store-summary-benefit" data-active={!!benefit} aria-hidden={!benefit}><MoneyLine label={locale==="vi"?"CSA thanh toán":"Covered by CSA"} value={benefit||"—"}/></div>}{discount&&<MoneyLine label={`${locale==="vi"?"Giảm giá":"Discount"}${discountCode?` (${discountCode})`:""}`} value={discount}/>}</div><div className="store-summary-total"><MoneyLine label={totalLabel??(locale==="vi"?"Tổng đơn hàng":"Order total")} value={total} large/></div>{children}</>;
+export function StoreSummaryAmounts({locale,goods,shipping,benefit,discount,discountLabel,discountCode,total,reserveBenefit=false,totalLabel,variant="checkout"}:{
+ locale:Locale;goods:string;shipping:string;benefit?:string;discount?:string;discountLabel?:string;discountCode?:string;
+ total:string;reserveBenefit?:boolean;totalLabel:string;variant?:"checkout"|"order";
+}){
+ const vi=locale==="vi",detail=variant==="order";
+ const delivery=<MoneyLine label={vi?(detail?"Phí giao hàng":"Phí giao"):"Delivery"} value={shipping}/>;
+ const discountTitle=vi?"Giảm giá":"Discount";
+ return <>
+  <div className="store-summary-lines">
+   <MoneyLine label={vi?"Tiền hàng":"Items subtotal"} value={goods}/>
+   {!detail&&delivery}
+   {(benefit||reserveBenefit)&&<div className="store-summary-benefit" data-active={!!benefit} aria-hidden={!benefit}>
+    <MoneyLine label={vi?(detail?"Quyền lợi CSA":"CSA thanh toán"):"Covered by CSA"} value={benefit||"—"}/>
+   </div>}
+   {discount&&<div className="store-summary-discount">
+    <MoneyLine label={discountLabel?`${discountTitle} (${discountLabel})`:discountTitle} value={discount}/>
+    {discountCode&&<div className="store-summary-code">{vi?"Mã":"Code"}: {discountCode}</div>}
+   </div>}
+   {detail&&delivery}
+  </div>
+  <div className="store-summary-total"><MoneyLine label={totalLabel} value={total} large/></div>
+ </>;
 }

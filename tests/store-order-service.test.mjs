@@ -250,6 +250,13 @@ test('a discounted quote and order parse, and totals that ignore the discount ar
  const plainQuote=parseStoreCheckoutQuote(preview());
  assert.equal(plainQuote.couponCode,null);assert.equal(plainQuote.discountVnd,0);
  const parsed=parseStoreOrder(discountedOrder());
+ assert.equal(parsed.couponTerms.percent,10);
+ const terms=fields=>parseStoreOrder({...discountedOrder(),coupon:{code:"SALE10",...fields}}).couponTerms;
+ assert.equal(terms({discount_type:"fixed",discount_value:"9000.00"}).amountVnd,"9000");
+ assert.equal(terms({discount_type:"percent",discount_value:"12.50"}).percent,12.5);
+ assert.equal(terms({}),null);
+ assert.equal(terms({discount_type:"percent",discount_value:"101.00"}),null);
+ assert.equal(terms({discount_type:"fixed",discount_value:"9000.50"}),null);
  assert.equal(`${parsed.couponCode},${parsed.discountVnd},${parsed.orderedDiscountVnd}`,'SALE10,9000,9000');
  const plainOrder=parseStoreOrder(order());
  assert.equal(`${plainOrder.couponCode},${plainOrder.discountVnd},${plainOrder.orderedDiscountVnd}`,'null,0,0');

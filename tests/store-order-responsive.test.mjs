@@ -31,7 +31,7 @@ test("the local breadcrumb button uses the Store foreground token",()=>{
  assert.equal(declarations("button.store-page-parent").color,"var(--green)");
 });
 
-test("an order without a transfer panel has no reserved transfer track",()=>{
+test("the payment summary follows products on compact screens",()=>{
  const desktop=declarations(".store-order-flow");
  const compact=declarations(".store-order-flow",980);
  assert.equal(desktop["grid-template-columns"].replace(/\s/g,""),"minmax(0,1fr)315px");
@@ -40,10 +40,8 @@ test("an order without a transfer panel has no reserved transfer track",()=>{
  assert.equal(compact["grid-template-areas"],'"status" "address" "products" "payment"');
 });
 
-test("the rendered transfer panel sits in the main column and above the summary on compact screens",()=>{
- const withTransfer=".store-order-flow:has(>.store-order-transfer)";
- const desktop=declarations(withTransfer);
- const compact=declarations(withTransfer,980);
- assert.equal(desktop["grid-template-areas"],'"status payment" "address payment" "products payment" "transfer payment"');
- assert.equal(compact["grid-template-areas"],'"status" "address" "products" "transfer" "payment"');
+test("long voucher codes wrap independently of the payment amount",()=>{
+ assert.equal(declarations(".store-summary-code")["overflow-wrap"],"anywhere");
+ assert.equal(declarations(".store-summary-discount")["min-width"],"0");
+ assert.equal(declarations(".store-order-payment .store-summary-discount .money-line>strong").flex,"none");
 });

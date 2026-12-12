@@ -15,12 +15,12 @@ const order=(overrides={})=>({discountVnd:0,id:"11111111-1111-4111-8111-11111111
 
 function presentation(){const exports={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports,URL,URLSearchParams,require:name=>loadStoreDependency(name)??{}});return exports}
 
-test("order totals separate goods value, CSA benefit, cash subtotal, shipping and transfer total from snapshots",()=>{
+test("order totals separate goods value, CSA benefit, discount, shipping and transfer total from snapshots",()=>{
   const {storeOrderTotals}=presentation();
   const fixtures=[
-    {value:order(),want:{goodsValueVnd:120000n,quotaValueVnd:0,cashSubtotalVnd:120000,discountVnd:0,shippingFeeVnd:30000,totalVnd:150000}},
-    {value:order({lines:[line({quotaQuantity:2,quotaUnits:2,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,totalVnd:70000}),want:{goodsValueVnd:120000n,quotaValueVnd:80000,cashSubtotalVnd:40000,discountVnd:0,shippingFeeVnd:30000,totalVnd:70000}},
-    {value:order({lines:[line({quantity:2,quotaQuantity:2,quotaUnits:2,cashQuantity:0,cashSubtotalVnd:0})],subtotalVnd:0,shippingFeeVnd:0,shippingDiscountReason:"active_csa_with_csa_product",totalVnd:0,paymentStatus:"not_required"}),want:{goodsValueVnd:80000n,quotaValueVnd:80000,discountVnd:0,cashSubtotalVnd:0,shippingFeeVnd:0,totalVnd:0}},
+    {value:order(),want:{goodsValueVnd:120000n,quotaValueVnd:0n,discountVnd:0,shippingFeeVnd:30000,totalVnd:150000}},
+    {value:order({lines:[line({quotaQuantity:2,quotaUnits:2,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,totalVnd:70000}),want:{goodsValueVnd:120000n,quotaValueVnd:80000n,discountVnd:0,shippingFeeVnd:30000,totalVnd:70000}},
+    {value:order({lines:[line({quantity:2,quotaQuantity:2,quotaUnits:2,cashQuantity:0,cashSubtotalVnd:0})],subtotalVnd:0,shippingFeeVnd:0,shippingDiscountReason:"active_csa_with_csa_product",totalVnd:0,paymentStatus:"not_required"}),want:{goodsValueVnd:80000n,quotaValueVnd:80000n,discountVnd:0,shippingFeeVnd:0,totalVnd:0}},
   ];
   for(const fixture of fixtures)assert.deepEqual({...storeOrderTotals(fixture.value)},fixture.want);
 });
@@ -32,8 +32,18 @@ test("order totals display exact goods value above the safe integer limit",()=>{
     subtotalVnd:9007199000000000,totalVnd:9007199000030000,
   }));
   assert.equal(totals.goodsValueVnd,9007199999999999n);
-  assert.equal(totals.quotaValueVnd,999999999);
+  assert.equal(totals.quotaValueVnd,999999999n);
   assert.equal(totals.totalVnd,9007199000030000);
+});
+
+test("CSA deductions keep their exact value for large line totals",()=>{
+ const {storeOrderTotals}=presentation();
+ const totals=storeOrderTotals(order({
+  lines:[line({unitPriceVnd:3002399751580331,quantity:3,quotaQuantity:3,cashQuantity:0,cashSubtotalVnd:0})],
+  subtotalVnd:0,totalVnd:30000,
+ }));
+ assert.equal(totals.quotaValueVnd,9007199254740993n);
+ assert.equal(totals.goodsValueVnd,totals.quotaValueVnd);
 });
 
 test("known cancellation codes are localized while admin and unknown reasons remain truthful",()=>{
@@ -184,7 +194,7 @@ test("order shares the checkout recipient and totals layout and renders the API 
  assert.ok(all(tree).some(n=>n.props?.className==="store-recipient-summary"));
  assert.ok(all(tree).some(n=>n.type==="Photo"&&n.props.src==="https://example.com/rau.webp"));
  const labels=all(tree).filter(n=>n.type==="MoneyLine"&&n.props.label!=="Thanh toán").map(n=>n.props.label);
- assert.deepEqual(labels.slice(0,4),["Tiền hàng","Phí giao","CSA thanh toán","Tạm tính tổng"]);
+ assert.deepEqual(labels.slice(0,4),["Tiền hàng","Quyền lợi CSA","Phí giao hàng","Tạm tính"]);
  assert.ok(text(tree).includes("Dùng 4 điểm CSA"));
 });
 
@@ -228,9 +238,9 @@ test("finalized order shows the final figure first, the ordered one as a referen
   assert.equal(all(tree).find(node=>node.props?.className==="price store-product-amount").props.children,"80000đ");
   assert.equal(text(all(tree).find(node=>node.type==="del")).includes("120000đ"),true);
   assert.match(all_,locale==="vi"?/giảm từ 150000đ xuống 110000đ/:/decreased from 150000đ to 110000đ/);
-  assert.equal(amount(locale==="vi"?"Tiền hàng":"Items subtotal"),"120000đ");
-  assert.equal(amount(locale==="vi"?"Điều chỉnh khi chốt":"Adjusted at confirmation"),"−40000đ");
-  assert.equal(amount(locale==="vi"?"Tổng đơn hàng":"Order total"),"110000đ");
+  assert.equal(amount(locale==="vi"?"Tiền hàng":"Items subtotal"),"80000đ");
+  assert.equal(amount(locale==="vi"?"Điều chỉnh khi chốt":"Adjusted at confirmation"),undefined);
+  assert.equal(amount(locale==="vi"?"Tổng thanh toán":"Total due"),"110000đ");
  }
 });
 
@@ -239,7 +249,7 @@ test("an unchanged order shows no old-to-new arrows, voucher row or payment inst
  const lines=all(tree).filter(node=>node.type==="MoneyLine");
  assert.doesNotMatch(text(tree),/→|Voucher|Tôi đã chuyển khoản|998877/);
  assert.equal(lines.some(node=>/Voucher|Tiền hàng cần trả/.test(node.props.label)),false);
- assert.equal(lines.find(node=>node.props.label==="Tạm tính tổng")?.props.value,"150000đ");
+ assert.equal(lines.find(node=>node.props.label==="Tạm tính")?.props.value,"150000đ");
  assert.equal(all(tree).some(node=>node.type==="img"&&String(node.props.src).includes("vietqr")),false);
  assert.equal(all(tree).find(node=>node.type==="StoreOrderStatusCard").props.view.tone,"wait");
 });

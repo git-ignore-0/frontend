@@ -65,6 +65,9 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/auth/public-session-context"||name==="../auth/public-session-context.ts")return load("src/auth/public-session-context.ts");
   if(name==="@/lib/phone-number"||name.endsWith("/phone-number.ts"))return load("src/lib/phone-number.ts");
   if(name==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
+  if(name==="@/components/DiscountCodeField")return load("src/components/DiscountCodeField.tsx");
+  if(name==="@/store/use-store-voucher")return load("src/store/use-store-voucher.ts");
+  if(name==="@/lib/voucher-copy")return load("src/lib/voucher-copy.ts");
   if(name==="@/components/account/ShippingAddressRequiredDialog")return {ShippingAddressRequiredDialog:"ShippingAddressRequiredDialog"};
   if(name==="@/store/use-checkout-delivery")return load("src/store/use-checkout-delivery.ts");
   if(name==="@/components/store/StoreDeliveryDates")return load("src/components/store/StoreDeliveryDates.tsx");
@@ -266,7 +269,7 @@ function checkout(options={}){
  const storage=options.storage??new Map();
  const r=runtime("src/screens/Checkout.tsx",{...options,storage,context,services:{getStoreDeliveryDates:async()=>({serverTime:"2026-11-01T00:00:00Z",dates:Array.from({length:8},(_,i)=>({date:`2026-11-0${i+1}`,freeShipping:false}))}),getStoreQuote:defaultQuote,getShippingQuote:async()=>({supported:true,shippingFeeVnd:30000}),getStoreQuota:async()=>({active:false,products:[]}),...options.services,getStoreQuote:async(input,version,saleConfigurationVersion)=>{
   const quote=await (options.services?.getStoreQuote??defaultQuote)(input,version,saleConfigurationVersion);
-  return {...quote,lines:quote.lines.map(line=>({
+  return {discountVnd:0,couponCode:null,...quote,lines:quote.lines.map(line=>({
    sale_mode:"unit",price_basis_quantity:1,
    expected_sale_configuration_fingerprint:input.lines.find(requested=>requested.product_id===line.product_id)?.expected_sale_configuration_fingerprint,...line,
    cash_subtotal_vnd:Math.round((line.quantity-line.expected_quota_quantity)*line.expected_unit_price_vnd/(line.price_basis_quantity??1)),
@@ -3074,3 +3077,220 @@ test("Share keeps address and order-code clipboard ownership across A → B → 
  }finally{r.dispose()}
 });
 
+
+// Store discount codes. The quote below mirrors Core: 10% off the 40.000đ of goods.
+const discountQuote=input=>{
+ const discountVnd=input.coupon_code?4000:0;
+ return {couponCode:input.coupon_code??null,discountVnd,deliveryDate:input.delivery_date,shippingDiscountReason:null,subtotalVnd:40000,shippingFeeVnd:30000,totalVnd:70000-discountVnd,shippingAddressUpdatedAt:input.guest?null:"2026-11-01T00:00:00Z",shippingAddressVersion:input.guest?undefined:ADDRESS_VERSION,
+  lines:input.lines.map(line=>({product_id:line.product_id,quantity:line.quantity,use_quota:line.use_quota,expected_unit_price_vnd:40000,expected_available_quantity:10,expected_quota_quantity:0}))};
+};
+function codeCheckout(options={}){
+ const asked=[],sent=[];
+ const r=addressCheckout({...options,services:{getStoreQuota:async()=>({active:false,products:[]}),
+  getStoreQuote:async input=>{asked.push(input);return (options.quote??discountQuote)(input)},
+  createStoreCheckout:async payload=>{sent.push(payload);if(options.create)return options.create(payload,sent.length);return order()},storeOrderHref:()=>"/done"}});
+ return {r,asked,sent};
+}
+const codeField=r=>nodes(r.tree).find(n=>n.props?.id==="storeDiscountCode").props;
+const money=(r,label)=>nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label===label)?.props.value;
+const alerts=r=>nodes(r.tree).filter(n=>n.props?.role==="alert").map(n=>[n.props.children].flat().join(""));
+async function applyCode(r,code="SALE10"){
+ codeField(r).onChange({target:{value:code}});r.render();
+ nodes(r.tree).find(n=>n.type==="Button"&&text(n).trim()==="Áp dụng").props.onClick();
+ r.render();await r.settle();
+}
+
+test("applying a code quotes it, shows the discount and orders with it",async()=>{
+ const {r,asked,sent}=codeCheckout();
+ try{
+  r.render("Checkout");await r.settle();
+  assert.equal(money(r,"Giảm giá"),undefined);
+  await applyCode(r);
+  assert.equal(asked.at(-1).coupon_code,"SALE10");
+  assert.equal(money(r,"Giảm giá"),"−4000");
+  assert.equal(money(r,"Tổng đơn hàng"),"66000");
+  await confirm(r).props.onClick();await r.settle();
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].coupon_code,"SALE10");
+  assert.equal(sent[0].expected_total_vnd,66000);
+ }finally{r.dispose()}
+});
+
+test("the total stays unknown until the discounted quote arrives",async()=>{
+ const pending=deferred();
+ const {r}=codeCheckout({quote:input=>input.coupon_code?pending.promise:discountQuote(input)});
+ try{
+  r.render("Checkout");await r.settle();
+  await applyCode(r);
+  assert.equal(money(r,"Tổng đơn hàng"),"—");
+  assert.equal(confirm(r).props.disabled,true);
+  pending.resolve(discountQuote({coupon_code:"SALE10",delivery_date:DELIVERY_DATE,lines:[{product_id:PRODUCT_ID,quantity:1,use_quota:false}]}));
+  await r.settle();
+  assert.equal(money(r,"Tổng đơn hàng"),"66000");
+ }finally{r.dispose()}
+});
+
+for(const [status,code,message] of [[400,"coupon_expired",/Mã đã hết hạn/],[429,"request_failed",/thử mã quá nhiều lần/]]){
+ test(`a quote refused with ${code} explains under the field and lets the order go without the code`,async()=>{
+  const {r,asked,sent}=codeCheckout({quote:input=>{if(input.coupon_code)throw new ApiError(code,status);return discountQuote(input)}});
+  try{
+   r.render("Checkout");await r.settle();
+   await applyCode(r);
+   assert.match(alerts(r).join(" "),message);
+   assert.equal(codeField(r).value,"SALE10");
+   assert.equal(money(r,"Giảm giá"),undefined);
+   await confirm(r).props.onClick();await r.settle();
+   assert.equal(asked.at(-1).coupon_code,undefined);
+   assert.equal(sent.length,1);
+   assert.equal("coupon_code" in sent[0],false);
+  }finally{r.dispose()}
+ });
+}
+
+for(const [status,code,message] of [[400,"coupon_usage_exhausted",/Mã đã hết lượt/],[429,"request_failed",/thử mã quá nhiều lần/]]){
+ test(`a first checkout refused with ${code} is not an unknown result`,async()=>{
+  const {r,sent}=codeCheckout({create:(payload,count)=>{if(count===1)throw new ApiError(code,status);return order()}});
+  try{
+   r.render("Checkout");await r.settle();
+   await applyCode(r);
+   await confirm(r).props.onClick();await r.settle();
+   assert.match(alerts(r).join(" "),message);
+   assert.ok(!text(r.tree).includes("Chưa xác định được kết quả"));
+   await confirm(r).props.onClick();await r.settle();
+   assert.equal(sent.length,2);
+   assert.equal("coupon_code" in sent[1],false);
+   assert.notEqual(sent[1].idempotency_key,sent[0].idempotency_key);
+  }finally{r.dispose()}
+ });
+}
+
+test("a throttled replay of an unknown checkout keeps the same request",async()=>{
+ const {r,sent}=codeCheckout({create:(payload,count)=>{if(count===1)throw Error("offline");throw new ApiError("request_failed",429)}});
+ try{
+  r.render("Checkout");await r.settle();
+  await applyCode(r);
+  await confirm(r).props.onClick();await r.settle();
+  await confirm(r).props.onClick();await r.settle();
+  assert.equal(sent.length,2);
+  assert.equal(JSON.stringify(sent[1]),JSON.stringify(sent[0]));
+  assert.ok(text(r.tree).includes("Chưa xác định được kết quả"));
+ }finally{r.dispose()}
+});
+
+test("guests see a sign-in link instead of a usable code field",async()=>{
+ const r=checkout();
+ try{
+  r.render("Checkout");await r.settle();
+  assert.equal(codeField(r).disabled,true);
+  assert.ok(nodes(r.tree).some(n=>n.type==="a"&&n.props.href?.startsWith("/api/auth/login")&&n.props.children==="Đăng nhập để dùng mã giảm giá."));
+ }finally{r.dispose()}
+});
+
+test("another account does not inherit the typed code",async()=>{
+ const {r}=codeCheckout();
+ try{
+  r.render("Checkout");await r.settle();
+  await applyCode(r);
+  r.auth.session={subject:"B"};r.context.accountSessionKey="B";r.render();await r.settle();
+  assert.equal(codeField(r).value,"");
+  assert.equal(money(r,"Giảm giá"),undefined);
+ }finally{r.dispose()}
+});
+
+async function orderDetail(overrides){
+ const detail=runtime("src/screens/store/StoreOrderDetail.tsx");
+ detail.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"en",initialOrder:order("A",overrides)});
+ await detail.settle();
+ return detail;
+}
+const summaryLine=(r,start)=>nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label.startsWith(start))?.props;
+const discounted={couponCode:"SALE10",discountVnd:4000,orderedDiscountVnd:4000,subtotalVnd:36000,orderedSubtotalVnd:36000,totalVnd:36000,orderedTotalVnd:36000};
+
+test("order detail has a discount line only for an order with a code",async()=>{
+ const without=await orderDetail({couponCode:null,discountVnd:0,orderedDiscountVnd:0}),withCode=await orderDetail(discounted);
+ try{
+  assert.equal(summaryLine(without,"Discount"),undefined);
+  assert.equal(summaryLine(withCode,"Discount").label,"Discount (SALE10)");
+  assert.equal(summaryLine(withCode,"Discount").value,"−4000");
+ }finally{without.dispose();withCode.dispose()}
+});
+
+test("order detail shows the ordered discount once preparation changed it",async()=>{
+ const changed={...discounted,discountVnd:3000,subtotalVnd:27000,totalVnd:27000};
+ const r=await orderDetail(changed);
+ try{assert.equal(summaryLine(r,"Discount").value,"−4000 → −3000")}finally{r.dispose()}
+});
+
+test("a discount that absorbs a shortage adjusts the goods without claiming the total changed",async()=>{
+ const r=await orderDetail({couponCode:"ALL",discountVnd:30000,orderedDiscountVnd:40000,subtotalVnd:30000,orderedSubtotalVnd:40000,totalVnd:0,orderedTotalVnd:0});
+ try{
+  assert.equal(summaryLine(r,"Adjusted at confirmation").value,"−10000");
+  assert.ok(!nodes(r.tree).some(n=>n.props?.className==="store-order-adjustment"));
+ }finally{r.dispose()}
+});
+
+for(const [code,status] of [["store_stock_changed",409],["store_quota_unavailable",400]]){
+ test(`a persistent ${code} stops automatic voucher quotes until the buyer reviews`,async()=>{
+  let refreshes=0;
+  const {r,asked,sent}=codeCheckout({
+   fetcher:async()=>{refreshes++;await tick();await tick();return detailResponse(product)},
+   quote:()=>{throw new ApiError(code,status)},
+  });
+  try{
+   r.render("Checkout");await r.settle();
+   await applyCode(r);await r.settle();await r.settle();
+   assert.equal(asked.length,1);
+   assert.equal(refreshes,1);
+   assert.equal(confirm(r).props.disabled,true);
+   const accept=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới"));
+   assert.equal(accept.props.disabled,false);
+   accept.props.onClick();await r.settle();await r.settle();
+   assert.equal(asked.length,2);
+   assert.equal(sent.length,0);
+  }finally{r.dispose()}
+ });
+}
+
+test("applying the same code retries a failed quote once without placing an order",async()=>{
+ const {r,asked,sent}=codeCheckout({quote:input=>{
+  if(asked.length===1)throw new ApiError("upstream_timeout",504);
+  return discountQuote(input);
+ }});
+ try{
+  r.render("Checkout");await r.settle();
+  await applyCode(r);
+  assert.equal(asked.length,1);
+  const apply=nodes(r.tree).find(n=>n.type==="Button"&&text(n).trim()==="Áp dụng");
+  assert.equal(apply.props.disabled,false);
+  apply.props.onClick();r.render();await r.settle();
+  assert.equal(asked.length,2);
+  assert.deepEqual(asked[0],asked[1]);
+  assert.equal(money(r,"Tổng đơn hàng"),"66000");
+  assert.equal(sent.length,0);
+ }finally{r.dispose()}
+});
+
+test("a restored checkout keeps the discount through a stock requote",async()=>{
+ const options={storage:new Map(),fetcher:async()=>detailResponse(product)};
+ const first=codeCheckout({...options,create:async()=>{throw Error("offline")}});
+ try{
+  first.r.render("Checkout");await first.r.settle();await applyCode(first.r);
+  await confirm(first.r).props.onClick();await first.r.settle();
+ }finally{first.r.dispose()}
+ const {r,asked,sent}=codeCheckout({...options,create:async(_,count)=>{
+  if(count===1)throw new ApiError("store_requote_required",409,{reason:"stock_changed"});
+  return order();
+ }});
+ try{
+  r.render("Checkout");await r.settle();
+  await confirm(r).props.onClick();await r.settle();
+  assert.equal(JSON.stringify(sent[0]),JSON.stringify(first.sent[0]));
+  const accept=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới"));
+  accept.props.onClick();r.render();await r.settle();
+  assert.equal(asked.at(-1)?.coupon_code,"SALE10");
+  await confirm(r).props.onClick();await r.settle();
+  assert.equal(sent[1].coupon_code,"SALE10");
+  assert.equal(sent[1].expected_total_vnd,66000);
+  assert.notEqual(sent[1].idempotency_key,sent[0].idempotency_key);
+ }finally{r.dispose()}
+});

@@ -11,16 +11,16 @@ const jsx={jsx:(type,props)=>typeof type==="function"?type(props):({type,props})
 const all=tree=>!tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(all)];
 const text=tree=>all(tree).flatMap(node=>[node.props?.children].flat(Infinity)).filter(value=>typeof value==="string").join(" ");
 const line=(overrides={})=>({id:"l1",productId:"p1",sku:"P1",name:"Rau",unitSize:"1.000",unitLabel:"kg",unitPriceVnd:40000,quantity:3,quotaGroupId:null,quotaCost:0,quotaQuantity:0,quotaUnits:0,cashQuantity:3,cashSubtotalVnd:120000,orderedQuantity:3,orderedQuotaQuantity:0,orderedCashQuantity:3,orderedCashSubtotalVnd:120000,...overrides});
-const order=(overrides={})=>({id:"11111111-1111-4111-8111-111111111111",referenceCode:"SO-1",status:"pending_review",paymentStatus:"unconfirmed",locale:"vi",lines:[line()],shippingAddress:{recipientName:"An",phoneNumber:"+84901234567",provinceCode:"66",wardCode:"22015",address:"Số 12"},subtotalVnd:120000,shippingFeeVnd:30000,shippingDiscountReason:null,totalVnd:150000,serverTime:"2026-11-01T01:00:00Z",source:"customer",allowedActions:["cancel"],orderedSubtotalVnd:120000,orderedTotalVnd:150000,confirmedAt:null,preparedAt:null,shippingAt:null,deliveredAt:null,cancelledAt:null,cancellationReason:null,reconciliationNote:"",createdAt:"2026-11-01T01:00:00Z",placedAt:"2026-11-01T01:00:00Z",paymentMethod:null,updatedAt:"2026-11-01T01:00:00Z",...overrides});
+const order=(overrides={})=>({discountVnd:0,id:"11111111-1111-4111-8111-111111111111",referenceCode:"SO-1",status:"pending_review",paymentStatus:"unconfirmed",locale:"vi",lines:[line()],shippingAddress:{recipientName:"An",phoneNumber:"+84901234567",provinceCode:"66",wardCode:"22015",address:"Số 12"},subtotalVnd:120000,shippingFeeVnd:30000,shippingDiscountReason:null,totalVnd:150000,serverTime:"2026-11-01T01:00:00Z",source:"customer",allowedActions:["cancel"],orderedSubtotalVnd:120000,orderedTotalVnd:150000,confirmedAt:null,preparedAt:null,shippingAt:null,deliveredAt:null,cancelledAt:null,cancellationReason:null,reconciliationNote:"",createdAt:"2026-11-01T01:00:00Z",placedAt:"2026-11-01T01:00:00Z",paymentMethod:null,updatedAt:"2026-11-01T01:00:00Z",...overrides});
 
 function presentation(){const exports={};vm.runInNewContext(compile("src/store/store-order-presentation.ts"),{exports,URL,URLSearchParams,require:name=>loadStoreDependency(name)??{}});return exports}
 
 test("order totals separate goods value, CSA benefit, cash subtotal, shipping and transfer total from snapshots",()=>{
   const {storeOrderTotals}=presentation();
   const fixtures=[
-    {value:order(),want:{goodsValueVnd:120000n,quotaValueVnd:0,cashSubtotalVnd:120000,shippingFeeVnd:30000,totalVnd:150000}},
-    {value:order({lines:[line({quotaQuantity:2,quotaUnits:2,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,totalVnd:70000}),want:{goodsValueVnd:120000n,quotaValueVnd:80000,cashSubtotalVnd:40000,shippingFeeVnd:30000,totalVnd:70000}},
-    {value:order({lines:[line({quantity:2,quotaQuantity:2,quotaUnits:2,cashQuantity:0,cashSubtotalVnd:0})],subtotalVnd:0,shippingFeeVnd:0,shippingDiscountReason:"active_csa_with_csa_product",totalVnd:0,paymentStatus:"not_required"}),want:{goodsValueVnd:80000n,quotaValueVnd:80000,cashSubtotalVnd:0,shippingFeeVnd:0,totalVnd:0}},
+    {value:order(),want:{goodsValueVnd:120000n,quotaValueVnd:0,cashSubtotalVnd:120000,discountVnd:0,shippingFeeVnd:30000,totalVnd:150000}},
+    {value:order({lines:[line({quotaQuantity:2,quotaUnits:2,cashQuantity:1,cashSubtotalVnd:40000})],subtotalVnd:40000,totalVnd:70000}),want:{goodsValueVnd:120000n,quotaValueVnd:80000,cashSubtotalVnd:40000,discountVnd:0,shippingFeeVnd:30000,totalVnd:70000}},
+    {value:order({lines:[line({quantity:2,quotaQuantity:2,quotaUnits:2,cashQuantity:0,cashSubtotalVnd:0})],subtotalVnd:0,shippingFeeVnd:0,shippingDiscountReason:"active_csa_with_csa_product",totalVnd:0,paymentStatus:"not_required"}),want:{goodsValueVnd:80000n,quotaValueVnd:80000,discountVnd:0,cashSubtotalVnd:0,shippingFeeVnd:0,totalVnd:0}},
   ];
   for(const fixture of fixtures)assert.deepEqual({...storeOrderTotals(fixture.value)},fixture.want);
 });

@@ -54,10 +54,10 @@ test("Checkout validates a versioned saved address and supported shipping quote 
   assert.match(checkout, /getShippingQuote\(provinceCode,wardCode\)/);
 });
 
-test("Checkout uses code-based guest addresses and has no unsupported coupon state", () => {
+test("Checkout uses code-based guest addresses and sends only the applied voucher", () => {
   assert.match(checkout, /province_code:guestReview\.value\.provinceCode/);
   assert.match(checkout, /ward_code:guestReview\.value\.wardCode/);
-  assert.doesNotMatch(checkout, /couponCode|couponAmount|couponDraft/);
+  assert.match(checkout, /coupon_code:appliedCode/);
 });
 
 test("Concurrent API actions maintain per-key busy state and reject duplicate submissions", () => {
@@ -75,7 +75,7 @@ test("Concurrent API actions maintain per-key busy state and reject duplicate su
 test("Checkout uses the Store quote contract and explicitly handles stale quotes", () => {
   assert.match(checkout, /buildStoreQuote/);
   assert.match(checkout, /checkoutPayload/);
-  assert.match(checkout, /reason instanceof AccountApiError&&checkoutDefinitelyRejected\(reason\)/);
+  assert.match(checkout, /reason instanceof AccountApiError&&\(checkoutDefinitelyRejected\(reason\)\|\|firstAttempt&&reason\.status===429\)/);
   assert.match(checkout, /setRequote\(refreshReason\)/);
 });
 

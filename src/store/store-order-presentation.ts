@@ -11,6 +11,7 @@ export function storeOrderTotals(order:StoreOrder){
     goodsValueVnd:BigInt(order.subtotalVnd)+quotaValueVnd,
     quotaValueVnd:Number(quotaValueVnd),
     cashSubtotalVnd:order.subtotalVnd,
+    discountVnd:order.discountVnd,
     shippingFeeVnd:order.shippingFeeVnd,
     totalVnd:order.totalVnd,
   };
@@ -138,10 +139,11 @@ export function storeOrderTimeline(order:StoreOrder,locale:StoreLocale):StoreOrd
 }
 
 /** What the store changed when it set the final quantities; null while the order still matches the request. */
-export function storeOrderAdjustment(order:StoreOrder){
-  if(order.totalVnd===order.orderedTotalVnd)return null;
-  const deltaVnd=order.totalVnd-order.orderedTotalVnd;
-  return {orderedTotalVnd:order.orderedTotalVnd,totalVnd:order.totalVnd,deltaVnd,lowered:deltaVnd<0,orderedGoodsValueVnd:storeOrderTotals(order).goodsValueVnd-BigInt(deltaVnd)};
+export function storeOrderAdjustment(order:StoreOrder,totals=storeOrderTotals(order)){
+  // The goods change, not the total: a discount can absorb part or all of a shortage.
+  if(order.subtotalVnd===order.orderedSubtotalVnd)return null;
+  const deltaVnd=order.subtotalVnd-order.orderedSubtotalVnd;
+  return {orderedTotalVnd:order.orderedTotalVnd,totalVnd:order.totalVnd,deltaVnd,lowered:deltaVnd<0,orderedGoodsValueVnd:totals.goodsValueVnd-BigInt(deltaVnd)};
 }
 
 /** Until the store sets final quantities every figure on the order is an estimate. */

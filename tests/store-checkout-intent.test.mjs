@@ -12,19 +12,18 @@ const plain=value=>JSON.parse(JSON.stringify(value));
 const productId="11111111-1111-1111-1111-111111111111",idempotencyKey="22222222-2222-2222-2222-222222222222";
 const address="2026-11-03T08:00:00Z";
 const addressVersion="a".repeat(64);
-const line={product_id:productId,quantity:2,use_quota:true,expected_unit_price_vnd:40000,expected_available_quantity:8,expected_quota_quantity:1};
 const live=()=>({deliveryDate:"2026-11-14",shippingAddressUpdatedAt:address,lines:[{product_id:productId,quantity:3,use_quota:false,expected_unit_price_vnd:50000,expected_available_quantity:20,expected_quota_quantity:0}],shippingFeeVnd:15000,totalVnd:165000});
 const legacy=()=>({delivery_date:"2026-11-14",idempotency_key:idempotencyKey,locale:"vi",lines:[{product_id:productId,quantity:3,use_quota:false,expected_unit_price_vnd:50000,expected_available_quantity:20,expected_quota_quantity:0}],expected_shipping_fee_vnd:15000,expected_total_vnd:165000,shipping_address_updated_at:address});
 const guest={recipient_name:"An",phone_number:"+84901234567",province_code:"66",ward_code:"22015",address:"12 Nguyen Hue"};
 function storage(){const data=new Map();return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key),key:index=>[...data.keys()][index],get length(){return data.size}}}
 
-test("member and guest payloads carry no voucher fields",()=>{
+test("payloads without a code carry no voucher fields",()=>{
  const result=legacy();
  assert.equal(intent.isCheckoutPayload(result,false),true);
  assert.throws(()=>checkoutPayload({quote:live(),locale:"vi",idempotencyKey}),/invalid_checkout/);
  const guestResult=checkoutPayload({quote:{...live(),shippingAddressUpdatedAt:null},locale:"vi",idempotencyKey,guest});
  assert.equal(intent.isCheckoutPayload(guestResult,true),true);assert.equal("coupon_code" in guestResult,false);
- for(const old of [{coupon_code:"SAVE_10"},{expected_voucher_quote:"a".repeat(40)}])assert.equal(intent.isCheckoutPayload({...result,...old},false),false);
+ for(const old of [{expected_voucher_quote:"a".repeat(40)}])assert.equal(intent.isCheckoutPayload({...result,...old},false),false);
  const store=storage();intent.saveCheckoutIntent(store,{owner:"A",payload:result});assert.deepEqual(plain(intent.readCheckoutIntent(store,"A").payload),legacy());
 });
 
@@ -74,4 +73,22 @@ test("intent storage rejects drift between sale fingerprints and the immutable o
  assert.deepEqual(plain(intent.readCheckoutIntent(store,"A")),attempt);
  assert.throws(()=>intent.saveCheckoutIntent(store,{...attempt,payload:body,saleConfigurationVersion:undefined}),/conflicting_checkout_intents/);
  assert.throws(()=>intent.saveCheckoutIntent(storage(),{...attempt,saleConfigurationVersion:2}),/invalid_checkout_intent/);
+});
+
+test("a member's discount code is sent and replayed; guests never carry one",()=>{
+ const version="a".repeat(64);
+ const payload=checkoutPayload({quote:{...live(),shippingAddressVersion:version,couponCode:"SALE10",discountVnd:15000,totalVnd:150000},locale:"vi",idempotencyKey});
+ assert.equal(payload.coupon_code,"SALE10");assert.equal(payload.expected_total_vnd,150000);
+ const store=storage();intent.saveCheckoutIntent(store,{owner:"A",payload});
+ assert.equal(intent.readCheckoutIntent(store,"A").payload.coupon_code,"SALE10");
+ assert.equal("coupon_code" in checkoutPayload({quote:{...live(),shippingAddressVersion:version,couponCode:null},locale:"vi",idempotencyKey}),false);
+ const guestPayload=checkoutPayload({quote:{...live(),shippingAddressUpdatedAt:null},locale:"vi",idempotencyKey,guest});
+ assert.equal(intent.isCheckoutPayload({...guestPayload,coupon_code:"SALE10"},true),false);
+ for(const bad of [""," ","a".repeat(65),5])assert.equal(intent.isCheckoutPayload({...payload,coupon_code:bad},false),false);
+});
+
+test("every voucher refusal from checkout is a definite rejection",()=>{
+ for(const code of ["coupon_invalid","coupon_already_used","coupon_usage_exhausted","coupon_expired"])
+  assert.equal(intent.checkoutDefinitelyRejected({status:400,code}),true);
+ assert.equal(intent.checkoutDefinitelyRejected({status:500,code:"coupon_invalid"}),false);
 });

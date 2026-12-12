@@ -83,6 +83,9 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="@/data/store-copy")return load("src/data/store-copy.ts");
    if(name==="@/store/store-limits"||name==="../store/store-limits.ts")return load("src/store/store-limits.ts");
    if(name==="@/components/UI")return load("src/components/UI.tsx");
+   if(name==="@/components/DiscountCodeField")return load("src/components/DiscountCodeField.tsx");
+   if(name==="@/store/use-store-voucher")return load("src/store/use-store-voucher.ts");
+   if(name==="@/lib/voucher-copy")return load("src/lib/voucher-copy.ts");
    if(name==="@/store/store-format")return load("src/store/store-format.ts");
    if(name.endsWith("/csa-units.ts"))return load("src/lib/csa-units.ts");
    if(name==="@/store/store-quote")return load("src/store/store-quote.ts");

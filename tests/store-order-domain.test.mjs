@@ -22,7 +22,7 @@ test('finalized lines and totals show the ordered figure only when they changed'
  assert.equal(p.storeOrderLineAmount(line),90000);assert.equal(p.storeOrderLineAmount(line,true),135000);
  const weight={...line,saleMode:'weight',quantity:535,orderedQuantity:600,cashSubtotalVnd:96568,orderedCashSubtotalVnd:108300};
  assert.equal(p.storeOrderLineAmount(weight),96568);assert.equal(p.storeOrderLineAmount(weight,true),108300);
- const base={lines:[],subtotalVnd:0,shippingFeeVnd:0};const cut=p.storeOrderAdjustment({...base,totalVnd:1,orderedTotalVnd:3});assert.equal(`${cut.deltaVnd},${cut.orderedGoodsValueVnd},${cut.lowered}`,"-2,2,true");assert.equal(p.storeOrderAdjustment({...base,totalVnd:2,orderedTotalVnd:2}),null);
+ const base={lines:[],subtotalVnd:1,orderedSubtotalVnd:3,shippingFeeVnd:0,totalVnd:1,orderedTotalVnd:3};const cut=p.storeOrderAdjustment(base);assert.equal(`${cut.deltaVnd},${cut.orderedGoodsValueVnd},${cut.lowered}`,"-2,3,true");assert.equal(p.storeOrderAdjustment({...base,orderedSubtotalVnd:1,orderedTotalVnd:1}),null);
  assert.equal(p.storeOrderProvisional({status:"preparing",preparedAt:null}),true);assert.equal(p.storeOrderProvisional({status:"pending_delivery",preparedAt:"2026-11-02T02:00:00Z"}),false);assert.equal(p.storeOrderProvisional({status:"cancelled",preparedAt:null}),false);
 });
 test('order BFF forwards only cancellation and the new status filters',()=>{
@@ -42,4 +42,13 @@ test('cancellation sends only the idempotency key',async()=>{
  assert.equal(calls.at(-1).path,`/api/store-orders/orders/${id}/cancel`);
  assert.deepEqual(JSON.parse(calls.at(-1).body),{idempotency_key:'same-key'});
  for(const name of ['reportStoreTransfer','requestStoreRefund','reportSharedStoreTransfer'])assert.equal(service[name],undefined);
+});
+
+test('with a discount the adjustment is the change in goods, even when the total stays',()=>{
+ const order={lines:[],subtotalVnd:80000,orderedSubtotalVnd:90000,shippingFeeVnd:30000,discountVnd:8000,totalVnd:102000,orderedTotalVnd:111000};
+ const cut=p.storeOrderAdjustment(order);
+ assert.equal(`${cut.deltaVnd},${cut.orderedGoodsValueVnd}`,'-10000,90000');
+ assert.equal(Number(cut.orderedGoodsValueVnd)+cut.deltaVnd-order.discountVnd+order.shippingFeeVnd,order.totalVnd);
+ assert.equal(p.storeOrderAdjustment({...order,discountVnd:80000,totalVnd:30000,orderedTotalVnd:30000}).deltaVnd,-10000);
+ assert.equal(p.storeOrderTotals(order).discountVnd,8000);
 });

@@ -27,7 +27,8 @@ function normalizeCheckoutIntent({owner,payload,contractVersion,saleConfiguratio
 /** Validate the full strict Backend request contract before replaying any stored request. */
 export function isCheckoutPayload(value:unknown,guest:boolean,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion):value is StoreCheckoutPayload{
  if(saleConfigurationVersion!==undefined&&(version!==2||saleConfigurationVersion!==STORE_SALE_CONFIGURATION_VERSION))return false;
- if(!record(value)||!exactKeys(value,["delivery_date","idempotency_key","locale","lines","guest","expected_shipping_fee_vnd","expected_total_vnd","shipping_address_updated_at","shipping_address_version"]))return false;
+ if(!record(value)||!exactKeys(value,["delivery_date","idempotency_key","locale","lines","guest","expected_shipping_fee_vnd","expected_total_vnd","shipping_address_updated_at","shipping_address_version","coupon_code"]))return false;
+ if(Object.hasOwn(value,"coupon_code")&&(guest||!text(value.coupon_code,64)))return false;
  if(Object.hasOwn(value,"shipping_address_version")&&(guest||typeof value.shipping_address_version!=="string"||!/^[a-f0-9]{64}$/.test(value.shipping_address_version)))return false;
  // Core only accepts a date-less request when its key identifies a historical order.
  if((version!==1||Object.hasOwn(value,"delivery_date"))&&!isStoreDeliveryDate(value.delivery_date))return false;
@@ -125,7 +126,7 @@ export function clearCheckoutIntent(storage:IntentStorage,owner:string){
 export function checkoutDefinitelyRejected(error:{status?:number;code?:string}):boolean{
  const conflicts=["store_requote_required","store_stock_changed","store_quota_changed","store_membership_frozen","commerce_weight_disabled"];
  const rejected=["store_duplicate_product","store_product_changed","store_quota_unavailable","store_shipping_address_invalid","store_shipping_address_required","store_guest_address_required","store_quantity_invalid","store_order_amount_out_of_range","store_shipping_area_unsupported","store_phone_invalid","store_delivery_date_invalid"];
- return error.status===409&&conflicts.includes(error.code??"")||error.status===400&&rejected.includes(error.code??"");
+ return error.status===409&&conflicts.includes(error.code??"")||error.status===400&&(rejected.includes(error.code??"")||!!error.code?.startsWith("coupon_"));
 }
 
 /** Select the resource recovery path only after a checkout is definitively rejected. */

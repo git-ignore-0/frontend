@@ -81,7 +81,7 @@ test('order parser keeps the ordered figures next to the finalized ones and reje
  assert.throws(()=>parseStoreOrder({...finalized,lines:[{...finalized.lines[0],quantity:3,cash_quantity:3,cash_subtotal_vnd:'135000'}],subtotal_vnd:'135000',total_vnd:'165000'}));
  for(const source of [undefined,'web']){assert.throws(()=>parseStoreOrder({...order(),source}))}
  assert.throws(()=>parseStoreOrder({...order(),allowed_actions:[1]}));
- for(const key of ['coupon','discount_amount_vnd','expires_at','approved_at'])assert.equal(key in parseStoreOrder({...order(),[key]:'x'}),false);
+ for(const key of ['expires_at','approved_at'])assert.equal(key in parseStoreOrder({...order(),[key]:'x'}),false);
 });
 test('quote BFF only allows POST, rejects query or extra path',()=>{
  const {storeOrderTarget,storeOrderQueryAllowed}=load('src/store/order-bff.ts');assert.deepEqual(plain(storeOrderTarget(['quote'],'POST')),{path:'/api/v1/public/store-quotes',commerce:true,saleConfiguration:true,session:'optional',query:'none'});assert.equal(storeOrderTarget(['quote'],'GET'),null);assert.equal(storeOrderTarget(['quote','extra'],'POST'),null);assert.equal(storeOrderTarget(['voucher-preview'],'POST'),null);assert.equal(storeOrderQueryAllowed(new URL('https://nfv.test/api/store-orders/quote?locale=vi'),'none'),false);
@@ -188,8 +188,9 @@ test("guarded quote requires the exact sale configuration from the reviewed line
   const {checkoutPayload,matchesCheckoutEstimate}=loadStoreModule(new URL("../src/store/store-quote.ts",import.meta.url));
   const checkout=checkoutPayload({quote,locale:"vi",idempotencyKey:orderId});
   assert.equal(checkout.lines[0].expected_sale_configuration_fingerprint,fingerprint);
-  const review={quote:{cashSubtotalVnd:90000,lines:[{product:{id:line.product_id,sale_mode:"unit",retail_price_vnd:45000,available_quantity:10,sale_configuration_fingerprint:fingerprint},quantity:2,useQuota:false,quotaQuantity:0,cashSubtotalVnd:90000}]},deliveryDate:quote.deliveryDate,shippingFeeVnd:quote.shippingFeeVnd,totalVnd:quote.totalVnd};
+  const review={quote:{cashSubtotalVnd:90000,lines:[{product:{id:line.product_id,sale_mode:"unit",retail_price_vnd:45000,available_quantity:10,sale_configuration_fingerprint:fingerprint},quantity:2,useQuota:false,quotaQuantity:0,cashSubtotalVnd:90000}]},deliveryDate:quote.deliveryDate,shippingFeeVnd:quote.shippingFeeVnd,discountVnd:0,totalVnd:quote.totalVnd};
   assert.equal(matchesCheckoutEstimate(quote,review),true);
+  assert.equal(matchesCheckoutEstimate(quote,{...review,discountVnd:9000}),false);
   review.quote.lines[0].product.sale_configuration_fingerprint="b".repeat(64);
   assert.equal(matchesCheckoutEstimate(quote,review),false);
   for(const invalid of [undefined,"b".repeat(64),"A".repeat(64),fingerprint+"\n","short"]){
@@ -236,4 +237,45 @@ test("uncertain guarded and legacy attempts replay the same checkout body and or
   assert.equal((await send(readCheckoutIntent(storage,attempt.owner))).id,orderId);
   assert.deepEqual(sent,Array(2).fill(["/api/store-orders/checkout","2",guarded?"1":null,JSON.stringify(payload)]));
  }
+});
+
+const coupon={code:'SALE10',discount_type:'percent',discount_value:'10.00',maximum_discount_amount:null};
+const discountedPreview=()=>({...preview(),coupon,discount_amount_vnd:'9000',total_vnd:'111000'});
+const discountedOrder=()=>({...order('111000'),coupon,discount_amount_vnd:'9000',ordered_discount_amount_vnd:'9000'});
+
+test('a discounted quote and order parse, and totals that ignore the discount are rejected',()=>{
+ const {parseStoreCheckoutQuote,parseStoreOrder}=load('src/store/store-order-model.ts');
+ const quote=parseStoreCheckoutQuote(discountedPreview());
+ assert.equal(`${quote.couponCode},${quote.discountVnd},${quote.totalVnd}`,'SALE10,9000,111000');
+ const plainQuote=parseStoreCheckoutQuote(preview());
+ assert.equal(plainQuote.couponCode,null);assert.equal(plainQuote.discountVnd,0);
+ const parsed=parseStoreOrder(discountedOrder());
+ assert.equal(`${parsed.couponCode},${parsed.discountVnd},${parsed.orderedDiscountVnd}`,'SALE10,9000,9000');
+ const plainOrder=parseStoreOrder(order());
+ assert.equal(`${plainOrder.couponCode},${plainOrder.discountVnd},${plainOrder.orderedDiscountVnd}`,'null,0,0');
+ for(const bad of [{total_vnd:'120000'},{discount_amount_vnd:'90001',total_vnd:'29999'},{coupon:null},{coupon:{code:''}},{discount_amount_vnd:9000}])
+  assert.throws(()=>parseStoreCheckoutQuote({...discountedPreview(),...bad}),/invalid_response/);
+ for(const bad of [{total_vnd:'120000'},{ordered_discount_amount_vnd:'0'},{discount_amount_vnd:undefined}])
+  assert.throws(()=>parseStoreOrder({...discountedOrder(),...bad}),/invalid_response/);
+});
+
+test('a quote must answer with the code that was sent',async()=>{
+ const input={delivery_date:'2026-11-14',locale:'vi',coupon_code:'SALE10',lines:[{product_id:line.product_id,quantity:2,use_quota:false}]};
+ const quoteFor=(data,request=input)=>loadStoreService(async()=>Response.json({data})).getStoreQuote(request);
+ assert.equal((await quoteFor(discountedPreview())).discountVnd,9000);
+ await assert.rejects(quoteFor(preview()),/invalid_response/);
+ await assert.rejects(quoteFor({...discountedPreview(),coupon:{...coupon,code:'OTHER'}}),/invalid_response/);
+ await assert.rejects(quoteFor(discountedPreview(),{...input,coupon_code:undefined}),/invalid_response/);
+});
+
+test('a checkout answer must carry the code that was sent, on the first try and on a replay',async()=>{
+ const body={delivery_date:'2026-11-14',idempotency_key:orderId,locale:'vi',coupon_code:'SALE10',expected_shipping_fee_vnd:30000,expected_total_vnd:111000,
+  lines:[{...line,quantity:2}]};
+ let data=discountedOrder();
+ const service=loadStoreService(async()=>Response.json({data}));
+ for(let attempt=0;attempt<2;attempt++)assert.equal((await service.createStoreCheckout(body)).couponCode,'SALE10');
+ data={...discountedOrder(),coupon:{...coupon,code:'OTHER'}};
+ for(let attempt=0;attempt<2;attempt++)await assert.rejects(service.createStoreCheckout(body),/invalid_response/);
+ data=discountedOrder();
+ await assert.rejects(service.createStoreCheckout({...body,coupon_code:undefined}),/invalid_response/);
 });

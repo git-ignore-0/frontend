@@ -49,7 +49,7 @@ const post=(body:unknown,isCurrent?:()=>boolean):OrderRequestInit=>({method:"POS
 export async function createStoreCheckout(body:StoreCheckoutPayload,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion){
  const order=await orderResponse("checkout",post(body),undefined,version,saleConfigurationVersion);
  const lines=new Map(body.lines.map(line=>[line.product_id.toLowerCase(),line]));
- if(order.locale!==body.locale||order.shippingFeeVnd!==body.expected_shipping_fee_vnd||order.orderedTotalVnd!==body.expected_total_vnd||
+ if(order.locale!==body.locale||order.shippingFeeVnd!==body.expected_shipping_fee_vnd||order.orderedTotalVnd!==body.expected_total_vnd||order.couponCode!==(body.coupon_code??null)||
     order.lines.length!==lines.size||
     order.lines.some(line=>{
       const expected=lines.get(line.productId);
@@ -142,13 +142,14 @@ export async function prepareBuyAgain(id:string,locale:Locale,isCurrent?:()=>boo
 }
 
 export type {StoreCheckoutQuote,StoreQuoteLine} from "./store-order-model";
-export type StoreQuoteRequest={delivery_date:string;locale:Locale;guest?:{recipient_name:string;phone_number:string;province_code:string;ward_code:string;address:string};lines:{product_id:string;sale_mode?:StoreSaleMode;quantity:number;use_quota:boolean;expected_sale_configuration_fingerprint?:string}[]};
+export type StoreQuoteRequest={delivery_date:string;locale:Locale;coupon_code?:string;guest?:{recipient_name:string;phone_number:string;province_code:string;ward_code:string;address:string};lines:{product_id:string;sale_mode?:StoreSaleMode;quantity:number;use_quota:boolean;expected_sale_configuration_fingerprint?:string}[]};
 export async function getStoreQuote(input:StoreQuoteRequest,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion):Promise<StoreCheckoutQuote>{
 const {data}=await api("quote",post(input),version,saleConfigurationVersion);
  return validate(()=>{
    const quote=parseStoreCheckoutQuote(data,version,saleConfigurationVersion);
    const lines=new Map(input.lines.map(line=>[line.product_id.toLowerCase(),line]));
    if(quote.deliveryDate!==input.delivery_date||quote.lines.length!==input.lines.length||
+      quote.couponCode!==(input.coupon_code??null)||
       Boolean(input.guest)!==(quote.shippingAddressUpdatedAt===null)||
       quote.lines.some(line=>{
        const requested=lines.get(line.product_id);

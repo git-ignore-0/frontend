@@ -39,14 +39,14 @@ export function checkoutPayload(input:{quote:StoreCheckoutQuote;locale:StoreLoca
    expected_unit_price_vnd:line.expected_unit_price_vnd,expected_available_quantity:line.expected_available_quantity,
    expected_quota_quantity:line.expected_quota_quantity,
    ...(line.expected_sale_configuration_fingerprint!==undefined?{expected_sale_configuration_fingerprint:line.expected_sale_configuration_fingerprint}:{}),
-  })),expected_shipping_fee_vnd:q.shippingFeeVnd,expected_total_vnd:q.totalVnd,
+  })),expected_shipping_fee_vnd:q.shippingFeeVnd,expected_total_vnd:q.totalVnd,...(q.couponCode?{coupon_code:q.couponCode}:{}),
   ...(q.shippingAddressUpdatedAt?{shipping_address_updated_at:q.shippingAddressUpdatedAt}:{}),...(input.guest?{guest:input.guest}:{}),
   ...(q.shippingAddressVersion?{shipping_address_version:q.shippingAddressVersion}:{}),};
 }
 
 // Compare the values the buyer reviewed, not only the final total.
-export function matchesCheckoutEstimate(server:StoreCheckoutQuote,input:{quote:StoreQuote;deliveryDate:string;shippingFeeVnd:number;totalVnd:number}){
- return server.deliveryDate===input.deliveryDate&&server.subtotalVnd===input.quote.cashSubtotalVnd&&server.shippingFeeVnd===input.shippingFeeVnd&&server.totalVnd===input.totalVnd&&server.lines.length===input.quote.lines.length&&server.lines.every(line=>{
+export function matchesCheckoutEstimate(server:StoreCheckoutQuote,input:{quote:StoreQuote;deliveryDate:string;shippingFeeVnd:number;discountVnd:number;totalVnd:number}){
+ return server.deliveryDate===input.deliveryDate&&server.subtotalVnd===input.quote.cashSubtotalVnd&&server.shippingFeeVnd===input.shippingFeeVnd&&server.discountVnd===input.discountVnd&&server.totalVnd===input.totalVnd&&server.lines.length===input.quote.lines.length&&server.lines.every(line=>{
   const shown=input.quote.lines.find(item=>item.product.id.toLowerCase()===line.product_id);
   const mode=shown?.product.sale_mode??"unit";
   return !!shown&&line.expected_sale_configuration_fingerprint===shown.product.sale_configuration_fingerprint&&

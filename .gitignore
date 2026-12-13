@@ -1,6 +1,9 @@
 # Dependencies
 /node_modules
 
+# Managed separately on each host, outside the Passenger release ZIP.
+/public/lich-gieo-trong/farms.js
+
 # Next.js build output
 /.next/
 /out/

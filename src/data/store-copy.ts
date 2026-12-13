@@ -2,6 +2,7 @@ import type {Locale} from "@/types";
 
 export const STORE_COPY:Record<Locale,Record<string,string>>={
  vi:{
+  csaOnly:"Chỉ CSA",
   addToCart:"Thêm vào giỏ",outOfStock:"Hết hàng",insufficientStock:"Không đủ hàng",unavailable:"Ngừng bán",
   saleModeChanged:"Phương thức bán đã thay đổi. Vui lòng xóa sản phẩm và chọn lại.",
   weight:"Khối lượng",weightTooLow:"Tối thiểu {min}",
@@ -16,6 +17,7 @@ export const STORE_COPY:Record<Locale,Record<string,string>>={
   title:"Nông sản tươi, chọn thật dễ.",welcomeImageAlt:"Nông sản tươi vừa thu hoạch tại nông trại",intro:"Nông sản từ các nông trại, có giá theo phần hoặc theo cân.",search:"Tìm nông sản, ví dụ: rau muống, cà chua...",categories:"Danh mục",categoryHint:"Chọn theo nhóm nông sản",all:"Tất cả nông sản",noCategories:"Chưa có danh mục",filter:"Lọc",sort:"Sắp xếp",sortDefault:"Mặc định",sortAsc:"Giá tăng dần",sortDesc:"Giá giảm dần",sortName:"Tên A–Z",csa:"Chỉ sản phẩm có thể dùng CSA",csaHint:"Chỉ áp dụng khi có gói phù hợp",price:"Giá cho lượng mua tối thiểu",priceAll:"Tất cả mức giá",priceLow:"Dưới 25.000đ",priceMid:"25.000–35.000đ",priceHigh:"Trên 35.000đ",clear:"Xóa bộ lọc",results:"sản phẩm",loading:"Đang tải sản phẩm…",loadingMore:"Đang tải thêm sản phẩm…",error:"Không thể tải danh sách sản phẩm.",categoriesError:"Không thể tải danh mục.",retry:"Thử lại",empty:"Chưa có sản phẩm",emptyBody:"Sản phẩm nông sản sẽ được hiển thị tại đây khi có dữ liệu.",noResult:"Không tìm thấy sản phẩm phù hợp",noResultBody:"Thử từ khóa hoặc bộ lọc khác.",csaTitle:"Đồng hành cùng nông trại qua CSA.",csaBody:"CSA là chương trình đăng ký riêng, không phải một sản phẩm trong giỏ hàng.",csaLink:"Tìm hiểu CSA",closeCategories:"Đóng danh mục",filterTitle:"Bộ lọc sản phẩm",closeFilter:"Đóng bộ lọc",view:"Xem"
  },
  en:{
+  csaOnly:"CSA only",
   addToCart:"Add to cart",outOfStock:"Out of stock",insufficientStock:"Insufficient stock",unavailable:"No longer available",
   saleModeChanged:"The sale mode changed. Remove the product and add it again.",
   weight:"Weight",weightTooLow:"Minimum {min}",

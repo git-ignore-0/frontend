@@ -61,6 +61,13 @@ function CatalogSkeleton({label}:{label:string}){
  return <div role="status" aria-label={label} aria-busy="true"><div className="products-grid" aria-hidden="true">{Array.from({length:DEFAULT_STORE_PAGE_SIZE},(_,index)=><div className="product-card catalog-skeleton" key={index}><div className="product-img"/><div className="card-copy"><span className="catalog-skeleton-title"/><span className="catalog-skeleton-price"/><div className="card-cart-action"><span className="catalog-skeleton-action"/></div></div></div>)}</div></div>;
 }
 
+function CategoryButton({label,selected,onClick,toggle=false}:{label:string;selected:boolean;onClick:()=>void;toggle?:boolean}){
+ return <button type="button" className={`category-tree-all ${selected?"is-selected":""}`} onClick={onClick}
+  aria-pressed={toggle?selected:undefined} aria-current={!toggle&&selected?"page":undefined}>
+  {label}{selected&&<Icon name="check" size={13}/>}
+ </button>;
+}
+
 function CategoryTree({tree,selectedId,collapsed,allLabel,onSelect,onToggle}:{tree:CategoryNode[];selectedId?:string;collapsed:string[];allLabel:string;onSelect:(id?:string)=>void;onToggle:(id:string)=>void}){
  function list(nodes:CategoryNode[]):ReactNode{return <ul className="category-tree-list" role="group">{nodes.map(node=>{
   const branch=node.children.length>0,open=!collapsed.includes(node.id),selected=selectedId===node.id;
@@ -72,7 +79,10 @@ function CategoryTree({tree,selectedId,collapsed,allLabel,onSelect,onToggle}:{tr
    </div>{branch&&open&&list(node.children)}
   </li>;
  })}</ul>}
- return <><button type="button" className={`category-tree-all ${!selectedId?"is-selected":""}`} aria-current={!selectedId?"page":undefined} onClick={()=>onSelect()}>{allLabel}{!selectedId&&<Icon name="check" size={13}/>}</button>{tree.length?<nav className="category-tree" role="tree">{list(tree)}</nav>:null}</>;
+ return <>
+  <CategoryButton label={allLabel} selected={!selectedId} onClick={()=>onSelect()}/>
+  <nav className="category-tree" role="tree">{list(tree)}</nav>
+ </>;
 }
 
 function CategorySheet({title,closeLabel,onClose,children}:{title:string;closeLabel:string;onClose:()=>void;children:ReactNode}){
@@ -101,7 +111,9 @@ export function Store(){
  const [categoryOpen,setCategoryOpen]=useState(false),[filterOpen,setFilterOpen]=useState(false),[collapsedCategories,setCollapsedCategories]=useState<string[]>([]);
  const tree=useMemo(()=>categoryTree(catalog.categories),[catalog.categories]);
  const selectedCategory=catalog.categories.find(category=>category.id===catalog.query.categoryId);
- const active=Number(!!catalog.query.csaEligible)+Number(catalog.priceBand!=="all");
+ const csaOnly=!!catalog.query.csaEligible;
+ const toggleCsa=()=>setQuery({csaEligible:csaOnly?undefined:true});
+ const active=Number(csaOnly)+Number(catalog.priceBand!=="all");
  const loadMoreTarget=useRef<HTMLDivElement|null>(null);
  useEffect(()=>{
   const target=loadMoreTarget.current;
@@ -117,11 +129,19 @@ export function Store(){
  const selectCategory=(id?:string)=>{setQuery({categoryId:id,page:1});setCategoryOpen(false)};
  const toggleCategory=(id:string)=>setCollapsedCategories(value=>value.includes(id)?value.filter(item=>item!==id):[...value,id]);
  const clearFilters=()=>{setQuery({search:undefined,categoryId:undefined,csaEligible:undefined,priceBand:"all",sort:"default",page:1});setFilterOpen(false);};
- const categoryContent=catalog.categoryState==="loading"?<DataState kind="loading" compact title={copy.loading}/>:catalog.categoryState==="error"?<DataState kind="error" compact title={copy.categoriesError} action={{label:copy.retry,onClick:catalog.retryCategories}}/>:tree.length?<CategoryTree tree={tree} selectedId={catalog.query.categoryId} collapsed={collapsedCategories} allLabel={copy.all} onSelect={selectCategory} onToggle={toggleCategory}/>:<p className="category-tree-empty">{copy.noCategories}</p>;
- const filterPanel=<FilterPanel copy={copy} csaOnly={!!catalog.query.csaEligible} priceBand={catalog.priceBand} onCsa={()=>setQuery({csaEligible:catalog.query.csaEligible?undefined:true,page:1})} onPrice={priceBand=>setQuery({priceBand,page:1})}/>;
+ const hasFilters=!!(currentSearch||catalog.query.categoryId||active);
+ const emptyCatalog=catalog.meta.total===0&&!hasFilters;
+ const categoryContent=<>
+  <CategoryButton toggle label={copy.csaOnly} selected={csaOnly} onClick={toggleCsa}/>
+  {catalog.categoryState==="loading"?<DataState kind="loading" compact title={copy.loading}/>:
+   catalog.categoryState==="error"?<DataState kind="error" compact title={copy.categoriesError} action={{label:copy.retry,onClick:catalog.retryCategories}}/>:
+   tree.length?<CategoryTree tree={tree} selectedId={catalog.query.categoryId} collapsed={collapsedCategories} allLabel={copy.all} onSelect={selectCategory} onToggle={toggleCategory}/>:
+   <p className="category-tree-empty">{copy.noCategories}</p>}
+ </>;
+ const filterPanel=<FilterPanel copy={copy} csaOnly={csaOnly} onCsa={toggleCsa} priceBand={catalog.priceBand} onPrice={priceBand=>setQuery({priceBand,page:1})}/>;
  return <main className="main-content"><div className="container">
   <section className="welcome"><div className="welcome-copy"><h1>{copy.title}</h1><p>{copy.intro}</p></div><div className="welcome-media"><Photo src="/images/harvest.webp" alt={copy.welcomeImageAlt} locale={locale}/></div></section>
-  <div className="store-control"><DebouncedStoreSearch key={catalog.query.search??""} initialValue={catalog.query.search??""} placeholder={copy.search} onCommit={commitSearch}/><div className="store-control-actions">
+  <div className="store-control"><DebouncedStoreSearch key={currentSearch} initialValue={currentSearch} placeholder={copy.search} onCommit={commitSearch}/><div className="store-control-actions">
    <button type="button" className="btn btn-outline btn-small catalog-category-btn" onClick={()=>setCategoryOpen(true)}><Icon name="menu" size={13}/> {copy.categories}</button>
    <button type="button" className={`btn btn-outline btn-small catalog-filter-btn ${active?"has-filters":""}`} onClick={()=>setFilterOpen(true)}><Icon name="filter" size={15}/> {copy.filter} {active>0&&<span className="filter-count">{active}</span>}</button>
    <label className="sort-wrap"><span>{copy.sort}</span><FormSelect aria-label={copy.sort} value={catalog.query.sort} onChange={event=>setQuery({sort:event.target.value as StoreSort,page:1})}><option value="default">{copy.sortDefault}</option><option value="price_asc">{copy.sortAsc}</option><option value="price_desc">{copy.sortDesc}</option><option value="name">{copy.sortName}</option></FormSelect></label>
@@ -129,8 +149,8 @@ export function Store(){
   <section className="catalog" id="catalog" aria-label={copy.results}><div className="catalog-layout"><div className="catalog-rail"><aside className="category-sidebar" aria-label={copy.categories}><div className="category-tree-head"><strong>{copy.categories}</strong><span className="category-tree-subtitle">{copy.categoryHint}</span></div>{categoryContent}</aside>
    <section className="editorial catalog-csa-editorial" aria-label="CSA"><div><span className="eyebrow">CSA</span><h3>{copy.csaTitle}</h3><p>{copy.csaBody}</p></div><Button small variant="outline" onClick={()=>navigate("csa")}>{copy.csaLink} <Icon name="arrow" size={15}/></Button></section></div>
    <div className="catalog-main"><div className="catalog-meta"><div className="catalog-breadcrumb" aria-label={copy.categories}><span>{copy.all}</span>{selectedCategory&&<span> / {selectedCategory.name}</span>}</div><span className="catalog-results-count" aria-live="polite">{catalog.state==="ready"?`${catalog.meta.total} ${copy.results}`:null}</span></div>
-    {active>0&&<div className="facet-chips">{catalog.query.csaEligible&&<button className="facet-chip" onClick={()=>setQuery({csaEligible:undefined,page:1})}>{copy.csa} ×</button>}{catalog.priceBand!=="all"&&<button className="facet-chip" onClick={()=>setQuery({priceBand:"all",page:1})}>{({low:copy.priceLow,mid:copy.priceMid,high:copy.priceHigh} as Record<string,string>)[catalog.priceBand]} ×</button>}<button className="facet-clear" onClick={clearFilters}>{copy.clear}</button></div>}
-    {catalog.state==="loading"&&!catalog.keepProducts?<CatalogSkeleton label={copy.loading}/>:catalog.state==="error"&&!catalog.keepProducts?<DataState kind="error" title={copy.error} action={{label:copy.retry,onClick:catalog.retryProducts}}/>:catalog.products.length?<>{catalog.keepProducts&&catalog.state==="error"&&<div className="catalog-sort-error"><span role="alert">{copy.error}</span><Button small variant="outline" onClick={catalog.retryProducts}>{copy.retry}</Button></div>}<div className="products-grid" aria-busy={catalog.keepProducts&&catalog.state==="loading"}>{catalog.products.map(product=><ProductCard product={product} locale={locale} key={product.id}/>)}</div><div ref={loadMoreTarget} className="catalog-load-more">{catalog.loadingMore&&<div className="catalog-load-status" role="status"><span className="catalog-load-spinner" aria-hidden="true"/><span>{copy.loadingMore}</span></div>}{catalog.moreError&&<div className="catalog-load-status"><span role="alert">{copy.error}</span><Button small variant="outline" onClick={()=>void catalog.loadMore()}>{copy.retry}</Button></div>}</div></>:<DataState icon="search" title={catalog.meta.total===0&&!catalog.query.search&&!catalog.query.categoryId&&!active?copy.empty:copy.noResult} description={catalog.meta.total===0&&!catalog.query.search&&!catalog.query.categoryId&&!active?copy.emptyBody:copy.noResultBody} action={catalog.query.search||catalog.query.categoryId||active?{label:copy.clear,onClick:clearFilters}:undefined}/>}
+    {active>0&&<div className="facet-chips">{csaOnly&&<button className="facet-chip" onClick={toggleCsa}>{copy.csa} ×</button>}{catalog.priceBand!=="all"&&<button className="facet-chip" onClick={()=>setQuery({priceBand:"all",page:1})}>{({low:copy.priceLow,mid:copy.priceMid,high:copy.priceHigh} as Record<string,string>)[catalog.priceBand]} ×</button>}<button className="facet-clear" onClick={clearFilters}>{copy.clear}</button></div>}
+    {catalog.state==="loading"&&!catalog.keepProducts?<CatalogSkeleton label={copy.loading}/>:catalog.state==="error"&&!catalog.keepProducts?<DataState kind="error" title={copy.error} action={{label:copy.retry,onClick:catalog.retryProducts}}/>:catalog.products.length?<>{catalog.keepProducts&&catalog.state==="error"&&<div className="catalog-sort-error"><span role="alert">{copy.error}</span><Button small variant="outline" onClick={catalog.retryProducts}>{copy.retry}</Button></div>}<div className="products-grid" aria-busy={catalog.keepProducts&&catalog.state==="loading"}>{catalog.products.map(product=><ProductCard product={product} locale={locale} key={product.id}/>)}</div><div ref={loadMoreTarget} className="catalog-load-more">{catalog.loadingMore&&<div className="catalog-load-status" role="status"><span className="catalog-load-spinner" aria-hidden="true"/><span>{copy.loadingMore}</span></div>}{catalog.moreError&&<div className="catalog-load-status"><span role="alert">{copy.error}</span><Button small variant="outline" onClick={()=>void catalog.loadMore()}>{copy.retry}</Button></div>}</div></>:<DataState icon="search" title={emptyCatalog?copy.empty:copy.noResult} description={emptyCatalog?copy.emptyBody:copy.noResultBody} action={hasFilters?{label:copy.clear,onClick:clearFilters}:undefined}/>}
    </div>
   </div></section>
   {categoryOpen&&<CategorySheet title={copy.categories} closeLabel={copy.closeCategories} onClose={()=>setCategoryOpen(false)}>{categoryContent}</CategorySheet>}

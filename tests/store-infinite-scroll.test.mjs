@@ -161,3 +161,22 @@ test("sorting an empty result still exposes a failure and retry",async()=>{
  assert.equal(h.value.state,"error");assert.equal(h.value.keepProducts,false);
  h.value.retryProducts();h.render();await h.respond(1,[],0);assert.equal(h.value.state,"ready");h.dispose();
 });
+
+test("CSA filtering survives category changes and can be removed independently",()=>{
+ const h=harness("/store/vi?price=mid"),id="e55e4778-0528-4594-a4bf-cab97007c50f";
+ h.value.setQuery({csaEligible:true});
+ h.render();
+ assert.equal(h.value.query.csaEligible,true);
+ h.value.setQuery({categoryId:id,page:1});
+ h.render();
+ const params=()=>new URL(h.calls.at(-1).url,"https://nfv.test").searchParams;
+ assert.equal(params().get("csa_eligible"),"true");
+ assert.equal(h.value.query.csaEligible,true);
+ h.value.setQuery({csaEligible:undefined});
+ h.render();
+ assert.equal(params().has("csa_eligible"),false);
+ assert.equal(h.value.query.csaEligible,undefined);
+ assert.equal(h.value.query.categoryId,id);
+ assert.equal(h.value.priceBand,"mid");
+ h.dispose();
+});

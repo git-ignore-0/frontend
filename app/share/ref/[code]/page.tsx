@@ -3,6 +3,8 @@ import {notFound} from "next/navigation";
 import {isReferralCode,normalizeReferralCode} from "@/account/referral-presentation";
 import {referralShareContent} from "@/account/referral-share-content";
 import {publicSiteOrigin} from "@/auth/server/config";
+import {BrandLogo} from "@/components/brand/BrandLogo";
+import {ReferralRedirect} from "./ReferralRedirect";
 import type {Locale} from "@/types";
 
 type RouteProps={
@@ -39,22 +41,10 @@ export async function generateMetadata(props:RouteProps):Promise<Metadata>{
 export default async function ReferralShareLanding(props:RouteProps){
   const {code,copy,locale}=await referralLandingContext(props);
   const directReferralUrl=`/ref/${encodeURIComponent(code)}?locale=${locale}`;
-  return <main className="referral-public-landing" lang={locale}>
-    <div className="referral-public-landing-shell">
-      <section className="referral-public-landing-copy">
-        <p className="eyebrow">{copy.eyebrow}</p>
-        <h1>{copy.title}</h1>
-        <p className="referral-public-landing-description">{copy.description}</p>
-        <a className="btn nfv-button referral-public-landing-cta" href={directReferralUrl}>
-          <span className="nfv-button-content">{copy.cta}<svg className="ico" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></span>
-        </a>
-      </section>
-      <div aria-hidden="true" className="referral-public-landing-visual">
-        <span className="referral-public-landing-sun"/>
-        <span className="referral-public-landing-field"/>
-        <svg className="referral-public-landing-sprout" viewBox="0 0 160 180"><path d="M80 164c-1-47 0-78 3-111"/><path d="M83 88C55 83 35 66 30 42c27-3 49 11 54 37"/><path d="M82 61c13-27 36-40 65-35-4 28-26 49-65 54"/></svg>
-        <p className="referral-public-landing-note">{copy.visualNote}</p>
-      </div>
-    </div>
+  return <main className="referral-redirect" lang={locale}>
+    <BrandLogo locale={locale}/>
+    <p role="status">{copy.redirecting}</p>
+    <a className="btn nfv-button" href={directReferralUrl}>{copy.cta}</a>
+    <ReferralRedirect href={directReferralUrl}/>
   </main>;
 }

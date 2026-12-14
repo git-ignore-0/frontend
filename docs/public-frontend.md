@@ -18,6 +18,12 @@ Django Core owns identity, dynamic content, pricing, inventory, quotas, and tran
 The frontend displays data, keeps track of the user's current selections, and sends requests through Next.js.
 See the [Backend documentation](https://github.com/git-ignore-0/backend/blob/dev/docs/backend.md).
 
+## Referral links
+
+[Shared invitations](../app/share/ref/) at `/share/ref/<code>?locale=vi|en` serve Open Graph metadata and a fallback link.
+After hydration, the browser replaces the current history entry with [`/ref/<code>`](../app/ref/) and preserves the locale.
+This starts signup with the referral code or opens the referrals tab for signed-in visitors.
+
 ## Sign-in and BFF
 
 - `/api/auth/*` uses OAuth Authorization Code with PKCE and the scope `profile email`.

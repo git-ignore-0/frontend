@@ -91,33 +91,43 @@ test("public referral landing keeps social preview separate from referral captur
   assert.match(image,/height:\s*630/);
 });
 
-test("referral landing uses a plain anchor so OAuth capture cannot be prefetched",async()=>{
-  const code=ts.transpileModule(readFileSync(join(root,"app/share/ref/[code]/page.tsx"),"utf8"),{
-    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
-  }).outputText;
-  const exports={};
-  const Link=()=>null;
-  vm.runInNewContext(code,{exports,require:id=>{
-    if(id==="react/jsx-runtime")return require("react/jsx-runtime");
-    if(id==="next/link")return {default:Link};
-    if(id==="next/navigation")return {notFound:()=>{throw new Error("NEXT_NOT_FOUND")}};
-    if(id==="@/account/referral-presentation")return {isReferralCode:()=>true,normalizeReferralCode:value=>value};
-    if(id==="@/account/referral-share-content")return {referralShareContent:()=>({eyebrow:"Invite",title:"Title",description:"Description",cta:"Continue",visualNote:"Note",imageAlt:"Alt"})};
-    if(id==="@/auth/server/config")return {publicSiteOrigin:()=>"https://site.test"};
-    throw new Error(`Unexpected import ${id}`);
-  }});
-  const tree=await exports.default({params:Promise.resolve({code:"NFV12345678"}),searchParams:Promise.resolve({locale:"en"})});
-  const nodes=[];
-  const visit=node=>{
-    if(!node||typeof node!=="object")return;
-    nodes.push(node);
-    const children=node.props?.children;
-    for(const child of Array.isArray(children)?children:[children])visit(child);
-  };
-  visit(tree);
-  const capture=nodes.find(node=>node.props?.href==="/ref/NFV12345678?locale=en");
-  assert.ok(capture,"missing referral capture action");
-  assert.equal(capture.type,"a");
+test("share HTML provides a fallback link and redirects once after hydration",async()=>{
+  const {renderToStaticMarkup}=require("react-dom/server");
+  const effects=[];
+  const visits=[];
+  function load(file){
+    const code=ts.transpileModule(readFileSync(join(root,file),"utf8"),{
+      compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
+    }).outputText;
+    const exports={};
+    vm.runInNewContext(code,{exports,window:{location:{replace:url=>visits.push(url)}},require:id=>{
+      if(id==="react/jsx-runtime")return require(id);
+      if(id==="react")return {...require(id),useEffect:effect=>effects.push(effect)};
+      if(id==="next/navigation")return {notFound:()=>{throw new Error("NEXT_NOT_FOUND")}};
+      if(id==="@/auth/server/config")return {publicSiteOrigin:()=>"https://site.test"};
+      if(id==="@/components/brand/BrandLogo")return {BrandLogo:()=>null};
+      if(id.startsWith("@/account/"))return load(id.replace("@/","src/")+".ts");
+      if(id==="./ReferralRedirect")return load("app/share/ref/[code]/ReferralRedirect.tsx");
+      throw new Error(`Unexpected import ${id}`);
+    }});
+    return exports;
+  }
+  const page=load("app/share/ref/[code]/page.tsx");
+  await assert.rejects(page.default({params:{code:"bad"},searchParams:{}}),/NEXT_NOT_FOUND/);
+  for(const locale of ["vi","en"]){
+    const props={params:{code:"nfv2345678"},searchParams:{locale}};
+    const metadata=await page.generateMetadata(props);
+    assert.equal(metadata.openGraph.images[0].url,`https://site.test/share/ref/NFV2345678/opengraph-image?locale=${locale}`);
+    const html=renderToStaticMarkup(await page.default(props));
+    const target=`/ref/NFV2345678?locale=${locale}`;
+    assert.ok(html.includes(`href="${target}"`));
+    assert.deepEqual(visits,[]);
+    for(const effect of effects.splice(0)){
+      effect();
+      effect(); // React Strict Mode replays mount effects in development.
+    }
+    assert.deepEqual(visits.splice(0),[target]);
+  }
 });
 
 test("referral share landing copy is complete in both locales",()=>{
@@ -127,7 +137,7 @@ test("referral share landing copy is complete in both locales",()=>{
     const content=await import(${JSON.stringify(contentUrl)});
     for(const locale of ['vi','en']){
       const copy=content.referralShareContent(locale);
-      for(const key of ['eyebrow','title','description','cta','visualNote','imageAlt']) assert.ok(copy[key]);
+      for(const key of ['eyebrow','title','description','cta','redirecting','visualNote','imageAlt']) assert.ok(copy[key]);
     }
     assert.match(content.referralShareContent('vi').title,/Nông sản/);
     assert.match(content.referralShareContent('en').title,/Naturally grown/);

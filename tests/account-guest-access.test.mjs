@@ -31,7 +31,6 @@ function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true,lo
     if(id==="@/components/UI")return {
       DataState:({kind,title,description,action})=>React.createElement("div",{"data-state":kind},React.createElement("strong",null,title),description&&React.createElement("p",null,description),action&&React.createElement("button",{onClick:action.onClick},action.label)),
       Icon:()=>null,
-      Section:({title,children})=>React.createElement("section",null,React.createElement("h2",null,title),children),
     };
     if(id==="@/data/account-navigation")return loadModule("src/data/account-navigation.ts");
     if(id==="@/lib/account-navigation")return {};
@@ -98,6 +97,22 @@ test("signed-in Account keeps the hub and sidebar logout actions",()=>{
   assert.match(html,/data-logout="hub"/);
   assert.match(html,/data-logout="sidebar"/);
   assert.doesNotMatch(html,/guest-actions|guest-order-lookup/);
+});
+
+test("the default guest page offers account access and order lookup without a redundant guest notice",()=>{
+  for(const [locale,intro] of [["vi","Đăng nhập để theo dõi đơn hàng"],["en","Sign in to track orders"]]){
+    const html=renderAccount({status:"guest",session:null},{locale,accountTab:"orders"});
+    assert.ok(html.includes(intro));
+    assert.equal(html.match(/<h1>/g)?.length,1);
+    assert.match(html,/guest-actions.*guest-order-lookup/);
+    assert.doesNotMatch(html,/data-return-to|role="status"|guestAccount\./);
+  }
+});
+
+test("expired sessions still allow guest lookup",()=>{
+  const html=renderAccount({status:"expired",session:null},{accountTab:"orders"});
+  assert.match(html,/role="status">Phiên đăng nhập đã hết hạn/);
+  assert.match(html,/guest-actions.*guest-order-lookup/);
 });
 
 test("guest Account explains the CSA sign-in requirement and keeps order lookup available",()=>{

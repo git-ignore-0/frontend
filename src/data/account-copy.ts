@@ -2,7 +2,9 @@
 const ACCOUNT_COPY={
 vi:{
 'account.title':'TÀI KHOẢN','account.titleMobile':'Tài khoản','account.checking':'Đang kiểm tra tài khoản…','account.back':'Quay lại Tài khoản','account.logout':'Đăng xuất','account.loggingOut':'Đang đăng xuất…','account.logoutFailed':'Không thể đăng xuất. Vui lòng thử lại.',
-'guestAccount.noticeTitle':'Bạn đang sử dụng chế độ khách','guestAccount.noticeBody':'Bạn có thể tra cứu đơn hàng đã đặt ở chế độ khách bên dưới. Đăng nhập để mua CSA và quản lý gói của bạn.',
+'guestAccount.intro':'Đăng nhập để theo dõi đơn hàng, quản lý gói CSA và xem điểm thưởng.',
+'guestAccount.csa':'Đăng nhập để mua CSA và quản lý gói của bạn.',
+'guestAccount.expired':'Phiên đăng nhập đã hết hạn.',
 'csa.backToProgram':'Về chương trình CSA',
 'csa.managePurchase':'Mua thêm / Gia hạn','csa.registerAgain':'Đăng ký lại',
 'csa.currentPlan':'Gói hiện tại','csa.upcomingPlans':'Gói tiếp theo','csa.upcomingCount':'Có {count} gói đang chờ','csa.showUpcoming':'Xem các gói','csa.hideUpcoming':'Thu gọn','csa.requestPending':'Chờ xác nhận chuyển khoản',
@@ -30,7 +32,9 @@ vi:{
 },
 en:{
 'account.title':'ACCOUNT','account.titleMobile':'Account','account.checking':'Checking your account…','account.back':'Back to Account','account.logout':'Sign out','account.loggingOut':'Signing out…','account.logoutFailed':'Unable to sign out. Please try again.',
-'guestAccount.noticeTitle':'You are using guest mode','guestAccount.noticeBody':'You can look up guest orders below. Sign in to purchase CSA and manage your plan.',
+'guestAccount.intro':'Sign in to track orders, manage your CSA plan and check your rewards.',
+'guestAccount.csa':'Sign in to purchase CSA and manage your plan.',
+'guestAccount.expired':'Your session has expired.',
 'csa.backToProgram':'Back to CSA program',
 'csa.managePurchase':'Buy another / Renew','csa.registerAgain':'Register again',
 'csa.currentPlan':'Current plan','csa.upcomingPlans':'Upcoming plans','csa.upcomingCount':'{count} plans are waiting','csa.showUpcoming':'View plans','csa.hideUpcoming':'Collapse','csa.requestPending':'Waiting for transfer confirmation',

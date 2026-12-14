@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect, useRef, useState} from "react";
-import {DataState, Icon, Section} from "@/components/UI";
+import {DataState, Icon} from "@/components/UI";
 import {ACCOUNT_GROUPS,ACCOUNT_NAV,accountPersistentTabs,type AccountNavItem} from "@/data/account-navigation";
 import {copyText} from "@/data/account-copy";
 import {useNFV} from "@/state/NFVContext";
@@ -70,11 +70,13 @@ export function Account() {
     const returnTo=checkoutReturnTo??(activeTab==="csa"?csaAccountHref(ui.locale):undefined);
     return <main className="main-content">
       <GuestOrderLookup>
-        <div className="account-title"><h1>{translate("account.titleMobile")}</h1></div>
-        <Section title={translate("guestAccount.noticeTitle")} className="account-guest-notice">
-          <p>{translate("guestAccount.noticeBody")}</p>
+        <section className="guest-account-access">
+          <div className="nfv-auth-mark"><Icon name="user" size={23}/></div>
+          <h1>{translate("account.titleMobile")}</h1>
+          {auth.status==="expired"&&<p role="status">{translate("guestAccount.expired")}</p>}
+          <p className="nfv-auth-intro">{translate(activeTab==="csa"?"guestAccount.csa":"guestAccount.intro")}</p>
           <GuestAuthActions locale={ui.locale} returnTo={returnTo}/>
-        </Section>
+        </section>
       </GuestOrderLookup>
     </main>;
   }

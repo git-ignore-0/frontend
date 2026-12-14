@@ -141,7 +141,6 @@
 }
 
 /* Account CSA registration reuses the shared Account section typography and spacing. */
-.account-guest-notice{margin-bottom:14px}.account-guest-notice>p{margin:0;color:var(--ink2);font-size:12px;line-height:1.55}.account-guest-notice .nfv-auth-actions{margin-top:11px;justify-content:flex-start}
 .account-tab-csa .csa-account-package-selection{container-name:account-csa;container-type:inline-size;min-width:0}
 .account-tab-csa .csa-package-selection-section{overflow:hidden}
 .account-tab-csa .csa-terms-list{display:grid;margin-top:4px;border:1px solid var(--line);border-radius:8px;overflow:hidden}.account-tab-csa .csa-term-item{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:start;padding:11px 13px;background:#fff;color:var(--ink2);font-size:12px;line-height:1.55;cursor:pointer}.account-tab-csa .csa-term-item+.csa-term-item{border-top:1px solid var(--line)}.account-tab-csa .csa-term-item input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--green)}.account-tab-csa .csa-term-item:has(input:checked){background:#f5f9f3;color:var(--ink)}.account-tab-csa .csa-term-item:has(input[aria-invalid="true"]){background:#fff6f3}.account-tab-csa .csa-terms-all{position:sticky;bottom:0;background:#edf5eb;color:var(--green);font-size:13px}.account-tab-csa .csa-terms-all:has(input:checked){background:#e4f1e1}

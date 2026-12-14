@@ -19,7 +19,7 @@ import {PhoneInput} from "@/components/PhoneInput";
 import {readOrdersView,saveOrdersView} from "@/account/orders-view-state";
 import {AccountApiError,isPublicAccessDenied} from "@/account/account-api";
 
-const C={vi:{title:"Đơn hàng nông sản",loading:"Đang tải đơn hàng…",failed:"Không thể tải đơn hàng",empty:"Chưa có đơn hàng",retry:"Thử lại",all:"Tất cả",previous:"Trước",next:"Sau",view:"Xem chi tiết",placed:"Đặt ngày",adminCreated:"Admin tạo",total:"Tổng thanh toán",lookup:"Kiểm tra đơn hàng",lookupIntro:"Nhập mã đơn và số điện thoại đã dùng khi đặt. Không cần đăng nhập.",reference:"Mã đơn",phone:"Số điện thoại",find:"Tra cứu",notFound:"Không tìm thấy đơn hàng với thông tin này.",limited:"Bạn đã thử quá nhiều lần. Vui lòng chờ rồi thử lại.",stale:"Chưa cập nhật được đơn hàng. Đang hiển thị dữ liệu lần tải trước.",session:"Phiên tra cứu đã hết hạn. Hãy nhập lại mã đơn và số điện thoại."},en:{title:"Produce orders",loading:"Loading orders…",failed:"Orders could not be loaded",empty:"No orders yet",retry:"Try again",all:"All",previous:"Previous",next:"Next",view:"View details",placed:"Placed on",adminCreated:"Created by admin",total:"Total payment",lookup:"Check an order",lookupIntro:"Enter the order code and phone number used at checkout. No sign-in is required.",reference:"Order code",phone:"Phone number",find:"Look up",notFound:"No order was found with this information.",limited:"Too many attempts. Wait before trying again.",stale:"Orders could not be refreshed. Showing the previously loaded data.",session:"The lookup session expired. Enter the order code and phone number again."}};
+const C={vi:{title:"Đơn hàng nông sản",loading:"Đang tải đơn hàng…",failed:"Không thể tải đơn hàng",empty:"Chưa có đơn hàng",retry:"Thử lại",all:"Tất cả",previous:"Trước",next:"Sau",view:"Xem chi tiết",placed:"Đặt ngày",adminCreated:"Admin tạo",total:"Tổng thanh toán",lookup:"Tra cứu đơn hàng",lookupIntro:"Dùng số điện thoại khi đặt hàng. Bạn không cần đăng nhập.",reference:"Mã đơn hàng",phone:"Số điện thoại",find:"Tra cứu",notFound:"Không tìm thấy đơn hàng với thông tin này.",limited:"Bạn đã thử quá nhiều lần. Vui lòng chờ rồi thử lại.",stale:"Chưa cập nhật được đơn hàng. Đang hiển thị dữ liệu lần tải trước.",session:"Phiên tra cứu đã hết hạn. Hãy nhập lại mã đơn và số điện thoại."},en:{title:"Produce orders",loading:"Loading orders…",failed:"Orders could not be loaded",empty:"No orders yet",retry:"Try again",all:"All",previous:"Previous",next:"Next",view:"View details",placed:"Placed on",adminCreated:"Created by admin",total:"Total payment",lookup:"Order lookup",lookupIntro:"Use the phone number from checkout. No sign-in needed.",reference:"Order code",phone:"Phone number",find:"Look up",notFound:"No order was found with this information.",limited:"Too many attempts. Wait before trying again.",stale:"Orders could not be refreshed. Showing the previously loaded data.",session:"The lookup session expired. Enter the order code and phone number again."}};
 const STATUSES:StoreOrderStatus[]=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled"];
 function ordersVisible(active:boolean,hubOpen:boolean){
  return active&&!(hubOpen&&typeof window!=="undefined"&&typeof window.matchMedia==="function"&&window.matchMedia("(max-width: 1023px)").matches);
@@ -200,23 +200,25 @@ export function GuestOrderLookup({children}:{children?:ReactNode}={}){
     focusLookupTarget(node);
    }}/>;
  }
- return <div className="container" ref={formShell}>
-  {children}
-  <StoreSection title={copy.lookup} className="store-commerce account-order-lookup">
-   <p>{copy.lookupIntro}</p>
-   <form className="form-grid" onSubmit={submit} ref={node=>{
-    const focus=nextFocus.current;
-    if(!node||(focus!=="form"&&focus!=="retired"))return;
-    nextFocus.current=null;
-    if(focus==="retired"&&(node.ownerDocument.activeElement!==node.ownerDocument.body||node.closest("[inert]")))return;
-    const input=node.querySelector<HTMLInputElement>("#guestOrderReference");
-    if(input)focusLookupTarget(input);
-   }}>
-    <div><label className="label" htmlFor="guestOrderReference">{copy.reference}</label><FormInput id="guestOrderReference" maxLength={24} autoComplete="off" value={reference} disabled={busy} onChange={event=>setReference(event.target.value.toUpperCase())}/></div>
-    <div><label className="label" htmlFor="guestOrderPhone">{copy.phone}</label><PhoneInput id="guestOrderPhone" locale={ui.locale} mode="historical-lookup" state={phone} onChange={setPhone} disabled={busy} required/></div>
-    <div className="wide"><Button type="submit" loading={busy} disabled={busy||!reference.trim()||!normalizedPhone}>{copy.find}</Button></div>
-   </form>
-   {error===STORE_CONTRACT_UPGRADE_REQUIRED?<DataState compact kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:error&&<p className="help-error" role="alert">{error}</p>}
-  </StoreSection>
+ return <div className="container guest-account" ref={formShell}>
+  <div className="guest-account-panel">
+   {children}
+   <StoreSection title={copy.lookup} className="store-commerce account-order-lookup">
+    <p>{copy.lookupIntro}</p>
+    <form className="form-grid" onSubmit={submit} ref={node=>{
+     const focus=nextFocus.current;
+     if(!node||(focus!=="form"&&focus!=="retired"))return;
+     nextFocus.current=null;
+     if(focus==="retired"&&(node.ownerDocument.activeElement!==node.ownerDocument.body||node.closest("[inert]")))return;
+     const input=node.querySelector<HTMLInputElement>("#guestOrderReference");
+     if(input)focusLookupTarget(input);
+    }}>
+     <div><label className="label" htmlFor="guestOrderReference">{copy.reference}</label><FormInput id="guestOrderReference" required maxLength={24} autoComplete="off" value={reference} disabled={busy} onChange={event=>setReference(event.target.value.toUpperCase())}/></div>
+     <div><label className="label" htmlFor="guestOrderPhone">{copy.phone}</label><PhoneInput id="guestOrderPhone" locale={ui.locale} mode="historical-lookup" state={phone} onChange={setPhone} disabled={busy} required/></div>
+     <div className="wide"><Button type="submit" loading={busy} disabled={busy||!reference.trim()||!normalizedPhone}>{copy.find}</Button></div>
+    </form>
+    {error===STORE_CONTRACT_UPGRADE_REQUIRED?<DataState compact kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:error&&<p className="help-error" role="alert">{error}</p>}
+   </StoreSection>
+  </div>
  </div>;
 }

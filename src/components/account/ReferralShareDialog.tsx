@@ -60,7 +60,7 @@ export function ReferralShareDialog({code,locale,active=true}:{code:string;local
     const url=buildReferralUrl(currentOrigin,code,locale);
     triggerRef.current=event.currentTarget;
     setOrigin(currentOrigin);
-    setMessage(L("ref.defaultShareMessage").replace("{link}",url));
+    setMessage(copyText(locale,"ref.defaultShareMessage",{link:url}));
     setOpen(true);
   }
 

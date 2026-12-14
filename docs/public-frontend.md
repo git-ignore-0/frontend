@@ -20,9 +20,13 @@ See the [Backend documentation](https://github.com/git-ignore-0/backend/blob/dev
 
 ## Referral links
 
-[Shared invitations](../app/share/ref/) at `/share/ref/<code>?locale=vi|en` serve Open Graph metadata and a fallback link.
-After hydration, the browser replaces the current history entry with [`/ref/<code>`](../app/ref/) and preserves the locale.
-This starts signup with the referral code or opens the referrals tab for signed-in visitors.
+[Shared invitations](../app/share/ref/) at `/share/ref/<code>?locale=vi|en` serve Open Graph metadata.
+An HTML refresh sends the visitor to [the referral route](../app/ref/), which redirects to the localized homepage.
+For guests, the latest correctly formatted code is stored in an HttpOnly cookie for 30 days.
+Dismissing [the invitation banner](../src/screens/home/ReferralBanner.tsx) hides it without clearing that code.
+[Registration](../app/api/auth/register/) sends the code to Core for validation.
+A successful sign-in or registration clears the matching invitation.
+Signed-in visitors can open the referrals tab from the banner to review the invitation.
 
 ## Sign-in and BFF
 

@@ -20,7 +20,12 @@ function load(path, requireStub, globals = {}) {
   const exports = {};
   vm.runInNewContext(code, {
     exports,
-    require: (id) => id === "../lib/phone-number.ts" ? load("src/lib/phone-number.ts", () => ({})) : id === "../public-session-context" ? load("src/auth/public-session-context.ts", () => ({})) : requireStub(id),
+    require: (id) => {
+      if (id === "@/account/referral-presentation") return load("src/account/referral-presentation.ts");
+      if (id === "../lib/phone-number.ts") return load("src/lib/phone-number.ts");
+      if (id === "../public-session-context") return load("src/auth/public-session-context.ts");
+      return requireStub(id);
+    },
     URL,
     URLSearchParams,
     Headers,
@@ -262,7 +267,7 @@ test("sealed auth cookies are confidential, tamper-evident and HttpOnly", async 
   assert.equal(await session.readSession(), null);
 });
 
-test("OAuth begin creates PKCE state and only redirects to the configured Core origin", async () => {
+async function startOAuth(path, invite) {
   let flow;
   let randomCalls = 0;
   const begin = load("src/auth/server/begin.ts", (id) => {
@@ -279,82 +284,79 @@ test("OAuth begin creates PKCE state and only redirects to the configured Core o
       randomUrlSafe: () => randomCalls++ === 0 ? "state" : "verifier",
     };
     if (id === "@/auth/server/session") return { writeOAuthFlow: async (value) => { flow = value; } };
-    if (id === "@/account/referral-presentation") return { isReferralCode: (value) => value === "NFV2345678" };
     if (id === "@/auth/server/validation") return {
       parseLocale: (value) => value === "en" ? "en" : "vi",
       safeReturnTo: (value, fallback) => value?.startsWith("/") && !value.startsWith("//") ? value : fallback,
     };
     throw new Error(`Unexpected import ${id}`);
   });
-  const response = await begin.beginOAuth({ nextUrl: new URL("http://localhost:3000/api/auth/register?locale=en&returnTo=%2Faccount%2Fen") }, { signup: true });
-  const target = new URL(response.location);
+  const nextUrl = new URL(path, "http://localhost:3000");
+  const route = load("app"+nextUrl.pathname+"/route.ts", id => {
+    assert.equal(id, "@/auth/server/begin");
+    return begin;
+  });
+  const cookies = new Map(invite ? [["nfv_referral", {value:invite}]] : []);
+  const response = await route.GET({nextUrl, cookies});
+  return {target:new URL(response.location),flow:JSON.parse(JSON.stringify(flow))};
+}
+
+test("OAuth begin creates PKCE state and only redirects to the configured Core origin", async () => {
+  const {target,flow} = await startOAuth("/api/auth/register?locale=en&returnTo=%2Faccount%2Fen");
   assert.equal(target.origin, "http://127.0.0.1:8000");
   assert.equal(target.pathname, "/oauth/authorize");
   assert.equal(target.searchParams.get("redirect_uri"), "http://localhost:3000/api/auth/callback");
   assert.equal(target.searchParams.get("scope"), "profile email");
   assert.equal(target.searchParams.get("screen_hint"), "signup");
-  assert.deepEqual(JSON.parse(JSON.stringify(flow)), { state: "state", verifier: "verifier", returnTo: "/account/en", locale: "en" });
+  assert.deepEqual(flow, { state: "state", verifier: "verifier", returnTo: "/account/en", locale: "en" });
+});
+
+test("sign-in tracks the previous invitation for cleanup without sending it to Core", async () => {
+  const {target,flow} = await startOAuth("/api/auth/login?locale=vi","NFV2345678");
+  assert.equal(flow.referralCode,"NFV2345678");
+  assert.equal(target.searchParams.has("referral_code"),false);
+  assert.equal(target.searchParams.has("screen_hint"),false);
+});
+
+test("malformed cookies are ignored at registration", async () => {
+  const {target,flow} = await startOAuth("/api/auth/register?locale=en","bad");
+  assert.equal(flow.referralCode,undefined);
+  assert.equal(target.searchParams.has("referral_code"),false);
 });
 
 test("referred signup keeps the code in the encrypted OAuth flow and authorize request", async () => {
-  let flow;
-  let randomCalls = 0;
-  const begin = load("src/auth/server/begin.ts", (id) => {
-    if (id === "server-only") return {};
-    if (id === "next/server") return { NextResponse: { redirect: (url) => ({ location: String(url) }) } };
-    if (id === "@/auth/server/config") return {
-      authOrigin: () => "http://127.0.0.1:8000",
-      oauthClientId: () => "public-client",
-      publicSiteOrigin: () => "http://localhost:3000",
-    };
-    if (id === "@/auth/server/oauth") return {
-      PUBLIC_SCOPES: "profile email",
-      pkceChallenge: (value) => `challenge:${value}`,
-      randomUrlSafe: () => randomCalls++ === 0 ? "state" : "verifier",
-    };
-    if (id === "@/auth/server/session") return { writeOAuthFlow: async (value) => { flow = value; } };
-    if (id === "@/auth/server/validation") return {
-      parseLocale: (value) => value === "en" ? "en" : "vi",
-      safeReturnTo: (value, fallback) => value?.startsWith("/") && !value.startsWith("//") ? value : fallback,
-    };
-    if (id === "@/account/referral-presentation") return { isReferralCode: (value) => value === "NFV2345678" };
-    throw new Error(`Unexpected import ${id}`);
-  });
-  const response = await begin.beginOAuth(
-    { nextUrl: new URL("http://localhost:3000/ref/NFV2345678?locale=vi") },
-    { signup: true, referralCode: "NFV2345678", returnTo: "/account/vi?tab=referrals&ref=NFV2345678" },
-  );
-  const target = new URL(response.location);
+  const {target,flow} = await startOAuth("/api/auth/register?locale=vi&returnTo=/checkout/vi","NFV2345678");
   assert.equal(target.searchParams.get("referral_code"), "NFV2345678");
-  assert.deepEqual(JSON.parse(JSON.stringify(flow)), {
-    state: "state", verifier: "verifier", returnTo: "/account/vi?tab=referrals&ref=NFV2345678", locale: "vi", referralCode: "NFV2345678",
+  assert.deepEqual(flow, {
+    state: "state", verifier: "verifier", returnTo: "/checkout/vi", locale: "vi", referralCode: "NFV2345678",
   });
 });
 
-test("public referral capture route validates codes and preserves referral context", async () => {
+test("invites open home and retain a private signup code independently of the banner", async () => {
   let session = null;
   const route = load("app/ref/[code]/route.ts", (id) => {
-    if (id === "next/server") return { NextResponse: { redirect: (url) => ({ location: String(url) }) } };
-    if (id === "@/auth/server/config") return { publicSiteOrigin: () => "http://localhost:3000" };
+    if (id === "next/server") return require(id);
+    if (id === "@/auth/server/config") return { publicSiteOrigin: () => "https://site.test" };
     if (id === "@/auth/server/session") return { readSession: async () => session };
-    if (id === "@/auth/server/begin") return { beginOAuth: async (_request, options) => ({ options }) };
-    if (id === "@/auth/server/validation") return { parseLocale: (value) => value === "en" ? "en" : "vi" };
-    if (id === "@/account/referral-presentation") return {
-      normalizeReferralCode: (value) => value.trim().toUpperCase(),
-      isReferralCode: (value) => value === "NFV2345678",
-    };
+    if (id === "@/auth/server/validation") return parseValidation();
     throw new Error(`Unexpected import ${id}`);
   });
-  const request = { nextUrl: new URL("http://localhost:3000/ref/nfv2345678?locale=vi") };
-  const anonymous = await route.GET(request, { params: Promise.resolve({ code: "nfv2345678" }) });
-  assert.deepEqual(JSON.parse(JSON.stringify(anonymous.options)), {
-    signup: true, referralCode: "NFV2345678", returnTo: "/account/vi?tab=referrals&ref=NFV2345678",
-  });
-  session = { accessToken: "token" };
-  const signedIn = await route.GET(request, { params: Promise.resolve({ code: "nfv2345678" }) });
-  assert.equal(signedIn.location, "http://localhost:3000/account/vi?tab=referrals&ref=NFV2345678");
-  const invalid = await route.GET(request, { params: Promise.resolve({ code: "bad" }) });
-  assert.equal(invalid.location, "http://localhost:3000/vi");
+  const capture=(code,locale="vi")=>route.GET({nextUrl:new URL("https://site.test/ref/"+code+"?locale="+locale)}, {params:Promise.resolve({code})});
+  const anonymous=await capture("nfv2345678");
+  assert.equal(anonymous.headers.get("location"),"https://site.test/vi");
+  assert.match(anonymous.headers.get("cache-control"),/no-store/);
+  const cookie=anonymous.cookies.get("nfv_referral");
+  assert.equal(cookie.value,"NFV2345678");
+  assert.equal(cookie.maxAge,2592000);
+  assert.equal(cookie.httpOnly,true);
+  assert.equal(cookie.secure,true);
+  assert.equal(anonymous.cookies.get("nfv_invite_banner").value,"guest");
+  session={accessToken:"token"};
+  const member=await capture("nfv2345678","en");
+  assert.equal(member.headers.get("location"),"https://site.test/en");
+  assert.equal(member.cookies.has("nfv_referral"),false);
+  assert.equal(member.cookies.get("nfv_invite_banner").value,"NFV2345678");
+  const invalid=await capture("bad");
+  assert.equal(invalid.cookies.getAll().length,0);
 });
 
 test("refresh verifies the rotated access token through Core /me before authenticating", async () => {
@@ -617,4 +619,27 @@ test("v1 auth UI always uses same-origin BFF and no session feature flag", () =>
 test("all required auth BFF route handlers exist", () => {
   for (const route of ["login", "register", "callback", "session", "logout", "account"])
     assert.equal(existsSync(join(root, `app/api/auth/${route}/route.ts`)), true, route);
+});
+
+test("successful authentication clears only the invitation captured at the start",async()=>{
+  const callback=load("app/api/auth/callback/route.ts",id=>{
+    if(id==="next/server")return require(id);
+    if(id==="@/auth/server/config")return {publicSiteOrigin:()=>"https://site.test"};
+    if(id==="@/auth/server/oauth")return {exchangeCode:async()=>({})};
+    if(id==="@/auth/server/session")return {
+      consumeOAuthFlow:async()=>({state:"ok",returnTo:"/vi",referralCode:"NFV2345678"}),
+      startSession:async()=>{},
+    };
+    throw new Error(id);
+  });
+  const finish=value=>callback.GET({
+    nextUrl:new URL("https://site.test/api/auth/callback?code=abc&state=ok"),
+    cookies:new Map([["nfv_referral",{value}]]),
+  });
+  const response=await finish("NFV2345678");
+  assert.equal(response.headers.get("location"),"https://site.test/vi");
+  for(const name of ["nfv_referral","nfv_invite_banner"]){
+    assert.equal(response.cookies.get(name).expires.getTime(),0);
+  }
+  assert.equal((await finish("NFV2345679")).cookies.getAll().length,0);
 });

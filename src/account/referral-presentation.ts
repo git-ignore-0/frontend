@@ -1,3 +1,6 @@
+export const REFERRAL_COOKIE = "nfv_referral";
+export const INVITE_BANNER_COOKIE = "nfv_invite_banner";
+
 const REFERRAL_CODE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/;
 
 export function normalizeReferralCode(value: string): string {

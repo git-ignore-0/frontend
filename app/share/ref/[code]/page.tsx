@@ -3,8 +3,6 @@ import {notFound} from "next/navigation";
 import {isReferralCode,normalizeReferralCode} from "@/account/referral-presentation";
 import {referralShareContent} from "@/account/referral-share-content";
 import {publicSiteOrigin} from "@/auth/server/config";
-import {BrandLogo} from "@/components/brand/BrandLogo";
-import {ReferralRedirect} from "./ReferralRedirect";
 import type {Locale} from "@/types";
 
 type RouteProps={
@@ -17,15 +15,16 @@ function resolveLocale(value:string|string[]|undefined):Locale{
   return candidate==="en"?"en":"vi";
 }
 
-async function referralLandingContext({params,searchParams}:RouteProps){
+async function referralPreviewContext({params,searchParams}:RouteProps){
   const code=normalizeReferralCode((await params).code);
   if(!isReferralCode(code))notFound();
   const locale=resolveLocale((await searchParams).locale);
-  return {code,locale,copy:referralShareContent(locale)};
+  return {code,locale};
 }
 
 export async function generateMetadata(props:RouteProps):Promise<Metadata>{
-  const {code,copy,locale}=await referralLandingContext(props);
+  const {code,locale}=await referralPreviewContext(props);
+  const copy=referralShareContent(locale);
   const origin=publicSiteOrigin();
   const url=`${origin}/share/ref/${encodeURIComponent(code)}?locale=${locale}`;
   const image=`${origin}/share/ref/${encodeURIComponent(code)}/opengraph-image?locale=${locale}`;
@@ -38,13 +37,9 @@ export async function generateMetadata(props:RouteProps):Promise<Metadata>{
   };
 }
 
-export default async function ReferralShareLanding(props:RouteProps){
-  const {code,copy,locale}=await referralLandingContext(props);
-  const directReferralUrl=`/ref/${encodeURIComponent(code)}?locale=${locale}`;
-  return <main className="referral-redirect" lang={locale}>
-    <BrandLogo locale={locale}/>
-    <p role="status">{copy.redirecting}</p>
-    <a className="btn nfv-button" href={directReferralUrl}>{copy.cta}</a>
-    <ReferralRedirect href={directReferralUrl}/>
-  </main>;
+// Keep social metadata in the initial HTML without waiting for hydration.
+export default async function ReferralPreview(props:RouteProps){
+  const {code,locale}=await referralPreviewContext(props);
+  const target=`/ref/${encodeURIComponent(code)}?locale=${locale}`;
+  return <meta httpEquiv="refresh" content={`0;url=${target}`}/>;
 }

@@ -44,7 +44,7 @@ for(const field of ["packageId","priceOptionId","paymentPlanId"]){
  });
 }
 
-test("editing or clearing the selection code drops the old result without creating another API quote",async()=>{
+test("editing or clearing the selection code drops the old result without calling the voucher preview API again",async()=>{
  let calls=0;const r=harness(async()=>{calls++;return preview;});r.change("SAVE");await r.value.apply();r.render();assert.equal(r.value.ready,true);r.change("OTHER");assert.equal(r.value.applied,undefined);assert.equal(r.value.ready,false);r.value.clear();r.render();assert.equal(r.value.code,"");assert.equal(r.value.ready,true);assert.equal(calls,1);r.dispose();
 });
 

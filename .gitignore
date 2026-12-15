@@ -1,6 +1,9 @@
 # Dependencies
 /node_modules
 
+# Managed separately on each host, outside the Passenger release ZIP.
+/public/lich-gieo-trong/farms.js
+
 # Next.js build output
 /.next/
 /out/
@@ -13,9 +16,12 @@
 /artifacts/
 /cpanel-deploy/
 /cpanel-deploy-passenger.zip
+/cpanel-deploy-passenger.zip.tmp.*
 
 # TypeScript
 *.tsbuildinfo
+__pycache__/
+/.ruff_cache/
 
 # Local environment files
 .env*
@@ -34,3 +40,10 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Local agent state and credentials
+/.archive/
+/.superpowers/
+/.aws/
+/.claude/settings.local.json
+/CLAUDE.local.md

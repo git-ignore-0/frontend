@@ -17,7 +17,7 @@
   border-radius: 6px;
   margin-bottom: 14px;
 }
-.nfv-auth-card h1 { margin: 0 0 7px; font-size: clamp(25px, 4vw, 32px); letter-spacing: -.035em; }
+.nfv-auth-card h1,.nfv-auth-card h2 { margin: 0 0 7px; font-size: clamp(25px, 4vw, 32px); letter-spacing: -.035em; }
 .nfv-auth-intro { margin: 0 0 22px; font-size: 14px; line-height: 1.65; color: var(--muted); }
 .nfv-auth-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .nfv-auth-actions--entry > .btn { flex: 1 1 145px; }
@@ -28,4 +28,62 @@
 @media (max-width: 560px) {
   .nfv-auth-page { padding-block: 20px 44px; }
   .nfv-auth-card { padding: 23px 18px; }
+}
+
+/* Public account page. Order details render outside this panel. */
+.guest-account {
+  max-width: 960px;
+  padding-top: clamp(20px, 6vw, 72px);
+  --nfv-btn-height: 44px;
+  --nfv-btn-font: 14px;
+  --nfv-control-height: 44px;
+  --nfv-control-label-size: 13px;
+  --nfv-control-grid-gap: 16px;
+}
+.guest-account-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.guest-account-access, .guest-account .account-order-lookup {
+  padding: clamp(24px, 4vw, 44px);
+  border-radius: inherit;
+}
+.guest-account-access {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  background: var(--soft);
+}
+.guest-account-access .nfv-auth-mark { background: var(--paper); }
+.guest-account-access h1 {
+  color: var(--green);
+  font-size: clamp(26px, 3vw, 32px);
+  line-height: 1.25;
+  letter-spacing: -.035em;
+  margin: 0 0 10px;
+}
+.guest-account-access [role="status"] { margin: 0 0 8px; }
+.guest-account-access .nfv-auth-intro { color: var(--ink2); }
+.guest-account-access .nfv-auth-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.guest-account-access .btn { min-width: 0; padding-inline: 6px; }
+.guest-account-access .btn-outline { border-color: var(--green2); }
+.guest-account .account-order-lookup { border: 0; font-size: 14px; }
+.account-order-lookup .store-panel-title { margin: 0 0 6px; font-size: 20px; letter-spacing: -.02em; }
+.account-order-lookup .form-grid { grid-template-columns: minmax(0, 1fr); margin-top: 20px; }
+.account-order-lookup .btn { width: 100%; }
+.account-order-lookup .help-error { color: var(--error); }
+@media (max-width: 760px) {
+  .guest-account { max-width: 540px; --nfv-control-font-size: 16px; }
+  .guest-account-panel { grid-template-columns: minmax(0, 1fr); }
+  .guest-account-access, .guest-account .account-order-lookup { padding: 22px 18px; }
+  .guest-account-access .nfv-auth-mark { display: none; }
+  .guest-account-access .nfv-auth-intro { margin-bottom: 16px; }
 }

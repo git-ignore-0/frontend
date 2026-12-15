@@ -1,15 +1,19 @@
+import {normalizeEditablePhone,normalizeVietnamPhone,type EditablePhone} from "../lib/phone-number.ts";
+
 export type SupportedShippingWard={code:string;name:string;shippingFeeVnd:string};
 export type SupportedShippingProvince={code:string;name:string;wards:SupportedShippingWard[]};
 
 export type ShippingAddressDraft={
   name:string;
   phone:string;
+  /** Retains unsafe replacement/composition state even when displayed digits did not change. */
+  phoneEntry?:EditablePhone["entry"];
   provinceCode:string;
   wardCode:string;
   address:string;
 };
 
-export type ShippingAddressField=keyof ShippingAddressDraft;
+export type ShippingAddressField=Exclude<keyof ShippingAddressDraft,"phoneEntry">;
 export const SHIPPING_NAME_MAX_LENGTH=200;
 export const GUEST_BUYER_NAME_MAX_LENGTH=150;
 export const EMPTY_SHIPPING_ADDRESS:ShippingAddressDraft={name:"",phone:"",provinceCode:"",wardCode:"",address:""};
@@ -35,19 +39,7 @@ export function sortShippingAreas(areas:ReadonlyArray<SupportedShippingProvince>
     .sort((left,right)=>collator.compare(left.name,right.name));
 }
 
-export function sanitizeVietnamPhoneInput(value:string):string{
-  const compact=value.replace(/[^\d+]/g,"");
-  const sanitized=compact.startsWith("+")?`+${compact.slice(1).replace(/\+/g,"")}`:compact.replace(/\+/g,"");
-  return sanitized.slice(0,13);
-}
-
-export function normalizeVietnamPhone(value:string):string{
-  const compact=value.trim().replace(/[\s().-]/g,"");
-  const national=compact.startsWith("+84")?compact.slice(3):compact.startsWith("84")?compact.slice(2):compact.startsWith("0")?compact.slice(1):"";
-  return /^[1-9]\d{8,9}$/.test(national)?`+84${national}`:"";
-}
-
-export function reviewShippingAddress(draft:ShippingAddressDraft,areas:ReadonlyArray<SupportedShippingProvince>,{nameMaxLength=SHIPPING_NAME_MAX_LENGTH}:{nameMaxLength?:number}={}):{
+export function reviewShippingAddress(draft:ShippingAddressDraft,areas:ReadonlyArray<SupportedShippingProvince>,{nameMaxLength=SHIPPING_NAME_MAX_LENGTH,requireContact=true}:{nameMaxLength?:number;requireContact?:boolean}={}):{
   complete:boolean;
   missing:ShippingAddressField[];
   value:ShippingAddressDraft|null;
@@ -55,14 +47,14 @@ export function reviewShippingAddress(draft:ShippingAddressDraft,areas:ReadonlyA
   const missing:ShippingAddressField[]=[];
   const value={
     name:draft.name.trim(),
-    phone:normalizeVietnamPhone(draft.phone),
+    phone:requireContact?normalizeEditablePhone({value:draft.phone,entry:draft.phoneEntry??"ready"})??"":normalizeVietnamPhone(draft.phone),
     provinceCode:draft.provinceCode.trim(),
     wardCode:draft.wardCode.trim(),
     address:draft.address.trim(),
   };
   const province=areas.find(item=>item.code===value.provinceCode);
-  if(!value.name||value.name.length>nameMaxLength)missing.push("name");
-  if(!value.phone)missing.push("phone");
+  if(requireContact&&(!value.name||value.name.length>nameMaxLength))missing.push("name");
+  if(requireContact&&!value.phone)missing.push("phone");
   if(!province)missing.push("provinceCode");
   if(!value.wardCode||!province?.wards.some(item=>item.code===value.wardCode))missing.push("wardCode");
   if(!value.address)missing.push("address");

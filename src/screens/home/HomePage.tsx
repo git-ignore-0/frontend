@@ -3,6 +3,7 @@ import {HOME_COPY} from "@/data/home-content";
 import {useNFV} from "@/state/NFVContext";
 import {HomeImage,HomeSectionHeading,HomeTextLink,sitePageHref} from "./HomeShared";
 import {HomeStoryCard} from "./HomeStoryCard";
+import {ReferralBanner} from "./ReferralBanner";
 import {HomeWorkshops} from "./HomeWorkshops";
 import {ContactLinks} from "@/components/editorial/ContactLinks";
 import {useSiteSettings} from "@/hooks/useSiteSettings";
@@ -24,6 +25,7 @@ export function HomePage(){
     <section className="home-hero">
       <div className="home-hero-media"><HomeImage file="farm-aerial.webp" alt={c.heroAlt} priority/></div>
       <div className="home-hero-shade"/>
+      <ReferralBanner locale={locale}/>
       <div className="home-shell home-hero-copy">
         <p className="home-eyebrow">{c.heroEyebrow}</p><h1>{c.title}</h1><p>{c.intro}</p>
         <div className="home-hero-actions"><HomeTextLink href={`/about/${locale}`}>{c.primary}</HomeTextLink><HomeTextLink href={sitePageHref(locale,"plants")}>{c.secondary}</HomeTextLink></div>

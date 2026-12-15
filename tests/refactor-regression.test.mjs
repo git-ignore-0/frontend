@@ -14,9 +14,8 @@ test("Account tabs come from one definition for desktop and mobile", () => {
   for (const id of ["orders", "profile", "address", "csa", "rewards", "redeem", "referrals"]) {
     assert.match(nav, new RegExp(`id:"${id}"`));
   }
-  assert.match(account, /const navigation=accountNavigationFor\(auth\.status\)/);
-  assert.match(account, /navigation\.map\(/);
-  assert.match(account, /navigation\.filter\(/);
+  assert.match(account, /ACCOUNT_NAV\.map\(/);
+  assert.match(account, /ACCOUNT_NAV\.filter\(/);
   assert.match(account, /\.map\(renderHubLink\)/);
   assert.doesNotMatch(account, /const ACCOUNT_TABS|const TABS_WITH_DESCRIPTION/);
 });
@@ -49,15 +48,16 @@ test("Ward fetch has in-flight de-duplication and separate ready/error statuses"
 });
 
 test("Checkout validates a versioned saved address and supported shipping quote before submission", () => {
-  assert.match(checkout, /address\?\.updatedAt/);
-  assert.match(checkout, /address\.isSupported!==false/);
+  assert.match(checkout, /const addressBlocked=[^;\n]*\baddress\.isSupported===false\b/);
+  assert.match(checkout, /const ready=[^;\n]*\(authenticated\?!!address\?\.updatedAt&&!!address\.shippingAddressVersion&&!addressBlocked&&!missingContact:guestValid\)/);
+  assert.match(checkout, /if\(!ready\|\|!selectedDay\|\|delivery\.invalidDate\|\|delivery\.calendarError\|\|requote\)return/);
   assert.match(checkout, /getShippingQuote\(provinceCode,wardCode\)/);
 });
 
-test("Checkout uses code-based guest addresses and has no unsupported coupon state", () => {
-  assert.match(checkout, /province_code:guestReview\.value!\.provinceCode/);
-  assert.match(checkout, /ward_code:guestReview\.value!\.wardCode/);
-  assert.doesNotMatch(checkout, /couponCode|couponAmount|couponDraft/);
+test("Checkout uses code-based guest addresses and sends only the applied voucher", () => {
+  assert.match(checkout, /province_code:guestReview\.value\.provinceCode/);
+  assert.match(checkout, /ward_code:guestReview\.value\.wardCode/);
+  assert.match(checkout, /coupon_code:appliedCode/);
 });
 
 test("Concurrent API actions maintain per-key busy state and reject duplicate submissions", () => {
@@ -75,8 +75,8 @@ test("Concurrent API actions maintain per-key busy state and reject duplicate su
 test("Checkout uses the Store quote contract and explicitly handles stale quotes", () => {
   assert.match(checkout, /buildStoreQuote/);
   assert.match(checkout, /checkoutPayload/);
-  assert.match(checkout, /reason instanceof AccountApiError&&checkoutDefinitelyRejected\(reason\)/);
-  assert.match(checkout, /setRequote\(true\)/);
+  assert.match(checkout, /reason instanceof AccountApiError&&\(checkoutDefinitelyRejected\(reason\)\|\|firstAttempt&&reason\.status===429\)/);
+  assert.match(checkout, /setRequote\(refreshReason\)/);
 });
 
 test("Account stylesheet no longer contains shared transaction history selectors", () => {

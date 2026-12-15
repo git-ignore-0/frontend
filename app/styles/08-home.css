@@ -14,7 +14,7 @@
   --home-line: rgba(23, 63, 52, .18);
   --home-ease: cubic-bezier(.2,.8,.2,1);
   --home-ease-out: cubic-bezier(.16,1,.3,1);
-  --home-display-font: "Noto Serif", Georgia, serif;
+  --home-display-font: "Noto Serif Variable", Georgia, serif;
   font-family: "Noto Sans Variable","Noto Sans",system-ui,sans-serif;
   font-size: 16px;
   line-height: 1.55;
@@ -42,11 +42,78 @@
 .nfv-home .home-split { display:grid; gap:3rem; }
 
 /* the site's full-screen farm photo, image movement, copy reveal and light orb. */
-.nfv-home .home-hero { position:relative; min-height:calc(100svh - 76px); display:flex; align-items:flex-end; color:white; overflow:hidden; }
+.nfv-home .home-hero { position:relative; min-height:calc(100svh - 76px); display:flex; flex-direction:column; justify-content:flex-end; color:white; overflow:hidden; }
 .nfv-home .home-hero-media, .nfv-home .home-hero-shade { position:absolute; inset:0; }
 .nfv-home .home-hero-media img { display:block; width:100%; height:100%; object-fit:cover; object-position:center; animation:home-slow-zoom 1.8s var(--home-ease-out) both; }
 .nfv-home .home-hero-shade { background:linear-gradient(90deg,rgba(10,31,25,.82),rgba(10,31,25,.48) 52%,rgba(10,31,25,.08) 82%),linear-gradient(0deg,rgba(9,24,19,.6),transparent 55%); }
 .nfv-home .home-hero::after { content:"";position:absolute;right:max(2rem,8vw);bottom:max(4rem,10vw);width:clamp(10rem,24vw,22rem);aspect-ratio:1;border-radius:999px;background:radial-gradient(circle,rgba(221,185,106,.24),transparent 68%);filter:blur(2px);pointer-events:none;animation:home-soft-pulse 7s var(--home-ease) infinite; }
+
+/* Referral invitation */
+.nfv-home .home-invite {
+  position:relative;
+  z-index:1;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.875rem clamp(1rem,3vw,2rem);
+  margin-bottom:auto;
+  padding-block:1rem;
+  border-bottom:1px solid rgb(255 255 255 / 30%);
+}
+.nfv-home .home-invite::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0 calc(50% - 50vw) -4rem;
+  background:linear-gradient(to bottom, rgb(10 31 25 / 85%), rgb(10 31 25 / 72%) calc(100% - 4rem), transparent);
+  pointer-events:none;
+}
+.nfv-home .home-invite p {
+  display:flex;
+  align-items:center;
+  gap:.65rem;
+  margin:0 auto 0 0;
+  font:600 clamp(1.1rem,2vw,1.4rem)/1.4 var(--home-display-font);
+  letter-spacing:-.015em;
+}
+.nfv-home .home-invite svg { flex:none; color:var(--home-straw); }
+.nfv-home .home-invite-actions {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-auto-rows:1fr;
+  gap:.75rem;
+  width:min(100%,20rem);
+}
+.nfv-home .home-invite-actions .btn {
+  height:auto;
+  min-height:44px;
+  padding:.625rem .5rem;
+  font:600 .875rem/1.4 "Inter Variable","Noto Sans Variable",sans-serif;
+  text-align:center;
+  white-space:normal;
+  border-color:var(--home-cream);
+  background:var(--home-cream);
+  color:var(--home-forest);
+}
+.nfv-home .home-invite-actions .btn-outline {
+  background:transparent;
+  color:var(--home-cream);
+}
+.nfv-home .home-invite-actions .btn:hover {
+  background:var(--home-straw);
+  border-color:var(--home-straw);
+  color:var(--home-ink);
+}
+.nfv-home .home-invite :focus-visible { outline:2px solid var(--home-straw); outline-offset:3px; }
+.nfv-home .home-invite + .home-hero-copy { padding-top:clamp(2rem,6vh,4rem); }
+@media (max-width:44rem) {
+  .nfv-home .home-invite { padding-bottom:.75rem; }
+  .nfv-home .home-invite-actions { width:100%; gap:.5rem; }
+}
+@media (max-width:19rem) {
+  .nfv-home .home-invite-actions { grid-template-columns:1fr; }
+}
+
 .nfv-home .home-hero-copy { position:relative; z-index:1; padding-top:8rem; padding-bottom:clamp(4rem,9vw,8rem); }
 .nfv-home .home-hero-copy>* { animation:home-rise-fade .82s var(--home-ease-out) both; }
 .nfv-home .home-hero-copy>:nth-child(2) { animation-delay:.08s; }
@@ -128,9 +195,6 @@
   .nfv-home,.nfv-home *, .nfv-home *::before,.nfv-home *::after {animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important;}
 }
 
-/* Use the original display typeface, hosted by the site's source repository.
- * No local system/user font binaries are added to the distribution. */
-.nfv-home {--home-display-font:"NFV Display Serif","Noto Serif",Georgia,serif;}
 .nfv-home .home-social-links {display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;}
 .nfv-home .home-social-links a {display:inline-flex;min-height:44px;align-items:center;gap:.35rem;color:var(--home-forest);font-weight:750;}
 .nfv-home .home-workshop-grid {display:grid;grid-template-columns:1fr;gap:0;}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync,existsSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {join,resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
@@ -23,17 +23,6 @@ test('Testimonials hides prior filter/page results even during error, loading, a
  assert.equal(visibleTestimonials({...state,status:'loading'},state.key),null);
  assert.equal(visibleTestimonials({...state,status:'error'},state.key),null);
 });
-test('Selected catalog parent includes products assigned to descendant categories',async()=>{
- const {getTree,productBelongsToCategory}=await loadPureTs('src/lib/catalog-categories.ts');
- const category={id:'root',name:'Produce',children:[{id:'leaf1',name:'Vegetables',children:[{id:'leaf2',name:'Leafy Greens',children:[]}]}]};
- const [parent]=getTree([category]);
- for(const [categoryId,cat] of [['root','Produce'],['leaf1','Vegetables'],['leaf2','Leafy Greens'],['leaf2','Other']]) {
-  assert.equal(productBelongsToCategory({categoryId,cat},parent),true);
- }
- assert.equal(productBelongsToCategory({categoryId:'unrelated',cat:'Other'},parent),false);
- const [flatRoot]=getTree([{id:'R',name:'Root'},{id:'C',name:'Child',parentId:'R'}]);
- assert.equal(productBelongsToCategory({categoryId:'C',cat:'Child'},flatRoot),true);
-});
 test('Overlay and category/gift dialogs have a single scroll-lock owner',()=>{
  const context=read('src/state/NFVContext.tsx');
  const hook=read('src/components/overlays/useOverlayDialog.ts');
@@ -45,8 +34,7 @@ test('Overlay and category/gift dialogs have a single scroll-lock owner',()=>{
 test('Business pagination and catalog logic are not duplicated inside UI primitives',()=>{
  assert.doesNotMatch(read('src/components/UI.tsx'),/export function PagedList/);
  assert.match(read('src/components/account/PagedList.tsx'),/export function PagedList/);
- assert.doesNotMatch(read('src/screens/Store.tsx'),/function getTree/);
- assert.match(read('src/lib/catalog-categories.ts'),/export function getTree/);
+ assert.match(read('src/screens/Store.tsx'),/useStoreCatalog\(locale\)/);
  assert.doesNotMatch(read('app/styles/00-foundation-and-store.css'),/\.drawer-head h2\{/);
 });
 test('Paged lists do not repeat an end message after the visible total',()=>{

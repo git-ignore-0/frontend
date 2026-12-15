@@ -60,6 +60,8 @@ export function navigationItemForPage(page:Screen):MainNavItem|undefined {
 }
 
 export function navigationHrefForPage(page:Screen,locale:Locale,accountTab?:AccountTab,resourceId?:string):string|null {
+  if(page==="csa-round-selection"&&resourceId)return `/account/csa-rounds/${resourceId}/${locale}`;
+  if(page==="csa-request"&&resourceId)return `/account/csa-requests/${resourceId}/${locale}`;
   if(page==="checkout")return `/store/checkout/${locale}`;
   if(page==="order-detail"&&resourceId)return `/store/orders/${resourceId}/${locale}${accountTab==="csa"?"?from=csa":""}`;
   const item=navigationItemForPage(page);
@@ -75,12 +77,14 @@ export function activeMainNavId(page:Screen):MainNavId|null {
   if(page==="store"||page==="product")return "store";
   if(page==="tracker")return "tracker";
   if(page==="csa")return "csa";
-  if(page==="account"||page==="order-detail")return "account";
+  if(page==="account"||page==="order-detail"||page==="csa-round-selection"||page==="csa-request")return "account";
   return null;
 }
 
 /** Only locally implemented routes participate in the client-side router. */
 export function localScreenFromPath(pathname:string):Screen|null {
+  if(/^\/account\/csa-rounds\/[0-9a-f-]+\/(vi|en)\/?$/i.test(pathname))return "csa-round-selection";
+  if(/^\/account\/csa-requests\/[a-z0-9-]+\/(vi|en)\/?$/i.test(pathname))return "csa-request";
   if(/^\/(vi|en)\/?$/.test(pathname))return "home";
   if(/^\/about\/(vi|en)\/?$/.test(pathname))return "about";
   if(/^\/workshops\/(vi|en)\/?$/.test(pathname))return "workshops";
@@ -90,6 +94,7 @@ export function localScreenFromPath(pathname:string):Screen|null {
   if(/^\/testimonials\/(vi|en)\/?$/.test(pathname))return "testimonials";
   if(/^\/store\/(vi|en)\/?$/.test(pathname))return "store";
   if(/^\/store\/checkout\/(vi|en)\/?$/.test(pathname))return "checkout";
+  if(/^\/store\/orders\/share\/(vi|en)\/?$/.test(pathname))return "order-share";
   if(/^\/store\/orders\/[0-9a-f-]+\/(vi|en)\/?$/i.test(pathname))return "order-detail";
   if(/^\/csa\/(vi|en)\/?$/.test(pathname))return "csa";
   if(/^\/account\/(vi|en)\/?$/.test(pathname))return "account";

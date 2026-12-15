@@ -4,12 +4,19 @@ import {useState} from "react";
 import {Button,Icon,Section} from "@/components/UI";
 import {copyText} from "@/data/account-copy";
 import {dateLabel} from "@/lib/format";
+import {csaRequestStatusView} from "./csa-request-status";
 import {csaMoney} from "@/screens/csa/csa-packages-model";
 import type {CSAUpcoming,Locale} from "@/types";
 
-type PlanSummaryProps={planName:string;statusLabel:string;statusTone:"completed"|"processing";locale:Locale;durationMonths?:number;amount?:string;requestCode?:string;startDate?:string;endDate?:string};
+type PlanSummaryProps={planName:string;statusLabel:string;statusTone:"completed"|"processing";locale:Locale;durationMonths?:number;amount?:string;requestCode?:string;startDate?:string;endDate?:string;extensionEndDate?:string};
 
-export function AccountCsaPlanSummary({planName,statusLabel,statusTone,locale,durationMonths,amount,requestCode,startDate,endDate}:PlanSummaryProps){
+export function exclusiveMembershipLastDay(value:string){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
+  const time=Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(time)?new Date(time-86400000).toISOString().slice(0,10):value;
+}
+
+export function AccountCsaPlanSummary({planName,statusLabel,statusTone,locale,durationMonths,amount,requestCode,startDate,endDate,extensionEndDate}:PlanSummaryProps){
   const L=(key:string,vars?:Record<string,string|number>)=>copyText(locale,key,vars);
   return <div className="csa-plan-summary">
     <div className="benefit-plan-title"><strong>{planName}</strong><span className={`acc-status ${statusTone}`}>{statusLabel}</span></div>
@@ -18,15 +25,16 @@ export function AccountCsaPlanSummary({planName,statusLabel,statusTone,locale,du
       {amount&&<span><span className="csa-meta-key">{L("csa.packageTotal")}</span><strong>{csaMoney(amount,locale)}</strong></span>}
       {requestCode&&<span><span className="csa-meta-key">{L("csa.requestCode")}</span><strong>{requestCode}</strong></span>}
       {startDate&&<span><span className="csa-meta-key">{L("csa.start")}</span><strong>{dateLabel(startDate)}</strong></span>}
-      {endDate&&<span><span className="csa-meta-key">{L("csa.end")}</span><strong>{dateLabel(endDate)}</strong></span>}
+      {endDate&&<span><span className="csa-meta-key">{L("csa.end")}</span><strong>{dateLabel(exclusiveMembershipLastDay(endDate))}</strong></span>}
+      {extensionEndDate&&<span><span className="csa-meta-key">{locale==="vi"?"Gia hạn giao đến":"Delivery extended through"}</span><strong>{dateLabel(extensionEndDate)}</strong></span>}
     </div>
   </div>;
 }
 
 function UpcomingItem({item,locale}:{item:CSAUpcoming;locale:Locale}){
-  const L=(key:string)=>copyText(locale,key),scheduled=item.kind==="membership";
-  const statusKey=scheduled?"csa.requestApproved":item.status==="payment_confirmed"?"csa.pendingTitle":"csa.requestPending";
-  return <article className="csa-upcoming-item"><AccountCsaPlanSummary planName={item.planName} statusLabel={L(statusKey)} statusTone={scheduled?"completed":"processing"} locale={locale} durationMonths={item.durationMonths} amount={item.amount} requestCode={item.requestCode} startDate={item.startDate} endDate={item.endDate}/></article>;
+  const L=(key:string)=>copyText(locale,key),view=csaRequestStatusView(item);
+  return <article className="csa-upcoming-item"><AccountCsaPlanSummary planName={item.planName} statusLabel={L(view.labelKey)} statusTone={view.tone} locale={locale} durationMonths={item.durationMonths} amount={item.amount} requestCode={item.requestCode} startDate={item.startDate} endDate={item.endDate}/>
+  </article>;
 }
 
 export function AccountCsaUpcoming({items,locale}:{items:CSAUpcoming[];locale:Locale}){

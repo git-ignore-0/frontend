@@ -16,6 +16,10 @@ function loadAccountRoute() {
     { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } },
   ).outputText;
   const exports = {};
+  const navigation = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(resolve(root, "src/data/account-navigation.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { exports: navigation });
   const NFVApp = Symbol("NFVApp");
   vm.runInNewContext(code, {
     exports,
@@ -26,6 +30,7 @@ function loadAccountRoute() {
         redirect: (href) => { throw new Error(`redirect:${href}`); },
       };
       if (id === "../../NFVApp") return { NFVApp };
+      if (id === "@/data/account-navigation") return navigation;
       if (id === "@/account/referral-presentation") return {
         normalizeReferralCode: (value) => value.trim().toUpperCase(),
         isReferralCode: (value) => value === "NFV2345678",
@@ -43,23 +48,25 @@ test("account route opens a valid requested tab instead of the mobile hub", asyn
   const { Page, NFVApp } = loadAccountRoute();
   const result = await Page({
     params: Promise.resolve({ locale: "vi" }),
-    searchParams: Promise.resolve({ tab: "profile" }),
+    searchParams: Promise.resolve({ tab: "csa" }),
   });
 
   assert.equal(result.type, NFVApp);
-  assert.equal(result.props.initialAccountTab, "profile");
+  assert.equal(result.props.initialAccountTab, "csa");
   assert.equal(result.props.initialAccountHubOpen, false);
 });
 
 test("legacy account CSA tracker route redirects to the public tracker", async () => {
   const { Page } = loadAccountRoute();
-  await assert.rejects(
-    Page({
-      params: Promise.resolve({ locale: "vi" }),
-      searchParams: Promise.resolve({ tab: "csa-tracker" }),
-    }),
-    /redirect:\/csa\/track\/vi/,
-  );
+  for (const locale of ["vi", "en"]) {
+    await assert.rejects(
+      Page({
+        params: Promise.resolve({ locale }),
+        searchParams: Promise.resolve({ tab: "csa-tracker" }),
+      }),
+      { message: `redirect:/csa/track/${locale}` },
+    );
+  }
 });
 
 test("account route ignores invalid or repeated tab values and keeps the account hub", async () => {

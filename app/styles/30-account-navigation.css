@@ -1,11 +1,9 @@
 /* Account has two navigation layouts only:
  * <1024px: hub -> detail (bounded width on tablets)
  * >=1024px: persistent desktop sidebar.
- * Order detail keeps its own phone-only back button.
  */
 .account-mobile-head,
-.account-mobile-hub,
-.mobile-order-back { display: none; }
+.account-mobile-hub { display: none; }
 
 .account-nav-shell { min-width: 0; }
 
@@ -141,23 +139,6 @@
     line-height: 1.5;
   }
   .acc-section, .acc-order, .acc-one-address-display { overflow-wrap: anywhere; }
-}
-
-@media (max-width: 600px) {
-  .order-detail-page .breadcrumbs { display: none; }
-  .mobile-order-back {
-    display: inline-flex;
-    background: none;
-    border: 0;
-    gap: 6px;
-    align-items: center;
-    min-height: 38px;
-    padding: 4px 0 6px;
-    color: #486851;
-    font-weight: 650;
-    font-size: 13px;
-  }
-  .order-detail-page .account-title { padding-top: 7px; }
 }
 
 @media (max-width: 340px) {

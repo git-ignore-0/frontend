@@ -1,8 +1,9 @@
 import {formatDate} from "./date-format";
 
-export const money = (value: number) => Math.max(0, Math.round(value)).toLocaleString("vi-VN") + "đ";
-export const digits = (value: string) => value.replace(/\D/g, "").slice(0, 10);
-export const validPhone = (phone: string) => /^(0[35789])\d{8}$/.test(digits(phone));
+export const money = (value: number | bigint) => {
+  const amount = typeof value === "bigint" ? (value < 0 ? 0 : value) : Math.max(0, Math.round(value));
+  return amount.toLocaleString("vi-VN") + "đ";
+};
 export const formatAddress = (a: {detail?: string; ward?: string; city?: string}) =>
   [a.detail, a.ward, a.city].map(x => String(x ?? "").trim()).filter(Boolean).join(", ");
 export function dateLabel(date?: string | number | null): string {

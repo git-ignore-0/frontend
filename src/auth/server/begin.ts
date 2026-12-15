@@ -5,23 +5,25 @@ import { authOrigin, oauthClientId, publicSiteOrigin } from "@/auth/server/confi
 import { pkceChallenge, PUBLIC_SCOPES, randomUrlSafe } from "@/auth/server/oauth";
 import { writeOAuthFlow } from "@/auth/server/session";
 import { parseLocale, safeReturnTo } from "@/auth/server/validation";
-import { isReferralCode } from "@/account/referral-presentation";
+import { REFERRAL_COOKIE, isReferralCode } from "@/account/referral-presentation";
 
 export async function beginOAuth(
   request: NextRequest,
-  options: { signup?: boolean; referralCode?: string; returnTo?: string } = {},
+  options: { signup?: boolean } = {},
 ) {
   const locale = parseLocale(request.nextUrl.searchParams.get("locale"));
   const fallback = `/${locale}`;
   const returnTo = safeReturnTo(
-    options.returnTo ?? request.nextUrl.searchParams.get("returnTo"),
+    request.nextUrl.searchParams.get("returnTo"),
     fallback,
     publicSiteOrigin(),
   );
   const state = randomUrlSafe();
   const verifier = randomUrlSafe(48);
-  const referralCode=options.signup&&options.referralCode&&isReferralCode(options.referralCode)?options.referralCode:undefined;
-  await writeOAuthFlow({ state, verifier, returnTo, locale, ...(referralCode?{referralCode}:{}) });
+  // Remember the invitation for cleanup on success, even if the visitor signs in.
+  const invite = request.cookies.get(REFERRAL_COOKIE)?.value;
+  const referralCode = invite && isReferralCode(invite) ? invite : undefined;
+  await writeOAuthFlow({ state, verifier, returnTo, locale, referralCode });
 
   const authorize = new URL("/oauth/authorize", authOrigin());
   authorize.search = new URLSearchParams({
@@ -34,7 +36,7 @@ export async function beginOAuth(
     code_challenge_method: "S256",
     ui_locales: locale,
     ...(options.signup ? { screen_hint: "signup" } : {}),
-    ...(referralCode ? { referral_code: referralCode } : {}),
+    ...(options.signup && referralCode ? { referral_code: referralCode } : {}),
   }).toString();
   return NextResponse.redirect(authorize);
 }

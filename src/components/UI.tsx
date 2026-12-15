@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- v61 renders plain images with a sibling fallback; no fixed backend image sizes/domains are known. */
-import {useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode} from "react";
+import {useState, type AnchorHTMLAttributes, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode} from "react";
 import type {Locale} from "@/types";
 
 const paths: Record<string,ReactNode> = {
@@ -41,7 +41,7 @@ export function Icon({name,size=19}:{name:string;size?:number}) {
 function actionClasses(variant:"primary"|"outline"|"plain",small:boolean,loading:boolean,className:string){
   return `btn nfv-button ${variant==="outline"?"btn-outline":variant==="plain"?"btn-plain":""} ${small?"btn-small":""} ${loading?"is-loading":""} ${className}`.trim();
 }
-export function Button({variant="primary",small=false,loading=false,children,className="",...rest}:ButtonHTMLAttributes<HTMLButtonElement>&{variant?:"primary"|"outline"|"plain";small?:boolean;loading?:boolean}) {
+export function Button({variant="primary",small=false,loading=false,children,className="",...rest}:ComponentPropsWithRef<"button">&{variant?:"primary"|"outline"|"plain";small?:boolean;loading?:boolean}) {
   return <button type="button" {...rest} disabled={loading||rest.disabled} aria-busy={loading} className={actionClasses(variant,small,loading,className)}>
     <span className="nfv-button-content">{children}</span>{loading&&<span className="nfv-button-spinner" aria-hidden="true"/>}
   </button>;
@@ -65,8 +65,8 @@ export function Photo({src,alt="",className="",locale="vi"}:{src?:string;alt?:st
   if(!src||failedSrc===src)return <span className={`nfv-photo-placeholder ${className}`} role="img" aria-label={alt||(locale==="en"?"No product image":"Chưa có ảnh sản phẩm")}>{fallback}</span>;
   return <img src={src} alt={alt} className={className} loading="lazy" onError={()=>setFailedSrc(src)}/>;
 }
-export function Quantity({count,onMinus,onPlus,id,min=1,max=99,locale="vi"}:{count:number;onMinus:()=>void;onPlus:()=>void;id?:string;min?:number;max?:number;locale?:Locale}){
-  return <div className="qty"><button type="button" onClick={onMinus} aria-label={locale==="en"?`Decrease quantity ${id||""}`:`Giảm số lượng ${id||""}`} disabled={count<=min}><Icon name="minus" size={16}/></button><strong>{count}</strong><button type="button" onClick={onPlus} aria-label={locale==="en"?`Increase quantity ${id||""}`:`Tăng số lượng ${id||""}`} disabled={count>=max}><Icon name="plus" size={16}/></button></div>;
+export function Quantity({count,onMinus,onPlus,id,min=1,max=99,disabled=false,locale="vi",describedBy}:{count:number;onMinus:()=>void;onPlus:()=>void;id?:string;min?:number;max?:number;disabled?:boolean;locale?:Locale;describedBy?:string}){
+  return <div className="qty"><button type="button" onClick={onMinus} aria-label={locale==="en"?`Decrease quantity ${id||""}`:`Giảm số lượng ${id||""}`} aria-describedby={describedBy} disabled={disabled||count<=min}><Icon name="minus" size={16}/></button><strong>{count}</strong><button type="button" onClick={onPlus} aria-label={locale==="en"?`Increase quantity ${id||""}`:`Tăng số lượng ${id||""}`} aria-describedby={describedBy} disabled={disabled||count>=max}><Icon name="plus" size={16}/></button></div>;
 }
 export function SearchField({value,onChange,placeholder,id,small=false,maxLength}:{value:string;onChange:(value:string)=>void;placeholder:string;id:string;small?:boolean;maxLength?:number}){
   return <label className={small?"acc-order-search":"store-search"}><Icon name="search" size={small?15:19}/><FormInput id={id} type="search" value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} autoComplete="off" maxLength={maxLength}/></label>;

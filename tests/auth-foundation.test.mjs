@@ -2,9 +2,67 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync,existsSync} from "node:fs";
 import {spawnSync} from "node:child_process";
-import {stripTypeScriptTypes} from "node:module";
+import {createRequire,stripTypeScriptTypes} from "node:module";
+import vm from "node:vm";
 
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
+
+function authEntryRenderer(){
+  const require=createRequire(import.meta.url),React=require("react"),jsx=require("react/jsx-runtime"),ts=require("typescript");
+  const {renderToStaticMarkup}=require("react-dom/server");
+  const load=(path)=>{
+    const exports={};
+    const code=ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+    vm.runInNewContext(code,{exports,URLSearchParams,require:name=>{
+      if(name==="react/jsx-runtime")return jsx;
+      if(name==="@/components/UI")return {Icon:()=>null};
+      if(name==="./GuestAuthActions")return load("src/components/auth/GuestAuthActions.tsx");
+      if(name==="@/auth/site-auth")return load("src/auth/site-auth.ts");
+      throw Error(`Unexpected auth entry import: ${name}`);
+    }});
+    return exports;
+  };
+  const {AuthEntry}=load("src/components/auth/AuthEntry.tsx");
+  return (props)=>renderToStaticMarkup(props.embedded
+    ?React.createElement("main",null,React.createElement("h1",null,"CSA"),React.createElement(AuthEntry,props))
+    :React.createElement(AuthEntry,props));
+}
+
+test("standalone and embedded auth entries share the native card while keeping one main landmark",()=>{
+  const render=authEntryRenderer();
+  const resume="33333333-3333-4333-8333-333333333333";
+  for(const locale of ["vi","en"]){
+    assert.equal(render({locale}),render({locale,embedded:false}));
+    for(const embedded of [false,true]){
+      const returnTo=`/csa/purchase/${locale}?page=3&resume=${resume}`;
+      const html=render({locale,embedded,expired:true,returnTo});
+      assert.equal((html.match(/<main\b/g)??[]).length,1);
+      assert.equal((html.match(/class="nfv-auth-card"/g)??[]).length,1);
+      assert.match(html,/<section class="nfv-auth-card" aria-labelledby="nfv-auth-heading">/);
+      assert.match(html,new RegExp(`<h${embedded?2:1} id="nfv-auth-heading"`));
+      assert.match(html,locale==="vi"?/Tài khoản NFV/:/NFV account/);
+      assert.match(html,locale==="vi"?/Phiên đăng nhập đã hết hạn\./:/Your session has expired\./);
+      assert.match(html,/<p class="nfv-auth-notice" role="status">/);
+      assert.doesNotMatch(html,/<(?:form|input|button)\b/);
+      const links=Array.from(html.matchAll(/<a class="([^"]+)" href="([^"]+)"/g));
+      assert.equal(links.length,2);
+      for(const [index,action] of ["login","register"].entries()){
+        const href=new URL(links[index][2].replaceAll("&amp;","&"),"https://site.test");
+        assert.equal(href.pathname,`/api/auth/${action}`);
+        assert.equal(href.searchParams.get("locale"),locale);
+        assert.equal(href.searchParams.get("returnTo"),returnTo);
+        assert.equal(links[index][1],index===0?"btn":"btn btn-outline");
+      }
+      if(embedded)assert.doesNotMatch(html,/nfv-auth-page|class="container"/);
+      else assert.match(html,/<main class="main-content nfv-auth-page"><div class="container">/);
+      const normal=render({locale,embedded});
+      assert.doesNotMatch(normal,/nfv-auth-notice/);
+      for(const [,href] of normal.matchAll(/<a[^>]+href="([^"]+)"/g)){
+        assert.equal(new URL(href.replaceAll("&amp;","&"),"https://site.test").searchParams.get("returnTo"),`/account/${locale}`);
+      }
+    }
+  }
+});
 
 const runScript=(script,env={})=>{
   const result=spawnSync(process.execPath,["--experimental-strip-types","--input-type=module","--eval",script],
@@ -29,8 +87,8 @@ test("v1 delegates identity to the Core OAuth BFF and never renders local login/
   assert.match(gate,/auth.status==="guest"\|\|auth.status==="expired"/);
   assert.match(gate,/<AuthEntry locale=\{ui.locale\}/);
   assert.match(guest,/<GuestAuthActions locale=\{locale\}/);
-  assert.match(buttons,/href=\{siteAuthHref\("login",locale\)\}/);
-  assert.match(buttons,/href=\{siteAuthHref\("register",locale\)\}/);
+  assert.match(buttons,/href=\{siteAuthHref\("login",locale,returnTo\)\}/);
+  assert.match(buttons,/href=\{siteAuthHref\("register",locale,returnTo\)\}/);
   assert.match(buttons,/className="btn btn-outline"/);
   assert.doesNotMatch(context,/authReturnTo|auth.pending|const signOut|login\(|register\(/);
 });
@@ -74,21 +132,24 @@ test("profile presentation localizes birth dates and missing values",()=>{
   `);
 });
 
-test("session adapter actually consumes v2 data.user instead of the old mock bridge",()=>{
+test("browser session adapter reads all active identity shapes and rejects malformed profiles",()=>{
   const authUrl=new URL("../src/auth/auth-service.ts",import.meta.url).href;
   runScript(`
     import assert from 'node:assert/strict';
     const service=await import(${JSON.stringify(authUrl)});
     const requests=[];
-    globalThis.fetch=async (path,opts)=>{requests.push({path,opts});return new Response(JSON.stringify({data:{user:{sub:'uuid',name:'NFV Customer',email:'x@y.com',phone_number:'+84 912 345 678',date_of_birth:'1990-06-15'}}}),{status:200});};
-    const user=await service.getSession();
-    assert.equal(user.authenticated,true);
-    assert.equal(user.subject,'uuid');
-    assert.deepEqual(user.profile,{name:'NFV Customer',email:'x@y.com',phone:'+84 912 345 678',dateOfBirth:'1990-06-15'});
+    const core={sub:'3f7d06cb-8d37-44d5-a5ab-1e284f9d37d9',name:'NFV Customer',email:null,email_verified:false,login_phone_number:'+84912345678',phone_number:'+84 912 345 678',date_of_birth:'1990-06-15',status:'active',locale:'vi',roles:['member']};
+    for(const payload of [core,{...core,email:'pending@example.com'},{...core,email:'member@example.com',email_verified:true,login_phone_number:null,phone_number:''}]){
+      globalThis.fetch=async (path,opts)=>{requests.push({path,opts});return Response.json({data:{user:payload,binding:core.sub}});};
+      const user=await service.getSession();
+      assert.equal(user.authenticated,true);
+      assert.equal(user.subject,core.sub);
+      assert.deepEqual(user.profile,{name:core.name,email:payload.email,phone:payload.phone_number,dateOfBirth:core.date_of_birth});
+    }
     assert.equal(requests[0].path,'/api/auth/session');
     assert.equal(requests[0].opts.credentials,'same-origin');
     assert.equal(requests[0].opts.cache,'no-store');
-    globalThis.fetch=async()=>new Response(JSON.stringify({data:{user:null}}),{status:200});
+    globalThis.fetch=async()=>new Response(JSON.stringify({data:{user:null,binding:"guest"}}),{status:200});
     assert.equal(await service.getSession(),null);
     globalThis.fetch=async()=>new Response(JSON.stringify({error:'session_expired'}),{status:401});
     await assert.rejects(()=>service.getSession(),e=>service.isUnauthorized(e));
@@ -96,6 +157,12 @@ test("session adapter actually consumes v2 data.user instead of the old mock bri
     await assert.rejects(()=>service.getSession(),/HTTP 502/);
     globalThis.fetch=async()=>new Response('{}',{status:200});
     await assert.rejects(()=>service.getSession(),/không hợp lệ/);
+    globalThis.fetch=async()=>Response.json({data:42});
+    await assert.rejects(()=>service.getSession(),/không hợp lệ/);
+    for(const changes of [{email_verified:true},{email_verified:0},{email:{}},{login_phone_number:42},{login_phone_number:undefined},{phone_number:null},{sub:'legacy-sub'},{status:'suspended'}]){
+      globalThis.fetch=async()=>Response.json({data:{user:{...core,...changes},binding:core.sub}});
+      await assert.rejects(()=>service.getSession(),/không hợp lệ/);
+    }
   `);
   assert.doesNotMatch(read("src/auth/auth-service.ts"),/window\.NFV_BACKEND|localStorage|sessionStorage|document\.cookie|mockUsers|login\(|register\(/);
 });

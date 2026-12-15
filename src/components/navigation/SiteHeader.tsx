@@ -11,7 +11,7 @@ import {useNFV} from "@/state/NFVContext";
 export function Header(){
   const {ui,navigate,patch}=useNFV();
   const accountLabel=ui.locale==="vi"?"Tài khoản":"Account";
-  const cartLabel=ui.locale==="vi"?"Mở giỏ hàng":"Open cart",cartCount=Object.values(ui.cart).reduce((sum,count)=>sum+count,0);
+  const cartLabel=ui.locale==="vi"?"Mở giỏ hàng":"Open cart",cartCount=Object.keys(ui.cart).length;
   const [menuOpen,setMenuOpen]=useState(false);
   const closeMenu=useCallback(()=>setMenuOpen(false),[]);
 

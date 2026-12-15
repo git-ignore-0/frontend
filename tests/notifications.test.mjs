@@ -29,7 +29,7 @@ test("all copy entry points delegate to the shared method without inline feedbac
   assert.doesNotMatch(read(path),/copyTextToClipboard|clipboard\.writeText|CopyFeedback|referral-share-feedback|bank-transfer-copy-feedback/);
  }
  const context=read("src/state/NFVContext.tsx");
- assert.match(context,/copyWithFeedback\(value,ui.locale,toast\)/);
+ assert.match(context,/copyWithFeedback\(value,ui.locale,toast,isCurrent\)/);
  assert.match(context,/\[ui.toast,ui.toastSequence,patch\]/);
 });
 
@@ -45,4 +45,38 @@ test("one portal toast sits top-right above dialogs with a live region and tone-
  const css=read("app/styles/16-notifications.css");
  assert.match(css,/position:fixed;top:/);assert.match(css,/right:/);assert.match(css,/z-index:200/);
  assert.doesNotMatch(read("app/styles/00-foundation-and-store.css"),/\.toast\{/);
+});
+
+test("native clipboard preserves the transfer reference and reports unavailable or denied access",async()=>{
+ const values=[];
+ function loadClipboard(navigator){
+  const exports={};
+  vm.runInNewContext(compile("src/lib/clipboard.ts"),{exports,navigator});
+  return exports;
+ }
+ const {copyTextToClipboard}=loadClipboard({clipboard:{async writeText(value){values.push(value);}}});
+ await copyTextToClipboard(" 00123 + NFV ");
+ assert.deepEqual(values,[" 00123 + NFV "]);
+ await assert.rejects(copyTextToClipboard("  "),/copy_failed/);
+ assert.equal(values.length,1);
+ await assert.rejects(loadClipboard({}).copyTextToClipboard("00123"),/copy_failed/);
+ const denied=new DOMException("denied","NotAllowedError");
+ await assert.rejects(loadClipboard({clipboard:{async writeText(){throw denied;}}})
+  .copyTextToClipboard("00123"),error=>error===denied);
+});
+
+test("obsolete clipboard results cannot show either success or error feedback",async()=>{
+ for(const failure of [false,true]){
+  let current=true,complete,fail;
+  const messages=[],exports={};
+  vm.runInNewContext(compile("src/lib/copy-feedback.ts"),{exports,require:()=>({
+   copyTextToClipboard:()=>new Promise((resolve,reject)=>{complete=resolve;fail=reject;}),
+  })});
+  const result=exports.copyWithFeedback("SO-OLD","en",(...args)=>messages.push(args),()=>current);
+  current=false;
+  if(failure)fail(Error("denied"));
+  else complete();
+  assert.equal(await result,false);
+  assert.deepEqual(messages,[]);
+ }
 });

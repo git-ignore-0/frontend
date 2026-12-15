@@ -1,8 +1,6 @@
 import type {Session} from "@/types";
-
-/** the site's canonical GET /api/auth/session response: {data:{user:CoreUser|null}}. */
-type SessionUser = {sub:string;name:string;email:string;phone_number:string;date_of_birth:string|null};
-type SessionResponse = {data:{user:SessionUser|null}};
+import {parseCoreUser} from "./core-user.ts";
+import {browserSessionEpoch,GUEST_SESSION_BINDING,verifyPageSession} from "./public-session-context.ts";
 
 export function isUnauthorized(error:unknown):boolean {
   if(!error || typeof error!=="object")return false;
@@ -18,20 +16,23 @@ function statusError(status:number):Error & {status:number} {
  * The session route must be reverse-proxied to the website under the same origin as the app.
  * Never decode the sealed session cookie or treat unreachable session APIs as guests.
  */
-export async function getSession():Promise<Session|null> {
+export async function getSession(isCurrent:()=>boolean=()=>true):Promise<Session|null> {
+  const epoch=browserSessionEpoch();
   const response=await fetch("/api/auth/session",{method:"GET",credentials:"same-origin",cache:"no-store"});
   if(!response.ok)throw statusError(response.status);
   const payload:unknown=await response.json();
   if(!payload || typeof payload!=="object" || !("data" in payload))throw new Error("Phản hồi phiên từ hệ thống xác thực không hợp lệ.");
-  const data=(payload as Partial<SessionResponse>).data;
-  if(!data || !("user" in data))throw new Error("Phản hồi phiên từ hệ thống xác thực không hợp lệ.");
-  if(data.user===null)return null;
-  const user=data.user;
-  if(!user || typeof user.sub!=="string" || typeof user.name!=="string" || typeof user.email!=="string" ||
-    typeof user.phone_number!=="string" || !(user.date_of_birth===null||typeof user.date_of_birth==="string")) {
+  const data=payload.data;
+  if(!data || typeof data!=="object" || !("user" in data) || !("binding" in data) || typeof data.binding!=="string" || !data.binding ||
+    (data.user===null)!==(data.binding===GUEST_SESSION_BINDING))throw new Error("Phản hồi phiên từ hệ thống xác thực không hợp lệ.");
+  const user=data.user===null?null:parseCoreUser(data.user);
+  if(data.user!==null&&!user) {
     throw new Error("Dữ liệu người dùng từ hệ thống xác thực không hợp lệ.");
   }
-  return {authenticated:true,subject:user.sub,profile:{
+  if(!isCurrent())throw new DOMException("Session check replaced","AbortError");
+  if(!verifyPageSession(data.binding,epoch))throw Object.assign(statusError(409),{code:"session_changed"});
+  if(!user)return null;
+  return {authenticated:true,subject:user.sub,binding:data.binding,profile:{
     name:user.name,
     phone:user.phone_number,
     email:user.email,

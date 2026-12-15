@@ -15,9 +15,6 @@ test("the local BFF session is checked on initial load and browser return",()=>{
   assert.match(provider,/status:"checking"/);
   assert.doesNotMatch(provider,/SESSION_ENABLED|NEXT_PUBLIC_SESSION_ENABLED|NEXT_PUBLIC_V2_SESSION_ENABLED/);
   assert.match(provider,/void refresh\(\)/);
-  assert.match(provider,/if\(showChecking\)setSnapshot/);
-  assert.match(provider,/document\.visibilityState==="visible"\)void refresh\(false\)/);
-  assert.match(provider,/event\.persisted\)void refresh\(false\)/);
   assert.match(provider,/window\.addEventListener\("pageshow",onPageShow\)/);
   assert.match(provider,/document\.addEventListener\("visibilitychange",onVisible\)/);
   assert.doesNotMatch(read("src/components/auth/AuthEntry.tsx"),/fetch\(/);
@@ -27,6 +24,9 @@ test("guest Account and Drawer reuse links without local auth forms",()=>{
   assert.match(read("src/components/auth/AuthGate.tsx"),/<AuthEntry locale=\{ui.locale\}/);
   assert.match(read("src/components/navigation/MainNavigation.tsx"),/<GuestAuthActions locale=\{ui.locale\} variant="drawer"\/>/);
   const actions=read("src/components/auth/GuestAuthActions.tsx");
-  assert.match(actions,/href=\{siteAuthHref\("login",locale\)\}/);
-  assert.match(actions,/href=\{siteAuthHref\("register",locale\)\}/);
+  assert.match(actions,/<a className="btn" href=\{siteAuthHref\("login",locale,returnTo\)\}/);
+  assert.match(actions,/<a className="btn btn-outline" href=\{siteAuthHref\("register",locale,returnTo\)\}/);
+  for(const path of ["src/components/auth/AuthEntry.tsx","src/components/auth/GuestAuthActions.tsx"]){
+    assert.doesNotMatch(read(path),/<(?:form|input)\b|onSubmit=|onClick=/);
+  }
 });

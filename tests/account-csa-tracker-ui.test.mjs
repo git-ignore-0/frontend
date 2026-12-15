@@ -17,17 +17,23 @@ function loadCopy(){
   return exports.copyText;
 }
 
-function component(buttons=[]){
+const phoneNumber={};
+vm.runInNewContext(ts.transpileModule(source("src/lib/phone-number.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:phoneNumber});
+
+function component(buttons=[],{hooks=React,service={}}={}){
   const code=ts.transpileModule(source("src/screens/account-csa/AccountCsaTracker.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,exports={};
   vm.runInNewContext(code,{exports,React,console,URL,document:{},window:{},require:id=>{
-    if(id==="react")return React;if(id==="react/jsx-runtime")return jsxRuntime;
+    if(id==="react")return hooks;if(id==="react/jsx-runtime")return jsxRuntime;
     if(id==="@/components/UI")return {Button:({children,small,loading,variant,...props})=>{void small;void loading;void variant;buttons.push(props);return React.createElement("button",props,children);},FormField:({label,children})=>React.createElement("label",null,label,children),FormInput:props=>React.createElement("input",props),Icon:({name})=>React.createElement("span",{"data-icon":name}),Section:({title,description,children,className})=>React.createElement("section",{className},React.createElement("h2",null,title),description&&React.createElement("p",null,description),children)};
     if(id==="@/data/account-copy")return {copyText:(_locale,key,vars={})=>Object.entries(vars).reduce((text,[name,value])=>text.replace(`{${name}}`,String(value)),key)};
     if(id==="@/lib/date-format")return dateFormat;
     if(id==="@/state/NFVContext")return {useNFV:()=>({ui:{locale:"vi"}})};
-    if(id==="@/account/csa-tracker-service")return {};
+    if(id==="@/account/csa-tracker-service")return service;
+    if(id==="@/account/csa-contract-pdf")return {saveContractPdf(){}};
+    if(id==="@/auth/public-session-context")return {browserSessionEpoch:()=>null};
     if(id==="@/screens/csa/csa-packages-model")return {csaMoney:value=>`${value} VND`};
-    if(id==="./csa-guest-buyer")return {normalizeVietnamPhone:value=>value,sanitizeVietnamPhoneInput:value=>value};
+    if(id==="@/lib/phone-number")return phoneNumber;
+    if(id==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
     throw new Error(`Unexpected import ${id}`);
   }});
   return exports;
@@ -107,6 +113,32 @@ test("tracker form only promises request-code lookup supported by Backend",()=>{
   assert.equal(copyText("en","csa.trackerRequestExpiresAt"),"Request expires at");
 });
 
+test("tracker parent blocks rejected and composing retained digits and sends canonical historical landlines",async()=>{
+  const state=[],lookups=[];
+  let cursor=0;
+  const hooks={
+    useLayoutEffect(){},
+    useState(initial){const index=cursor++;if(!(index in state))state[index]=initial;return [state[index],value=>{state[index]=value}];},
+    useRef(initial){return state[cursor++]??={current:initial};},
+  };
+  const {AccountCsaTracker}=component([],{hooks,service:{
+    lookupCsaContract:async({referenceCode,phone})=>{lookups.push([referenceCode,phone]);return base;},
+  }});
+  const nodes=node=>node?.props?[node,...[node.props.children].flat(Infinity).flatMap(nodes)]:[];
+  const render=()=>{cursor=0;return nodes(AccountCsaTracker());};
+  const phone=()=>render().find(node=>node.type==="PhoneInput").props;
+  const submit=()=>render().find(node=>node.type==="form").props.onSubmit({preventDefault(){}});
+  render().find(node=>node.props.name==="reference_code").props.onChange({target:{value:"csa-001"}});
+  assert.equal(phone().mode,"historical-lookup");
+  for(const entry of ["rejected","composing"]){
+    phone().onChange({value:"0901234567",entry});submit();
+    assert.deepEqual(lookups,[]);
+  }
+  phone().onChange({value:"02412345678",entry:"ready"});submit();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(lookups,[["CSA-001","+842412345678"]]);
+});
+
 test("tracker result uses a simple responsive summary",()=>{
   const css=source("app/styles/96-account-benefits.css");
   assert.match(css,/\.account-tab-csa-tracker \.csa-tracker-result\{[^}]*container-name:csa-tracker[^}]*container-type:inline-size/);
@@ -117,9 +149,9 @@ test("tracker result uses a simple responsive summary",()=>{
 
 test("tracker screen has validation, duplicate-submit, retry, session-expiry and new-lookup handling",()=>{
   const tracker=source("src/screens/account-csa/AccountCsaTracker.tsx");
-  assert.match(tracker,/normalizeVietnamPhone\(phone\)/);
+  assert.match(tracker,/normalizeEditablePhone\(phone,"historical-lookup"\)/);
   assert.match(tracker,/lookupInFlight\.current/);
-  assert.match(tracker,/downloadGeneration\.current/);
+  assert.match(tracker,/downloadsInFlight\.current\.get\(key\)===controller/);
   assert.match(tracker,/isTrackerSessionExpired/);
   assert.match(tracker,/onRetryContract/);
   assert.match(tracker,/resetLookup/);

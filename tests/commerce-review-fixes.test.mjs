@@ -1,3 +1,4 @@
+import {loadStoreDependency} from "./helpers/load-store-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -6,74 +7,203 @@ import vm from "node:vm";
 const require=createRequire(import.meta.url),ts=require("typescript");
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
 const compile=path=>ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
-function module(path,stub=()=>({})){const exports={};vm.runInNewContext(compile(path),{exports,require:name=>name==="./store-limits"?module("src/store/store-limits.ts"):stub(name)});return exports}
+function module(path,stub=()=>({}),globals={}){
+ const exports={};
+ vm.runInNewContext(compile(path),{exports,require:name=>{
+  if(name==="@/data/checkout-continuation-copy")return module("src/data/checkout-continuation-copy.ts");
+  if(name==="@/account/checkout-continuation")return module("src/account/checkout-continuation.ts",undefined,{URL,URLSearchParams});
+  if(name==="../lib/csa-navigation.ts")return module("src/lib/csa-navigation.ts",undefined,{URLSearchParams});
+  if(name==="@/components/auth/AuthEntry")return {AuthEntry:"AuthEntry"};
+  if(name==="@/lib/phone-number"||name.endsWith("/phone-number.ts"))return module("src/lib/phone-number.ts");
+  if(name==="./store-delivery.ts"||name==="../store/store-delivery.ts")return module("src/store/store-delivery.ts");
+  return loadStoreDependency(name)??stub(name);
+ },...globals});
+ return exports;
+}
 const jsx={jsx:(type,props,key)=>({type,props,key}),jsxs:(type,props,key)=>({type,props,key})};
 const nodes=tree=>!tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(nodes)];
-const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done});return {promise,resolve}};
+const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail});return {promise,resolve,reject}};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const MEMBER_A="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",MEMBER_B="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const PACKAGE_A="cccccccc-cccc-4ccc-8ccc-cccccccccccc",PACKAGE_B="dddddddd-dddd-4ddd-8ddd-dddddddddddd",OPTION_A="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const accountStep=tree=>nodes(tree).find(node=>["AccountCsaAccountStep","AccountCsaTermsStep"].includes(node.type?.name))??tree;
 
-function csaRuntime(voucher={ready:true,loading:false,code:"",change:()=>{},clear:()=>{},apply:async()=>{}}){
- const quoteInputs=[];
- let cursor=0,states=[],deps=[],effects=[],cleanups=[],saved=0,tree;
- const quoteRequest=deferred(),confirmRequest=deferred(),auth={status:"authenticated",session:{subject:"A"}};
- const context={accountSessionKey:"A",ui:{locale:"vi",accountFetchState:{}},data:{profile:{name:"A",phone:"0901234567",email:"a@example.test"}},refreshResource(){}};
- const react={useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==="function"?initial():initial;return [states[i],value=>{states[i]=typeof value==="function"?value(states[i]):value}]},useRef(initial){const i=cursor++;return states[i]??={current:initial}},useEffect(fn,next){const i=cursor++;if(!deps[i]||next.some((v,j)=>v!==deps[i][j])){deps[i]=next;effects.push({i,fn})}},useCallback(fn){cursor++;return fn},useSyncExternalStore(_subscribe,get){cursor++;return get()}};
- const doc={version:"v1",hash:"h",content:{sections:[]}},selection={packageId:"p"};
+const defaultCsaVoucher={ready:true,loading:false,code:"",change:()=>{},clear:()=>{},apply:async()=>{}};
+const shippingAddress={name:"Recipient",phone:"+84901234567",provinceCode:"66",wardCode:"22015",detail:"12 Láng",city:"Hà Nội",ward:"Phường Láng",isSupported:true,updatedAt:"2026-11-21T01:23:45.123456+00:00",shippingAddressVersion:"a".repeat(64)};
+const createdRequest={id:"11111111-1111-4111-8111-1111111111aa",requestCode:"CSA-A"};
+const csaAccountReview=module("src/screens/account-csa/csa-account-review.ts");
+const csaNavigation=module("src/lib/csa-navigation.ts",undefined,{URLSearchParams});
+
+function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map(),options={}){
+ const createInputs=[],termsEnabled=[],listeners=new Map();let packageRefreshes=0;
+ const storage=values=>({getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)});
+ const sessionValues=options.sessionValues??new Map(),navigations=[];
+ const window={addEventListener(name,listener){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(listener)},removeEventListener(name,listener){listeners.get(name)?.delete(listener)},location:{pathname:`/csa/purchase/${options.locale??"vi"}`,search:options.search??(options.props?.initialSelectionResume&&options.props?.initialSelection?new URL(csaNavigation.csaPurchaseAuthHref(options.locale??"vi",options.props.initialSelection,options.props.initialPackagePage),"https://site.test").search:""),assign:href=>navigations.push(href),reload:()=>navigations.push("reload")},history:{state:null,replaceState(_state,_unused,href){const url=new URL(href,"https://site.test");window.location.pathname=url.pathname;window.location.search=url.search;}},localStorage:storage(localValues),sessionStorage:storage(sessionValues)};
+ let cursor=0,states=[],deps=[],layoutEffects=[],effects=[],layoutCleanups=[],cleanups=[],tree,rawTree,mountedKey=null;
+ const owner=options.subject??MEMBER_A;
+ const createRequest=deferred(),nextCreateRequest=deferred(),auth={status:"authenticated",session:{subject:owner,...(options.verifiedBinding?{binding:options.verifiedBinding}:{})},lastConfirmedSubject:owner};
+ const context={accountSessionKey:owner,ui:{locale:options.locale??"vi",accountFetchState:{address:"ready",csa:"ready"}},data:{csa:{active:null,upcoming:[]},profile:{name:"A",phone:"0911111111",email:"a@example.test"},shippingAddress},refreshResource(){}};
+ let reopens=0;
+ const packages=options.packages??[{id:PACKAGE_A},{id:PACKAGE_B}],retryPackages=()=>{packageRefreshes++};
+ const catalog={status:"ready",retry:retryPackages,page:{data:packages}};
+ const queueEffect=(queue,fn,next)=>{const i=cursor++;if(!deps[i]||next.some((v,j)=>v!==deps[i][j])){deps[i]=next;queue.push({i,fn})}};
+ const react={
+  useState(initial){
+   const index=cursor++;
+   if(!(index in states)){
+    const slot={
+     value:typeof initial==="function"?initial():initial,
+     set(value){slot.value=typeof value==="function"?value(slot.value):value},
+    };
+    states[index]=slot;
+   }
+   const slot=states[index];
+   return [slot.value,slot.set];
+  },
+  useRef(initial){const i=cursor++;return states[i]??={current:initial}},
+  useLayoutEffect(fn,next){queueEffect(layoutEffects,fn,next)},
+  useEffect(fn,next){queueEffect(effects,fn,next)},
+  useCallback(fn,next){const i=cursor++;if(!deps[i]||next.some((v,j)=>v!==deps[i][j])){deps[i]=next;states[i]=fn}return states[i]},useSyncExternalStore(_subscribe,get){cursor++;return get()},
+ };
+ const doc=options.termsDocument??{version:"v1",hash:"h",content:{sections:[]}},selection={packageId:PACKAGE_A,priceOptionId:OPTION_A,paymentPlanId:null};
+ const document={activeElement:null,cookie:""};
+ const pageSession=module("src/auth/public-session-context.ts",undefined,{document});
+ if(options.verifiedBinding)assert.equal(pageSession.verifyPageSession(options.verifiedBinding,pageSession.browserSessionEpoch()),true);
+ const pageContext=options.pageSession?{...pageSession,capturePageSession:()=>options.pageSession,isPageSessionCurrent:expected=>expected===options.pageSession}:pageSession;
+ const apiModel=module("src/account/account-api.ts",name=>name==="./bff-path.ts"?module("src/account/bff-path.ts"):pageSession,{Headers,DOMException,fetch:async()=>{throw Error('unexpected network request')}});
  const exports=module("src/screens/account-csa/AccountCsaPackageSelection.tsx",name=>{
   if(name==="react")return react;
   if(name==="react/jsx-runtime")return jsx;
   if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
+  if(name==="@/auth/public-session-context")return pageContext;
   if(name==="@/state/NFVContext")return {useNFV:()=>context};
-  if(name==="@/components/UI")return {DataState:"DataState"};
-  if(name==="@/lib/voucher-copy")return {VOUCHER_COPY:{vi:{changed:"changed"}},couponErrorMessage:code=>code};
+  if(name==="@/components/UI")return {DataState:"DataState",Button:"Button",Section:"Section",Icon:"Icon"};
+  if(name==="@/lib/voucher-copy")return {VOUCHER_COPY:{vi:{changed:"changed"},en:{changed:"changed"}},couponErrorMessage:code=>code};
+  if(name==="@/lib/csa-navigation")return csaNavigation;
+  if(name==="@/auth/site-auth")return module("src/auth/site-auth.ts",undefined,{URLSearchParams});
   if(name==="@/data/account-copy")return {copyText:(_locale,key)=>key};
-  if(name==="@/screens/csa/useCsaPackages")return {useCsaPackages:()=>({status:"ready",page:{data:[{id:"p"}]}})};
-  if(name==="@/hooks/useSupportedShippingAreas")return {useSupportedShippingAreas:()=>({areas:[],loading:false,error:false})};
+  if(name==="@/screens/csa/useCsaPackages")return {useCsaPackages:()=>catalog};
+  if(name==="@/components/auth/SignInRequiredDialog")return {SignInRequiredDialog:"SignInRequiredDialog"};
+  if(name==="@/components/account/ShippingAddressRequiredDialog")return {ShippingAddressRequiredDialog:"ShippingAddressRequiredDialog"};
+  if(name==="./useCsaOpenRequest")return {useCsaOpenRequest:()=>({request:options.openRequest??null,visible:!!options.openRequest,dismiss(){},reopen(){reopens++}})};
+  if(name==="./CsaOpenRequestDialog")return {CsaOpenRequestDialog:"CsaOpenRequestDialog"};
+  if(name==="./CsaPurchaseSteps")return {CsaPurchaseSteps:"CsaPurchaseSteps"};
   if(name==="./useCsaVoucher")return {useCsaVoucher:()=>voucher};
-  if(name==="./useCsaTerms")return {useCsaTerms:()=>({document:doc,status:"ready"})};
+  if(name==="./useCsaTerms")return {useCsaTerms:(_locale,enabled)=>{termsEnabled.push(enabled);return {document:doc,status:"ready"}}};
   if(name==="./csa-terms-model")return {csaTermsAcceptanceKey:()=>"terms"};
-  if(name==="./csa-guest-buyer")return {EMPTY_CSA_GUEST_BUYER:{},csaGuestBuyerReview:()=>({complete:false}),normalizeVietnamPhone:x=>x};
-  if(name==="./csa-account-review")return {csaAuthenticatedPendingOwner:profile=>({email:profile.email,phone:profile.phone})};
-  if(name==="./csa-pending-storage")return {csaPendingStorage:()=>({}),parseCsaPending:()=>null,csaPendingMemberPhone:()=>"",saveCsaPending:()=>{saved++}};
-  if(name==="./csa-selection-model")return {csaSelectionSummary:()=>null,createCsaSelection:()=>selection};
-  if(name==="@/account/csa-service")return {createCsaPaymentQuote:input=>{quoteInputs.push(input);return quoteRequest.promise;},confirmCsaTransfer:()=>confirmRequest.promise};
+  if(name==="./csa-account-review")return csaAccountReview;
+  if(name==="./csa-selection-model")return options.selectionModel??{csaSelectionSummary:(_packages,selected)=>selected,createCsaSelection:()=>selection,changeCsaPackage:(_packages,current,packageId)=>({...current,packageId})};
+  if(name==="@/account/csa-service")return {AccountApiError:apiModel.AccountApiError,createCsaPurchaseRequest:input=>{createInputs.push(input);return (createInputs.length===1?createRequest:nextCreateRequest).promise;}};
   return {};
- });
- // pendingStorageSnapshot only reads storage when a browser exists; no browser/global window here.
- const render=(component="CsaPurchaseSession")=>{cursor=0;return tree=exports[component]({})};
- const flush=()=>{for(const {i,fn} of effects.splice(0)){cleanups[i]?.();cleanups[i]=fn()}};
- return {auth,context,quoteInputs,quoteRequest,confirmRequest,get tree(){return tree},get saved(){return saved},render,flush,dispose(){cleanups.forEach(fn=>fn?.())},async toTerms(){render();flush();nodes(tree).find(n=>n.props?.onContinue)?.props.onContinue();render();tree.props.onContinue();render()}};
+ },{window,queueMicrotask:options.queueMicrotask??queueMicrotask,URL,URLSearchParams,crypto,document,HTMLElement:class HTMLElement{}});
+ const selectionElement=()=>exports.AccountCsaPackageSelection(options.props);
+ const dispose=()=>{layoutCleanups.forEach(fn=>fn?.());cleanups.forEach(fn=>fn?.())};
+ const render=()=>{
+  const element=selectionElement();
+  const key=element.type===exports.CsaPurchaseSession?element.key:null;
+  if(key!==mountedKey){
+   dispose();
+   states=[];deps=[];layoutEffects=[];effects=[];layoutCleanups=[];cleanups=[];
+   mountedKey=key;
+  }
+  cursor=0;
+  rawTree=key===null?element:element.type(element.props);
+  tree=accountStep(rawTree);runEffects(layoutEffects,layoutCleanups);return tree;
+ };
+ const runEffects=(queue,callbacks)=>{for(const {i,fn} of queue.splice(0)){callbacks[i]?.();callbacks[i]=fn()}};
+ const flush=()=>{runEffects(layoutEffects,layoutCleanups);runEffects(effects,cleanups)};
+ return {auth,context,window,apiModel,catalog,sessionValues,navigations,createInputs,createRequest,nextCreateRequest,termsEnabled,localValues,get tree(){return tree},get rawTree(){return rawTree},get reopens(){return reopens},get packageRefreshes(){return packageRefreshes},popState(search){window.location.search=search;for(const listener of [...(listeners.get('popstate')??[])])listener({})},pageShow(persisted=true){for(const listener of [...(listeners.get('pageshow')??[])])listener({persisted})},retirePage(){pageSession.retirePageSession()},selectionElement,render,flush,dispose,async toTerms(){render();flush();await tick();render();flush();nodes(tree).find(n=>n.props?.onContinue)?.props.onContinue();render();flush();await tick();render();tree.props.onContinue();render();flush();await tick();render()}};
 }
 
-test("public CSA owner boundary changes key and hides all content until account resources belong to the new subject",()=>{
+test("public CSA keeps the selected package visible while the same session is rechecked",()=>{
+ const r=csaRuntime({...defaultCsaVoucher,code:"MEMBER-CODE",applied:{coupon:{code:"MEMBER-CODE"}}});
+ const packageView=()=>nodes(r.render()).find(node=>node.props?.packages);
+ assert.equal(packageView().props.selected.packageId,PACKAGE_A);
+ packageView().props.onSelectPackage(PACKAGE_B);
+ const initialKey=r.selectionElement().key;
+ r.flush();
+
+ Object.assign(r.auth,{status:"checking",session:null});
+ const checking=packageView();
+ assert.equal(checking?.props.selected.packageId,PACKAGE_B);
+ assert.equal(r.selectionElement().key,initialKey);
+ assert.equal(checking.props.onContinue,undefined);
+ assert.equal(checking.props.canContinue,false);
+ assert.equal(checking.props.voucher,undefined);
+ assert.equal(checking.props.discounts.props.value,"");
+ assert.equal(checking.props.discounts.props.disabled,true);
+
+ Object.assign(r.auth,{status:"authenticated",session:{subject:MEMBER_A}});
+ assert.equal(packageView().props.selected.packageId,PACKAGE_B);
+ assert.equal(typeof packageView().props.onContinue,"function");
+ r.dispose();
+});
+
+test("public CSA owner boundary changes key and hides private steps until account resources belong to the new subject",()=>{
  const r=csaRuntime();
- const first=r.render("AccountCsaPackageSelection");assert.equal(first.key,"authenticated:A");
- r.auth.session={subject:"B"};assert.equal(r.render("AccountCsaPackageSelection").type,"DataState");
- r.context.accountSessionKey="B";const next=r.render("AccountCsaPackageSelection");assert.equal(next.key,"authenticated:B");
- r.auth.status="guest";r.auth.session=null;assert.equal(r.render("AccountCsaPackageSelection").key,"guest:guest");
+ const first=r.selectionElement();
+ r.render();r.flush();nodes(r.tree).find(node=>node.props?.onContinue).props.onContinue();
+ assert.equal(r.render().props.profile.email,"a@example.test");
+
+ Object.assign(r.auth,{status:"checking",session:null});
+ assert.equal(r.selectionElement().key,first.key);
+ const checking=r.render();
+ assert.equal(checking.type,"DataState");assert.equal(checking.props.kind,"loading");
+ assert.equal(checking.props.profile,undefined);assert.equal(checking.props.onContinue,undefined);
+
+ Object.assign(r.auth,{status:"authenticated",session:{subject:MEMBER_B},lastConfirmedSubject:MEMBER_B});
+ const next=r.selectionElement();
+ assert.notEqual(next.key,first.key);assert.equal(next.props.subject,MEMBER_B);
+ const waitingForB=r.render();r.flush();
+ assert.equal(waitingForB.type,"DataState");assert.equal(waitingForB.props.kind,"loading");
+ assert.equal(waitingForB.props.profile,undefined);assert.equal(waitingForB.props.onContinue,undefined);
+
+ r.context.accountSessionKey=MEMBER_B;
+ r.context.data.profile={...r.context.data.profile,email:"b@example.test"};
+ r.render();nodes(r.tree).find(node=>node.props?.onContinue).props.onContinue();
+ assert.equal(r.render().props.profile.email,"b@example.test");
+
+ Object.assign(r.auth,{status:"guest",session:null,lastConfirmedSubject:null});
+ assert.notEqual(r.selectionElement().key,next.key);
+ assert.equal(r.selectionElement().props.subject,"");
+ r.dispose();
 });
 
-test("late CSA quote response cannot recreate payment state after owner unmount",async()=>{
+test("CSA keeps its public terms request enabled during a session check while blocking payment",async()=>{
+ const r=csaRuntime();
+ await r.toTerms();
+ assert.equal(r.termsEnabled.at(-1),true);
+
+ Object.assign(r.auth,{status:"checking",session:null});
+ const checking=r.render();
+ assert.equal(checking.type,"DataState");
+ assert.equal(checking.props.onCreatePayment,undefined);
+ assert.equal(r.termsEnabled.at(-1),true);
+
+ Object.assign(r.auth,{status:"authenticated",session:{subject:MEMBER_A}});
+ assert.equal(typeof r.render().props.onCreatePayment,"function");
+ assert.equal(r.termsEnabled.at(-1),true);
+ assert.deepEqual(r.createInputs,[]);
+ r.dispose();
+});
+
+test("late CSA request response cannot act after owner unmount",async()=>{
  const r=csaRuntime();await r.toTerms();r.tree.props.onCreatePayment();r.dispose();
- r.quoteRequest.resolve({quoteToken:"A",expiresAt:"2099-01-01"});await tick();
- const tree=r.render();assert.ok(tree.props.onCreatePayment);assert.equal(tree.props.quote,undefined);
+ r.createRequest.resolve(createdRequest);await tick();
+ const tree=r.render();assert.ok(tree.props.onCreatePayment);
 });
 
-test("late CSA confirmation cannot write pending storage after owner unmount",async()=>{
- const r=csaRuntime();await r.toTerms();r.tree.props.onCreatePayment();r.quoteRequest.resolve({quoteToken:"A",expiresAt:"2099-01-01"});await tick();r.render();
- const confirming=r.tree.props.onConfirm();r.dispose();r.confirmRequest.resolve({requestCode:"CSA-A"});await confirming;
- assert.equal(r.saved,0);
- const tree=r.render();assert.equal(tree.props.confirmation,undefined);
-});
-
-test("catalog merge preserves cart price/stock while verified refresh is allowed to replace it",()=>{
+test("catalog merge preserves cart and verified purchase fields",()=>{
  const {mergeStoreProductSnapshots}=module("src/store/store-product-snapshots.ts");
  const fresh={id:"p",retail_price_vnd:50000,available_quantity:2},old={...fresh,retail_price_vnd:40000,available_quantity:8};
- assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{p:1}).p,fresh);
- assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{p:1},"verified").p,old);
+ assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{p:{saleMode:"unit",quantity:1}}).p,fresh);
  assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{}).p,old);
- assert.match(read("src/state/NFVContext.tsx"),/mergeStoreProductSnapshots\(state.storeProducts,products,ui.cart,source\)/);
- assert.match(read("src/screens/Checkout.tsx"),/cacheStoreProducts\([\s\S]*?,"verified"\)/);
+ assert.equal(mergeStoreProductSnapshots({p:fresh},[old],{},{p:2}).p,fresh);
+ const translated={...fresh,name:"Fresh produce"};
+ assert.equal(mergeStoreProductSnapshots({p:fresh},[translated],{},{p:2}).p,translated);
+ const verifiedWeight={...fresh,sale_mode:"weight",min_order_quantity:500};
+ const staleWeight={...verifiedWeight,min_order_quantity:100};
+ assert.equal(mergeStoreProductSnapshots({p:verifiedWeight},[staleWeight],{},{p:2}).p,verifiedWeight);
 });
 
 test("guest validator rejects names beyond the shared CSA-compatible limit",()=>{
@@ -90,7 +220,7 @@ test("guest validator rejects names beyond the shared CSA-compatible limit",()=>
 test("checkout intent persists exact payload by owner, and only definite rejection can release it",()=>{
  const {readCheckoutIntent,saveCheckoutIntent,clearCheckoutIntent,checkoutDefinitelyRejected}=module("src/store/checkout-intent.ts");
  const map=new Map(),storage={getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,value),removeItem:key=>map.delete(key)};
- const attempt={owner:"A",payload:{idempotency_key:"22222222-2222-4222-8222-222222222222",locale:"vi",shipping_address_updated_at:"2026-11-01T00:00:00Z",lines:[{product_id:"11111111-1111-4111-8111-111111111111",quantity:2,use_quota:false,expected_unit_price_vnd:50000,expected_available_quantity:5,expected_quota_quantity:0}],expected_shipping_fee_vnd:23000,expected_total_vnd:123000}};
+ const attempt={owner:"A",payload:{delivery_date:"2026-11-14",idempotency_key:"22222222-2222-4222-8222-222222222222",locale:"vi",shipping_address_updated_at:"2026-11-01T00:00:00Z",lines:[{product_id:"11111111-1111-4111-8111-111111111111",quantity:2,use_quota:false,expected_unit_price_vnd:50000,expected_available_quantity:5,expected_quota_quantity:0}],expected_shipping_fee_vnd:23000,expected_total_vnd:123000}};
  saveCheckoutIntent(storage,attempt);
  assert.deepEqual(JSON.parse(JSON.stringify(readCheckoutIntent(storage,"A"))),attempt);
  assert.equal(readCheckoutIntent(storage,"B"),null);
@@ -102,11 +232,11 @@ test("checkout intent persists exact payload by owner, and only definite rejecti
 
 test("stored checkout validation rejects incomplete or malformed strict contract payloads",()=>{
  const {isCheckoutPayload,checkoutDefinitelyRejected}=module("src/store/checkout-intent.ts");
- const payload={idempotency_key:"22222222-2222-4222-8222-222222222222",locale:"vi",lines:[{product_id:"11111111-1111-4111-8111-111111111111",quantity:1,use_quota:false,expected_unit_price_vnd:40000,expected_available_quantity:10,expected_quota_quantity:0}],expected_shipping_fee_vnd:30000,expected_total_vnd:70000,guest:{recipient_name:"An",phone_number:"+84901234567",province_code:"66",ward_code:"22015",address:"Số 12"}};
+ const payload={delivery_date:"2026-11-14",idempotency_key:"22222222-2222-4222-8222-222222222222",locale:"vi",lines:[{product_id:"11111111-1111-4111-8111-111111111111",quantity:1,use_quota:false,expected_unit_price_vnd:40000,expected_available_quantity:10,expected_quota_quantity:0}],expected_shipping_fee_vnd:30000,expected_total_vnd:70000,guest:{recipient_name:"An",phone_number:"+84901234567",province_code:"66",ward_code:"22015",address:"Số 12"}};
  assert.equal(isCheckoutPayload(payload,true),true);
  for(const field of ["idempotency_key","locale","lines","expected_shipping_fee_vnd","expected_total_vnd","guest"]){const bad=structuredClone(payload);delete bad[field];assert.equal(isCheckoutPayload(bad,true),false,field)}
  for(const field of Object.keys(payload.lines[0])){const bad=structuredClone(payload);delete bad.lines[0][field];assert.equal(isCheckoutPayload(bad,true),false,field)}
- assert.equal(isCheckoutPayload({...payload,idempotency_key:"same-key"},true),false);
+ assert.equal(isCheckoutPayload({...payload,delivery_date:"2026-11-14",idempotency_key:"same-key"},true),false);
  assert.equal(isCheckoutPayload({...payload,expected_total_vnd:NaN},true),false);
  assert.equal(isCheckoutPayload({...payload,unexpected:"field"},true),false);
  assert.equal(isCheckoutPayload({...payload,lines:[{...payload.lines[0],quantity:1000}]},true),false);
@@ -115,48 +245,448 @@ test("stored checkout validation rejects incomplete or malformed strict contract
  assert.equal(checkoutDefinitelyRejected({status:422}),false);
 });
 
-test("Account recipient controls keep 200 characters while guest controls use 150",()=>{
+test("guest recipient fields enforce the name limit and forward phone entry state to Store validation",()=>{
  const model=module("src/account/shipping-address-model.ts");
- const fields=module("src/components/account/ShippingAddressFields.tsx",name=>name==="react/jsx-runtime"?jsx:name==="@/account/shipping-address-model"?model:{FormField:"FormField",FormInput:"FormInput",FormSelect:"FormSelect"});
+ const fields=module("src/components/account/ShippingAddressFields.tsx",name=>{
+  if(name==="react/jsx-runtime")return jsx;
+  if(name==="@/account/shipping-address-model")return model;
+  if(name==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
+  return {FormField:"FormField",FormInput:"FormInput",FormSelect:"FormSelect"};
+ });
  const shared=module("src/components/account/GuestBuyerFields.tsx",name=>name==="react/jsx-runtime"?jsx:name==="@/account/shipping-address-model"?model:name==="@/components/account/ShippingAddressFields"?fields:{copyText:(_locale,key)=>key});
- const props={locale:"vi",value:{name:"a".repeat(180),phone:"0901234567",provinceCode:"66",wardCode:"1",address:"Số 12"},areas:[{code:"66",name:"Tỉnh",wards:[{code:"1",name:"Phường",shippingFeeVnd:"0"}]}],loading:false,error:false,copy:{},onChange(){},onRetry(){}};
- const account=fields.ShippingAddressFields(props);
- assert.equal(nodes(account).find(n=>n.type==="FormInput"&&n.props.name==="name").props.maxLength,200);
- assert.equal(model.reviewShippingAddress(props.value,props.areas).complete,true);
+ const props={locale:"vi",value:{name:"a".repeat(180),phone:"0901234567",provinceCode:"66",wardCode:"1",address:"Số 12"},areas:[{code:"66",name:"Tỉnh",wards:[{code:"1",name:"Phường",shippingFeeVnd:"0"}]}],loading:false,error:false,onChange(){},onRetry(){}};
  const guest=shared.GuestBuyerFields({...props,submitted:true});
  const nested=nodes(guest).find(n=>n.type===fields.ShippingAddressFields);
- assert.equal(nested.props.nameMaxLength,150);assert.ok(nested.props.missing.includes("name"));
+ const inputs=nodes(fields.ShippingAddressFields(nested.props));
+ const name=inputs.find(n=>n.type==="FormInput"&&n.props.name==="name");
+ assert.equal(name.props.maxLength,150);assert.equal(name.props["aria-invalid"],true);
+ assert.equal(inputs.find(n=>n.type==="PhoneInput").props.required,true);
+ let draft={...props.value,name:"An"};
+ const phone=()=>{
+  const form=shared.GuestBuyerFields({...props,value:draft,submitted:false,onChange:value=>{draft=value}});
+  const shipping=nodes(form).find(n=>n.type===fields.ShippingAddressFields);
+  return nodes(fields.ShippingAddressFields(shipping.props)).find(n=>n.type==="PhoneInput").props;
+ };
+ for(const entry of ["rejected","composing"]){
+  phone().onChange({value:"0901234567",entry});
+  assert.equal(draft.phone,"0901234567");assert.equal(draft.phoneEntry,entry);
+  assert.equal(model.reviewGuestBuyer(draft,props.areas).complete,false);
+ }
+ phone().onChange({value:"0901234567",entry:"ready"});
+ const accepted=model.reviewGuestBuyer(draft,props.areas);
+ assert.equal(accepted.value.phone,"+84901234567");assert.equal("phoneEntry" in accepted.value,false);
 });
 
-
-test("pending owner blocks replacing another account's unresolved request without exposing its payload",()=>{
- const {saveCheckoutIntent,readCheckoutIntent,pendingCheckoutOwner,clearCheckoutIntent}=module("src/store/checkout-intent.ts");
- const values=new Map(),storage={get length(){return values.size},key:i=>[...values.keys()][i]??null,getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
- const payload={idempotency_key:"22222222-2222-4222-8222-222222222222",locale:"vi",shipping_address_updated_at:"2026-11-01T00:00:00Z",lines:[{product_id:"11111111-1111-4111-8111-111111111111",quantity:1,use_quota:false,expected_unit_price_vnd:50000,expected_available_quantity:5,expected_quota_quantity:0}],expected_shipping_fee_vnd:0,expected_total_vnd:50000};
- saveCheckoutIntent(storage,{owner:"A",payload});
- assert.equal(pendingCheckoutOwner(storage,"B"),"A");assert.equal(readCheckoutIntent(storage,"B"),null);
- assert.throws(()=>saveCheckoutIntent(storage,{owner:"B",payload:{...payload,idempotency_key:"33333333-3333-4333-8333-333333333333"}}),/conflicting_checkout_intents/);
- assert.equal(readCheckoutIntent(storage,"A").payload.idempotency_key,payload.idempotency_key);
- clearCheckoutIntent(storage,"A");assert.equal(pendingCheckoutOwner(storage,"B"),null);
-});
-
-
-test("CSA voucher input belongs to package selection and applied code reaches quote only after terms",async()=>{
- const summary={paymentType:"full",totalAmount:"500000",initialPaymentAmount:"400000",installmentCount:1,installments:[{sequence:1,amount:"400000",cycleCount:1}]};
- const voucher={ready:true,loading:false,code:"SAVE",applied:{coupon:{code:"SAVE",discountAmount:"100000",customerPayableTotal:"400000"},summary},invalidate:()=>{throw Error("Unexpected invalidation");}};
- const r=csaRuntime(voucher);r.render();r.flush();const choose=nodes(r.tree).find(n=>n.props?.discounts);
- assert.ok(choose);assert.equal(choose.props.discounts.props.id,"csaDiscountCode");assert.equal(r.quoteInputs.length,0);
- await r.toTerms();r.tree.props.onCreatePayment();assert.equal(r.quoteInputs.length,1);assert.equal(r.quoteInputs[0].couponCode,"SAVE");assert.equal(r.quoteInputs[0].termsVersion,"v1");
- r.quoteRequest.resolve({quoteToken:"discounted",expiresAt:"2099-01-01",coupon:voucher.applied.coupon,summary});await tick();const payment=r.render();assert.equal(payment.props.quote.quoteToken,"discounted");assert.equal(payment.props.discounts,undefined);assert.equal(payment.props.selection,undefined);r.dispose();
-});
-
-test("a changed CSA voucher total returns to selection instead of showing the payment quote",async()=>{
- let invalidated=0;const voucher={ready:true,loading:false,code:"SAVE",applied:{coupon:{code:"SAVE",discountAmount:"100000",customerPayableTotal:"400000"},summary:{initialPaymentAmount:"400000"}},invalidate:()=>{invalidated++;}};
- const r=csaRuntime(voucher);await r.toTerms();r.tree.props.onCreatePayment();r.quoteRequest.resolve({quoteToken:"changed",coupon:{code:"SAVE",discountAmount:"50000",customerPayableTotal:"450000"},summary:{initialPaymentAmount:"450000"}});await tick();const tree=r.render();assert.equal(invalidated,1);assert.ok(nodes(tree).some(n=>n.props?.discounts));assert.equal(tree.props.quote,undefined);r.dispose();
-});
 
 test("invalidated CSA preview at terms returns to selection instead of silently stopping",async()=>{
  const voucher={ready:true,loading:false,code:"SAVE",change(){},clear(){},apply(){}};
  const r=csaRuntime(voucher);await r.toTerms();voucher.ready=false;r.context.ui.locale="en";r.render();r.tree.props.onCreatePayment();await tick();const next=r.render();
- assert.equal(r.quoteInputs.length,0);assert.ok(nodes(next).some(node=>node.props?.discounts));r.dispose();
+ assert.equal(r.createInputs.length,0);assert.ok(nodes(next).some(node=>node.props?.discounts));r.dispose();
+});
+
+const continuationModel=module('src/account/checkout-continuation.ts',undefined,{URL,URLSearchParams});
+const continuationSelectionModel=module('src/screens/account-csa/csa-selection-model.ts');
+const cOwner='11111111-1111-4111-8111-111111111111',cOther='22222222-2222-4222-8222-222222222222';
+const cPackage='33333333-3333-4333-8333-333333333333',cOption='44444444-4444-4444-8444-444444444444',cPlan='55555555-5555-4555-8555-555555555555';
+const cSecond='66666666-6666-4666-8666-666666666666',cSecondOption='77777777-7777-4777-8777-777777777777',cSecondPlan='88888888-8888-4888-8888-888888888888';
+const cIntent='99999999-9999-4999-8999-999999999999';
+const cPackages=[
+ {id:cPackage,name:'First',items:[],price_options:[{id:cSecondOption,total_price_vnd:'600000',payment_plans:[{id:cSecondPlan,payment_type:'full',total_amount:'600000',initial_payment_amount:'600000',installment_count:1}]},{id:cOption,total_price_vnd:'3600000',payment_plans:[{id:cSecondPlan,payment_type:'full',total_amount:'3600000',initial_payment_amount:'3600000',installment_count:1},{id:cPlan,payment_type:'installment',total_amount:'3600000',initial_payment_amount:'600000',installment_count:6}]}]},
+ {id:cSecond,name:'Second',items:[],price_options:[{id:cSecondOption,total_price_vnd:'900000',payment_plans:[{id:cSecondPlan,payment_type:'full',total_amount:'900000',initial_payment_amount:'900000',installment_count:1}]}]},
+];
+const cStorage=values=>({getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)});
+function continuedCsa({voucher='',selection={packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan},subject=cOwner,localValues=new Map(),locale='vi',verifiedBinding}={}){
+ const sessionValues=new Map(),saved=continuationModel.saveCheckoutContinuation(cStorage(sessionValues),{owner:cOwner,returnTo:`/csa/purchase/${locale}?package=${cPackage}&page=3`,draft:{kind:'csa',selection,voucher,stage:'account'}},cIntent);
+ const voucherState={...defaultCsaVoucher,change(code){voucherState.code=code;voucherState.ready=!code.trim()},clear(){voucherState.code='';voucherState.ready=true},async apply(){voucherState.ready=true}};
+ const r=csaRuntime(voucherState,localValues,{subject,locale,verifiedBinding,sessionValues,search:new URL(continuationModel.checkoutResumeHref(saved),'https://site.test').search,props:{initialPackageId:cPackage,initialPackagePage:3},packages:cPackages,selectionModel:continuationSelectionModel});
+ return Object.assign(r,{voucherState,saved});
+}
+async function settleCsa(r){r.render();for(let index=0;index<5;index++){r.flush();await tick();r.render();}}
+
+test('removed CSA payment plan returns to Choose with feedback rather than silently substituting a default',async()=>{
+ const r=continuedCsa({selection:{packageId:cPackage,priceOptionId:cOption,paymentPlanId:cIntent}});
+ try{
+  await settleCsa(r);const view=nodes(r.tree).find(node=>node.props?.packages);
+  assert.equal(view.props.canContinue,false);assert.match(view.props.notice.props.children,/Lựa chọn trước đó không còn hợp lệ/);
+  assert.equal(r.sessionValues.has(continuationModel.CHECKOUT_CONTINUATION_KEY),false);
+  assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('changing a resumed CSA package updates stored selection and destination together before reload',async()=>{
+ const r=continuedCsa();
+ try{
+  await settleCsa(r);r.tree.props.onBack();r.render();
+  nodes(r.tree).find(node=>node.props?.packages).props.onSelectPackage(cSecond);await settleCsa(r);
+  const saved=continuationModel.readCheckoutContinuation(cStorage(r.sessionValues),cOwner);
+  assert.equal(saved.draft.selection.packageId,cSecond);assert.equal(saved.draft.selection.priceOptionId,cSecondOption);assert.equal(saved.draft.selection.paymentPlanId,cSecondPlan);
+  assert.equal(new URL(saved.returnTo,'https://site.test').searchParams.get('package'),cSecond);
+  assert.equal(new URL(saved.returnTo,'https://site.test').searchParams.get('page'),'3');
+  assert.equal(continuationModel.checkoutContinuationForRoute(cStorage(r.sessionValues),cOwner,r.window.location.pathname+r.window.location.search).id,cIntent);
+ }finally{r.dispose()}
+});
+
+test('different confirmed owner does not restore the previous CSA option or voucher',async()=>{
+ const r=continuedCsa({voucher:'PRIVATE-CODE',subject:cOther});
+ try{
+  await settleCsa(r);assert.equal(r.tree.type,'DataState');assert.equal(r.tree.props.kind,'error');
+  assert.match(r.tree.props.title,/hết hạn hoặc được thay thế/);assert.equal(r.voucherState.code,'');
+  assert.doesNotMatch(JSON.stringify(r.tree),/PRIVATE-CODE|11111111-1111-4111-8111-111111111111/);
+  assert.equal(r.createInputs.length,0);
+  assert.equal(new URLSearchParams(r.window.location.search).has('resume'),false);
+  r.tree.props.action.onClick();await settleCsa(r);
+  const view=nodes(r.tree).find(node=>node.props?.packages);assert.ok(view);assert.equal(view.props.selected.priceOptionId,cSecondOption);
+ }finally{r.dispose()}
+});
+
+test('CSA expired session keeps the validated address continuation and does not become a guest purchase',async()=>{
+ const r=continuedCsa({verifiedBinding:'address-session'});
+ try{
+  await settleCsa(r);
+  const raw=r.sessionValues.get(continuationModel.CHECKOUT_CONTINUATION_KEY);
+  r.retirePage();Object.assign(r.auth,{status:'expired',session:null,lastConfirmedSubject:null});
+  const tree=r.render();assert.equal(tree.type,'AuthEntry');assert.equal(tree.props.expired,true);
+  const target=new URL(tree.props.returnTo,'https://site.test');assert.equal(target.pathname,'/csa/purchase/vi');assert.equal(target.searchParams.get('resume'),cIntent);
+  assert.equal(r.sessionValues.get(continuationModel.CHECKOUT_CONTINUATION_KEY),raw);
+  r.auth.status='guest';assert.equal(r.render().type,'AuthEntry','a member continuation must not become a guest mutation after the cookie is cleared');
+  assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('a retired member page stays behind sign-in while a fresh guest can still choose a CSA package',()=>{
+ const retired=csaRuntime(defaultCsaVoucher,new Map(),{pageSession:{binding:'previous-member-family'}});
+ Object.assign(retired.auth,{status:'guest',session:null,lastConfirmedSubject:null});
+ assert.equal(retired.render().type,'AuthEntry');assert.equal(retired.createInputs.length,0);retired.dispose();
+ const fresh=csaRuntime(defaultCsaVoucher,new Map(),{pageSession:{binding:'guest'}});
+ Object.assign(fresh.auth,{status:'guest',session:null,lastConfirmedSubject:null});
+ const view=nodes(fresh.render()).find(node=>node.props?.packages);assert.ok(view);view.props.onContinue();
+ fresh.render();const dialog=nodes(fresh.rawTree).find(node=>node.type==='SignInRequiredDialog');
+ assert.ok(dialog);assert.equal(dialog.props.returnTo,csaNavigation.csaPurchaseAuthHref('vi',{packageId:PACKAGE_A,priceOptionId:OPTION_A,paymentPlanId:null},1));
+ assert.equal(fresh.createInputs.length,0);dialog.props.onClose();fresh.render();assert.equal(nodes(fresh.rawTree).some(node=>node.type==='SignInRequiredDialog'),false);fresh.dispose();
+});
+
+test('CSA Core profile action retains exact selection/page and storage failure does not navigate',async()=>{
+ const r=continuedCsa();
+ r.context.data.profile={...r.context.data.profile,name:shippingAddress.name,phone:''};
+ r.context.data.shippingAddress={...shippingAddress,phone:''};
+ try{
+  await settleCsa(r);r.tree.props.onEditProfile();
+  const authUrl=new URL(r.navigations.at(-1),'https://site.test');assert.equal(authUrl.pathname,'/api/auth/account');
+  const target=new URL(authUrl.searchParams.get('returnTo'),'https://site.test');assert.equal(target.searchParams.get('package'),cPackage);assert.equal(target.searchParams.get('page'),'3');assert.ok(target.searchParams.get('resume'));
+  r.context.data.profile={...r.context.data.profile,phone:shippingAddress.phone};
+  r.context.data.shippingAddress={...shippingAddress,isSupported:false};
+  await settleCsa(r);
+  r.tree.props.onEditAddress();await settleCsa(r);
+  const dialog=nodes(r.rawTree).find(node=>node.type==='ShippingAddressRequiredDialog');assert.ok(dialog);
+  const before=r.navigations.length;r.window.sessionStorage.setItem=()=>{throw Error('blocked storage')};
+  dialog.props.onEditAddress();await settleCsa(r);
+  assert.equal(r.navigations.length,before);assert.match(r.tree.props.error,/Không thể giữ các lựa chọn/);
+  assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('bare CSA purchase routes never adopt an owner draft without its explicit nonce',async()=>{
+ const r=continuedCsa({voucher:'PRIVATE-CODE'});
+ const before=r.sessionValues.get(continuationModel.CHECKOUT_CONTINUATION_KEY);
+ r.window.location.search=`?package=${cPackage}&page=3`;
+ try{
+  await settleCsa(r);const view=nodes(r.tree).find(node=>node.props?.packages);
+  assert.ok(view);assert.equal(view.props.selected.priceOptionId,cSecondOption);
+  assert.equal(r.voucherState.code,'');assert.equal(r.sessionValues.get(continuationModel.CHECKOUT_CONTINUATION_KEY),before);
+  assert.equal(continuationModel.checkoutContinuationForRoute(cStorage(r.sessionValues),cOwner,r.window.location.pathname+r.window.location.search),null);
+  assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('expired malformed replaced and mismatched CSA resumes report generic feedback and allow safe restart',async()=>{
+ const key=continuationModel.CHECKOUT_CONTINUATION_KEY;
+ const cases=[
+  r=>r.sessionValues.delete(key),
+  r=>{r.window.location.search=r.window.location.search.replace(cIntent,'wrong-nonce')},
+  r=>{const saved=JSON.parse(r.sessionValues.get(key));saved.createdAt=Date.now()-continuationModel.CHECKOUT_CONTINUATION_TTL-1;r.sessionValues.set(key,JSON.stringify(saved))},
+  r=>r.sessionValues.set(key,'{malformed'),
+  r=>{const saved=JSON.parse(r.sessionValues.get(key));saved.id=cOther;r.sessionValues.set(key,JSON.stringify(saved))},
+  r=>{r.window.location.search=`?package=${cSecond}&page=3&resume=${cIntent}`},
+  r=>{r.window.location.search+=`&resume=${cIntent}`},
+ ];
+ for(const invalidate of cases){
+  const r=continuedCsa({voucher:'PRIVATE-CODE'});invalidate(r);
+  try{
+   await settleCsa(r);assert.equal(r.tree.type,'DataState');assert.equal(r.tree.props.kind,'error');
+   assert.match(r.tree.props.title,/hết hạn hoặc được thay thế/);assert.doesNotMatch(JSON.stringify(r.tree),/PRIVATE-CODE/);
+   assert.equal(r.voucherState.code,'');assert.equal(r.createInputs.length,0);
+   assert.equal(new URLSearchParams(r.window.location.search).has('resume'),false);
+   assert.equal(typeof r.tree.props.action.label,'string');r.tree.props.action.onClick();await settleCsa(r);
+   assert.ok(nodes(r.tree).some(node=>node.props?.packages));assert.equal(r.navigations.length,0);
+  }finally{r.dispose()}
+ }
+});
+
+test('CSA old document cannot overwrite or clear a replacement continuation',async()=>{
+ const r=continuedCsa();
+ try{
+  await settleCsa(r);const before=r.saved;
+  const replacement=continuationModel.saveCheckoutContinuation(cStorage(r.sessionValues),{owner:cOwner,returnTo:`/csa/purchase/vi?package=${cSecond}&page=3`,draft:{kind:'csa',selection:{packageId:cSecond,priceOptionId:cSecondOption,paymentPlanId:cSecondPlan},voucher:'NEW',stage:'account'}},cOther);
+  const raw=r.sessionValues.get(continuationModel.CHECKOUT_CONTINUATION_KEY);
+  assert.equal(continuationModel.updateCheckoutContinuation(cStorage(r.sessionValues),before,before.draft),false);
+  continuationModel.clearCheckoutContinuation(cStorage(r.sessionValues),before);
+  assert.equal(r.sessionValues.get(continuationModel.CHECKOUT_CONTINUATION_KEY),raw);
+  r.tree.props.onBack();r.render();nodes(r.tree).find(node=>node.props?.packages).props.onSelectPackage(cSecond);await settleCsa(r);
+  assert.equal(r.tree.type,'DataState');assert.match(r.tree.props.title,/hết hạn hoặc được thay thế/);
+  assert.equal(r.sessionValues.get(continuationModel.CHECKOUT_CONTINUATION_KEY),raw);
+  assert.equal(continuationModel.readCheckoutContinuation(cStorage(r.sessionValues),cOwner).id,replacement.id);
+  assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('CSA locale changes in both directions preserve owner nonce option and plan',async()=>{
+ for(const [from,to] of [['vi','en'],['en','vi']]){
+  const r=continuedCsa({locale:from,voucher:'SAVE'});
+  try{
+   await settleCsa(r);r.context.ui.locale=to;r.window.location.pathname=`/csa/purchase/${to}`;
+   r.pageShow();await settleCsa(r);
+   assert.equal(typeof r.tree.props.onRetryAddress,'function');assert.equal(r.tree.props.locale,to);assert.equal(r.tree.props.canContinue,false);
+   const saved=continuationModel.checkoutContinuationForRoute(cStorage(r.sessionValues),cOwner,r.window.location.pathname+r.window.location.search);
+   assert.equal(saved.id,cIntent);assert.equal(saved.owner,cOwner);assert.equal(new URL(saved.returnTo,'https://site.test').pathname,`/csa/purchase/${to}`);
+   assert.deepEqual(JSON.parse(JSON.stringify(saved.draft.selection)),{packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan});
+   assert.equal(saved.draft.voucher,'SAVE');assert.equal(r.createInputs.length,0);
+   await r.tree.props.discounts.props.onApply();r.render();r.tree.props.onContinue();r.render();
+   assert.deepEqual(Array.from(r.tree.props.acceptedTerms),[]);
+  }finally{r.dispose()}
+ }
+});
+
+test('same owner reauthentication restores the exact CSA continuation after member credentials disappear',async()=>{
+ const r=continuedCsa({voucher:'SAVE'});
+ try{
+  await settleCsa(r);Object.assign(r.auth,{status:'guest',session:null,lastConfirmedSubject:null});
+  const entry=r.render();r.flush();assert.equal(entry.type,'AuthEntry');assert.equal(r.createInputs.length,0);
+  r.voucherState.change('');Object.assign(r.auth,{status:'checking',session:null,lastConfirmedSubject:cOwner});
+  r.render();r.flush();assert.equal(r.voucherState.code,'');
+  Object.assign(r.auth,{status:'authenticated',session:{subject:cOwner},lastConfirmedSubject:cOwner});
+  await settleCsa(r);assert.equal(typeof r.tree.props.onRetryAddress,'function');assert.equal(r.voucherState.code,'SAVE');
+  const saved=continuationModel.readCheckoutContinuation(cStorage(r.sessionValues),cOwner);
+  assert.equal(saved.id,cIntent);assert.equal(saved.draft.selection.priceOptionId,cOption);assert.equal(saved.draft.selection.paymentPlanId,cPlan);
+  assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('CSA purchase action rejects a continuation expired or replaced after restoration without a draft edit',async()=>{
+ for(const failure of ['expired','replaced']){
+  const r=continuedCsa(),key=continuationModel.CHECKOUT_CONTINUATION_KEY;
+  try{
+   await settleCsa(r);r.tree.props.onContinue();r.render();r.flush();await tick();r.render();
+   const create=r.tree.props.onCreatePayment,saved=JSON.parse(r.sessionValues.get(key));
+   if(failure==='expired')saved.createdAt=Date.now()-continuationModel.CHECKOUT_CONTINUATION_TTL-1;
+   else saved.id=cOther;
+   r.sessionValues.set(key,JSON.stringify(saved));const replacement=r.sessionValues.get(key);
+   create();await tick();r.render();
+   assert.equal(r.createInputs.length,0);
+   assert.equal(r.tree.type,'DataState');assert.match(r.tree.props.title,/hết hạn hoặc được thay thế/);
+   assert.equal(new URLSearchParams(r.window.location.search).has('resume'),false);
+   if(failure==='replaced')assert.equal(r.sessionValues.get(key),replacement);
+   assert.equal(typeof r.tree.props.action.label,'string');r.tree.props.action.onClick();await settleCsa(r);
+   assert.ok(nodes(r.tree).some(node=>node.props?.packages));assert.equal(r.navigations.length,0);
+  }finally{r.dispose()}
+ }
+});
+
+test('public browser navigation restores exact current-catalog choices and rejects removed or contradictory IDs',async()=>{
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{subject:cOwner,packages:cPackages,selectionModel:continuationSelectionModel,props:{initialPackageId:cPackage,initialPackagePage:3}});
+ const selection={packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan};
+ try{
+  await settleCsa(r);
+  r.popState(new URL(csaNavigation.csaPurchaseHref('vi',cPackage,3,selection),'https://site.test').search);await settleCsa(r);
+  assert.deepEqual(JSON.parse(JSON.stringify(nodes(r.tree).find(node=>node.props?.packages).props.selected)),selection);
+  for(const search of [`?package=${cPackage}&page=3&option=${cOption}&plan=${cIntent}`,`?package=${cPackage}&page=3&option=${cOption}&plan=${cPlan}&plan=${cPlan}`]){
+   r.popState(search);await settleCsa(r);const view=nodes(r.tree).find(node=>node.props?.packages);
+   assert.equal(view.props.selected,null);assert.equal(view.props.canContinue,false);assert.ok(view.props.notice);
+   view.props.onContinue();r.render();assert.equal(r.createInputs.length,0);
+  }
+  r.popState(new URL(csaNavigation.csaPurchaseHref('vi',cPackage,4,selection),'https://site.test').search);
+  assert.equal(r.navigations.at(-1),'reload','a different catalog page must load its authoritative page before restoring');
+ }finally{r.dispose()}
+});
+
+test('public exact selection catalog failures show retry before selection validity is decided',async()=>{
+ const selection={packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan};
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{subject:cOwner,packages:cPackages,selectionModel:continuationSelectionModel,props:{initialPackageId:cPackage,initialPackagePage:3,initialSelection:selection,initialSelectionResume:true}});
+ const page=r.catalog.page;r.catalog.status='error';r.catalog.page=null;
+ try{
+  await settleCsa(r);const error=nodes(r.tree).find(node=>node.type==='DataState');assert.equal(error.props.kind,'error');assert.equal(typeof error.props.action.onClick,'function');
+  assert.doesNotMatch(JSON.stringify(r.tree),/invalidSelection/);error.props.action.onClick();assert.equal(r.packageRefreshes,1);
+  r.catalog.status='ready';r.catalog.page=page;await settleCsa(r);assert.equal(typeof r.tree.props.onRetryAddress,'function');
+  assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('ordinary exact public links restore choices while authenticated browsing waits for explicit Continue',async()=>{
+ const selection={packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan},href=csaNavigation.csaPurchaseHref('vi',cPackage,3,selection);
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{subject:cOwner,search:new URL(href,'https://site.test').search,packages:cPackages,selectionModel:continuationSelectionModel,props:{initialPackageId:cPackage,initialPackagePage:3,initialSelection:selection,initialSelectionResume:false}});
+ try{
+  await settleCsa(r);const view=nodes(r.tree).find(node=>node.props?.packages);
+  assert.deepEqual(JSON.parse(JSON.stringify(view.props.selected)),selection);
+  assert.equal(r.tree.props.profile,undefined);assert.equal(nodes(r.rawTree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+  assert.equal(r.createInputs.length,0);
+  view.props.onContinue();r.render();assert.equal(typeof r.tree.props.onRetryAddress,'function');
+ }finally{r.dispose()}
+});
+
+test('guest Continue opens native auth dialog with exact choice and cancel preserves it without mutation',async()=>{
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{packages:cPackages,selectionModel:continuationSelectionModel,props:{initialPackageId:cPackage,initialPackagePage:3}});Object.assign(r.auth,{status:'guest',session:null,lastConfirmedSubject:null});r.context.accountSessionKey='guest';
+ try{
+  await settleCsa(r);let view=nodes(r.tree).find(node=>node.props?.packages);view.props.onSelectPackage(cSecond);r.render();
+  view=nodes(r.tree).find(node=>node.props?.packages);view.props.onContinue();r.render();
+  const dialog=nodes(r.rawTree).find(node=>node.type==='SignInRequiredDialog');assert.ok(dialog);
+  const parsed=csaNavigation.parseCsaPurchaseQuery(new URL(dialog.props.returnTo,'https://site.test').search);
+  assert.equal(parsed.proceed,true);assert.equal(parsed.selection.packageId,cSecond);assert.equal(parsed.selection.priceOptionId,cSecondOption);assert.equal(parsed.selection.paymentPlanId,cSecondPlan);
+  dialog.props.onClose();await settleCsa(r);assert.equal(nodes(r.rawTree).some(node=>node.type==='SignInRequiredDialog'),false);
+  assert.equal(nodes(r.tree).find(node=>node.props?.packages).props.selected.packageId,cSecond);
+  assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+test('confirmed missing address opens one shared dialog on auth return; cancel does not reopen it',async()=>{
+ const selection={packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan};
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{subject:cOwner,packages:cPackages,selectionModel:continuationSelectionModel,props:{initialPackageId:cPackage,initialPackagePage:3,initialSelection:selection,initialSelectionResume:true}});
+ r.context.data.shippingAddress=null;
+ try{
+  await settleCsa(r);const dialog=nodes(r.rawTree).find(node=>node.type==='ShippingAddressRequiredDialog');assert.ok(dialog);
+  assert.equal(typeof r.tree.props.onRetryAddress,'function');dialog.props.onClose();await settleCsa(r);
+  assert.equal(nodes(r.rawTree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+  assert.equal(r.createInputs.length,0);assert.equal(r.navigations.length,0);
+  r.tree.props.onEditAddress();r.render();assert.ok(nodes(r.rawTree).some(node=>node.type==='ShippingAddressRequiredDialog'));
+ }finally{r.dispose()}
+});
+test('unknown or failed canonical address never opens a missing-address dialog',async()=>{
+ for(const state of ['loading','error']){
+  const r=csaRuntime();r.context.ui.accountFetchState.address=state;r.context.data.shippingAddress=null;
+  try{
+   await settleCsa(r);nodes(r.tree).find(node=>node.props?.packages).props.onContinue();r.render();
+   assert.equal(nodes(r.rawTree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+   assert.equal(r.tree.props.addressLoading,state==='loading');assert.equal(r.tree.props.addressError,state==='error');
+   assert.equal(r.createInputs.length,0);
+  }finally{r.dispose()}
+ }
+});
+test('browser Back retires an in-flight request before restoring a package-only legacy link',async()=>{
+ const r=csaRuntime(defaultCsaVoucher,new Map(),{subject:cOwner,packages:cPackages,selectionModel:continuationSelectionModel,props:{initialPackageId:cPackage,initialPackagePage:3}});
+ try{
+  await r.toTerms();r.tree.props.onCreatePayment();
+  r.popState(`?package=${cSecond}&page=3`);await settleCsa(r);r.createRequest.resolve(createdRequest);await tick();await settleCsa(r);
+  const view=nodes(r.tree).find(node=>node.props?.packages);assert.equal(view.props.selected.packageId,cSecond);
+  assert.equal(r.createInputs.length,1);
+ }finally{r.dispose()}
+});
+
+const f06Selection={packageId:cSecond,priceOptionId:cSecondOption,paymentPlanId:cSecondPlan};
+const f06ExactHref=csaNavigation.csaPurchaseHref('en',cSecond,3,f06Selection);
+const f06StorageKey=continuationModel.CHECKOUT_CONTINUATION_KEY;
+function f06Csa({subject=cOwner,href=f06ExactHref,sessionValues=new Map(),verifiedBinding='verified-member',voucher='',...options}={}){
+ const route=new URL(href,'https://site.test'),params=csaNavigation.parseCsaPurchaseQuery(route.searchParams);
+ const voucherState={...defaultCsaVoucher,code:voucher,change(code){voucherState.code=code}};
+ const runtime=csaRuntime(voucherState,new Map(),{subject,verifiedBinding,locale:'en',sessionValues,search:route.search,props:{initialPackageId:params.packageId??undefined,initialPackagePage:params.page,initialSelection:params.selection,initialSelectionInvalid:params.invalid,initialSelectionResume:params.proceed},packages:cPackages,selectionModel:continuationSelectionModel,...options});
+ return Object.assign(runtime,{voucherState});
+}
+function f06Expire(runtime){
+ runtime.retirePage();
+ Object.assign(runtime.auth,{status:'expired',session:null,lastConfirmedSubject:null});
+ const entry=runtime.render();
+ assert.equal(entry.type,'AuthEntry');assert.equal(entry.props.expired,true);
+ return entry.props;
+}
+const f06NoPayment=runtime=>{
+ assert.deepEqual(runtime.createInputs,[]);
+};
+
+for(const failure of ['missing verification','changed navigation','storage getter','storage read','storage write','storage readback'])test(`F06 expired member requires an explicit clean restart after ${failure}`,async()=>{
+ const r=f06Csa({href:f06ExactHref+'&continue=1'});
+ try{
+  if(failure==='missing verification')r.auth.session.binding='other-binding';
+  // Leave the auth marker pending so retirement also proves it cannot be forwarded as a public intent.
+  r.context.ui.accountFetchState.address='loading';
+  await settleCsa(r);
+  if(failure==='changed navigation')r.window.location.search='?page=4&package='+cPackage;
+  if(failure==='storage getter')Object.defineProperty(r.window,'sessionStorage',{get(){throw Error('blocked getter')}});
+  if(failure==='storage read')r.window.sessionStorage.getItem=()=>{throw Error('blocked read')};
+  if(failure==='storage write')r.window.sessionStorage.setItem=()=>{throw Error('blocked write')};
+  if(failure==='storage readback')r.window.sessionStorage.setItem=()=>{};
+  const {returnTo,notice}=f06Expire(r);
+  assert.equal(returnTo,'/csa/purchase/en');assert.match(notice,/select your CSA package again/);
+  assert.equal(r.window.location.search,'');assert.equal(r.sessionValues.has(f06StorageKey),false);f06NoPayment(r);
+ }finally{r.dispose()}
+});
+
+test('F06 a first expired verification cannot infer an owner from the URL, last confirmed hint or browser storage',()=>{
+ const r=f06Csa({href:f06ExactHref+'&continue=1'});
+ const unrelated=continuationModel.saveCheckoutContinuation(cStorage(r.sessionValues),{owner:cOther,returnTo:f06ExactHref,draft:{kind:'csa',selection:f06Selection,voucher:'PRIVATE',stage:'account'}},cIntent);
+ try{
+  Object.assign(r.auth,{status:'expired',session:null,lastConfirmedSubject:cOwner});
+  const entry=r.render();assert.equal(entry.props.returnTo,'/csa/purchase/en');assert.match(entry.props.notice,/select your CSA package again/);
+  assert.equal(continuationModel.readCheckoutContinuation(cStorage(r.sessionValues),cOther).id,unrelated.id);f06NoPayment(r);
+ }finally{r.dispose()}
+});
+
+test('F06 queued owner continuation never adopts selections after its page is retired',()=>{
+ const sessionValues=new Map(),tasks=[];
+ const saved=continuationModel.saveCheckoutContinuation(cStorage(sessionValues),{owner:cOwner,returnTo:f06ExactHref,draft:{kind:'csa',selection:f06Selection,voucher:'MEMBER-SAVE',stage:'account'}},cIntent);
+ const href=continuationModel.checkoutResumeHref(saved);
+ const r=f06Csa({href,sessionValues,queueMicrotask:task=>tasks.push(task)});
+ try{
+  r.render();r.flush();assert.ok(tasks.length);
+  r.retirePage();
+  for(const task of tasks.splice(0))task();
+  assert.equal(r.voucherState.code,'');assert.equal(r.window.location.pathname+r.window.location.search,href);
+  assert.deepEqual(JSON.parse(r.sessionValues.get(f06StorageKey)),JSON.parse(JSON.stringify(saved)));
+  f06NoPayment(r);
+ }finally{r.dispose()}
+});
+
+function c01AuthReturn(options={}){
+ const selection={packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan};
+ const href=csaNavigation.csaPurchaseAuthHref('vi',selection,3);
+ return csaRuntime(defaultCsaVoucher,new Map(),{subject:cOwner,search:new URL(href,'https://site.test').search,packages:cPackages,selectionModel:continuationSelectionModel,props:{initialPackageId:cPackage,initialPackagePage:3,initialSelection:selection,initialSelectionResume:true},...options});
+}
+const hasContinue=r=>new URLSearchParams(r.window.location.search).get('continue')==='1';
+const c02First={packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan};
+const c02Second={packageId:cSecond,priceOptionId:cSecondOption,paymentPlanId:cSecondPlan};
+const c02Search=(selection,proceed=false)=>new URL(proceed?csaNavigation.csaPurchaseAuthHref('vi',selection,3):csaNavigation.csaPurchaseHref('vi',selection.packageId,3,selection),'https://site.test').search;
+test('C02 an old queued resume cannot consume another route before React rerenders',async()=>{
+ const queued=[],r=c01AuthReturn({queueMicrotask:fn=>queued.push(fn)});
+ const drain=async()=>{for(let pass=0;pass<6;pass++){for(const fn of queued.splice(0))fn();r.render();r.flush();await tick()}};
+ try{
+  r.render();r.flush();assert.ok(queued.length>0);
+  const ordinary=c02Search(c02Second);r.popState(ordinary);
+  for(const fn of queued.splice(0))fn();assert.equal(r.window.location.search,ordinary);
+  await drain();assert.ok(nodes(r.tree).find(node=>node.props?.packages));assert.equal(r.tree.props.onRetryAddress,undefined);
+  r.popState(c02Search(c02First,true));r.render();r.flush();assert.equal(hasContinue(r),true);
+  // Navigate again before the newly queued callback runs, then Forward to a different explicit choice.
+  r.popState(ordinary);for(const fn of queued.splice(0))fn();assert.equal(r.window.location.search,ordinary);
+  await drain();r.popState(c02Search(c02Second,true));await drain();
+  assert.equal(hasContinue(r),false);assert.equal(typeof r.tree.props.onRetryAddress,'function');assert.equal(csaNavigation.parseCsaPurchaseQuery(r.window.location.search).selection.packageId,cSecond);
+  assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+test('C02 BFCache adopts the actual ordinary route instead of an obsolete queued auth intent',async()=>{
+ const queued=[],r=c01AuthReturn({queueMicrotask:fn=>queued.push(fn)});
+ try{
+  r.render();r.flush();r.window.location.search=c02Search(c02Second);r.pageShow();
+  for(const fn of queued.splice(0))fn();
+  assert.equal(r.window.location.search,c02Search(c02Second));
+  for(let pass=0;pass<5;pass++){r.render();r.flush();for(const fn of queued.splice(0))fn();await tick()}
+  const view=nodes(r.render()).find(node=>node.props?.packages);assert.ok(view);assert.equal(view.props.selected.packageId,cSecond);assert.equal(hasContinue(r),false);assert.equal(r.createInputs.length,0);
+ }finally{r.dispose()}
+});
+
+test('C06 automatic member retirement preserves an existing Store continuation',async()=>{
+ const saved=continuationModel.saveCheckoutContinuation(cStorage(new Map()),{
+  owner:cOwner,returnTo:'/store/checkout/en',draft:{kind:'store',mode:'cart',buyAgainSessionId:null,
+   deliveryDate:'',quota:{}}
+ },cIntent);
+ const raw=JSON.stringify(saved),sessionValues=new Map([[f06StorageKey,raw]]);
+ const r=f06Csa({sessionValues});
+ try{
+  await settleCsa(r);const entry=f06Expire(r);
+  assert.equal(entry.returnTo,'/csa/purchase/en');assert.equal(sessionValues.get(f06StorageKey),raw);
+  f06NoPayment(r);
+ }finally{r.dispose()}
 });

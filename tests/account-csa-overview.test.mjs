@@ -19,7 +19,8 @@ test("signed-in My CSA renders one upcoming item directly and collapses multiple
  assert.match(source,/aria-expanded/);
  assert.match(source,/setExpanded/);
  assert.match(source,/is-collapsed/);
- assert.match(source,/csa\.requestPending/);
+ assert.match(source,/csaRequestStatusView/);
+ assert.match(read("src/screens/account-csa/csa-request-status.ts"),/csa\.requestPending/);
  assert.doesNotMatch(source,/localStorage|sessionStorage|CSA_PENDING_STORAGE_KEY|getCsaPurchaseStatus/);
 });
 
@@ -52,5 +53,5 @@ test("current and upcoming CSA plans share the same compact summary",()=>{
 test("legacy guest tracker Account deep link redirects to the public tracker",()=>{
  const source=read("app/account/[locale]/page.tsx");
  assert.match(source,/requested==="csa-tracker"/);
- assert.match(source,/redirect\(csaTrackerHref\(locale as Locale\)\)/);
+ assert.match(source,/redirect\(csaTrackerHref\(locale\)\)/);
 });

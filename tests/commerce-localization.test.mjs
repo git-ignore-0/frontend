@@ -12,7 +12,7 @@ test("cart and checkout select complete Vietnamese or English copy from the acti
  assert.match(checkout,/en:\{/);
  assert.match(checkout,/copy=COPY\[ui\.locale\]/);
  assert.match(checkout,/GuestBuyerFields/);
- assert.match(readFileSync(new URL("../src/components/account/ShippingAddressFields.tsx",import.meta.url),"utf8"),/sanitizeVietnamPhoneInput/);
+ assert.match(source("src/components/account/ShippingAddressFields.tsx"),/PhoneInput locale=\{locale\}/);
  assert.match(checkout,/provinceCode/);
  assert.match(checkout,/wardCode/);
  assert.match(ui,/locale==="en"\?"No image":"Chưa có ảnh"/);
@@ -30,7 +30,7 @@ test("account order and address screens select bilingual copy from the active lo
 
 test("English order history keeps shared pagination localized",()=>{
  const orders=source("src/screens/AccountOrders.tsx"),pagedList=source("src/components/account/PagedList.tsx"),footer=source("src/components/account/ListPaginationFooter.tsx");
- assert.match(orders,/STORE_STATUS\[order\.status\]\[ui\.locale\]/);
+ assert.match(orders,/storeOrderStatusLabel\(order\.status,ui\.locale\)/);
  assert.match(orders,/ListPaginationFooter/);
  assert.match(pagedList,/ListPaginationFooter/);
  assert.match(footer,/locale==="en"\?"Try again":"Thử lại"/);

@@ -12,7 +12,7 @@
 .nfv-csa .csa-v2-benefits{display:grid;gap:12px;list-style:none;padding:0;margin:20px 0 0}
 .nfv-csa .csa-v2-benefits li{display:flex;align-items:center;gap:9px;font-size:13px;line-height:1.5;font-weight:600;color:var(--green)}
 .nfv-csa .csa-v2-benefits .ico{color:var(--green2)}
-.nfv-csa .csa-v2-hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;width:max-content;max-width:100%}
+.nfv-csa .csa-v2-hero-actions{display:flex;margin-top:22px;width:max-content;max-width:100%}
 .nfv-csa .csa-v2-hero-media{aspect-ratio:16/11;min-width:0;overflow:hidden;background:var(--soft);border:1px solid var(--line);border-radius:var(--csa-surface-radius);animation:csa-v2-appear .5s .1s cubic-bezier(.16,1,.3,1) both}
 .nfv-csa .csa-v2-hero-media img{height:100%;width:100%;object-fit:cover}
 .nfv-csa .csa-v2-comparison,.nfv-csa .csa-v2-packages,.nfv-csa .csa-v2-timeline{padding-block:clamp(40px,5vw,55px)}

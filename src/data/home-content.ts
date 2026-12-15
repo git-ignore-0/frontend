@@ -43,7 +43,7 @@ export const HOME_COPY:Record<Locale,HomeCopy> = {
     plantLabel:"Cây trồng",animalLabel:"Vật nuôi",communityLabel:"Cộng đồng",
     storeEyebrow:"03 · Farmbrite",contactEyebrow:"04 · Kết nối",
     title:"Sự sống bắt đầu từ đất sống.",
-    intro:"Nông nghiệp tự nhiên cùng hệ sinh thái bản địa nuôi dưỡng đất, cây trồng bền bỉ, vật nuôi khỏe mạnh và cộng đồng nông nghiệp.",
+    intro:"Nông nghiệp thiên nhiên cùng hệ sinh thái bản địa nuôi dưỡng đất, cây trồng bền bỉ, vật nuôi khỏe mạnh và cộng đồng nông nghiệp.",
     heroAlt:"Toàn cảnh trên cao của nông trại nhiệt đới Natural Farming Vietnam",
     primary:"Khám phá cách tiếp cận",secondary:"Khám phá kho kiến thức",what:"Natural Farming là gì?",
     whatBody:"Một cách quan sát và canh tác bắt đầu từ các mối quan hệ đã có ở mỗi nơi: cấu trúc đất, vật liệu hữu cơ, rễ, vi sinh vật, vật nuôi và con người.",

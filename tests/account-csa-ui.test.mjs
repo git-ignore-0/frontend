@@ -13,11 +13,18 @@ const jsxRuntime=require("react/jsx-runtime");
 const {renderToStaticMarkup}=require("react-dom/server");
 const ts=require("typescript");
 const source=path=>readFileSync(join(root,path),"utf8");
+const MEMBER_A="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const fixtureIds=new Map();
+function fixtureId(label){if(!fixtureIds.has(label))fixtureIds.set(label,`00000000-0000-4000-8000-${String(fixtureIds.size+1).padStart(12,"0")}`);return fixtureIds.get(label);}
+const accountStep=tree=>[tree?.props?.children].flat(Infinity).find(node=>["AccountCsaAccountStep","AccountCsaTermsStep"].includes(node?.type?.name))??tree;
 const compile=(path,jsx=false)=>ts.transpileModule(source(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:jsx?ts.JsxEmit.ReactJSX:undefined}}).outputText;
 
-function runModule(path,requireStub){
+const stepsModule=()=>runModule("src/screens/account-csa/CsaPurchaseSteps.tsx",id=>{if(id==="react/jsx-runtime")return jsxRuntime;if(id==="@/components/UI")return UI;if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};throw Error(id)});
+function runModule(path,requireStub,globals={}){
  const exp={};
- vm.runInNewContext(compile(path,path.endsWith(".tsx")),{exports:exp,require:requireStub,React,console,URLSearchParams});
+ vm.runInNewContext(compile(path,path.endsWith(".tsx")),{exports:exp,require:id=>
+  id==="@/lib/phone-number"||id.endsWith("/phone-number.ts")?runModule("src/lib/phone-number.ts",()=>({})):requireStub(id),
+ React,console,URL,URLSearchParams,queueMicrotask,...globals});
  return exp;
 }
 
@@ -26,15 +33,9 @@ const selectionModel=runModule("src/screens/account-csa/csa-selection-model.ts",
  if(id==="../csa/csa-packages-model")return packageModel;
  throw new Error(`Unexpected selection-model import ${id}`);
 });
-const pendingStorage=runModule("src/screens/account-csa/csa-pending-storage.ts",id=>{throw new Error(`Unexpected pending-storage import ${id}`);});
 const shippingAddressModel=runModule("src/account/shipping-address-model.ts",id=>{throw new Error(`Unexpected shipping-address-model import ${id}`);});
 const accountReview=runModule("src/screens/account-csa/csa-account-review.ts",id=>{
- if(id==="../../account/shipping-address-model.ts")return shippingAddressModel;
  throw new Error(`Unexpected account-review import ${id}`);
-});
-const guestBuyer=runModule("src/screens/account-csa/csa-guest-buyer.ts",id=>{
- if(id==="../../account/shipping-address-model.ts")return shippingAddressModel;
- throw new Error(`Unexpected guest-buyer import ${id}`);
 });
 const dateFormat=runModule("src/lib/date-format.ts",id=>{throw new Error(`Unexpected date-format import ${id}`);});
 const termsModel=runModule("src/screens/account-csa/csa-terms-model.ts",id=>{throw new Error(`Unexpected terms-model import ${id}`);});
@@ -60,18 +61,22 @@ const UI={
  FormSelect:({children,...props})=>React.createElement("select",props,children),
 };
 
+const paymentPresentation=runModule("src/lib/payment-presentation.ts",()=>({}));
 const transferPanel=runModule("src/components/BankTransferPanel.tsx",id=>{
  if(id==="@/state/NFVContext")return {useNFV:()=>({copyToClipboard:async()=>true})};
+ if(id==="@/lib/payment-presentation")return paymentPresentation;
  if(id==="react")return React;
  if(id==="react/jsx-runtime")return jsxRuntime;
  if(id==="@/components/UI")return UI;
- if(id==="@/account/referral-share")return {copyTextToClipboard:async()=>{}};
  throw Error(`Unexpected transfer import ${id}`);
 });
 const shippingFields=runModule("src/components/account/ShippingAddressFields.tsx",id=>{
+ if(id==="react")return React;
  if(id==="react/jsx-runtime")return jsxRuntime;
  if(id==="@/components/UI")return UI;
  if(id==="@/account/shipping-address-model")return shippingAddressModel;
+ if(id==="@/components/PhoneInput")return {PhoneInput:({state,onChange,...props})=>React.createElement("input",{...props,name:"phone",value:state.value,onChange:event=>onChange({value:event.target.value,entry:"ready"})})};
+ if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};
  throw Error(`Unexpected shipping fields import ${id}`);
 });
 const guestFields=runModule("src/components/account/GuestBuyerFields.tsx",id=>{
@@ -82,15 +87,34 @@ const guestFields=runModule("src/components/account/GuestBuyerFields.tsx",id=>{
  throw Error(`Unexpected guest fields import ${id}`);
 });
 const voucherCopy=runModule("src/lib/voucher-copy.ts",()=>{throw Error("Unexpected voucher import");});
+const siteAuth=runModule("src/auth/site-auth.ts",()=>{throw Error("Unexpected site auth import");});
+const csaNavigation=runModule("src/lib/csa-navigation.ts",()=>{throw Error("Unexpected CSA navigation import");});
 const discountField=runModule("src/components/DiscountCodeField.tsx",id=>id==="react/jsx-runtime"?jsxRuntime:id==="@/components/UI"?UI:voucherCopy);
-function loadComponent(){
+const continuationModel=runModule("src/account/checkout-continuation.ts",id=>{
+ if(id==="../lib/csa-navigation.ts")return csaNavigation;
+ if(id==="../store/store-delivery.ts")return runModule("src/store/store-delivery.ts",()=>({}));
+ if(id==="../store/store-limits.ts")return runModule("src/store/store-limits.ts",()=>({}));
+ throw Error(`Unexpected continuation import ${id}`);
+});
+function loadComponent({hooks=React,auth={status:"authenticated",session:{subject:MEMBER_A}},csaService,context,browser,openRequest}={}){
+ const publicSession=runModule("src/auth/public-session-context.ts",()=>({}));
+ const stores=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}};
+ const fallbackBrowser={addEventListener(){},removeEventListener(){},location:{pathname:"/csa/purchase/vi",search:"",assign(){}},sessionStorage:stores(),localStorage:stores(),history:{state:null,replaceState(_state,_unused,href){const url=new URL(href,"https://site.test");fallbackBrowser.location.pathname=url.pathname;fallbackBrowser.location.search=url.search;}}};
+ const nfv=context??{accountSessionKey:MEMBER_A,ui:{locale:"vi",accountFetchState:{}},data:{profile:{name:"Member",phone:"0901234567",email:""},addresses:[]},patch:()=>{},refreshResource:async()=>{}};
  return runModule("src/screens/account-csa/AccountCsaPackageSelection.tsx",id=>{
-  if(id==="./useCsaVoucher")return {useCsaVoucher:()=>({code:"",ready:true,loading:false,change:()=>{},clear:()=>{},apply:async()=>{}})};
+  if(id==="@/data/checkout-continuation-copy")return runModule("src/data/checkout-continuation-copy.ts",()=>({}));
+  if(id==="@/account/checkout-continuation")return continuationModel;
+  if(id==="@/components/auth/AuthEntry")return {AuthEntry:()=>null};
+  if(id==="@/components/auth/SignInRequiredDialog")return {SignInRequiredDialog:()=>null};
+  if(id==="@/components/account/ShippingAddressRequiredDialog")return {ShippingAddressRequiredDialog:()=>null};
+  if(id==="./useCsaOpenRequest")return {useCsaOpenRequest:()=>openRequest??{request:null,visible:false,dismiss(){},reopen(){}}};
+  if(id==="./CsaOpenRequestDialog")return {CsaOpenRequestDialog:()=>null};
+  if(id==="./CsaPurchaseSteps")return stepsModule();
+  if(id==="./useCsaVoucher")return {useCsaVoucher:()=>({code:"",ready:true,loading:false,change:()=>{},clear:()=>{},invalidate:()=>{},apply:async()=>{}})};
   if(id==="@/components/DiscountCodeField")return discountField;
   if(id==="@/lib/voucher-copy")return voucherCopy;
-  if(id==="@/components/account/GuestBuyerFields")return guestFields;
   if(id==="@/components/BankTransferPanel")return transferPanel;
-  if(id==="react")return React;
+  if(id==="react")return hooks;
   if(id==="react/jsx-runtime")return jsxRuntime;
   if(id==="@/components/UI")return UI;
   if(id==="@/components/account/ShippingAddressFields")return {ShippingAddressFields:({value,areas,missing=[],onChange})=>React.createElement(React.Fragment,null,
@@ -99,30 +123,66 @@ function loadComponent(){
   )};
   if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};
   if(id==="@/lib/date-format")return dateFormat;
-  if(id==="@/auth/site-auth")return {siteAccountHref:()=>"/account"};
-  if(id==="@/auth/AuthProvider")return {useAuth:()=>({status:"authenticated",session:{subject:"A"}})};
-  if(id==="@/account/csa-service")return {confirmCsaTransfer:async()=>({}),createCsaPaymentQuote:async()=>({}),getCsaPurchaseStatus:async()=>({})};
-  if(id==="@/hooks/useSupportedShippingAreas")return {useSupportedShippingAreas:()=>({areas:[],loading:false,error:false,retry:()=>{}})};
-  if(id==="@/account/referral-share")return {copyTextToClipboard:async()=>{}};
+  if(id==="@/auth/site-auth")return siteAuth;
+  if(id==="@/lib/csa-navigation")return csaNavigation;
+  if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};
+  if(id==="@/auth/public-session-context")return publicSession;
+  if(id==="@/account/csa-service")return {AccountApiError:class AccountApiError extends Error{constructor(code){super(code);this.code=code;}},createCsaPurchaseRequest:async()=>({id:"id",requestCode:"CSA-1"}),...csaService};
   if(id==="./useCsaTerms")return {useCsaTerms:()=>termsHookState};
   if(id==="./csa-terms-model")return termsModel;
   if(id==="@/screens/csa/csa-packages-model")return packageModel;
   if(id==="@/screens/csa/useCsaPackages")return {useCsaPackages:(locale,page)=>{hookCalls.push([locale,page]);return hookState;}};
-  if(id==="@/state/NFVContext")return {useNFV:()=>({accountSessionKey:"A",ui:{locale:"vi",accountFetchState:{}},data:{profile:{name:"",phone:"",email:""},addresses:[]},patch:()=>{},refreshResource:async()=>{}})};
+  if(id==="@/state/NFVContext")return {useNFV:()=>nfv};
   if(id==="./csa-selection-model")return selectionModel;
 	  if(id==="./csa-account-review")return accountReview;
-	  if(id==="./csa-pending-storage")return pendingStorage;
-  if(id==="./csa-guest-buyer")return guestBuyer;
   throw new Error(`Unexpected component import ${id}`);
- });
+ },{window:browser??fallbackBrowser,document:{activeElement:null},HTMLElement:class HTMLElement{}});
 }
 
 function paymentPlan(id,type,initial,count=1){
- return {id,name:id,payment_type:type,total_amount:"3600000",installment_count:count,initial_payment_amount:initial,installments:Array.from({length:count},(_,index)=>({sequence:index+1,amount:initial,cycle_count:1}))};
+ return {id:fixtureId(id),name:id,payment_type:type,total_amount:"3600000",installment_count:count,initial_payment_amount:initial,installments:Array.from({length:count},(_,index)=>({sequence:index+1,amount:initial,cycle_count:1}))};
 }
 function packageRow(id,plans=[]){
- return {id,name:`Package ${id}`,description:`Description ${id}`,quota_policy:"expire",items:[{product_id:`product-${id}`,product_name:`Vegetable ${id}`,unit_size:"1.000",unit_label_vi:"bó",unit_label_en:"bunch",quota_units:10}],price_options:[{id:`option-${id}`,duration_months:6,monthly_price_vnd:"600000",total_price_vnd:"3600000",sort_order:0,payment_plans:plans}]};
+ return {id:fixtureId(id),name:`Package ${id}`,description:`Description ${id}`,quota_policy:"expire",items:[{product_id:`product-${id}`,product_name:`Vegetable ${id}`,unit_size:"1.000",unit_label_vi:"bó",unit_label_en:"bunch",quota_units:10}],price_options:[{id:fixtureId(`option-${id}`),duration_months:6,monthly_price_vnd:"600000",total_price_vnd:"3600000",sort_order:0,payment_plans:plans}]};
 }
+
+function purchaseHarness({context,csaService,browser,openRequest}={}){
+ const slots=[],effects=[],layouts=[],layoutDeps=[],layoutCleanups=[];
+ let cursor=0;
+ const component=loadComponent({context,csaService,browser,openRequest,hooks:{
+  ...React,
+  useState(initial){const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value}]},
+  useRef(value){return slots[cursor++]??={current:value}},
+  useSyncExternalStore(_subscribe,getSnapshot){cursor++;return getSnapshot()},
+  useCallback(fn,deps){const i=cursor++;if(!slots[i]||deps.some((value,j)=>value!==slots[i].deps[j]))slots[i]={fn,deps};return slots[i].fn;},
+  useEffect(fn){effects.push(fn);},
+  useLayoutEffect(fn,next){const index=cursor++;if(!layoutDeps[index]||next.some((value,i)=>!Object.is(value,layoutDeps[index][i]))){layoutDeps[index]=next;layouts.push(()=>{layoutCleanups[index]?.();layoutCleanups[index]=fn()})}},
+ }});
+ function render(props){
+  cursor=0;
+  const session=component.AccountCsaPackageSelection(props);
+  const tree=session.type(session.props);
+  for(const layout of layouts.splice(0))layout();
+  return accountStep(tree);
+ }
+ return {render,flushEffects(){for(const effect of effects.splice(0))effect();}};
+}
+
+test("missing-phone review retains the selected package when returning to Choose",t=>{
+ const previousPackages=hookState;
+ t.after(()=>{hookState=previousPackages;});
+ hookState={status:"ready",page:{data:[packageRow("first"),packageRow("second")]},retry:()=>{}};
+ const address={name:"Member",phone:"",provinceCode:"66",wardCode:"22015",city:"Đắk Lắk",ward:"Tuy Hoà",detail:"12 Main Street",isSupported:true};
+ const context={accountSessionKey:MEMBER_A,ui:{locale:"vi",accountFetchState:{address:"ready"}},data:{profile:{name:"Member",phone:"0901234567",email:"member@example.test"},shippingAddress:address},refreshResource:async()=>{}};
+ const purchase=purchaseHarness({context});
+ const render=()=>purchase.render({initialPackageId:fixtureId("first"),initialPackagePage:3});
+ render().props.children[1].props.onSelectPackage(fixtureId("second"));
+ render().props.children[1].props.onContinue();
+ const step=render();
+ assert.equal(typeof step.props.onEditProfile,"function");
+ step.props.onBack();
+ assert.equal(render().props.children[1].props.selected.packageId,fixtureId("second"));
+});
 
 test("Account CSA package loader renders explicit loading, error and empty states",()=>{
  const component=loadComponent();
@@ -154,19 +214,6 @@ test("CSA terms step exposes loading and retry states without a payment action",
  assert.match(loading,/data-kind="loading"/);
  const failed=renderToStaticMarkup(React.createElement(component.AccountCsaTermsStep,{locale:"vi",document:null,status:"error",acceptedTerms:[],submitted:false,busy:false,error:"",onToggle:()=>{},onToggleAll:()=>{},onBack:()=>{},onRetry:()=>{},onCreatePayment:()=>{}}));
  assert.match(failed,/data-kind="error"/);assert.match(failed,/common\.retry/);assert.doesNotMatch(failed,/csa\.createPayment/);
-});
-
-test("failed saved-request synchronization offers retry and a way back to package selection",()=>{
- const component=loadComponent();
- let retried=false,discarded=false;renderedButtons=[];
- const html=renderToStaticMarkup(React.createElement(component.AccountCsaPendingSyncError,{locale:"vi",onRetry:()=>{retried=true;},onDiscard:()=>{discarded=true;}}));
- assert.match(html,/common\.retry/);
- assert.match(html,/csa\.discardPending/);
- const retryButton=renderedButtons.find(({children})=>children==="common.retry");
- const discardButton=renderedButtons.find(({children})=>children==="csa.discardPending");
- assert.ok(retryButton);assert.ok(discardButton);
- retryButton.props.onClick();discardButton.props.onClick();
- assert.equal(retried,true);assert.equal(discarded,true);
 });
 
 test("Account CSA package view renders API cards, duration, payment choices and one selection summary",()=>{
@@ -202,27 +249,39 @@ test("Account CSA package view supports arbitrary package counts without hiding 
 
 test("Account step requires a known complete address and blocks missing data",()=>{
  const component=loadComponent();
- const profile={name:"Nguyễn Minh Anh",phone:"0912345678",email:"member@example.com"};
+ const profile={name:"Nguyễn Minh Anh",phone:"0911111111",email:null};
  const address={name:"Người nhận",phone:"+84912345678",city:"Hà Nội",ward:"Phường Láng",detail:"25 Đường Láng",provinceCode:"01",wardCode:"00001",isSupported:true};
  const complete=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address,onBack:()=>{},onContinue:()=>{}}));
  assert.match(complete,/25 Đường Láng, Phường Láng, Hà Nội/);
+ assert.match(complete,/Người nhận/);
+ assert.match(complete,/0912345678/);
+ assert.doesNotMatch(complete,/\+84912345678|0911111111/);
+ assert.match(complete,/profile\.noEmail/);
  assert.doesNotMatch(complete,/csa\.accountIncomplete/);
  assert.match(complete,/csa\.continue/);
  assert.doesNotMatch(complete,/csa\.editAccount/);
- const unknownAddress=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:undefined,onBack:()=>{},onContinue:()=>{}}));
+ const unverified=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"en",profile:{...profile,email:"unverified@example.test",emailVerified:false},address,onBack:()=>{},onContinue:()=>{}}));
+ assert.match(unverified,/csa\.continue/);
+ assert.match(unverified,/unverified@example\.test/);
+ assert.doesNotMatch(unverified,/csa\.accountIncomplete/);
+ const unknownAddress=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:undefined,onEditAddress:()=>{},onBack:()=>{},onContinue:()=>{}}));
  assert.match(unknownAddress,/csa\.accountIncomplete/);
  assert.match(unknownAddress,/csa\.editAccount/);
- assert.match(unknownAddress,/href="\/account\/vi\?tab=address"/);
+ assert.ok(renderedButtons.some(button=>button.children==="csa.editAccount"&&typeof button.props.onClick==="function"));
  assert.doesNotMatch(unknownAddress,/csa\.continue|disabled=""/);
- const incomplete=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:{...address,phone:""},onBack:()=>{},onContinue:()=>{}}));
- assert.match(incomplete,/csa\.accountIncomplete/);
- assert.match(incomplete,/csa\.editAccount/);
+ const edits=[];
+ const incomplete=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:{...address,phone:""},onEditProfile:()=>edits.push("phone"),onBack:()=>{},onContinue:()=>{}}));
+ const missingName=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile,address:{...address,name:""},onEditProfile:()=>edits.push("name"),onBack:()=>{},onContinue:()=>{}}));
+ assert.match(missingName,/profile\.addName/);
+ for(const label of ["profile.addPhone","profile.addName"])renderedButtons.find(button=>button.children===label&&typeof button.props.onClick==="function").props.onClick();
+ assert.deepEqual(edits,["phone","name"]);
+ assert.match(incomplete,/profile\.phoneMissing/);
+ assert.match(incomplete,/profile\.addPhone/);
  assert.doesNotMatch(incomplete,/csa\.continue|disabled=""/);
 });
 
-test("guest Account step rejects a ward outside the selected province list",()=>{
- const component=loadComponent();
- const html=renderToStaticMarkup(React.createElement(component.AccountCsaGuestStep,{locale:"vi",buyer:{name:"Nguyễn Văn An",phone:"0901234567",provinceCode:"66",wardCode:"99999",address:"Số 12"},submitted:true,areas:[{code:"66",name:"Đồng Tháp",wards:[{code:"22015",name:"Phường Cao Lãnh",shippingFeeVnd:"30000"}]}],loading:false,error:false,onRetry:()=>{},onChange:()=>{},onBack:()=>{},onContinue:()=>{}}));
+test("Store guest buyer fields reject a ward outside the selected province list",()=>{
+ const html=renderToStaticMarkup(React.createElement(guestFields.GuestBuyerFields,{locale:"vi",value:{name:"Nguyễn Văn An",phone:"0901234567",provinceCode:"66",wardCode:"99999",address:"Số 12"},submitted:true,areas:[{code:"66",name:"Đồng Tháp",wards:[{code:"22015",name:"Phường Cao Lãnh",shippingFeeVnd:"30000"}]}],loading:false,error:false,onRetry:()=>{},onChange:()=>{}}));
  assert.match(html,/csa\.guestIncomplete/);
  assert.match(html,/name="ward_code"[^>]*aria-invalid="true"/);
 });
@@ -240,10 +299,10 @@ test("Account CSA styles keep wide cards equal and narrow cards in one scroll-sn
 
 test("Account CSA state markup follows the approved active and pending surfaces",()=>{
  const benefits=source("src/screens/AccountBenefits.tsx");
- const purchase=source("src/screens/account-csa/AccountCsaPackageSelection.tsx");
+ const summary=source("src/screens/account-csa/AccountCsaUpcoming.tsx"),request=source("src/screens/account-csa/CsaRequestPage.tsx");
  assert.match(benefits,/<AccountCsaPlanSummary/);
  assert.match(benefits,/className="csa-contract-inline"/);
- assert.match(benefits,/contract\.downloadUrl\?<ActionLink[^>]+csa-contract-action/);
+ assert.match(benefits,/contract\.downloadUrl&&contract\.number\?<MembershipContractButton/);
  assert.match(benefits,/:<Button[^>]+csa-contract-action[^>]+disabled>/);
  assert.match(benefits,/className="csa-rights"/);
  assert.match(benefits,/className="csa-rights-header"/);
@@ -251,43 +310,8 @@ test("Account CSA state markup follows the approved active and pending surfaces"
  assert.match(benefits,/className="[^"]*csa-history-footer[^"]*"/);
  assert.match(benefits,/className="acc-text-link"/);
  assert.match(benefits,/navigate\("order-detail",\{productId:u\.orderId,tab:"csa"\}\)/);
- assert.match(purchase,/className="benefit-plan-title"/);
- assert.match(purchase,/className="benefit-detail-grid"/);
- assert.match(purchase,/className="csa-notice csa-condensed"/);
-});
-
-test("approved scheduled request renders its effective date instead of a loading state",()=>{
- const component=loadComponent();
- const confirmation={requestCode:"CSA-002",status:"approved",packageName:"Gói Rau",durationMonths:6,amount:"3000000",initialPaymentAmount:"3000000",expiresAt:"2026-11-01T00:00:00Z",membershipStartDate:"2026-12-01",membershipEndDate:"2027-06-01"};
- const html=renderToStaticMarkup(React.createElement(component.AccountCsaPendingStep,{locale:"vi",confirmation}));
- assert.match(html,/csa\.requestApproved/);
- assert.match(html,/csa\.membershipStarts/);
- assert.match(html,/01\/12\/2026/);
- assert.doesNotMatch(html,/2026-12-01/);
- assert.doesNotMatch(html,/state\.loadingTitle/);
-});
-
-test("payment-reported request only shows the Admin-review status and a tracker action",()=>{
- const component=loadComponent(),confirmation={requestCode:"CSA-004",status:"payment_confirmed",packageName:"Gói Rau",durationMonths:6,amount:"3000000",initialPaymentAmount:"500000",expiresAt:"2026-11-01T00:00:00Z"};
- let tracked=false;renderedButtons=[];
- const html=renderToStaticMarkup(React.createElement(component.AccountCsaPendingStep,{locale:"vi",confirmation,onTrack:()=>{tracked=true;}}));
- assert.match(html,/csa\.pendingTitle/);
- assert.match(html,/csa\.openTracker/);
- assert.doesNotMatch(html,/csa\.pendingDescription|csa\.pendingQuotaNote|csa\.pendingReloadNote|csa\.transferReported|csa\.paymentAmount/);
- const trackerButton=renderedButtons.find(({children})=>children==="csa.openTracker");
- assert.ok(trackerButton);trackerButton.props.onClick();assert.equal(tracked,true);
-});
-
-test("rejected and expired requests show their terminal result and a choose-again action",()=>{
- const component=loadComponent();
- const base={requestCode:"CSA-003",packageName:"Gói Rau",durationMonths:6,amount:"3000000",initialPaymentAmount:"500000",expiresAt:"2026-11-01T00:00:00Z"};
- const rejected=renderToStaticMarkup(React.createElement(component.AccountCsaPendingStep,{locale:"vi",confirmation:{...base,status:"rejected",rejectionReason:"Không tìm thấy giao dịch"},onDismiss:()=>{}}));
- assert.match(rejected,/csa\.requestRejected/);
- assert.match(rejected,/Không tìm thấy giao dịch/);
- assert.match(rejected,/csa\.dismissStatus/);
- const expired=renderToStaticMarkup(React.createElement(component.AccountCsaPendingStep,{locale:"vi",confirmation:{...base,status:"expired"},onDismiss:()=>{}}));
- assert.match(expired,/csa\.requestExpired/);
- assert.match(expired,/csa\.dismissStatus/);
+ assert.match(summary,/className="benefit-plan-title"/);
+ assert.match(request,/className="csa-notice csa-condensed"/);
 });
 
 test("Contract action renders a file icon instead of the fallback leaf",()=>{
@@ -311,57 +335,10 @@ test("Account CSA reuses Account primitives without legacy or overriding styles"
  assert.match(benefits,/import \{ActionLink,Button,DataState,Icon,Section,localized\} from "@\/components\/UI"/);
 });
 
-test("VietQR URL uses only a validated Backend payment payload",()=>{
- const component=loadComponent();
- const quote={payment:{amount:"500000",bankCode:"970422",bankName:"MB",accountNumber:"123456789",accountName:"NFV",transferContent:"CSA-1"},summary:{initialPaymentAmount:"500000"},qr:{acqId:"970422",accountNo:"123456789",accountName:"NFV",amount:"500000",addInfo:"CSA-1",format:"text",template:"compact2"}};
- const url=component.csaVietQrImageUrl(quote);assert.match(url,/^https:\/\/img\.vietqr\.io\/image\/970422-123456789-qr_only\.png\?/);assert.match(url,/amount=500000/);
- assert.equal(component.csaVietQrImageUrl({...quote,qr:{...quote.qr,amount:"1"}}),"");
-});
-
-test("payment step keeps Backend totals, installments and transfer fallback when QR is unavailable",()=>{
- const component=loadComponent();
- const quote={quoteToken:"signed",expiresAt:"2099-10-25T01:00:00Z",requestCode:"CSA-1",payment:{amount:"500000",bankCode:"970422",bankName:"MB",accountNumber:"123456789",accountName:"NFV",transferContent:"CSA-1"},summary:{paymentType:"installment",totalAmount:"3000000",initialPaymentAmount:"500000",installmentCount:2,installments:[{sequence:1,amount:"500000",cycleCount:1},{sequence:2,amount:"2500000",cycleCount:5}]},terms:{version:"v1",locale:"vi",hash:"abc"},qr:{acqId:"970422",accountNo:"123456789",accountName:"NFV",amount:"1",addInfo:"CSA-1",format:"text",template:"compact2"}};
- const html=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote,busy:false,error:"",onBack:()=>{},onConfirm:()=>{}}));
- assert.match(html,/csa\.contractTotal/);
- assert.match(html,/csa\.firstPayment/);
- assert.doesNotMatch(html,/csa-bank-details|csa\.installmentSchedule/);
- assert.match(html,/csa\.copyAccountNumber/);
- assert.match(html,/csa\.copyTransferContent/);
- assert.match(html,/csa\.qrUnavailable/);
- assert.match(html,/25\/10\/2099 08:00/);
- assert.doesNotMatch(html,/csa\.paymentDescription/);
- assert.equal((html.match(/csa\.firstPayment/g)||[]).length,1);
- assert.equal((html.match(/csa\.contractTotal/g)||[]).length,1);
- assert.doesNotMatch(html,/disabled=""/);
-});
-
-test("payment step presents a branded QR and compact accessible copy actions",()=>{
- const component=loadComponent();
- const quote={quoteToken:"signed",expiresAt:"2099-10-25T01:00:00Z",requestCode:"CSA-1",payment:{amount:"500000",bankCode:"970422",bankName:"MB",accountNumber:"123456789",accountName:"NFV",transferContent:"CSA-1"},summary:{paymentType:"full",totalAmount:"500000",initialPaymentAmount:"500000",installmentCount:1,installments:[{sequence:1,amount:"500000",cycleCount:1}]},terms:{version:"v1",locale:"vi",hash:"abc"},qr:{acqId:"970422",accountNo:"123456789",accountName:"NFV",amount:"500000",addInfo:"CSA-1",format:"text",template:"compact2"}};
- const html=renderToStaticMarkup(React.createElement(component.AccountCsaPaymentStep,{locale:"vi",quote,busy:false,error:"",onBack:()=>{},onConfirm:()=>{}}));
- assert.match(html,/class="csa-qr-frame"/);
- assert.match(html,/class="csa-qr-image"/);
- assert.match(html,/class="csa-qr-logo" src="\/images\/logo-mark\.png"/);
- assert.equal((html.match(/class="csa-copy-button"/g)||[]).length,2);
- assert.match(html,/aria-label="csa\.copyAccountNumber"[^>]*><span data-icon="copy"><\/span><\/button>/);
- assert.match(html,/aria-label="csa\.copyTransferContent"[^>]*><span data-icon="copy"><\/span><\/button>/);
- assert.doesNotMatch(html,/csa\.paymentDescription|csa\.contractTotal/);
- assert.equal((html.match(/csa\.paymentAmount/g)||[]).length,1);
-});
-
 test("payment detail rows reserve the same value height with or without a copy action",()=>{
- const css=source("app/styles/96-account-benefits.css");
- assert.match(css,/\.account-tab-csa \.csa-transfer-row dd,\.bank-transfer \.csa-transfer-row dd\{[^}]*min-height:34px/);
+ const css=source("app/styles/17-bank-transfer.css");
+ assert.match(css,/\.bank-transfer \.csa-transfer-row dd\{[^}]*min-height:34px/);
 });
-
-test("quote expiry helper rejects expired and malformed Backend timestamps",()=>{
- const component=loadComponent();
- const now=Date.parse("2026-10-25T01:00:00Z");
- assert.equal(component.csaQuoteExpired("2026-10-25T01:00:00Z",now),true);
- assert.equal(component.csaQuoteExpired("2026-10-25T01:00:01Z",now),false);
- assert.equal(component.csaQuoteExpired("not-a-date",now),true);
-});
-
 
 test("CSA quota rows render available, held and consumed units rather than placeholders",()=>{
  const component=runModule("src/screens/AccountBenefits.tsx",id=>{
@@ -404,4 +381,161 @@ test("points history opens the linked Store order and omits details for unlinked
 test("empty CSA usage history has an English label",()=>{
  const {copyText}=runModule("src/data/account-copy.ts",()=>{throw Error("Unexpected copy import");});
  assert.equal(copyText("en","csa.noUsage"),"No quota used yet");
+});
+
+test("missing canonical contact without an address routes to Core Account rather than the address editor",()=>{
+ const component=loadComponent();
+ for(const [field,label] of [["phone","profile.addPhone"],["name","profile.addName"]]){
+  const calls=[];renderedButtons=[];
+  const html=renderToStaticMarkup(React.createElement(component.AccountCsaAccountStep,{locale:"vi",profile:{name:"Member",phone:"0901234567",email:null,[field]:""},address:undefined,onBack(){},onContinue(){},onEditProfile:()=>calls.push("core"),onEditAddress:()=>calls.push("address")}));
+  assert.match(html,new RegExp(label.replace(".","\\.")));assert.doesNotMatch(html,/csa\.editAccount/);
+  renderedButtons.find(button=>button.children===label).props.onClick();assert.deepEqual(calls,["core"]);
+ }
+});
+
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+class ApiError extends Error{constructor(code){super(code);this.code=code;}}
+function purchaseFlow({csaService,openRequest}={}){
+ const storage=(()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};})();
+ const assigned=[];
+ const browser={addEventListener(){},removeEventListener(){},localStorage:storage,sessionStorage:storage,location:{pathname:"/csa/purchase/vi",search:"",assign:url=>assigned.push(url)},history:{state:null,replaceState(){}}};
+ const address={name:"Member",phone:"+84911111111",provinceCode:"66",wardCode:"22015",city:"Đắk Lắk",ward:"Tuy Hoà",detail:"12 Main Street",isSupported:true};
+ const context={accountSessionKey:MEMBER_A,ui:{locale:"vi",accountFetchState:{address:"ready"}},data:{profile:{name:"Member",phone:"0911111111",email:"member@example.test"},shippingAddress:address},refreshResource:async()=>{}};
+ return {assigned,purchase:purchaseHarness({context,browser,csaService,openRequest})};
+}
+function readyCatalog(t){
+ const previousPackages=hookState,previousTerms=termsHookState;
+ t.after(()=>{hookState=previousPackages;termsHookState=previousTerms;});
+ hookState={status:"ready",page:{data:[packageRow("p",[paymentPlan("full","full","3600000")])]},retry:()=>{}};
+ termsHookState={status:"ready",document:{version:"v1",locale:"vi",hash:"a".repeat(64),content:{title:"Terms",sections:[{key:"one",paragraphs:["Terms"]}]}},retry:()=>{}};
+}
+function reachTerms(purchase){
+ purchase.render().props.children[1].props.onContinue();
+ purchase.render().props.onContinue();
+ purchase.render().props.onToggleAll(true);
+}
+
+test("accepting the terms creates the request on the account and opens its page, with nothing kept in the browser",async t=>{
+ readyCatalog(t);
+ const created=[];
+ const {purchase,assigned}=purchaseFlow({csaService:{createCsaPurchaseRequest:async input=>{created.push(input);return {id:"id-1",requestCode:"CSA-A1"};}}});
+ reachTerms(purchase);
+ purchase.render().props.onCreatePayment();
+ await tick();
+ assert.equal(created.length,1);
+ assert.equal(created[0].termsVersion,"v1");assert.equal(created[0].termsHash,"a".repeat(64));assert.equal(created[0].locale,"vi");
+ assert.equal(created[0].couponCode,undefined);
+ assert.deepEqual(assigned,["/account/csa-requests/CSA-A1/vi"]);
+ assert.equal(typeof source("src/screens/account-csa/AccountCsaPackageSelection.tsx").match(/localStorage/),"object");
+ assert.equal(source("src/screens/account-csa/AccountCsaPackageSelection.tsx").includes("localStorage"),false);
+});
+
+test("the terms must all be accepted before a request is created",async t=>{
+ readyCatalog(t);
+ let calls=0;
+ const {purchase,assigned}=purchaseFlow({csaService:{createCsaPurchaseRequest:async()=>{calls++;return {id:"i",requestCode:"CSA-A1"};}}});
+ purchase.render().props.children[1].props.onContinue();
+ purchase.render().props.onContinue();
+ purchase.render().props.onCreatePayment();
+ await tick();
+ assert.equal(calls,0);assert.deepEqual(assigned,[]);
+});
+
+test("an unfinished request opens a dialog instead of starting another purchase",async t=>{
+ readyCatalog(t);
+ let reopened=0;
+ const openRequest={request:{requestCode:"CSA-OPEN"},visible:true,dismiss(){},reopen(){reopened++;}};
+ const {purchase}=purchaseFlow({openRequest});
+ const choose=purchase.render();
+ assert.ok([choose.props.children].flat(Infinity).some(node=>node?.type?.name==="CsaOpenRequestDialog"&&node.props.requestCode==="CSA-OPEN"));
+ choose.props.children[1].props.onContinue();
+ assert.equal(reopened,1);
+ assert.ok(purchase.render().props.children[1].props.selected,"the buyer stays on the package choice");
+});
+
+test("a request the server refuses for an unfinished one reopens the dialog, and the member stays on the terms",async t=>{
+ readyCatalog(t);
+ let reopened=0;
+ const openRequest={request:null,visible:false,dismiss(){},reopen(){reopened++;}};
+ const {purchase,assigned}=purchaseFlow({openRequest,csaService:{AccountApiError:ApiError,createCsaPurchaseRequest:async()=>{throw new ApiError("csa_purchase_request_open_exists");}}});
+ reachTerms(purchase);
+ purchase.render().props.onCreatePayment();
+ await tick();
+ assert.equal(reopened,1);assert.deepEqual(assigned,[]);
+});
+
+function loadRequestView(){
+ const status=runModule("src/screens/account-csa/csa-request-status.ts",()=>({}));
+ const summary=runModule("src/screens/account-csa/AccountCsaUpcoming.tsx",id=>{
+  if(id==="react")return React;if(id==="react/jsx-runtime")return jsxRuntime;
+  if(id==="@/components/UI")return UI;if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};
+  if(id==="@/lib/format")return {dateLabel:value=>value};if(id==="@/lib/csa-navigation")return csaNavigation;
+  if(id==="@/screens/csa/csa-packages-model")return packageModel;
+  if(id==="./csa-request-status")return status;
+  throw Error(`Unexpected summary import ${id}`);
+ });
+ return runModule("src/screens/account-csa/CsaRequestPage.tsx",id=>{
+  if(id==="react")return React;if(id==="react/jsx-runtime")return jsxRuntime;
+  if(id==="@/components/auth/AuthGate")return {AuthGate:({children})=>children};
+  if(id==="@/components/BankTransferPanel")return transferPanel;
+  if(id==="@/components/UI")return UI;if(id==="@/account/csa-service")return {};
+  if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};
+  if(id==="@/lib/date-format")return dateFormat;if(id==="@/lib/csa-navigation")return csaNavigation;
+  if(id==="@/screens/csa/csa-packages-model")return packageModel;
+  if(id==="./AccountCsaUpcoming")return summary;if(id==="./csa-request-status")return status;if(id==="./CsaPurchaseSteps")return stepsModule();
+  throw Error(`Unexpected request page import ${id}`);
+ });
+}
+const requestFixture={id:"id-1",requestCode:"CSA-1",status:"pending",packageName:"Gói Rau",durationMonths:6,amount:"3000000",initialPaymentAmount:"500000",createdAt:"2026-12-01T00:00:00Z",expiresAt:"2099-10-25T01:00:00Z",allowedActions:["confirm_payment","cancel"],
+ paymentType:"installment",installmentCount:2,payment:{bankBin:"970422",bankName:"MB",accountNumber:"123456789",accountName:"NFV",transferContent:"CSA-1",amount:"500000",qr:{acqId:"970422",accountNo:"123456789",accountName:"NFV",amount:"500000",addInfo:"CSA-1"}}};
+const viewProps={locale:"vi",busy:"",asking:false,error:false,onReport(){},onAskCancel(){},onConfirmCancel(){},onKeep(){}};
+
+test("an open request shows its transfer details, QR and the actions the server allows",()=>{
+ const {CsaRequestView}=loadRequestView();
+ const html=request=>renderToStaticMarkup(React.createElement(CsaRequestView,{...viewProps,request}));
+ const open=html(requestFixture);
+ assert.match(open,/https:\/\/img\.vietqr\.io\/image\/970422-123456789-qr_only\.png\?amount=500000/);
+ assert.match(open,/>MB<.*>123456789<.*>NFV<.*>CSA-1</);
+ assert.match(open,/csa\.request\.payInstruction/);assert.match(open,/csa\.request\.expiresAt/);
+ assert.match(open,/csa\.firstPayment/);assert.match(open,/csa\.contractTotal/);assert.match(open,/500\.000.*3\.000\.000/);
+ assert.match(open,/csa\.request\.iTransferred/);assert.match(open,/csa\.request\.cancel</);
+ assert.match(open,/csa-buy-step is-current[^>]*aria-current="step"[^>]*><span class="index">4<\/span><span>csa\.step\.payment/);
+ assert.doesNotMatch(open,/csa\.request\.buyAgain/);
+ const discounted=html({...requestFixture,coupon:{code:"SAVE",discountAmount:"100000"},customerPayableTotal:"2900000"});
+ assert.match(discounted,/csa\.request\.totalPayable.*2\.900\.000/);assert.doesNotMatch(discounted,/csa\.contractTotal/);
+ const full=html({...requestFixture,paymentType:"full",installmentCount:1});
+ assert.match(full,/csa\.paymentAmount/);assert.doesNotMatch(full,/csa\.contractTotal/);
+ const invalidQr=html({...requestFixture,payment:{...requestFixture.payment,qr:{...requestFixture.payment.qr,amount:"1"}}});
+ assert.doesNotMatch(invalidQr,/img\.vietqr\.io/);assert.match(invalidQr,/csa\.qrUnavailable/);assert.match(invalidQr,/>MB<.*>123456789<.*>NFV<.*>CSA-1</);
+});
+
+test("cancelling asks for confirmation before anything is sent and hides the transfer action",()=>{
+ const {CsaRequestView}=loadRequestView();
+ renderedButtons=[];
+ const html=renderToStaticMarkup(React.createElement(CsaRequestView,{...viewProps,request:requestFixture,asking:true}));
+ assert.match(html,/csa\.request\.cancelAsk/);assert.match(html,/csa\.request\.cancelConfirm/);assert.match(html,/csa\.request\.keep/);
+ assert.doesNotMatch(html,/csa\.request\.iTransferred/);
+ const sent=[];
+ renderedButtons=[];
+ renderToStaticMarkup(React.createElement(CsaRequestView,{...viewProps,request:requestFixture,onReport:()=>sent.push("report"),onAskCancel:()=>sent.push("ask")}));
+ renderedButtons.find(({children})=>children==="csa.request.iTransferred").props.onClick();
+ renderedButtons.find(({children})=>children==="csa.request.cancel").props.onClick();
+ assert.deepEqual(sent,["report","ask"]);
+});
+
+test("closed requests show how they ended, offer buying again and never show payment details",()=>{
+ const {CsaRequestView}=loadRequestView();
+ const closed={...requestFixture,allowedActions:[],payment:undefined};
+ const html=status=>renderToStaticMarkup(React.createElement(CsaRequestView,{...viewProps,request:{...closed,...status}}));
+ const reported=html({status:"payment_confirmed"});
+ assert.match(reported,/csa\.request\.reportedNote/);assert.doesNotMatch(reported.replace(/csa-buy-step is-done/g,""),/is-current/);assert.match(reported,/csa-buy-step is-done/);assert.doesNotMatch(reported,/img\.vietqr\.io|csa\.request\.iTransferred|csa\.request\.cancel|buyAgain/);
+ const approved=html({status:"approved"});assert.doesNotMatch(approved,/csa-buy-step/);
+ assert.match(approved,/csa\.requestApproved/);assert.doesNotMatch(approved,/buyAgain/);
+ const rejected=html({status:"rejected",rejectionReason:"Không tìm thấy giao dịch"});
+ assert.match(rejected,/Không tìm thấy giao dịch/);assert.match(rejected,/href="\/csa\/purchase\/vi">csa\.request\.buyAgain/);
+ const expired=html({status:"expired",expiredReason:"request_expiry_elapsed"});
+ assert.match(expired,/csa\.requestExpired/);assert.match(expired,/csa\.expiredDescription/);assert.match(expired,/buyAgain/);
+ const cancelled=html({status:"expired",expiredReason:"customer_cancelled"});
+ assert.match(cancelled,/csa\.request\.cancelledStatus/);assert.match(cancelled,/csa\.request\.cancelledNote/);assert.doesNotMatch(cancelled,/csa\.expiredDescription/);
+ assert.match(cancelled,/href="\/account\/vi\?tab=csa">csa\.viewMyCsa/);
 });

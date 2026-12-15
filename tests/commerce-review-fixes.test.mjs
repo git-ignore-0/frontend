@@ -83,7 +83,6 @@ function csaRuntime(voucher=defaultCsaVoucher,localValues=new Map(),options={}){
   if(name==="@/auth/site-auth")return module("src/auth/site-auth.ts",undefined,{URLSearchParams});
   if(name==="@/data/account-copy")return {copyText:(_locale,key)=>key};
   if(name==="@/screens/csa/useCsaPackages")return {useCsaPackages:()=>catalog};
-  if(name==="@/components/auth/SignInRequiredDialog")return {SignInRequiredDialog:"SignInRequiredDialog"};
   if(name==="@/components/account/ShippingAddressRequiredDialog")return {ShippingAddressRequiredDialog:"ShippingAddressRequiredDialog"};
   if(name==="./useCsaOpenRequest")return {useCsaOpenRequest:()=>({request:options.openRequest??null,visible:!!options.openRequest,dismiss(){},reopen(){reopens++}})};
   if(name==="./CsaOpenRequestDialog")return {CsaOpenRequestDialog:"CsaOpenRequestDialog"};
@@ -165,7 +164,7 @@ test("public CSA owner boundary changes key and hides private steps until accoun
 
  Object.assign(r.auth,{status:"guest",session:null,lastConfirmedSubject:null});
  assert.notEqual(r.selectionElement().key,next.key);
- assert.equal(r.selectionElement().props.subject,"");
+ assert.equal(r.selectionElement().type,"AuthEntry");
  r.dispose();
 });
 
@@ -353,16 +352,19 @@ test('CSA expired session keeps the validated address continuation and does not 
  }finally{r.dispose()}
 });
 
-test('a retired member page stays behind sign-in while a fresh guest can still choose a CSA package',()=>{
- const retired=csaRuntime(defaultCsaVoucher,new Map(),{pageSession:{binding:'previous-member-family'}});
- Object.assign(retired.auth,{status:'guest',session:null,lastConfirmedSubject:null});
- assert.equal(retired.render().type,'AuthEntry');assert.equal(retired.createInputs.length,0);retired.dispose();
- const fresh=csaRuntime(defaultCsaVoucher,new Map(),{pageSession:{binding:'guest'}});
- Object.assign(fresh.auth,{status:'guest',session:null,lastConfirmedSubject:null});
- const view=nodes(fresh.render()).find(node=>node.props?.packages);assert.ok(view);view.props.onContinue();
- fresh.render();const dialog=nodes(fresh.rawTree).find(node=>node.type==='SignInRequiredDialog');
- assert.ok(dialog);assert.equal(dialog.props.returnTo,csaNavigation.csaPurchaseAuthHref('vi',{packageId:PACKAGE_A,priceOptionId:OPTION_A,paymentPlanId:null},1));
- assert.equal(fresh.createInputs.length,0);dialog.props.onClose();fresh.render();assert.equal(nodes(fresh.rawTree).some(node=>node.type==='SignInRequiredDialog'),false);fresh.dispose();
+test('direct CSA purchase links require login before showing selection or vouchers',()=>{
+ for(const binding of ['guest','previous-member-family']){
+  const search='?package='+PACKAGE_A+'&page=2';
+  const r=csaRuntime(defaultCsaVoucher,new Map(),{pageSession:{binding},search});
+  try{
+   Object.assign(r.auth,{status:'guest',session:null,lastConfirmedSubject:null});
+   const entry=r.render();
+   assert.equal(entry.type,'AuthEntry');
+   assert.equal(entry.props.expired,binding!=='guest');
+   if(binding==='guest')assert.equal(entry.props.returnTo,'/csa/purchase/vi'+search);
+   assert.equal(r.createInputs.length,0);
+  }finally{r.dispose()}
+ }
 });
 
 test('CSA Core profile action retains exact selection/page and storage failure does not navigate',async()=>{
@@ -532,19 +534,16 @@ test('ordinary exact public links restore choices while authenticated browsing w
  }finally{r.dispose()}
 });
 
-test('guest Continue opens native auth dialog with exact choice and cancel preserves it without mutation',async()=>{
- const r=csaRuntime(defaultCsaVoucher,new Map(),{packages:cPackages,selectionModel:continuationSelectionModel,props:{initialPackageId:cPackage,initialPackagePage:3}});Object.assign(r.auth,{status:'guest',session:null,lastConfirmedSubject:null});r.context.accountSessionKey='guest';
+test('members can use the CSA voucher field without a second login prompt',async()=>{
+ const r=csaRuntime();
  try{
-  await settleCsa(r);let view=nodes(r.tree).find(node=>node.props?.packages);view.props.onSelectPackage(cSecond);r.render();
-  view=nodes(r.tree).find(node=>node.props?.packages);view.props.onContinue();r.render();
-  const dialog=nodes(r.rawTree).find(node=>node.type==='SignInRequiredDialog');assert.ok(dialog);
-  const parsed=csaNavigation.parseCsaPurchaseQuery(new URL(dialog.props.returnTo,'https://site.test').search);
-  assert.equal(parsed.proceed,true);assert.equal(parsed.selection.packageId,cSecond);assert.equal(parsed.selection.priceOptionId,cSecondOption);assert.equal(parsed.selection.paymentPlanId,cSecondPlan);
-  dialog.props.onClose();await settleCsa(r);assert.equal(nodes(r.rawTree).some(node=>node.type==='SignInRequiredDialog'),false);
-  assert.equal(nodes(r.tree).find(node=>node.props?.packages).props.selected.packageId,cSecond);
-  assert.equal(r.createInputs.length,0);
+  await settleCsa(r);
+  const field=nodes(r.tree).find(node=>node.props?.packages).props.discounts;
+  assert.equal(field.props.disabled,false);
+  assert.equal('signInHref' in field.props,false);
  }finally{r.dispose()}
 });
+
 test('confirmed missing address opens one shared dialog on auth return; cancel does not reopen it',async()=>{
  const selection={packageId:cPackage,priceOptionId:cOption,paymentPlanId:cPlan};
  const r=csaRuntime(defaultCsaVoucher,new Map(),{subject:cOwner,packages:cPackages,selectionModel:continuationSelectionModel,props:{initialPackageId:cPackage,initialPackagePage:3,initialSelection:selection,initialSelectionResume:true}});

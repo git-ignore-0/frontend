@@ -105,7 +105,6 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
   if(id==="@/data/checkout-continuation-copy")return runModule("src/data/checkout-continuation-copy.ts",()=>({}));
   if(id==="@/account/checkout-continuation")return continuationModel;
   if(id==="@/components/auth/AuthEntry")return {AuthEntry:()=>null};
-  if(id==="@/components/auth/SignInRequiredDialog")return {SignInRequiredDialog:()=>null};
   if(id==="@/components/account/ShippingAddressRequiredDialog")return {ShippingAddressRequiredDialog:()=>null};
   if(id==="./useCsaOpenRequest")return {useCsaOpenRequest:()=>openRequest??{request:null,visible:false,dismiss(){},reopen(){}}};
   if(id==="./CsaOpenRequestDialog")return {CsaOpenRequestDialog:()=>null};
@@ -538,4 +537,23 @@ test("closed requests show how they ended, offer buying again and never show pay
  const cancelled=html({status:"expired",expiredReason:"customer_cancelled"});
  assert.match(cancelled,/csa\.request\.cancelledStatus/);assert.match(cancelled,/csa\.request\.cancelledNote/);assert.doesNotMatch(cancelled,/csa\.expiredDescription/);
  assert.match(cancelled,/href="\/account\/vi\?tab=csa">csa\.viewMyCsa/);
+});
+
+test("CSA savings compare the full plan cost with the chosen duration before vouchers",()=>{
+ const component=loadComponent();
+ const packages=[packageRow("discount",[
+  {...paymentPlan("full","full","3240000"),total_amount:"3240000"},
+  {...paymentPlan("split","installment","1575000",2),total_amount:"3150000"},
+  paymentPlan("regular","installment","1800000",2),
+  {...paymentPlan("premium","full","4000000"),total_amount:"4000000"}
+ ])];
+ const selected=selectionModel.createCsaSelection(packages);
+ const render=locale=>renderToStaticMarkup(React.createElement(component.AccountCsaPackageSelectionView,{locale,packages,selected}));
+ const html=render("vi");
+ assert.match(html,/Tiết kiệm 10%/);
+ assert.match(html,/Tiết kiệm 12,5%/);
+ assert.equal(html.match(/Tiết kiệm /g).length,2);
+ assert.match(render("en"),/Save 12\.5%/);
+ packages[0].price_options[0].total_price_vnd="0";
+ assert.doesNotMatch(render("vi"),/Tiết kiệm /);
 });

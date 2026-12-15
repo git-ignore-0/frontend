@@ -222,6 +222,7 @@
 .account-tab-csa .payment-plan-choice-v2{display:flex;gap:10px;align-items:start;text-align:left;min-height:81px;width:100%;border:1px solid var(--line);border-radius:6px;background:#fff;color:inherit;padding:12px;cursor:pointer}
 .account-tab-csa .payment-plan-choice-v2:hover{border-color:#b5cbb6}.account-tab-csa .payment-plan-choice-v2.selected{border-color:#86aa8d;background:#f4f8f2}
 .account-tab-csa .v2-pay-radio{flex:none;width:16px;height:16px;border:1.5px solid #afc4b2;border-radius:50%;margin-top:2px;position:relative;background:white}.account-tab-csa .payment-plan-choice-v2.selected .v2-pay-radio{border-color:var(--green)}.account-tab-csa .payment-plan-choice-v2.selected .v2-pay-radio::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--green)}
+.account-tab-csa .v2-pay-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;overflow-wrap:anywhere}
 .account-tab-csa .v2-pay-body{display:grid;gap:4px;min-width:0;flex:1}.account-tab-csa .v2-pay-body strong{color:var(--ink);font-size:12px;font-weight:700}.account-tab-csa .v2-pay-body small{font-size:11px;color:var(--muted);line-height:1.4}.account-tab-csa .v2-pay-amount{font-size:14px;font-weight:750;color:var(--green)}
 .account-tab-csa .csa-selection-review{display:grid;grid-template-columns:minmax(0,1fr);margin-top:20px;padding-top:20px;border-top:1px solid var(--line);min-width:0}
 .account-tab-csa .csa-selection-review-details{display:grid;gap:14px;min-width:0;width:100%}

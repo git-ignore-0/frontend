@@ -11,10 +11,11 @@ test('Package version remains synchronized with the lockfile',()=>{
   assert.equal(lock.packages[''].version,pkg.version);
 });
 
-test('Home stylesheet preserves the approved design with only the local display font fix',()=>{
+test('Home stylesheet preserves the local display font and referral invitation design',()=>{
   const home=get('app/styles/08-home.css');
+  assert.match(home,/\.nfv-home \.home-invite p\s*\{[^}]*font:[^;}]*var\(--home-display-font\)/);
   assert.equal(createHash('sha256').update(home).digest('hex'),
-    'b4d969e158147e4e728db73307740a975f32f628b6cf827f62549ff4fdb465a5');
+    'e6cfd60fd196d44b32a9db3a2ff6566cccd86ab5227acf6d67423ffe4d854168');
   assert.match(home,/\.nfv-home\s*\{[^}]*font-size:\s*16px/s);
   const css=get('app/styles/00-foundation-and-store.css');
   assert.match(css,/body\{background:var\(--bg\);font-family:[^}]*font-size:13px;line-height:1\.55;letter-spacing:-\.005em/);

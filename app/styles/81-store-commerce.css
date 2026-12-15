@@ -206,6 +206,10 @@ button.store-page-parent{color:var(--green)}
 .store-delivery-days:disabled .store-delivery-day{opacity:.6;cursor:default}
 @media(max-width:600px){.store-delivery-days{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.store-delivery-day{min-height:76px;padding:7px 4px}}
 .store-recipient-fields{border:0;margin:0;padding:0;min-width:0}
+.store-panel>.store-order-note{margin-top:16px}
+.store-order-note textarea{display:block;width:100%;max-width:none;height:auto;min-height:84px;resize:vertical;line-height:1.55;padding-block:10px}
+.store-order-note-foot{text-align:right;margin-top:6px}
+.store-order-note-body{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .store-delivery-days legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 .store-cart-fields{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;border:0;margin:0;padding:0}

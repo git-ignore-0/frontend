@@ -3,6 +3,8 @@
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {useRouter,useSearchParams} from "next/navigation";
 import {StoreSection,StorePageHeading,StoreProductRow,StoreRecipientSummary,StoreSummaryAmounts} from "@/components/store/StorePrimitives";
+import {StoreOrderNoteField} from "@/components/store/StoreOrderNoteField";
+import {orderNoteTooLong} from "@/store/store-limits";
 import {StoreWeightInput} from "@/components/store/StoreWeightInput";
 import {DiscountCodeField} from "@/components/DiscountCodeField";
 import {codeRefusal,useStoreVoucher} from "@/store/use-store-voucher";
@@ -360,6 +362,8 @@ export function Checkout(){
  const continuation=useRef<CheckoutContinuation|null>(null),continuationOwner=useRef("");
  const [continuationReady,setContinuationReady]=useState("");
  const [resumePreview,setResumePreview]=useState(false);
+ // The note belongs to one buyer and one order, so another buyer or a buy-again order starts empty.
+ const [noteDraft,setNoteDraft]=useState({scope:"",text:""}),noteScope=`${owner}:${buyAgainMode?buyAgainSession?.sessionId??"":""}`,orderNote=noteDraft.scope===noteScope?noteDraft.text:"";
  const checkoutHref=`/store/checkout/${ui.locale}${buyAgainMode||buyAgainRequested?"?source=buy-again":""}`;
  useEffect(()=>{
   const returned=(event:PageTransitionEvent)=>{if(!event.persisted)return;retireAddressDialog();continuationOwner.current="";setContinuationReady("");setResumeVersion(value=>value+1);if(!buyAgainMode)for(const id of Object.keys(ui.cart))retryCartProduct(id);};
@@ -546,6 +550,7 @@ export function Checkout(){
   if(memberRequired&&intent.current?.owner!=="guest"||resumeProblem&&!intent.current)return;
   if(!intent.current&&!validateEditableContinuation())return;
   if(!authReady||checkoutCompleted.current||submitting.current||intentOwner!==owner||intentError||pendingOwner!==null&&pendingOwner!==owner)return;
+  if(!intent.current&&orderNoteTooLong(orderNote))return;
   if(!intent.current){
    if(!authenticated){setGuestSubmitted(true);if(!guestReview.complete)return;}
    if(codePending)return;
@@ -562,7 +567,7 @@ export function Checkout(){
     if(displayShipping===null||displayTotal===null||!matchesCheckoutEstimate(fresh,{quote:displayQuote,deliveryDate:delivery.date,shippingFeeVnd:displayShipping,discountVnd:displayDiscount,totalVnd:displayTotal})){
      setRequote("changed");setRequoteState("ready");setError(copy.changed);return;
     }
-    const payload=checkoutPayload({quote:fresh,locale:ui.locale,guest:authenticated?undefined:guestAddress,idempotencyKey:crypto.randomUUID()});
+    const payload=checkoutPayload({quote:fresh,locale:ui.locale,guest:authenticated?undefined:guestAddress,idempotencyKey:crypto.randomUUID(),customerNote:orderNote});
     attempt={owner,payload,contractVersion:STORE_COMMERCE_VERSION,saleConfigurationVersion:STORE_SALE_CONFIGURATION_VERSION,...(buyAgainMode&&buyAgainSession?{buyAgain:{orderId:buyAgainSession.orderId,sessionId:buyAgainSession.sessionId}}:{})};
     try{saveCheckoutIntent(window.sessionStorage,attempt)}catch{setIntentError(true);return;}
     intent.current=attempt;setPendingOwner(owner);
@@ -648,7 +653,7 @@ export function Checkout(){
   <div className="checkout-flow-layout store-checkout" aria-busy={updating}>
    <div className="checkout-flow-main">
     <StoreSection title={copy.recipient}><fieldset disabled={busy||recovering} className="store-recipient-fields">{addressPanel}</fieldset></StoreSection>
-    <StoreSection title={DELIVERY_COPY[ui.locale].title}><StoreDeliveryDates locale={ui.locale} calendar={delivery.calendar} selected={delivery.date} disabled={busy||recovering} loading={delivery.calendarLoading} error={!!delivery.calendarError} errorMessage={delivery.calendarError instanceof AccountApiError&&delivery.calendarError.code==="store_membership_frozen"?storeMembershipFrozenMessage(ui.locale):undefined} invalid={delivery.invalidDate} onSelect={date=>{delivery.select(date);setError(requote?copy.changed:"")}} onRetry={delivery.refresh}/></StoreSection>
+    <StoreSection title={DELIVERY_COPY[ui.locale].title}><StoreDeliveryDates locale={ui.locale} calendar={delivery.calendar} selected={delivery.date} disabled={busy||recovering} loading={delivery.calendarLoading} error={!!delivery.calendarError} errorMessage={delivery.calendarError instanceof AccountApiError&&delivery.calendarError.code==="store_membership_frozen"?storeMembershipFrozenMessage(ui.locale):undefined} invalid={delivery.invalidDate} onSelect={date=>{delivery.select(date);setError(requote?copy.changed:"")}} onRetry={delivery.refresh}/><StoreOrderNoteField locale={ui.locale} value={orderNote} onChange={text=>setNoteDraft({scope:noteScope,text})} disabled={busy||recovering||intentError}/></StoreSection>
     <StoreSection title={ui.locale==="vi"?"Sản phẩm":"Products"}>{displayQuote.lines.map(line=>{
      const available=buyAgainMode?undefined:storeAvailability[line.product.id];
      const bounds=storePurchaseBounds(line.product,available);
@@ -699,7 +704,7 @@ export function Checkout(){
    <p className="sm muted">{copy.payOnDelivery}</p>
    <div className="checkout-flow-actions store-checkout-actions">
     {requote&&<Button variant="outline" disabled={busy||requoteState!=="ready"||!ready} onClick={()=>{setRequote(null);setError("")}}>{copy.acceptQuote}</Button>}
-    <Button loading={busy||delivery.quoteLoading} disabled={!addressPrerequisite&&(busy||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||intentError||intentOwner!==owner||!!requote||codePending||pendingOwner!==null&&pendingOwner!==owner)} onClick={()=>addressPrerequisite?requestAddress(true):submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
+    <Button loading={busy||delivery.quoteLoading} disabled={!addressPrerequisite&&(busy||orderNoteTooLong(orderNote)||!ready||!selectedDay||delivery.invalidDate||!!delivery.calendarError||intentError||intentOwner!==owner||!!requote||codePending||pendingOwner!==null&&pendingOwner!==owner)} onClick={()=>addressPrerequisite?requestAddress(true):submit()}>{copy.confirm}<Icon name="arrow" size={17}/></Button>
    </div>
    </StoreSection>
   </div>

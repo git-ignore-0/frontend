@@ -76,6 +76,7 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="@/components/overlays/OverlayPrimitives")return {SideDrawer:({title,children})=>React.createElement("div",{className:"side-drawer"},React.createElement("h2",{},title),children)};
    if(name==="@/components/store/StoreWeightInput")return load("src/components/store/StoreWeightInput.tsx");
    if(name==="@/components/store/StorePrimitives")return load("src/components/store/StorePrimitives.tsx");
+   if(name==="@/components/store/StoreOrderNoteField")return load("src/components/store/StoreOrderNoteField.tsx");
    if(name==="@/components/account/GuestBuyerFields")return load("src/components/account/GuestBuyerFields.tsx");
    if(name==="@/components/account/ShippingAddressFields")return load("src/components/account/ShippingAddressFields.tsx");
    if(name==="@/components/PhoneInput")return load("src/components/PhoneInput.tsx");
@@ -204,4 +205,37 @@ test("failed initial checkout resources remain visible with retry",()=>{
  const html=renderStoreFixture({authenticated:true,failed:true});
  assert.match(html,/nfv-data-state--error/);
  assert.doesNotMatch(html,/nfv-data-state--loading/);
+});
+
+test("the checkout order note counts characters, locks with the form and flags an over-long note",()=>{
+ const exports={};
+ const source=ts.transpileModule(read("src/components/store/StoreOrderNoteField.tsx"),{
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
+ }).outputText;
+ vm.runInNewContext(source,{exports,require:name=>{
+  if(name==="react/jsx-runtime")return jsx;
+  if(name==="@/components/UI")return {FormTextarea:"textarea"};
+  return loadStoreDependency(name)??{};
+ }});
+ const render=(locale,value,disabled=false)=>renderToStaticMarkup(React.createElement(exports.StoreOrderNoteField,{locale,value,disabled,onChange(){}}));
+ const empty=render("vi","");
+ assert.match(empty,/<label class="label" for="storeOrderNote">Ghi chú đơn hàng<\/label>/);
+ assert.match(empty,/0\/120/);assert.doesNotMatch(empty,/placeholder|không bắt buộc|Gửi yêu cầu này cho cửa hàng/);
+ assert.match(render("en",""),/>Order note<\/label>/);
+ assert.doesNotMatch(empty,/role="alert"/);assert.doesNotMatch(empty,/disabled/);
+ assert.match(render("en","😀".repeat(120)),/120\/120/);
+ assert.doesNotMatch(render("en","😀".repeat(120)),/role="alert"/);
+ const tooLong=render("en","😀".repeat(121));
+ assert.match(tooLong,/Order note must be 120 characters or fewer\./);assert.match(tooLong,/aria-invalid="true"/);
+ assert.match(render("en"," note ",true),/disabled/);assert.match(render("en"," note "),/4\/120/);
+});
+
+test("checkout keeps the order note out of the quote, locks it with the form and sends it with the request",()=>{
+ const checkout=read("src/screens/Checkout.tsx");
+ assert.match(checkout,/<StoreOrderNoteField [^\n]*disabled=\{busy\|\|recovering\|\|intentError\}\/><\/StoreSection>/);
+ assert.ok(checkout.indexOf("<StoreOrderNoteField")<checkout.indexOf('"Sản phẩm":"Products"'),"the note sits in the delivery section, before the products");
+ assert.match(checkout,/customerNote:orderNote/);
+ assert.match(checkout,/orderNoteTooLong\(orderNote\)\|\|!ready/);
+ assert.doesNotMatch(checkout,/useCheckoutDelivery\(\{[^\n]*orderNote/);
+ assert.match(checkout,/noteScope=`\$\{owner\}:\$\{buyAgainMode\?buyAgainSession\?\.sessionId\?\?"":""\}`,orderNote=noteDraft\.scope===noteScope\?noteDraft\.text:""/);
 });

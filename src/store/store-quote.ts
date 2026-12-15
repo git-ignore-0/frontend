@@ -1,6 +1,7 @@
 import {csaHundredths} from "../lib/csa-units.ts";
 import type {StoreLocale,StoreProductCard} from "./store-model";
 import type {StoreCheckoutQuote,StoreCheckoutExpectedLine} from "./store-order-model";
+import {normalizeOrderNote} from "./store-limits";
 import {storeLineSubtotalExactVnd,storePriceBasis} from "./store-quantity";
 
 export type StoreQuotaAvailability={productId:string;availableUnits:number};
@@ -30,8 +31,8 @@ export function buildStoreQuote(input:{products:StoreProductCard[];quantities:Re
 }
 
 type GuestAddress={recipient_name:string;phone_number:string;province_code:string;ward_code:string;address:string};
-export function checkoutPayload(input:{quote:StoreCheckoutQuote;locale:StoreLocale;idempotencyKey:string;guest?:GuestAddress}){
- const q=input.quote;
+export function checkoutPayload(input:{quote:StoreCheckoutQuote;locale:StoreLocale;idempotencyKey:string;guest?:GuestAddress;customerNote?:string}){
+ const q=input.quote,note=normalizeOrderNote(input.customerNote??"");
  if(input.guest?(q.shippingAddressUpdatedAt||q.shippingAddressVersion):(!q.shippingAddressUpdatedAt||!q.shippingAddressVersion))throw Error("invalid_checkout_intent");
  return {idempotency_key:input.idempotencyKey,locale:input.locale,delivery_date:q.deliveryDate,
   lines:q.lines.map((line):StoreCheckoutExpectedLine=>({
@@ -41,7 +42,7 @@ export function checkoutPayload(input:{quote:StoreCheckoutQuote;locale:StoreLoca
    ...(line.expected_sale_configuration_fingerprint!==undefined?{expected_sale_configuration_fingerprint:line.expected_sale_configuration_fingerprint}:{}),
   })),expected_shipping_fee_vnd:q.shippingFeeVnd,expected_total_vnd:q.totalVnd,...(q.couponCode?{coupon_code:q.couponCode}:{}),
   ...(q.shippingAddressUpdatedAt?{shipping_address_updated_at:q.shippingAddressUpdatedAt}:{}),...(input.guest?{guest:input.guest}:{}),
-  ...(q.shippingAddressVersion?{shipping_address_version:q.shippingAddressVersion}:{}),};
+  ...(q.shippingAddressVersion?{shipping_address_version:q.shippingAddressVersion}:{}),...(note?{customer_note:note}:{}),};
 }
 
 // Compare the values the buyer reviewed, not only the final total.

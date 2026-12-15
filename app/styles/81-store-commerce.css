@@ -80,7 +80,8 @@ button.store-page-parent{color:var(--green)}
 .store-order-preview .store-product-image{flex:none;width:44px;height:44px;border-radius:var(--radius)}
 .store-order-preview li>div{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
 .store-order-preview li strong{font-size:var(--store-body-size);line-height:1.5;font-weight:650;color:var(--ink)}
-.store-order-preview li>div>span{font-size:var(--store-meta-size);line-height:1.5;color:var(--ink2)}
+.store-order-more{display:block;margin-top:8px}
+.store-order-more,.store-order-preview li>div>span{font-size:var(--store-meta-size);line-height:1.5;color:var(--ink2)}
 .store-order-footer{padding-top:10px;border-top:1px solid var(--line)}
 .store-order-total-group{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:12px;min-width:0}
 .store-order-total-group>span{font-size:var(--store-meta-size);line-height:1.5;color:var(--ink2)}

@@ -51,3 +51,36 @@ test("payment summary distinguishes estimates, final amounts, zero, paid and can
  assert.equal(p.storeOrderTotalLabel({...final,paymentStatus:"received"},"vi"),"Tổng đơn hàng · Đã thanh toán");
  assert.equal(p.storeOrderTotalLabel({...base,status:"cancelled",totalVnd:0},"vi"),"Tổng đơn hàng · Đã hủy");
 });
+test('a returned order has its own wording, filter and refund note',()=>{
+ assert.equal(p.storeOrderStatusLabel('returned','vi'),'Trả hàng');
+ assert.equal(p.storeOrderStatusTabLabel('returned','en'),'Returned');
+ assert.equal(b.storeOrderQueryAllowed(new URL('https://site.test?status=returned'),'orders'),true);
+ assert.equal(p.storeReturnNote({returnRequest:null},'vi'),null);
+ assert.equal(p.storeReturnNote({returnRequest:{status:'pending'}},'vi'),'Chờ xác nhận trả hàng');
+ assert.equal(p.storeReturnNote({returnRequest:{status:'rejected',rejectionReason:'Quá hạn'}},'vi'),'Từ chối trả hàng: Quá hạn');
+ // A card in the list leaves the reason, up to 1000 characters, to the order's own page.
+ assert.equal(p.storeReturnNote({returnRequest:{status:'rejected',rejectionReason:'Quá hạn'}},'vi',false),'Từ chối trả hàng');
+ assert.match(p.storeReturnNote({returnRequest:{status:'approved',refundVnd:200000}},'vi'),/^Đã hoàn 200\.000/);
+ assert.equal(p.storeReturnNote({returnRequest:{status:'approved',refundVnd:0}},'vi'),null);
+});
+test('the BFF forwards a return request only for a signed-in buyer',()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ assert.deepEqual(JSON.parse(JSON.stringify(b.storeOrderTarget(['user-orders',id,'return-request'],'POST'))),{path:`/api/v1/store-orders/${id}/return-request`,commerce:true,session:'required',query:'none',multipart:true});
+ assert.equal(b.storeOrderTarget(['user-orders',id,'return-request'],'GET'),null);
+ assert.equal(b.storeOrderTarget(['orders',id,'return-request'],'POST'),null);
+});
+test('a return request is sent as multipart with its pictures',async()=>{
+ const id='11111111-1111-4111-8111-111111111111',calls=[];
+ const service=loadStoreService(async(path,init)=>{calls.push({path,...init});return Response.json({data:{id}})},{'./store-order-model':{parseStoreOrder:value=>value}},{FormData});
+ const image=new Blob(['x'],{type:'image/png'});
+ await service.requestStoreReturn(id,{idempotencyKey:'key',reason:'Dập',images:[image]});
+ const sent=calls.at(-1);
+ assert.equal(sent.path,`/api/store-orders/user-orders/${id}/return-request`);
+ assert.equal(sent.headers.get('Content-Type'),null);
+ assert.deepEqual([sent.body.get('idempotency_key'),sent.body.get('reason'),sent.body.getAll('images').length],['key','Dập',1]);
+});
+test('the timeline shows a return to viewers who never receive the request',()=>{
+ const order={status:'returned',returnRequest:null,returnedAt:'2026-12-19T08:00:00+07:00',placedAt:'2026-12-17T08:00:00+07:00'};
+ const entry=p.storeOrderTimeline(order,'vi').find(item=>item.key==='returned');
+ assert.equal(entry.time,order.returnedAt);
+});

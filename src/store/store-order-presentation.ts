@@ -51,6 +51,7 @@ const ORDER_LABELS:Record<StoreOrderStatus,Record<StoreLocale,string>>={
   delivered:{vi:"Đã giao, chờ xác nhận thanh toán",en:"Delivered, awaiting payment confirmation"},
   completed:{vi:"Đã giao và thanh toán xong",en:"Delivered and paid"},
   cancelled:{vi:"Đơn đã hủy",en:"Order cancelled"},
+  returned:{vi:"Trả hàng",en:"Returned"},
 };
 const ORDER_TAB_LABELS:Record<StoreOrderStatus,Record<StoreLocale,string>>={
   pending_review:{vi:"Chờ xác nhận",en:"Awaiting confirmation"},
@@ -60,10 +61,11 @@ const ORDER_TAB_LABELS:Record<StoreOrderStatus,Record<StoreLocale,string>>={
   delivered:{vi:"Chờ thanh toán",en:"Awaiting payment"},
   completed:{vi:"Hoàn thành",en:"Completed"},
   cancelled:{vi:"Đã hủy",en:"Cancelled"},
+  returned:{vi:"Trả hàng",en:"Returned"},
 };
 export function storeOrderStatusTabLabel(status:StoreOrderStatus,locale:StoreLocale){return ORDER_TAB_LABELS[status][locale]}
 export function storeOrderStatusLabel(status:StoreOrderStatus,locale:StoreLocale){return ORDER_LABELS[status][locale]}
-export function storeOrderStatusTone(status:StoreOrderStatus){return status==="pending_review"?"pending":status==="cancelled"?"cancelled":"confirmed"}
+export function storeOrderStatusTone(status:StoreOrderStatus){return status==="pending_review"?"pending":status==="cancelled"||status==="returned"?"cancelled":"confirmed"}
 /** `ordered` shows what the customer asked for instead of the finalized quantity. */
 export function storeOrderLineLabel(line:StoreOrderLine,locale:"vi"|"en",ordered=false){
  const quantity=ordered?line.orderedQuantity:line.quantity;
@@ -88,6 +90,7 @@ const TIMELINE_LABELS={
   delivered:{vi:"Đã giao",en:"Delivered"},
   paymentReceived:{vi:"Đã nhận tiền",en:"Payment received"},
   cancelled:{vi:"Đã hủy",en:"Cancelled"},
+  returned:{vi:"Trả hàng",en:"Returned"},
 } as const;
 /** The progress bar reuses the timeline wording, apart from its own "Preparing" stage. */
 const STAGES=[TIMELINE_LABELS.placed,{vi:"Chuẩn bị",en:"Preparing"},TIMELINE_LABELS.shipping,TIMELINE_LABELS.delivered] as const;
@@ -101,6 +104,7 @@ const STATUS_VIEW:Record<StoreOrderStatus,{stage:number;tone:"wait"|"ok"|"cancel
   delivered:{stage:3,tone:"ok",icon:"check",headline:{vi:"Đã giao hàng",en:"Delivered"},description:{vi:"Đơn hàng đã được giao.",en:"Your order has been delivered."}},
   completed:{stage:3,tone:"ok",icon:"check",headline:{vi:"Hoàn thành",en:"Completed"},description:{vi:"Đơn hàng đã được giao và hoàn tất.",en:"Your order has been delivered and settled."}},
   cancelled:{stage:0,tone:"cancelled",icon:"alert",headline:{vi:"Đơn đã hủy",en:"Order cancelled"},description:{vi:"",en:""}},
+  returned:{stage:3,tone:"ok",icon:"refresh",headline:{vi:"Trả hàng",en:"Returned"},description:{vi:"Đơn hàng đã được duyệt trả.",en:"The return of this order was accepted."}},
 };
 const CANCELLED_AT={vi:"Hủy lúc",en:"Cancelled at"},REASON={vi:"Lý do",en:"Reason"};
 export type StoreOrderStage={key:string;label:string;state:"done"|"current"|"stopped"|"upcoming"};
@@ -132,6 +136,7 @@ export function storeOrderTimeline(order:StoreOrder,locale:StoreLocale):StoreOrd
     ["delivered",label("delivered"),order.deliveredAt,false],
     ["paymentReceived",label("paymentReceived"),order.paymentReceivedAt,false],
     ["cancelled",label("cancelled"),order.cancelledAt,true],
+    ["returned",label("returned"),order.returnedAt,false],
   ];
   return moments.flatMap(([key,text,time,cancelled])=>time?[{key,label:text,time,cancelled}]:[])
     .sort((left,right)=>Date.parse(left.time)-Date.parse(right.time));
@@ -146,9 +151,22 @@ export function storeOrderDiscountLabel(couponTerms:StoreOrder["couponTerms"],lo
 
 export function storeOrderTotalLabel(order:Pick<StoreOrder,"status"|"paymentStatus"|"totalVnd"|"preparedAt">,locale:StoreLocale){
   const vi=locale==="vi";
+  if(order.status==="returned")return vi?"Tổng đơn hàng · Trả hàng":"Order total · Returned";
   if(order.status==="cancelled")return vi?"Tổng đơn hàng · Đã hủy":"Order total · Cancelled";
   if(order.paymentStatus==="received")return vi?"Tổng đơn hàng · Đã thanh toán":"Order total · Paid";
   if(order.totalVnd===0)return vi?"Không cần thanh toán":"No payment required";
   if(order.preparedAt===null)return vi?"Tạm tính":"Estimated total";
   return vi?"Tổng thanh toán":"Total due";
+}
+
+/** Where the buyer's return request stands, or what was paid back. */
+export function storeReturnNote(order:Pick<StoreOrder,"returnRequest">,locale:StoreLocale,withReason=true){
+  const request=order.returnRequest,vi=locale==="vi";
+  if(!request)return null;
+  if(request.status==="pending")return vi?"Chờ xác nhận trả hàng":"Return awaiting confirmation";
+  if(request.status==="rejected"){
+    const declined=vi?"Từ chối trả hàng":"Return declined";
+    return withReason?`${declined}: ${request.rejectionReason}`:declined;
+  }
+  return request.refundVnd>0?`${vi?"Đã hoàn":"Refunded"} ${money(request.refundVnd)}`:null;
 }

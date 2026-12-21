@@ -12,7 +12,7 @@ import {useStoreSession} from "@/store/use-store-session";
 import {currentLookupStoreOrder,getStoreOrders,lookupStoreOrder} from "@/store/store-order-service";
 import type {StoreOrder,StoreOrderStatus} from "@/store/store-order-model";
 import {StoreOrderDetail} from "@/screens/store/StoreOrderDetail";
-import {storeOrderLineLabel,storeOrderStatusTabLabel,storeOrderStatusLabel,storeOrderStatusTone} from "@/store/store-order-presentation";
+import {storeOrderLineLabel,storeOrderStatusTabLabel,storeOrderStatusLabel,storeOrderStatusTone,storeReturnNote} from "@/store/store-order-presentation";
 import {money} from "@/lib/format";
 import {normalizeEditablePhone,type EditablePhone} from "@/lib/phone-number";
 import {PhoneInput} from "@/components/PhoneInput";
@@ -24,7 +24,7 @@ const PREVIEW_LIMIT=2;
 function moreProductsLabel(count:number,locale:string){
  return locale==="vi"?`+${count} sản phẩm khác`:`+${count} more product${count===1?"":"s"}`;
 }
-const STATUSES:StoreOrderStatus[]=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled"];
+const STATUSES:StoreOrderStatus[]=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled","returned"];
 function ordersVisible(active:boolean,hubOpen:boolean){
  return active&&!(hubOpen&&typeof window!=="undefined"&&typeof window.matchMedia==="function"&&window.matchMedia("(max-width: 1023px)").matches);
 }
@@ -131,6 +131,7 @@ export function OrdersView({active=true}:{active?:boolean}={}){
    <h3 className="store-order-id" id={`store-order-${order.id}`}>{order.referenceCode}</h3>
    <span className="store-order-date">{copy.placed} <time dateTime={order.placedAt}>{new Date(order.placedAt).toLocaleDateString(ui.locale,{day:"2-digit",month:"2-digit",year:"numeric"})}</time>{order.source==="admin"&&` · ${copy.adminCreated}`}</span>
    <span className="store-order-date">{ui.locale==="vi"?"Ngày giao hàng":"Delivery date"}: {deliveryDateLabel(order.deliveryDate)}</span>
+   {order.returnRequest&&<span className="store-order-date">{storeReturnNote(order,ui.locale,false)}</span>}
   </div>
   <Status status={storeOrderStatusTone(order.status)} label={storeOrderStatusLabel(order.status,ui.locale)}/>
  </div>

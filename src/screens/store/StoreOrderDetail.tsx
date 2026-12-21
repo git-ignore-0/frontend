@@ -1,7 +1,7 @@
 "use client";
 import {deliveryDateLabel} from "@/store/store-delivery";
 import {STORE_COPY} from "@/data/store-copy";
-import {storeOrderAddressLine,storeOrderTotals,storeOrderLineLabel,storeOrderLineAmount,storeOrderLineChanged,storeOrderStatusView,storeOrderTimeline,storeOrderDiscountLabel,storeOrderTotalLabel,storeShippingDiscountReason} from "@/store/store-order-presentation";
+import {storeOrderAddressLine,storeOrderTotals,storeOrderLineLabel,storeOrderLineAmount,storeOrderLineChanged,storeOrderStatusView,storeOrderTimeline,storeOrderDiscountLabel,storeOrderTotalLabel,storeShippingDiscountReason,storeReturnNote} from "@/store/store-order-presentation";
 
 import {useCallback,useRef,type ReactNode,type Ref} from "react";
 import {useNFV} from "@/state/NFVContext";
@@ -12,6 +12,7 @@ import {StoreSection,StorePageHeading,StoreProductRow,StoreRecipientSummary,Stor
 import {useBuyAgain} from "@/store/use-buy-again";
 import {money} from "@/lib/format";
 import {StoreOrderStatusCard} from "@/components/store/StoreOrderStatusCard";
+import {StoreReturnRequest} from "@/components/store/StoreReturnRequest";
 import {BankTransferPanel} from "@/components/BankTransferPanel";
 import {copyText} from "@/data/account-copy";
 import {formatDateTime} from "@/lib/date-format";
@@ -84,6 +85,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
  const totals=storeOrderTotals(order),paymentStatusText=PAYMENT_STATUS[order.paymentStatus][locale]+(order.paymentStatus==="received"&&order.paymentReceivedAt?` · ${formatDateTime(order.paymentReceivedAt)}`:""),statusView=storeOrderStatusView(order,locale),timeline=storeOrderTimeline(order,locale);
  const totalChanged=order.orderedTotalVnd!==order.totalVnd;
  const deliveryDate=order.deliveryDate;
+ const returnNote=storeReturnNote(order,locale);
  const contactLine=(contact.phone||contact.email)&&<p className="store-order-contact">{copy.contact}: {contact.phone&&<a href={contact.phoneHref}>{contact.phone}</a>}{contact.phone&&contact.email?" · ":null}{contact.email&&<a href={`mailto:${contact.email}`}>{contact.email}</a>}</p>;
  const mutationError=unresolved?copy.unknownMutation:mutation?.status==="idle"&&mutation.failed?copy.failed:"";
  return <div className="container order-detail-page store-commerce" ref={onRetired?captureFocusOnDetach:undefined}>
@@ -100,6 +102,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
      <div className="store-order-round"><strong>{order.csa.round.name}</strong>{!share&&<a className="acc-text-link" href={`/account/csa-rounds/${order.csa.round.id}/${locale}`}>{detail.canReselect?(locale==="vi"?"Chọn lại":"Choose again"):(locale==="vi"?"Xem đợt CSA":"View CSA round")}</a>}</div>
      {order.csa.selection.state==="reselecting"&&order.csa.selection.reopenUntil&&<p className="store-status-note">{locale==="vi"?"Hạn chọn lại":"Choose again by"}: <time dateTime={order.csa.selection.reopenUntil}>{formatDateTime(order.csa.selection.reopenUntil)}</time></p>}
     </div>}
+    {returnNote&&<p className={order.returnRequest?.status==="rejected"?"store-order-status-reason":"store-status-note"} role="status">{returnNote}</p>}
     {order.status==="pending_review"&&contactLine}
    </StoreSection>
    <StoreSection title={copy.recipient} className="store-order-address"><StoreRecipientSummary name={order.shippingAddress.recipientName} phone={order.shippingAddress.phoneNumber} address={storeOrderAddressLine(order.shippingAddress,addressNames)}/></StoreSection>
@@ -140,6 +143,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
      {unresolved&&retryIntent&&<Button loading={!!busy} disabled={!!busy||!detail.canMutate} onClick={()=>submit(retryIntent.action)}>{copy.retry}</Button>}
      {actions.buyAgain&&<Button variant="outline" className="store-buy-again" loading={!!buyAgain.busy} disabled={!!buyAgain.busy} onClick={()=>void buyAgain.start(order.id,detail.isViewCurrent)}><Icon name="refresh" size={15}/>{locale==="vi"?"Mua lại":"Buy again"}</Button>}
     </div>}
+    {access.mode==="owner"&&order.allowedActions.includes("request_return")&&<StoreReturnRequest locale={locale} orderId={order.id} isCurrent={detail.isViewCurrent} onChanged={()=>void detail.retry()}/>}
     {buyAgain.error&&<div className="callout" role="alert">{buyAgain.error} {buyAgain.chooseAgain&&<a className="inline-link" href={`/store/${locale}`}>{locale==="vi"?"Chọn lại ở Cửa hàng":"Choose products in the Store"}</a>}</div>}
     {state==="error"?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>void detail.retry()}}/>:mutationError&&<p className="help-error" role="alert">{mutationError}</p>}
    </StoreSection>

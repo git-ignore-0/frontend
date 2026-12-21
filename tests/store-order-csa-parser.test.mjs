@@ -52,3 +52,8 @@ test("the buyer's order note is read as text and is empty when Core sends none",
  assert.equal(parseStoreOrder({...raw,customer_note:"Giao sau 17h.\nChia 2 túi."}).customerNote,"Giao sau 17h.\nChia 2 túi.");
  assert.throws(()=>parseStoreOrder({...raw,customer_note:5}));
 });
+test("the return time is read, and absent from an older Core",()=>{
+ assert.equal(parseStoreOrder(raw).returnedAt,null);
+ assert.equal(parseStoreOrder({...raw,status:'returned',returned_at:time}).returnedAt,time);
+ assert.throws(()=>parseStoreOrder({...raw,returned_at:'yesterday'}));
+});

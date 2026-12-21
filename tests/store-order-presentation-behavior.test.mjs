@@ -104,6 +104,7 @@ function detailModule(settings=null,authStatus="authenticated"){
     if(name==="@/components/store/StorePrimitives")return primitives;
     if(name==="@/components/store/StoreOrderStatusCard")return {StoreOrderStatusCard:"StoreOrderStatusCard"};
     if(name==="@/store/store-format")return format;
+    if(name==="@/components/store/StoreReturnRequest")return {StoreReturnRequest:"StoreReturnRequest"};
     if(name==="@/store/use-buy-again")return {useBuyAgain:()=>({start(){},busy:null,error:""})};
     if(name==="react")return h.react;
     if(name==="react/jsx-runtime")return jsx;
@@ -148,6 +149,14 @@ test("order sections follow status with the status card, address, products, paym
  assert.equal(card.props.view.stages.map(stage=>`${stage.label}:${stage.state}`).join(),"Đã đặt:current,Chuẩn bị:upcoming,Đang giao:upcoming,Đã giao:upcoming");
  assert.equal(all(card).some(node=>node.type==="MoneyLine"&&node.props.label==="Thanh toán"),true);
  assert.equal(all(tree).some(node=>node.type==="details"||node.type==="Status"),false);
+});
+
+test("a return is requested among the order actions, and a declined one is boxed like a cancel reason",()=>{
+ const value=order({allowedActions:["request_return"],returnRequest:{status:"rejected",rejectionReason:"Quá hạn"}});
+ const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
+ const summary=all(tree).find(node=>String(node.props?.className).includes("store-order-payment"));
+ assert.ok(all(summary).some(node=>node.type==="StoreReturnRequest"));
+ assert.equal(text(all(tree).find(node=>node.props?.className==="store-order-status-reason")),"Từ chối trả hàng: Quá hạn");
 });
 
 test("status view maps every status to one wording and a stage, and a cancelled order stops where it was",()=>{

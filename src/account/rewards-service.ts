@@ -137,7 +137,7 @@ export async function getRewards(locale: Locale): Promise<Rewards> {
   ]);
   const summary = record(summaryPayload.data);
   return {
-    balance: integer(summary.points_balance),
+    balance: integer(summary.points_balance, Number.MIN_SAFE_INTEGER),
     gifts: gifts.items,
     history: points.items,
     redemptions: redemptions.items,
@@ -165,7 +165,7 @@ export async function redeemGift({
   const data = record(payload.data);
   return {
     accepted: true,
-    balance: integer(data.balance),
+    balance: integer(data.balance, Number.MIN_SAFE_INTEGER),
     redemption: mapRedemption(data.redemption, locale),
   };
 }

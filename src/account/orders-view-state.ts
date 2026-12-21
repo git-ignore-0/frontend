@@ -2,7 +2,7 @@ import type {StoreOrderStatus} from '../store/store-order-model.ts';
 
 type OrdersView = {status?: StoreOrderStatus; page: number};
 type ViewStorage = Pick<Storage, 'getItem' | 'setItem'>;
-const statuses = new Set(['pending_review', 'preparing', 'pending_delivery', 'shipping', 'delivered', 'completed', 'cancelled']);
+const statuses = new Set(['pending_review', 'preparing', 'pending_delivery', 'shipping', 'delivered', 'completed', 'cancelled', 'returned']);
 const key = (owner: string) => `nfv:account-orders:view:${owner}`;
 function storage(): ViewStorage | null {
   try {return typeof window === 'undefined' ? null : window.sessionStorage;} catch {return null;}

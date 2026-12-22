@@ -159,6 +159,16 @@ test("Store order keeps fractional quota snapshots and integer item counts",()=>
  for(const field of ["quantity","quota_quantity","cash_quantity","unit_price_vnd"])assert.throws(()=>parseStoreOrder({...raw,lines:[{...line,[field]:.25}]}));
 });
 
+test("Store order prepared above the ordered quantity stays readable",()=>{
+ const {parseStoreOrder}=load("src/store/store-order-model.ts");
+ const line={id:"11111111-1111-4111-8111-111111111111",product_id:"22222222-2222-4222-8222-222222222222",sku:"p",name:"Produce",unit_size:"1.000",unit_label:"kg",unit_price_vnd:45000,quantity:6,quota_group_id:"33333333-3333-4333-8333-333333333333",quota_cost:.25,quota_quantity:5,quota_units:1.25,cash_quantity:1,cash_subtotal_vnd:45000,ordered_quantity:4,ordered_quota_quantity:4,ordered_cash_quantity:0,ordered_cash_subtotal_vnd:0};
+ const raw={id:"44444444-4444-4444-8444-444444444444",source:"customer",allowed_actions:[],ordered_subtotal_vnd:0,ordered_total_vnd:0,confirmed_at:null,prepared_at:null,shipping_at:null,payment_received_at:null,payment_received_by:null,cancelled_by:null,delivered_by:null,reference_code:"S1",status:"pending_review",payment_status:"unconfirmed",locale:"en",lines:[line],shipping_address:{recipient_name:"An",phone_number:"0901234567",province_code:"66",ward_code:"1",address:"12 Street"},subtotal_vnd:45000,shipping_fee_vnd:0,shipping_discount_reason:null,total_vnd:45000,payment:null,server_time:"2026-11-01T01:00:00Z",placed_at:"2026-11-01T01:00:00Z",payment_method:null,delivered_at:null,cancelled_at:null,cancellation_reason:null,reconciliation_note:"",created_at:"2026-11-01T01:00:00Z",updated_at:"2026-11-01T01:00:00Z"};
+ const order=parseStoreOrder(raw);
+ assert.equal(order.lines[0].quantity,6);assert.equal(order.lines[0].orderedQuantity,4);
+ assert.equal(order.lines[0].quotaQuantity,5);assert.equal(order.totalVnd,45000);
+ assert.throws(()=>parseStoreOrder({...raw,lines:[{...line,cash_quantity:2}]}));
+});
+
 test("checkout quota parser accepts numeric hundredths and rejects malformed balances",async()=>{
  let value=.25,group="11111111-1111-4111-8111-111111111111";
  const service=loadStoreService(async()=>Response.json({data:{products:[{product_id:group,available_units:value,available_units_for_order:value}]}}));

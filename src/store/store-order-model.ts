@@ -78,7 +78,8 @@ function parseOrderLine(value:unknown,version:StoreCommerceVersion):StoreOrderLi
  const unitSize=str(row.unit_size);
  if(!/^\d+\.\d{3}$/.test(unitSize))throw Error("invalid_response");
  const orderedQuantity=integer(row.ordered_quantity),orderedQuotaQuantity=integer(row.ordered_quota_quantity),orderedCashQuantity=integer(row.ordered_cash_quantity),orderedCashSubtotalVnd=pos(row.ordered_cash_subtotal_vnd);
- if(quantity>orderedQuantity||orderedQuotaQuantity+orderedCashQuantity!==orderedQuantity||quotaQuantity>orderedQuotaQuantity||
+ // Preparation may give more or less than ordered, so only the ordered split is checked.
+ if(orderedQuotaQuantity+orderedCashQuantity!==orderedQuantity||
     orderedCashSubtotalVnd!==storeLineSubtotalVnd(mode,orderedCashQuantity,unitPriceVnd))throw Error("invalid_response");
  return {...sale,orderedQuantity,orderedQuotaQuantity,orderedCashQuantity,orderedCashSubtotalVnd,id:storeOrderUuid(row.id),productId:storeOrderUuid(row.product_id),
    imageUrl:typeof row.image_url==="string"&&/^https?:\/\//i.test(row.image_url)?row.image_url:null,

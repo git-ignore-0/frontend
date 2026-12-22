@@ -6,13 +6,13 @@
 Home uses `/<locale>`. Other localized pages end in `vi` or `en`.
 See the [App Router](../app/) and [request locale handling](../src/lib/request-locale.ts).
 
-| Feature | Main routes | Source |
-| --- | --- | --- |
-| Home, About, Plants, and Animals | `/<locale>`, `/about/<locale>`, `/plants/<locale>`, `/animals/<locale>` | [Static content and translations](../src/data/) |
-| Workshops, Tracker, and Testimonials | `/workshops/<locale>`, `/tracker/<locale>`, `/testimonials/<locale>` | [Workshop pages](../app/workshops/), [Next.js public API](../app/api/) |
-| Account and CSA round selections | `/account/<locale>`, `/account/csa-rounds/<uuid>/<locale>` | [Account](../app/account/), [CSA selections](../src/screens/account-csa/) |
-| Store catalog, checkout, and orders | `/store/<locale>`, `/store/checkout/<locale>`, `/store/orders/<uuid>/<locale>` | [Store](../app/store/), [checkout](../src/screens/Checkout.tsx) |
-| CSA plan purchase and contract tracking | `/csa/purchase/<locale>`, `/csa/track/<locale>` | [CSA routes](../app/csa/), [plan purchase](../src/screens/csa/CsaPurchasePage.tsx) |
+| Feature                                 | Main routes                                                                    | Source                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Home, About, Plants, and Animals        | `/<locale>`, `/about/<locale>`, `/plants/<locale>`, `/animals/<locale>`        | [Static content and translations](../src/data/)                                    |
+| Workshops, Tracker, and Testimonials    | `/workshops/<locale>`, `/tracker/<locale>`, `/testimonials/<locale>`           | [Workshop pages](../app/workshops/), [Next.js public API](../app/api/)             |
+| Account and CSA round selections        | `/account/<locale>`, `/account/csa-rounds/<uuid>/<locale>`                     | [Account](../app/account/), [CSA selections](../src/screens/account-csa/)          |
+| Store catalog, checkout, and orders     | `/store/<locale>`, `/store/checkout/<locale>`, `/store/orders/<uuid>/<locale>` | [Store](../app/store/), [checkout](../src/screens/Checkout.tsx)                    |
+| CSA plan purchase and contract tracking | `/csa/purchase/<locale>`, `/csa/track/<locale>`                                | [CSA routes](../app/csa/), [plan purchase](../src/screens/csa/CsaPurchasePage.tsx) |
 
 Django Core owns identity, dynamic content, pricing, inventory, quotas, and transaction status.
 The frontend displays data, keeps track of the user's current selections, and sends requests through Next.js.

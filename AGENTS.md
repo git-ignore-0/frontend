@@ -9,3 +9,10 @@ When checked out inside the Natural Farming Vietnam workspace, also follow `../A
 - Pushing to `dev` starts the [GitHub Actions test deployment](.github/workflows/deploy-test.yml).
 
 [Source and behavior guide](docs/public-frontend.md) · [Development and deployment](docs/development.md)
+
+## Before commit and push
+
+- Install the [pre-commit hook](docs/development.md#local-development) once per clone. Before each commit inspect staged and unstaged changes, run `npm run format:staged`, review the staged result and run both `git diff --check` and `git diff --cached --check`.
+- Run focused `node --test` checks for affected behavior and callers. Update fixtures and assertions with the change. Run `npm run typecheck` for TypeScript changes and the relevant deployment tests for script or workflow changes.
+- Before pushing, review all outgoing commits against the target branch. Run `git diff --check <target>...HEAD`, `npm run check:commit` on the outgoing HEAD and focused tests for the complete outgoing diff.
+- Fix failures before pushing. Do not bypass hooks or expand the lint baseline to accept new errors. Leave the full suite to CI unless requested or required by a release procedure. Report local results and checks pending in CI.

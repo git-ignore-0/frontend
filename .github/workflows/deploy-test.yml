@@ -25,7 +25,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: Use project npm version
+      - &project-npm
+        name: Use project npm version
         run: |
           expected=$(node -p 'require("./package.json").packageManager')
           if [ "npm@$(npm --version)" != "$expected" ]; then
@@ -49,6 +50,8 @@ jobs:
         run: npm run typecheck
       - name: Run Node tests
         run: npm test
+      - name: Test Git checks
+        run: bash tests/git-checks.test.sh
       - name: Test packaging and deployment
         run: |
           bash tests/prepare-cpanel-deploy.test.sh
@@ -68,6 +71,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      - *project-npm
       - name: Build Passenger bundle from commit
         env:
           DEPLOY_SITE_ORIGIN: https://test.naturalfarmingvietnam.com

@@ -1,16 +1,15 @@
 # Public website development and deployment
 
-Run local commands from the `frontend/` repository with the Node 22 version in `.nvmrc` and npm 10.9.9. See the [package manifest](../package.json).
+Run local commands from the `frontend/` repository with the Node 22 version in `.nvmrc` and npm 10.9.9. The Node 20 Passenger build uses the same npm version from the [package manifest](../package.json).
 
 ## Local development
 
 ```bash
 test -f .env.local || cp .env.example .env.local
 npm ci
-npm run hooks:install
 ```
 
-Run the hook installer once per clone. It sets the local `core.hooksPath` to `.githooks`. If you have custom hooks, integrate `.githooks/pre-commit` with them instead. The hook formats eligible staged files, lints staged JavaScript and TypeScript against the CI baseline and checks staged whitespace.
+Follow [Git checks](#git-checks) to enable the hook before your first commit.
 
 Fill in `.env.local` using the [example configuration](../.env.example).
 
@@ -21,9 +20,48 @@ Fill in `.env.local` using the [example configuration](../.env.example).
 
 Run `npm run dev` and open `http://localhost:3000`. Deployed environments use HTTPS so Secure session cookies work. Keep `PUBLIC_SITE_ORIGIN` and the OAuth callback aligned with the actual origin.
 
+## Git checks
+
+Run `git status -sb -uall`, `git diff` and `git diff --cached` before editing. Check `git config --show-origin --get core.hooksPath` and inspect the active hooks directory (default `.git/hooks`). With no custom hooks, run `npm run hooks:install` once per clone and verify the path is `.githooks`. Otherwise integrate [pre-commit](../.githooks/pre-commit) into the existing hook.
+
+After review and authorization, stage only the intended files. Run the following checks and inspect the formatted result before committing.
+
+```bash
+git hook run pre-commit
+git status --short
+git diff
+git diff --cached
+git diff --check
+git diff --cached --check
+```
+
+The hook stops if a staged path or tool configuration has `assume-unchanged` or `skip-worktree` set. Inspect those flags with `git ls-files -v`. Review unstaged or untracked configuration before continuing, including nested lint and formatting rules. Keep unrelated edits separate.
+
+The hook uses lint-staged to format eligible staged files and lint JS and TS. It hides unstaged hunks in partially staged files and treats bracketed paths literally. Avoid editing files while it runs. If restoring local changes conflicts, inspect the diffs and lint-staged backup before retrying. Run `bash tests/git-checks.test.sh` for Git tooling changes. The test uses a disposable clone.
+
+Before a separately authorized push to dev, review all outgoing commits and rerun focused tests for the entire range. Substitute the actual remote and target for other branches.
+
+```bash
+git fetch origin
+git status -sb
+git log --oneline origin/dev..HEAD
+git diff origin/dev...HEAD
+if git show HEAD:package.json | cmp -s - package.json; then
+  npm run check:commit -- origin/dev
+else
+  script=$(git show HEAD:scripts/check-commit.sh) && test -n "$script" && bash -c "$script" check:commit origin/dev
+fi
+```
+
+npm and pnpm read the local manifest to choose a command. The fallback above also works when a local edit changes that command. Both paths load the script from HEAD. A missing or empty committed script is an error.
+
+[check:commit](../scripts/check-commit.sh) defaults to the upstream branch. It checks whitespace from the merge base to HEAD, then checks tracked HEAD files, including those marked `export-ignore`, using a temporary Git index outside the checkout. Local Git line-ending settings do not change the snapshot. The snapshot uses a fresh locked install without lifecycle scripts. It may need registry access on a cache miss. Local environment files and working-tree dependencies are not copied. Code formatting and lint errors block the check. Markdown differences warn, while tool failures block it.
+
+For dependency reviews run `npm audit` and `npm audit --omit=dev`. Compare production and development paths, affected versions and exposure before proposing targeted fixes. These reviews do not gate deployment.
+
 ## Checks
 
-Follow the [focused checks](../AGENTS.md#before-commit-and-push) before committing or pushing. Run `npm run check:commit` before pushing. It checks formatting and lint in an archive of HEAD using installed dependencies. Uncommitted edits cannot hide errors in the commit.
+Follow the [focused checks](../AGENTS.md#before-commit-and-push) before committing or pushing.
 
 Prettier covers new files and existing formatted files. The [ignore list](../.prettierignore) records individual legacy files because some tests match literal source text. Keep lint and tests enabled for those files. Remove entries as you migrate their tests and format the corresponding files. Do not add new exceptions for formatting failures.
 

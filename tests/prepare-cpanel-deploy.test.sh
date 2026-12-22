@@ -42,4 +42,16 @@ if validate_deploy_origin "https://test.naturalfarmingvietnam.com/path" >/dev/nu
   exit 1
 fi
 
+(
+  cd "$fixture_root"
+  printf '%s\n' '{"packageManager":"npm@10.9.9"}' > package.json
+  npm() { echo '10.9.9'; }
+  validate_npm_version
+  npm() { echo '10.8.2'; }
+  if validate_npm_version 2>/dev/null; then
+    echo 'Expected a different build npm version to be rejected.' >&2
+    exit 1
+  fi
+)
+
 echo "Clean cPanel packaging validation passed."

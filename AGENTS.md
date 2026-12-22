@@ -2,7 +2,7 @@
 
 When checked out inside the Natural Farming Vietnam workspace, also follow `../AGENTS.md` and its task-specific rules.
 
-- Use npm and `package-lock.json`. Use Node 22.13 or later within Node 22 for local development and tests. See `package.json` for the supported toolchain versions.
+- Use npm 10.9.9 and `package-lock.json`. Use Node 22.13 or later within Node 22 for local development and tests. See `package.json` for the supported toolchain versions.
 - Keep Core API reads in the existing App Router loaders and BFF routes. Read site settings and Workshops from the public API. Keep auth and secrets on the server and interaction state in the UI. Treat Core's prices, quotas, and availability as authoritative.
 - Compose from `src/components/` and the existing website styles. Reuse `src/lib/date-format.ts`, `src/lib/phone-number.ts`, and `PhoneInput` for matching use cases. Leave browser-based UI verification to the user unless they explicitly request it.
 - Use `node --test` with the affected test files. Follow the existing checkout intent and idempotency behavior when changing order creation or recovery.
@@ -12,7 +12,9 @@ When checked out inside the Natural Farming Vietnam workspace, also follow `../A
 
 ## Before commit and push
 
-- Install the [pre-commit hook](docs/development.md#local-development) once per clone. Before each commit inspect staged and unstaged changes, run `npm run format:staged`, review the staged result and run both `git diff --check` and `git diff --cached --check`.
-- Run focused `node --test` checks for affected behavior and callers. Update fixtures and assertions with the change. Run `npm run typecheck` for TypeScript changes and the relevant deployment tests for script or workflow changes.
-- Before pushing, review all outgoing commits against the target branch. Run `git diff --check <target>...HEAD`, `npm run check:commit` on the outgoing HEAD and focused tests for the complete outgoing diff.
-- Fix failures before pushing. Do not bypass hooks or expand the lint baseline to accept new errors. Leave the full suite to CI unless requested or required by a release procedure. Report local results and checks pending in CI.
+- Before editing, inspect `git status -sb -uall`, staged and unstaged diffs. Preserve user edits and untracked files. Never discard changes or overwrite custom hooks.
+- Leave verified changes in the working tree for review. Obtain explicit authorization for each action before committing, amending, pushing, merging, rebasing, opening a PR or deploying. Permission to commit never authorizes a push.
+- Follow [Git checks](docs/development.md#git-checks). Verify the active hook, stage only approved changes, run `git hook run pre-commit`, inspect the resulting staged and unstaged diffs and run both whitespace checks. Never bypass hooks or weaken CI gates. Do not expand the lint baseline or legacy formatting exclusions.
+- Run `node --test` with focused test paths for affected behavior and callers. Update fixtures and assertions with feature changes. Run `npm run typecheck` for TypeScript changes and the relevant script tests for Git, workflow or deployment changes.
+- Before an authorized push, refresh the target, review all outgoing commits and their complete diff, then follow the [Git checks](docs/development.md#git-checks) to verify the launcher and run `npm run check:commit -- origin/dev` for dev. If the manifest differs, run the script directly from HEAD. Rerun focused tests across the full outgoing range. Fix failures and repeat review if HEAD changes.
+- Report the diff, actual results, risks and pending checks. Leave the full suite and build to CI unless separately requested. Never infer CI success from local checks.

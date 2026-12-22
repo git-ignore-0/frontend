@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNFV } from "@/state/NFVContext";
-import { trackerCopy } from "./tracker-copy";
+import { trackerCopy, type TrackerCopy } from "./tracker-copy";
 import { farmView, trackerStats, type TrackerFarmView } from "./tracker-model";
 import { useTrackerFarms } from "./useTrackerFarms";
 import {
@@ -18,21 +18,18 @@ import { TrackerDialogs } from "./TrackerDialogs";
 /** One page for /tracker/vi and /tracker/en, inside the existing site shell. */
 export function TrackerPage() {
   const { ui } = useNFV();
-  const copy = trackerCopy(ui.locale);
-  const { state, farms, retry } = useTrackerFarms(ui.locale);
-  const [selected, setSelected] = useState<TrackerFarmView | null>(null);
-  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const result = useTrackerFarms(ui.locale);
+  return <TrackerContent key={ui.locale} copy={trackerCopy(ui.locale)} {...result} />;
+}
+
+type ContentProps = ReturnType<typeof useTrackerFarms> & { copy: TrackerCopy };
+
+function TrackerContent({ copy, state, farms, retry }: ContentProps) {
+  const [selection, setSelection] = useState<{ id: string; opener: HTMLElement } | null>(null);
   const models = farms.map(farmView);
-
-  // A detail dialog opened under one locale must not leak the previous locale's data.
-  useEffect(() => {
-    setSelected(null);
-    setOpener(null);
-  }, [ui.locale]);
-
-  const openFarm = (farm: TrackerFarmView, button: HTMLElement) => {
-    setOpener(button);
-    setSelected(farm);
+  const selected = models.find((farm) => farm.id === selection?.id) ?? null;
+  const openFarm = (farm: TrackerFarmView, opener: HTMLElement) => {
+    setSelection({ id: farm.id, opener });
   };
 
   return (
@@ -73,8 +70,8 @@ export function TrackerPage() {
       <TrackerDialogs
         copy={copy}
         farm={selected}
-        opener={opener}
-        onClose={() => setSelected(null)}
+        opener={selection?.opener ?? null}
+        onClose={() => setSelection(null)}
       />
     </main>
   );

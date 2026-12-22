@@ -16,9 +16,9 @@
     "lint:ci": "node scripts/lint-ci.mjs",
     "format:check:code": "prettier --check . \"!**/*.md\"",
     "format:check:docs": "prettier --check \"**/*.md\"",
-    "format:staged": "lint-staged",
+    "format:staged": "GIT_NOGLOB_PATHSPECS=1 lint-staged",
     "hooks:install": "git config --local core.hooksPath .githooks",
-    "check:commit": "bash scripts/check-commit.sh"
+    "check:commit": "script=$(git show HEAD:scripts/check-commit.sh) && test -n \"$script\" && bash -c \"$script\" check:commit"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -34,6 +34,7 @@
     "@types/react-dom": "^19.2.0",
     "eslint": "^9.0.0",
     "eslint-config-next": "16.4.6",
+    "jsdom": "27.4.0",
     "lint-staged": "16.2.7",
     "prettier": "3.9.5",
     "typescript": "^5.9.0"

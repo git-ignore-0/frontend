@@ -74,12 +74,23 @@ create_clean_checkout() {
   fi
 }
 
+validate_npm_version() {
+  local expected actual
+  expected=$(node -p 'require("./package.json").packageManager')
+  actual="npm@$(npm --version)"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "Passenger build requires $expected, found $actual." >&2
+    return 1
+  fi
+}
+
 build_clean_checkout() {
   local checkout_dir="$1"
   local deploy_origin="$2"
 
   (
     cd "${checkout_dir}"
+    validate_npm_version
     npm ci
     validate_sharp_platform_packages "${checkout_dir}/node_modules"
     PUBLIC_SITE_ORIGIN="${deploy_origin}" \

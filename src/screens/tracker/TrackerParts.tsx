@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, Icon } from "@/components/UI";
 import type { TrackerCopy } from "./tracker-copy";
 import {
@@ -8,6 +8,7 @@ import {
   SIGNUP_GOAL,
   interpolate,
   trackerImageUrl,
+  type FarmImage,
   type MilestoneIcon as MilestoneIconName,
   type TrackerFarmView,
 } from "./tracker-model";
@@ -15,13 +16,7 @@ import {
 type CopyProps = { copy: TrackerCopy };
 
 /** Visual milestones are shared by the legend, field, cards and detail dialog. */
-export function MilestoneIcon({
-  type,
-  size = 22,
-}: {
-  type: MilestoneIconName;
-  size?: number;
-}) {
+export function MilestoneIcon({ type, size = 22 }: { type: MilestoneIconName; size?: number }) {
   return (
     <span
       aria-hidden="true"
@@ -34,32 +29,39 @@ export function MilestoneIcon({
           <span className="tracker-mother-tree-main">🌳</span>
         </>
       ) : (
-        { seed: "🌰", sprout: "🌱", harvest: "🌳" } as const
-      )[type]}
+        ({ seed: "🌰", sprout: "🌱", harvest: "🌳" } as const)[type]
+      )}
     </span>
+  );
+}
+
+function FarmPhoto({ image, src }: { image: FarmImage; src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+
+  return (
+    <img
+      className="tracker-avatar-photo"
+      src={src}
+      alt={image.alt}
+      width={image.width}
+      height={image.height}
+      onError={() => setFailed(true)}
+    />
   );
 }
 
 /** Gracefully use a milestone illustration when a farm photo fails. */
 export function FarmMedia({ farm }: { farm: TrackerFarmView }) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => setFailed(false), [farm.image?.id, farm.image?.url]);
-
+  const { image } = farm;
+  const src = image && trackerImageUrl(image, "thumbnail");
   return (
     <span className="tracker-farm-avatar">
       <span className="tracker-avatar-fallback">
         <MilestoneIcon type={farm.milestone.icon} size={farm.isLeader ? 28 : 30} />
       </span>
-      {farm.image && !failed && (
-        <img
-          className="tracker-avatar-photo"
-          src={trackerImageUrl(farm.image, "thumbnail")}
-          alt={farm.image.alt}
-          width={farm.image.width}
-          height={farm.image.height}
-          onError={() => setFailed(true)}
-        />
+      {image && src && (
+        <FarmPhoto key={JSON.stringify([image.id, image.url, src])} image={image} src={src} />
       )}
     </span>
   );
@@ -68,7 +70,10 @@ export function FarmMedia({ farm }: { farm: TrackerFarmView }) {
 export function TrackerHeader({ copy }: CopyProps) {
   return (
     <header className="tracker-header">
-      <h1><span aria-hidden="true">🌱 </span>{copy.title}</h1>
+      <h1>
+        <span aria-hidden="true">🌱 </span>
+        {copy.title}
+      </h1>
       <p className="tracker-intro">{copy.intro}</p>
     </header>
   );
@@ -85,7 +90,8 @@ export function MilestoneLegend({ copy }: CopyProps) {
             <span className="tracker-legend-copy">
               {copy.milestones[milestone.key].label}
               <span className="tracker-sr-only">
-                {" — "}{copy.milestones[milestone.key].description}
+                {" — "}
+                {copy.milestones[milestone.key].description}
               </span>
             </span>
             <span className="tracker-sr-only">
@@ -122,20 +128,12 @@ export function TrackerStats({ copy, stats }: CopyProps & { stats: Stats | null 
   );
 }
 
-export function TrackerField({
-  copy,
-  farms,
-}: CopyProps & { farms: TrackerFarmView[] }) {
+export function TrackerField({ copy, farms }: CopyProps & { farms: TrackerFarmView[] }) {
   return (
     <section className="tracker-field-section" aria-labelledby="tracker-field-title">
       <h2 id="tracker-field-title">{copy.fieldTitle}</h2>
       <p>{copy.fieldSubtitle}</p>
-      <div
-        className="tracker-field-scroll"
-        role="region"
-        aria-label={copy.fieldLabel}
-        tabIndex={0}
-      >
+      <div className="tracker-field-scroll" role="region" aria-label={copy.fieldLabel} tabIndex={0}>
         <ul>
           {farms.map((farm) => (
             <li
@@ -149,7 +147,9 @@ export function TrackerField({
               <span className="tracker-field-icon-stage">
                 <MilestoneIcon type={farm.milestone.icon} size={farm.iconSize} />
               </span>
-              <span className="tracker-field-name" title={farm.name}>{farm.name}</span>
+              <span className="tracker-field-name" title={farm.name}>
+                {farm.name}
+              </span>
             </li>
           ))}
         </ul>
@@ -167,7 +167,10 @@ export function TrackerState({
     return (
       <section className="tracker-state tracker-state-loading" role="status" aria-live="polite">
         <p>{copy.loading}</p>
-        <div className="tracker-state-skeleton" aria-hidden="true"><span /><span /></div>
+        <div className="tracker-state-skeleton" aria-hidden="true">
+          <span />
+          <span />
+        </div>
       </section>
     );
   }
@@ -176,7 +179,9 @@ export function TrackerState({
     return (
       <section className="tracker-state" role="alert">
         <h2>{copy.error}</h2>
-        <Button small onClick={onRetry}>{copy.retry}</Button>
+        <Button small onClick={onRetry}>
+          {copy.retry}
+        </Button>
       </section>
     );
   }
@@ -189,26 +194,28 @@ export function TrackerState({
   );
 }
 
-function MilestoneImpact({
-  copy,
-  farm,
-}: CopyProps & { farm: TrackerFarmView }) {
+function MilestoneImpact({ copy, farm }: CopyProps & { farm: TrackerFarmView }) {
   if (!farm.nextMilestone) {
-    return <>{interpolate(copy.leaderMessage, {
-      name: farm.name,
-      milestone: copy.milestones.communityLeader.label,
-    })}</>;
+    return (
+      <>
+        {interpolate(copy.leaderMessage, {
+          name: farm.name,
+          milestone: copy.milestones.communityLeader.label,
+        })}
+      </>
+    );
   }
 
-  return <>{interpolate(
-    farm.remaining === 1 ? copy.nextMilestoneOne : copy.nextMilestoneMany,
-    {
-      remaining: farm.remaining,
-      name: farm.name,
-      milestone: copy.milestones[farm.nextMilestone.key].label,
-      description: copy.milestones[farm.nextMilestone.key].description,
-    },
-  )}</>;
+  return (
+    <>
+      {interpolate(farm.remaining === 1 ? copy.nextMilestoneOne : copy.nextMilestoneMany, {
+        remaining: farm.remaining,
+        name: farm.name,
+        milestone: copy.milestones[farm.nextMilestone.key].label,
+        description: copy.milestones[farm.nextMilestone.key].description,
+      })}
+    </>
+  );
 }
 
 export function TrackerFarmCard({
@@ -228,7 +235,9 @@ export function TrackerFarmCard({
   return (
     <article className="fcard tracker-farm-card">
       {farm.isLeader && (
-        <span className="tracker-leader-badge" aria-label={copy.leaderBadge}>⭐</span>
+        <span className="tracker-leader-badge" aria-label={copy.leaderBadge}>
+          ⭐
+        </span>
       )}
       <header className="tracker-farm-heading">
         <FarmMedia farm={farm} />
@@ -250,7 +259,9 @@ export function TrackerFarmCard({
           <span className="tracker-count-label">{copy.sixMonthSignupLabel}</span>
         </div>
         <div className="tracker-count-secondary">
-          <p className="tracker-count-value"><strong>{farm.oneMonthCount}</strong></p>
+          <p className="tracker-count-value">
+            <strong>{farm.oneMonthCount}</strong>
+          </p>
           <span className="tracker-count-label">{copy.oneMonthSignupLabel}</span>
         </div>
       </div>
@@ -277,7 +288,9 @@ export function TrackerFarmCard({
           ))}
         </ol>
       </div>
-      <p className="tracker-impact-note"><MilestoneImpact copy={copy} farm={farm} /></p>
+      <p className="tracker-impact-note">
+        <MilestoneImpact copy={copy} farm={farm} />
+      </p>
       <div className="card-action">
         <Button
           small

@@ -245,7 +245,6 @@
 /src/screens/csa/CsaSectionHeading.tsx
 /src/screens/csa/CsaTrackerPublicPage.tsx
 /src/screens/csa/csa-packages-model.ts
-/src/screens/csa/useCsaPackages.ts
 /src/screens/csa/useCsaPurchaseEntry.tsx
 /src/screens/home/HomePage.tsx
 /src/screens/home/HomeShared.tsx
@@ -259,8 +258,6 @@
 /src/screens/store/SharedStoreOrderEntry.tsx
 /src/screens/store/StoreOrderDetail.tsx
 /src/screens/testimonials/TestimonialsPage.tsx
-/src/screens/tracker/TrackerDialogs.tsx
-/src/screens/tracker/TrackerParts.tsx
 /src/screens/tracker/tracker-copy.ts
 /src/screens/tracker/tracker-model.ts
 /src/screens/workshops/WorkshopDetail.tsx
@@ -366,7 +363,6 @@
 /tests/helpers/load-store-service.mjs
 /tests/helpers/phone-input-runtime.mjs
 /tests/home-port.test.mjs
-/tests/lint-ci.test.mjs
 /tests/local-serif-font.test.mjs
 /tests/local-site-assets.test.mjs
 /tests/main-navigation.test.mjs
@@ -429,9 +425,7 @@
 /tests/testimonials-port.test.mjs
 /tests/testimonials-ui-v62.test.mjs
 /tests/testimonials-visual-consistency.test.mjs
-/tests/tracker-header-refinement.test.mjs
 /tests/tracker-port.test.mjs
-/tests/tracker-style-consistency.test.mjs
 /tests/ui-only-auth.test.mjs
 /tests/unified-panels-loading.test.mjs
 /tests/workshop-resilience.test.mjs

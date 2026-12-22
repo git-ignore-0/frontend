@@ -12,13 +12,20 @@ type TrackerState = {
 
 /** One cancellable request per locale/retry; failures are not represented as empty data. */
 export function useTrackerFarms(locale: Locale) {
-  const [result, setResult] = useState<TrackerState>({ state: "loading", farms: [] });
-  const [retryNumber, setRetryNumber] = useState(0);
-  const retry = useCallback(() => setRetryNumber((number) => number + 1), []);
+  const [request, setRequest] = useState({ locale, retryNumber: 0 });
+  const [result, setResult] = useState<{ request: typeof request; value: TrackerState } | null>(
+    null,
+  );
+  const retry = useCallback(() => {
+    setRequest((current) => ({ ...current, retryNumber: current.retryNumber + 1 }));
+  }, []);
+
+  // Preserve the retry nonce but never reuse a response across locale transitions.
+  if (request.locale !== locale) setRequest({ ...request, locale });
 
   useEffect(() => {
     const controller = new AbortController();
-    setResult({ state: "loading", farms: [] });
+    const { locale, retryNumber } = request;
 
     fetch(`/api/tracker-farms?locale=${locale}${trackerRetrySuffix(retryNumber)}`, {
       cache: "no-store",
@@ -29,14 +36,17 @@ export function useTrackerFarms(locale: Locale) {
         return parseTrackerFarms(await response.json());
       })
       .then((farms) => {
-        if (!controller.signal.aborted) setResult({ state: "ready", farms });
+        if (!controller.signal.aborted) setResult({ request, value: { state: "ready", farms } });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setResult({ state: "error", farms: [] });
+        if (!controller.signal.aborted)
+          setResult({ request, value: { state: "error", farms: [] } });
       });
 
     return () => controller.abort();
-  }, [locale, retryNumber]);
+  }, [request]);
 
-  return { ...result, retry };
+  const current: TrackerState =
+    result?.request === request ? result.value : { state: "loading", farms: [] };
+  return { ...current, retry };
 }

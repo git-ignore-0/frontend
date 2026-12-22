@@ -13,20 +13,23 @@ type Props = {
 };
 
 /** Uses native modal dialogs: keyboard focus, backdrop and focus restoration. */
-export function TrackerDialogs({ copy, farm, onClose, opener }: Props) {
+export function TrackerDialogs(props: Props) {
+  // Each farm owns its lightbox, failed images and focus targets.
+  return <FarmDialogs key={props.farm?.id} {...props} />;
+}
+
+function FarmDialogs({ copy, farm, onClose, opener }: Props) {
   const detailRef = useRef<HTMLDialogElement>(null);
+  const detailClose = useRef<HTMLButtonElement>(null);
   const lightboxRef = useRef<HTMLDialogElement>(null);
   const photoOpener = useRef<HTMLButtonElement | null>(null);
-  const [photoIndex, setPhotoIndex] = useState<number | null>(null);
+  const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [failedImages, setFailedImages] = useState<string[]>([]);
 
   const usableImages = farm?.images.filter((image) => !failedImages.includes(image.id)) ?? [];
-  const selected = photoIndex === null ? null : usableImages[photoIndex] ?? null;
-
-  useEffect(() => {
-    setFailedImages([]);
-    setPhotoIndex(null);
-  }, [farm?.id]);
+  // A late thumbnail failure can change the position of the open photo.
+  const photoIndex = usableImages.findIndex((image) => image.id === selectedImageId);
+  const selected = usableImages[photoIndex];
 
   useEffect(() => {
     const dialog = detailRef.current;
@@ -43,7 +46,7 @@ export function TrackerDialogs({ copy, farm, onClose, opener }: Props) {
   }, [selected]);
 
   function closeDetails() {
-    setPhotoIndex(null);
+    setSelectedImageId(null);
     if (detailRef.current?.open) detailRef.current.close();
     onClose();
     requestAnimationFrame(() => {
@@ -52,28 +55,29 @@ export function TrackerDialogs({ copy, farm, onClose, opener }: Props) {
   }
 
   function closePhoto() {
-    setPhotoIndex(null);
+    setSelectedImageId(null);
     if (lightboxRef.current?.open) lightboxRef.current.close();
     requestAnimationFrame(() => {
+      if (!detailRef.current?.open || lightboxRef.current?.open) return;
       if (photoOpener.current?.isConnected) photoOpener.current.focus();
+      else detailClose.current?.focus();
     });
   }
 
   function movePhoto(step: number) {
-    setPhotoIndex((index) =>
-      index === null || usableImages.length < 2
-        ? index
-        : (index + step + usableImages.length) % usableImages.length,
-    );
+    const count = usableImages.length;
+    if (!selected || count < 2) return;
+    setSelectedImageId(usableImages[(photoIndex + step + count) % count].id);
   }
 
   function failImage(id: string) {
     setFailedImages((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    if (id === selectedImageId) closePhoto();
   }
 
-  function showPhoto(index: number, button: HTMLButtonElement) {
+  function showPhoto(id: string, button: HTMLButtonElement) {
     photoOpener.current = button;
-    setPhotoIndex(index);
+    setSelectedImageId(id);
   }
 
   return (
@@ -94,6 +98,7 @@ export function TrackerDialogs({ copy, farm, onClose, opener }: Props) {
           <>
             <button
               className="farmer-dialog__close"
+              ref={detailClose}
               type="button"
               aria-label={copy.closeFarmerDetails}
               onClick={closeDetails}
@@ -110,7 +115,7 @@ export function TrackerDialogs({ copy, farm, onClose, opener }: Props) {
                     type="button"
                     aria-label={copy.viewPhoto}
                     className="farmer-dialog__main-photo"
-                    onClick={(event) => showPhoto(0, event.currentTarget)}
+                    onClick={(event) => showPhoto(usableImages[0].id, event.currentTarget)}
                   >
                     <img
                       src={trackerImageUrl(usableImages[0], "primary")}
@@ -158,7 +163,7 @@ export function TrackerDialogs({ copy, farm, onClose, opener }: Props) {
                             index: index + 1,
                             count: usableImages.length,
                           })}
-                          onClick={(event) => showPhoto(index, event.currentTarget)}
+                          onClick={(event) => showPhoto(image.id, event.currentTarget)}
                         >
                           <img
                             src={trackerImageUrl(image, "thumbnail")}
@@ -203,10 +208,7 @@ export function TrackerDialogs({ copy, farm, onClose, opener }: Props) {
             <img
               src={trackerImageUrl(selected, "lightbox")}
               alt={selected.alt}
-              onError={() => {
-                failImage(selected.id);
-                closePhoto();
-              }}
+              onError={() => failImage(selected.id)}
             />
             <button
               type="button"
@@ -237,7 +239,7 @@ export function TrackerDialogs({ copy, farm, onClose, opener }: Props) {
               </>
             )}
             <div className="image-lightbox__meta">
-              {farm?.name} · {(photoIndex ?? 0) + 1} / {usableImages.length}
+              {farm?.name} · {photoIndex + 1} / {usableImages.length}
             </div>
           </div>
         )}

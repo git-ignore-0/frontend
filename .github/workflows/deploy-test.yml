@@ -44,7 +44,7 @@ jobs:
             if [ "$status" -ne 1 ]; then exit "$status"; fi
             echo "::warning::Check Markdown formatting with npm run format:check:docs."
           }
-      - name: Lint against existing baseline
+      - name: Run ESLint
         run: npm run lint:ci
       - name: Typecheck
         run: npm run typecheck

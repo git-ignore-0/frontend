@@ -65,6 +65,16 @@ Follow the [focused checks](../AGENTS.md#before-commit-and-push) before committi
 
 Prettier covers new files and existing formatted files. The [ignore list](../.prettierignore) records individual legacy files because some tests match literal source text. Keep lint and tests enabled for those files. Remove entries as you migrate their tests and format the corresponding files. Do not add new exceptions for formatting failures.
 
+Migrate one small group of related files at a time. Start with tests that compare JSX or CSS text. Check the rendered DOM, events or parsed structure before formatting the files. Run the affected tests before and after formatting, then add the migrated paths to [the format policy test](../tests/format-policy.test.mjs).
+
+The first group covers Tracker cards and dialogs, the CSA packages hook and their related checks. Continue with these groups in order, splitting each by feature.
+
+1. Finish Tracker models, copy and routing, then migrate the remaining CSA catalog views.
+2. Cover overlays, navigation, testimonials and workshops, including keyboard interaction.
+3. Migrate account and checkout flows alongside session, voucher and retry tests.
+4. Migrate Store, cart and order flows alongside price, stock and recovery tests.
+5. Group shared styles, route handlers and configuration by their callers. Check CSS selectors and breakpoint order before changing styles.
+
 Markdown formatting differences produce CI warnings. Fix affected files with `npm exec -- prettier --write <file>`.
 
 The complete check and build commands are listed below.
@@ -78,7 +88,7 @@ npm test
 npm run build
 ```
 
-Use `npm run lint` to see all existing errors. CI runs [lint against a baseline](../scripts/lint-ci.mjs). When you fix an existing lint issue, remove its entry from the baseline. The [workflow](../.github/workflows/deploy-test.yml) also lists packaging, FTPS, worker, and smoke tests.
+Every ESLint error fails [the lint check](../scripts/lint-ci.mjs), including parse errors. Warnings remain visible. CI and `check:commit` run it on the full tree. The pre-commit hook passes literal staged paths, including Next.js segments such as `[locale]`. Run `npm run lint:ci -- <file>` for a focused check. The [workflow](../.github/workflows/deploy-test.yml) also lists packaging, FTPS, worker, and smoke tests.
 
 ## Test deployment
 

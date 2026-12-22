@@ -24,7 +24,9 @@ export function unexpectedErrors(results, root) {
       if (!message.fatal && (remaining.get(key) ?? 0) > 0) {
         remaining.set(key, remaining.get(key) - 1);
       } else {
-        unexpected.push(`${file}:${message.line ?? 0} ${message.ruleId ?? "parse"} ${message.message}`);
+        unexpected.push(
+          `${file}:${message.line ?? 0} ${message.ruleId ?? "parse"} ${message.message}`,
+        );
       }
     }
   }
@@ -33,8 +35,10 @@ export function unexpectedErrors(results, root) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL("../", import.meta.url));
-  const eslint = new ESLint({ cwd: root });
-  const results = await eslint.lintFiles(["."]);
+  // lint-staged passes literal paths, including Next.js dynamic segments like [locale].
+  const files = process.argv.slice(2);
+  const eslint = new ESLint({ cwd: root, globInputPaths: files.length === 0 });
+  const results = await eslint.lintFiles(files.length ? files : ["."]);
   const formatter = await eslint.loadFormatter("stylish");
   process.stdout.write(formatter.format(results));
   const errors = unexpectedErrors(results, root);
@@ -42,6 +46,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`CI rejected ${errors.length} new lint error(s).`);
     process.exitCode = 1;
   } else {
-    console.log("No new lint errors. The six pre-existing hook errors remain tracked in scripts/lint-ci.mjs.");
+    console.log(
+      "No new lint errors. The six pre-existing hook errors remain tracked in scripts/lint-ci.mjs.",
+    );
   }
 }

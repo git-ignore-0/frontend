@@ -128,7 +128,7 @@ export function Store(){
  const commitSearch=useCallback((value:string)=>{if(value!==currentSearch)setQuery({search:value||undefined,page:1})},[currentSearch,setQuery]);
  const selectCategory=(id?:string)=>{setQuery({categoryId:id,page:1});setCategoryOpen(false)};
  const toggleCategory=(id:string)=>setCollapsedCategories(value=>value.includes(id)?value.filter(item=>item!==id):[...value,id]);
- const clearFilters=()=>{setQuery({search:undefined,categoryId:undefined,csaEligible:undefined,priceBand:"all",sort:"default",page:1});setFilterOpen(false);};
+ const clearFilters=()=>{setQuery({search:undefined,categoryId:undefined,csaEligible:undefined,priceBand:"all",sort:"name",page:1});setFilterOpen(false);};
  const hasFilters=!!(currentSearch||catalog.query.categoryId||active);
  const emptyCatalog=catalog.meta.total===0&&!hasFilters;
  const categoryContent=<>
@@ -144,7 +144,7 @@ export function Store(){
   <div className="store-control"><DebouncedStoreSearch key={currentSearch} initialValue={currentSearch} placeholder={copy.search} onCommit={commitSearch}/><div className="store-control-actions">
    <button type="button" className="btn btn-outline btn-small catalog-category-btn" onClick={()=>setCategoryOpen(true)}><Icon name="menu" size={13}/> {copy.categories}</button>
    <button type="button" className={`btn btn-outline btn-small catalog-filter-btn ${active?"has-filters":""}`} onClick={()=>setFilterOpen(true)}><Icon name="filter" size={15}/> {copy.filter} {active>0&&<span className="filter-count">{active}</span>}</button>
-   <label className="sort-wrap"><span>{copy.sort}</span><FormSelect aria-label={copy.sort} value={catalog.query.sort} onChange={event=>setQuery({sort:event.target.value as StoreSort,page:1})}><option value="default">{copy.sortDefault}</option><option value="price_asc">{copy.sortAsc}</option><option value="price_desc">{copy.sortDesc}</option><option value="name">{copy.sortName}</option></FormSelect></label>
+   <label className="sort-wrap"><span>{copy.sort}</span><FormSelect aria-label={copy.sort} value={catalog.query.sort} onChange={event=>setQuery({sort:event.target.value as StoreSort,page:1})}><option value="name">{copy.sortName}</option><option value="price_asc">{copy.sortAsc}</option><option value="price_desc">{copy.sortDesc}</option></FormSelect></label>
   </div></div>
   <section className="catalog" id="catalog" aria-label={copy.results}><div className="catalog-layout"><div className="catalog-rail"><aside className="category-sidebar" aria-label={copy.categories}><div className="category-tree-head"><strong>{copy.categories}</strong><span className="category-tree-subtitle">{copy.categoryHint}</span></div>{categoryContent}</aside>
    <section className="editorial catalog-csa-editorial" aria-label="CSA"><div><span className="eyebrow">CSA</span><h3>{copy.csaTitle}</h3><p>{copy.csaBody}</p></div><Button small variant="outline" onClick={()=>navigate("csa")}>{copy.csaLink} <Icon name="arrow" size={15}/></Button></section></div>

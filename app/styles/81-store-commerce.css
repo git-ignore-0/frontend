@@ -80,7 +80,8 @@ button.store-page-parent{color:var(--green)}
 .store-order-preview .store-product-image{flex:none;width:44px;height:44px;border-radius:var(--radius)}
 .store-order-preview li>div{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
 .store-order-preview li strong{font-size:var(--store-body-size);line-height:1.5;font-weight:650;color:var(--ink)}
-.store-order-preview li>div>span{font-size:var(--store-meta-size);line-height:1.5;color:var(--ink2)}
+.store-order-more{display:block;margin-top:8px}
+.store-order-more,.store-order-preview li>div>span{font-size:var(--store-meta-size);line-height:1.5;color:var(--ink2)}
 .store-order-footer{padding-top:10px;border-top:1px solid var(--line)}
 .store-order-total-group{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:12px;min-width:0}
 .store-order-total-group>span{font-size:var(--store-meta-size);line-height:1.5;color:var(--ink2)}
@@ -205,6 +206,23 @@ button.store-page-parent{color:var(--green)}
 .store-delivery-days:disabled .store-delivery-day{opacity:.6;cursor:default}
 @media(max-width:600px){.store-delivery-days{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.store-delivery-day{min-height:76px;padding:7px 4px}}
 .store-recipient-fields{border:0;margin:0;padding:0;min-width:0}
+.store-panel>.store-order-note{margin-top:16px}
+.store-order-note textarea,.store-return-form textarea{display:block;width:100%;max-width:none;height:auto;min-height:84px;resize:vertical;line-height:1.55;padding-block:10px}
+.store-order-note-foot{text-align:right;margin-top:6px}
+.store-order-date:empty{display:none}
+.store-order-note-body{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.store-return-form{display:grid;min-width:0;margin-top:var(--store-content-gap);padding-top:var(--store-content-gap);border-top:1px solid var(--line)}
+.store-return-form>.store-order-status-title{margin-bottom:12px}
+.store-order-actions+.store-order-actions{margin-top:8px}
+.store-return-form .help-error{margin:8px 0 0}
+.store-photo-picker{display:flex;flex-wrap:wrap;gap:8px}
+.store-return-form textarea+.label{margin-top:12px}
+.store-photo-tile,.store-photo-add{width:76px;height:76px;border-radius:var(--radius);border:1px solid var(--line)}
+.store-photo-tile{position:relative;overflow:hidden}
+.store-photo-tile>img{width:100%;height:100%;object-fit:cover}
+.store-photo-remove{position:absolute;top:4px;right:4px;width:24px;height:24px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--paper);color:var(--ink)}
+.store-photo-add{display:grid;place-content:center;justify-items:center;gap:4px;padding:4px;border-style:dashed;border-color:#b9cbb9;background:var(--paper);color:var(--green);font-size:12px;font-weight:650}
+.store-photo-add:hover:not(:disabled){background:#edf4eb}
 .store-delivery-days legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 .store-cart-fields{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;border:0;margin:0;padding:0}
@@ -243,7 +261,7 @@ button.store-page-parent{color:var(--green)}
 .store-order-status-card[data-tone="cancelled"] .store-order-status-title{color:var(--error)}
 .store-order-status-text{margin:2px 0 0;font-size:var(--store-meta-size);line-height:1.5;color:var(--ink2);overflow-wrap:anywhere}
 .store-order-status-text time{font-variant-numeric:tabular-nums}
-.store-order-status-reason{margin:0;padding:9px 12px;border-radius:var(--radius);background:#fbeeea;color:var(--error);font-size:var(--store-meta-size);line-height:1.5;overflow-wrap:anywhere}
+.store-order-status-reason{margin:0;padding:9px 12px;border-radius:var(--radius);background:#fbeeea;color:var(--error);font-size:var(--store-meta-size);line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
 .store-order-stages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .store-order-stages li{display:grid;gap:6px;font-size:11px;line-height:1.3;color:var(--muted);overflow-wrap:anywhere}
 .store-order-stages li::before{content:"";height:4px;border-radius:2px;background:var(--line)}

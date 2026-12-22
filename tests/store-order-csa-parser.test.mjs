@@ -46,3 +46,14 @@ test('Store order identity and line quantities must match the wire contract',()=
  for(const invalid of [{...order,id:'arbitrary'},{...order,lines:[{...line,product_id:'arbitrary'}]},{...order,lines:[{...line,quota_group_id:'arbitrary'}]},{...order,lines:[{...line,quantity:'2'}]},{...order,lines:[{...line,quota_quantity:2}]},{...order,lines:[line,line]}])assert.throws(()=>parseStoreOrder(invalid));
  assert.throws(()=>parseStoreOrder({...raw,csa:{round,selection:{...selection,order_id:id}}}));
 });
+
+test("the buyer's order note is read as text and is empty when Core sends none",()=>{
+ assert.equal(parseStoreOrder(raw).customerNote,"");
+ assert.equal(parseStoreOrder({...raw,customer_note:"Giao sau 17h.\nChia 2 túi."}).customerNote,"Giao sau 17h.\nChia 2 túi.");
+ assert.throws(()=>parseStoreOrder({...raw,customer_note:5}));
+});
+test("the return time is read, and absent from an older Core",()=>{
+ assert.equal(parseStoreOrder(raw).returnedAt,null);
+ assert.equal(parseStoreOrder({...raw,status:'returned',returned_at:time}).returnedAt,time);
+ assert.throws(()=>parseStoreOrder({...raw,returned_at:'yesterday'}));
+});

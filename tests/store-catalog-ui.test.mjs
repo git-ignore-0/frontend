@@ -17,13 +17,14 @@ test("Store URL state round-trips search, facets, sort and page with exact defau
  assert.deepEqual(JSON.parse(JSON.stringify(parsed.query)),{locale:"en",search:"tomato",categoryId:"e55e4778-0528-4594-a4bf-cab97007c50f",csaEligible:true,priceMin:25000,priceMax:35000,sort:"price_desc",page:3,pageSize:24});
  assert.equal(parsed.priceBand,"mid");
  assert.equal(request.storePublicSearchParams(parsed.query,parsed.priceBand).toString(),"search=tomato&category_id=e55e4778-0528-4594-a4bf-cab97007c50f&csa_eligible=true&price=mid&sort=price_desc&page=3");
- assert.deepEqual(JSON.parse(JSON.stringify(request.parseStoreUrlState(new URLSearchParams(),"vi").query)),{locale:"vi",sort:"default",page:1,pageSize:24});
+ assert.deepEqual(JSON.parse(JSON.stringify(request.parseStoreUrlState(new URLSearchParams(),"vi").query)),{locale:"vi",sort:"name",page:1,pageSize:24});
+ for(const legacy of ["sort=name","sort=default"])assert.equal(request.parseStoreUrlState(new URLSearchParams(legacy),"vi").canonical.toString(),"",legacy);
 });
 
 test("Store URL parser canonicalizes malformed public query values to safe defaults",()=>{
  const request=moduleFrom("src/store/store-request.ts");
  const parsed=request.parseStoreUrlState(new URLSearchParams("search="+"x".repeat(101)+"&category_id=bad&csa_eligible=yes&price=unknown&sort=featured&page=0&junk=1"),"vi");
- assert.deepEqual(JSON.parse(JSON.stringify(parsed.query)),{locale:"vi",sort:"default",page:1,pageSize:24});
+ assert.deepEqual(JSON.parse(JSON.stringify(parsed.query)),{locale:"vi",sort:"name",page:1,pageSize:24});
  assert.equal(parsed.priceBand,"all");
  assert.equal(parsed.canonical.toString(),"");
 });
@@ -116,7 +117,7 @@ test("Store hero uses a localized real image without the NFV STORE eyebrow",()=>
 
 test("Clear filters resets URL state and closes the mobile filter dialog",()=>{
  const store=source("src/screens/Store.tsx");
- assert.match(store,/const clearFilters=\(\)=>\{setQuery\(\{search:undefined,categoryId:undefined,csaEligible:undefined,priceBand:"all",sort:"default",page:1\}\);setFilterOpen\(false\);\}/);
+ assert.match(store,/const clearFilters=\(\)=>\{setQuery\(\{search:undefined,categoryId:undefined,csaEligible:undefined,priceBand:"all",sort:"name",page:1\}\);setFilterOpen\(false\);\}/);
 });
 
 test("Global context no longer treats optional window functions as the Store data source",()=>{

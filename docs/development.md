@@ -1,13 +1,16 @@
 # Public website development and deployment
 
-Run local commands from the `frontend/` repository with Node 22.13 or later within Node 22 and npm. See the [package manifest](../package.json).
+Run local commands from the `frontend/` repository with the Node 22 version in `.nvmrc` and npm 10.9.9. See the [package manifest](../package.json).
 
 ## Local development
 
 ```bash
 test -f .env.local || cp .env.example .env.local
 npm ci
+npm run hooks:install
 ```
+
+Run the hook installer once per clone. It sets the local `core.hooksPath` to `.githooks`. If you have custom hooks, integrate `.githooks/pre-commit` with them instead. The hook formats eligible staged files, lints staged JavaScript and TypeScript against the CI baseline and checks staged whitespace.
 
 Fill in `.env.local` using the [example configuration](../.env.example).
 
@@ -20,14 +23,24 @@ Run `npm run dev` and open `http://localhost:3000`. Deployed environments use HT
 
 ## Checks
 
+Follow the [focused checks](../AGENTS.md#before-commit-and-push) before committing or pushing. Run `npm run check:commit` before pushing. It checks formatting and lint in an archive of HEAD using installed dependencies. Uncommitted edits cannot hide errors in the commit.
+
+Prettier covers new files and existing formatted files. The [ignore list](../.prettierignore) records individual legacy files because some tests match literal source text. Keep lint and tests enabled for those files. Remove entries as you migrate their tests and format the corresponding files. Do not add new exceptions for formatting failures.
+
+Markdown formatting differences produce CI warnings. Fix affected files with `npm exec -- prettier --write <file>`.
+
+The complete check and build commands are listed below.
+
 ```bash
-npm run lint
+npm run format:check:code
+npm run format:check:docs
+npm run lint:ci
 npm run typecheck
 npm test
 npm run build
 ```
 
-CI runs [lint against a baseline](../scripts/lint-ci.mjs). When you fix an existing lint issue, remove its entry from the baseline. The [workflow](../.github/workflows/deploy-test.yml) also lists packaging, FTPS, worker, and smoke tests.
+Use `npm run lint` to see all existing errors. CI runs [lint against a baseline](../scripts/lint-ci.mjs). When you fix an existing lint issue, remove its entry from the baseline. The [workflow](../.github/workflows/deploy-test.yml) also lists packaging, FTPS, worker, and smoke tests.
 
 ## Test deployment
 

@@ -160,7 +160,9 @@ test("Store request validation applies exact defaults and accepts bounded filter
  const validation=loadValidation();
  const parsed=validation.parseStoreListRequest(new URL("http://localhost/api/store/products?locale=en&search=%20tomato%20&category_id=e55e4778-0528-4594-a4bf-cab97007c50f&csa_eligible=true&price_min=10000&price_max=50000&sort=price_asc&page=2&page_size=24&retry=3").searchParams);
  assert.deepEqual(JSON.parse(JSON.stringify(parsed)),{query:{locale:"en",search:"tomato",categoryId:"e55e4778-0528-4594-a4bf-cab97007c50f",csaEligible:true,priceMin:10000,priceMax:50000,sort:"price_asc",page:2,pageSize:24},bypassCache:true});
- assert.deepEqual(JSON.parse(JSON.stringify(validation.parseStoreListRequest(new URLSearchParams("locale=vi")))),{query:{locale:"vi",sort:"default",page:1,pageSize:12},bypassCache:false});
+ assert.deepEqual(JSON.parse(JSON.stringify(validation.parseStoreListRequest(new URLSearchParams("locale=vi")))),{query:{locale:"vi",sort:"name",page:1,pageSize:12},bypassCache:false});
+ // Pages loaded before A-Z became the default still send the legacy value.
+ assert.equal(validation.parseStoreListRequest(new URLSearchParams("locale=vi&sort=default")).query.sort,"name");
 });
 
 test("Store request validation rejects missing locale, duplicates and unbounded values",()=>{
@@ -184,7 +186,7 @@ test("the public Store keeps a zero-stock product in the catalog and detail",asy
  const soldOut={...product,available_quantity:0};
  const list=loadService({result:{data:[soldOut],meta:{page:1,page_size:12,total:1}}});
  const detail=loadService({result:{data:{...soldOut,description:"Harvested today",suppliers:[]}}});
- const catalog=await list.service.fetchStoreProducts({locale:"en",sort:"default",page:1,pageSize:12});
+ const catalog=await list.service.fetchStoreProducts({locale:"en",sort:"name",page:1,pageSize:12});
  assert.equal(catalog.meta.total,1);
  assert.equal(catalog.data[0].id,product.id);
  assert.equal(catalog.data[0].available_quantity,0);
@@ -285,7 +287,7 @@ test("Store BFF routes reject invalid input before touching upstream",async()=>{
 test("Store BFF routes preserve typed calls and safe upstream statuses",async()=>{
  const list=runRoute("app/api/store/products/route.ts",{result:{data:[],meta:{page:1,page_size:12,total:0}}});
  assert.equal((await list.route.GET(new Request("http://localhost/api/store/products?locale=vi"))).status,200);
- assert.deepEqual(JSON.parse(JSON.stringify(list.calls)),[["products",{locale:"vi",sort:"default",page:1,pageSize:12},{bypassCache:false}]]);
+ assert.deepEqual(JSON.parse(JSON.stringify(list.calls)),[["products",{locale:"vi",sort:"name",page:1,pageSize:12},{bypassCache:false}]]);
  const missing=runRoute("app/api/store/products/[slug]/route.ts",{error:404});
  assert.equal((await missing.route.GET(new Request("http://localhost/api/store/products/tomato?locale=en"),{params:Promise.resolve({slug:"tomato"})})).status,404);
  const unavailable=runRoute("app/api/store/categories/route.ts",{error:"configuration"});
@@ -349,7 +351,7 @@ test("Store catalog v1 and v2 use distinct request headers and shared invalidati
    csa_quota_group:null,price_basis_quantity:1000,min_order_quantity:100,max_order_quantity:2000,available_quantity:2000};
   return {data:[v2?weight:product],meta:{page:1,page_size:12,total:1}};
  }});
- const query={locale:"en",sort:"default",page:1,pageSize:12};
+ const query={locale:"en",sort:"name",page:1,pageSize:12};
  const legacy=await service.fetchStoreProducts(query);
  const v2=await service.fetchStoreProducts(query,{version:2});
  assert.equal(legacy.data[0].sale_mode,undefined);

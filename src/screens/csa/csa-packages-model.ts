@@ -58,3 +58,13 @@ export function csaQuantity(unit:string,count:number,locale:Locale){
   return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g,separator)}${fraction?decimal+fraction:""}`;
 }
 export function csaSavings(option:CsaPackage["price_options"][number],oneMonth:CsaPackage["price_options"][number]|undefined){if(!oneMonth||option.duration_months<=1)return BigInt(0);try{const value=BigInt(oneMonth.monthly_price_vnd)*BigInt(option.duration_months)-BigInt(option.total_price_vnd);return value>BigInt(0)?value:BigInt(0);}catch{return BigInt(0)}}
+
+export function csaPaymentSavings(packageTotal:string,planTotal:string,locale:Locale):string|null{
+  const original=BigInt(packageTotal),discount=original-BigInt(planTotal);
+  if(discount<=BigInt(0))return null;
+  // Round down to hundredths of a percent so the badge never overstates the discount.
+  const hundredths=discount*BigInt(10000)/original;
+  const percent=hundredths===BigInt(0)?(locale==="vi"?"< 0,01":"< 0.01")
+    :(Number(hundredths)/100).toLocaleString(locale==="vi"?"vi-VN":"en-US");
+  return locale==="vi"?`Tiết kiệm ${percent}%`:`Save ${percent}%`;
+}

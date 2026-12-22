@@ -92,3 +92,19 @@ test("every voucher refusal from checkout is a definite rejection",()=>{
   assert.equal(intent.checkoutDefinitelyRejected({status:400,code}),true);
  assert.equal(intent.checkoutDefinitelyRejected({status:500,code:"coupon_invalid"}),false);
 });
+
+test("the order note travels in the request, trimmed, and only when it has text",()=>{
+ const noted=note=>checkoutPayload({quote:{...live(),shippingAddressVersion:addressVersion},locale:"vi",idempotencyKey,customerNote:note});
+ assert.equal(noted("  Giao sau 17h.\r\nChia 2 túi.  ").customer_note,"Giao sau 17h.\nChia 2 túi.");
+ for(const blank of [undefined,""," \n "])assert.equal("customer_note" in noted(blank),false);
+ const guestPayload=checkoutPayload({quote:{...live(),shippingAddressUpdatedAt:null},locale:"vi",idempotencyKey,guest,customerNote:"Gọi trước"});
+ assert.equal(guestPayload.customer_note,"Gọi trước");assert.equal(intent.isCheckoutPayload(guestPayload,true),true);
+ const store=storage();intent.saveCheckoutIntent(store,{owner:"A",payload:noted("Gọi trước")});
+ assert.equal(intent.readCheckoutIntent(store,"A").payload.customer_note,"Gọi trước");
+});
+
+test("a stored request with an invalid order note is not replayed",()=>{
+ const base=legacy();
+ assert.equal(intent.isCheckoutPayload({...base,customer_note:"😀".repeat(120)},false),true);
+ for(const bad of ["😀".repeat(121),""," padded ","a\r\nb",5,null,["x"]])assert.equal(intent.isCheckoutPayload({...base,customer_note:bad},false),false);
+});

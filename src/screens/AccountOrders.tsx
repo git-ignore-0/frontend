@@ -12,7 +12,7 @@ import {useStoreSession} from "@/store/use-store-session";
 import {currentLookupStoreOrder,getStoreOrders,lookupStoreOrder} from "@/store/store-order-service";
 import type {StoreOrder,StoreOrderStatus} from "@/store/store-order-model";
 import {StoreOrderDetail} from "@/screens/store/StoreOrderDetail";
-import {storeOrderLineLabel,storeOrderStatusTabLabel,storeOrderStatusLabel,storeOrderStatusTone} from "@/store/store-order-presentation";
+import {storeOrderLineLabel,storeOrderStatusTabLabel,storeOrderStatusLabel,storeOrderStatusTone,storeReturnNote} from "@/store/store-order-presentation";
 import {money} from "@/lib/format";
 import {normalizeEditablePhone,type EditablePhone} from "@/lib/phone-number";
 import {PhoneInput} from "@/components/PhoneInput";
@@ -20,7 +20,11 @@ import {readOrdersView,saveOrdersView} from "@/account/orders-view-state";
 import {AccountApiError,isPublicAccessDenied} from "@/account/account-api";
 
 const C={vi:{title:"Đơn hàng nông sản",loading:"Đang tải đơn hàng…",failed:"Không thể tải đơn hàng",empty:"Chưa có đơn hàng",retry:"Thử lại",all:"Tất cả",previous:"Trước",next:"Sau",view:"Xem chi tiết",placed:"Đặt ngày",adminCreated:"Admin tạo",total:"Tổng thanh toán",lookup:"Tra cứu đơn hàng",lookupIntro:"Dùng số điện thoại khi đặt hàng. Bạn không cần đăng nhập.",reference:"Mã đơn hàng",phone:"Số điện thoại",find:"Tra cứu",notFound:"Không tìm thấy đơn hàng với thông tin này.",limited:"Bạn đã thử quá nhiều lần. Vui lòng chờ rồi thử lại.",stale:"Chưa cập nhật được đơn hàng. Đang hiển thị dữ liệu lần tải trước.",session:"Phiên tra cứu đã hết hạn. Hãy nhập lại mã đơn và số điện thoại."},en:{title:"Produce orders",loading:"Loading orders…",failed:"Orders could not be loaded",empty:"No orders yet",retry:"Try again",all:"All",previous:"Previous",next:"Next",view:"View details",placed:"Placed on",adminCreated:"Created by admin",total:"Total payment",lookup:"Order lookup",lookupIntro:"Use the phone number from checkout. No sign-in needed.",reference:"Order code",phone:"Phone number",find:"Look up",notFound:"No order was found with this information.",limited:"Too many attempts. Wait before trying again.",stale:"Orders could not be refreshed. Showing the previously loaded data.",session:"The lookup session expired. Enter the order code and phone number again."}};
-const STATUSES:StoreOrderStatus[]=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled"];
+const PREVIEW_LIMIT=2;
+function moreProductsLabel(count:number,locale:string){
+ return locale==="vi"?`+${count} sản phẩm khác`:`+${count} more product${count===1?"":"s"}`;
+}
+const STATUSES:StoreOrderStatus[]=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled","returned"];
 function ordersVisible(active:boolean,hubOpen:boolean){
  return active&&!(hubOpen&&typeof window!=="undefined"&&typeof window.matchMedia==="function"&&window.matchMedia("(max-width: 1023px)").matches);
 }
@@ -127,10 +131,14 @@ export function OrdersView({active=true}:{active?:boolean}={}){
    <h3 className="store-order-id" id={`store-order-${order.id}`}>{order.referenceCode}</h3>
    <span className="store-order-date">{copy.placed} <time dateTime={order.placedAt}>{new Date(order.placedAt).toLocaleDateString(ui.locale,{day:"2-digit",month:"2-digit",year:"numeric"})}</time>{order.source==="admin"&&` · ${copy.adminCreated}`}</span>
    <span className="store-order-date">{ui.locale==="vi"?"Ngày giao hàng":"Delivery date"}: {deliveryDateLabel(order.deliveryDate)}</span>
+   {order.returnRequest&&<span className="store-order-date">{storeReturnNote(order,ui.locale,false)}</span>}
   </div>
   <Status status={storeOrderStatusTone(order.status)} label={storeOrderStatusLabel(order.status,ui.locale)}/>
  </div>
- <div className="store-order-body"><ul className="store-order-preview" aria-label={ui.locale==="vi"?"Sản phẩm trong đơn":"Order products"}>{order.lines.map(line=><li key={line.id}><span className="store-product-image"><Photo src={line.imageUrl??undefined} alt={line.name} locale={ui.locale}/></span><div><strong>{line.name}</strong><span>{storeOrderLineLabel(line,ui.locale)}</span></div></li>)}</ul></div>
+ <div className="store-order-body">
+  <ul className="store-order-preview" aria-label={ui.locale==="vi"?"Sản phẩm trong đơn":"Order products"}>{order.lines.slice(0,PREVIEW_LIMIT).map(line=><li key={line.id}><span className="store-product-image"><Photo src={line.imageUrl??undefined} alt={line.name} locale={ui.locale}/></span><div><strong>{line.name}</strong><span>{storeOrderLineLabel(line,ui.locale)}</span></div></li>)}</ul>
+  {order.lines.length>PREVIEW_LIMIT&&<span className="store-order-more">{moreProductsLabel(order.lines.length-PREVIEW_LIMIT,ui.locale)}</span>}
+ </div>
  <div className="store-order-footer">
   <div className="store-order-total-group"><span>{copy.total}</span><strong className="price store-order-total">{money(order.totalVnd)}</strong></div>
  </div>

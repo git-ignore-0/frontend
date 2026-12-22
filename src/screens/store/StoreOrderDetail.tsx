@@ -1,7 +1,7 @@
 "use client";
 import {deliveryDateLabel} from "@/store/store-delivery";
 import {STORE_COPY} from "@/data/store-copy";
-import {storeOrderAddressLine,storeOrderTotals,storeOrderLineLabel,storeOrderLineAmount,storeOrderLineChanged,storeOrderStatusView,storeOrderTimeline,storeOrderDiscountLabel,storeOrderTotalLabel,storeShippingDiscountReason} from "@/store/store-order-presentation";
+import {storeOrderAddressLine,storeOrderTotals,storeOrderLineLabel,storeOrderLineAmount,storeOrderLineChanged,storeOrderStatusView,storeOrderTimeline,storeOrderDiscountLabel,storeOrderTotalLabel,storeShippingDiscountReason,storeReturnNote} from "@/store/store-order-presentation";
 
 import {useCallback,useRef,type ReactNode,type Ref} from "react";
 import {useNFV} from "@/state/NFVContext";
@@ -12,6 +12,7 @@ import {StoreSection,StorePageHeading,StoreProductRow,StoreRecipientSummary,Stor
 import {useBuyAgain} from "@/store/use-buy-again";
 import {money} from "@/lib/format";
 import {StoreOrderStatusCard} from "@/components/store/StoreOrderStatusCard";
+import {StoreReturnRequest} from "@/components/store/StoreReturnRequest";
 import {BankTransferPanel} from "@/components/BankTransferPanel";
 import {copyText} from "@/data/account-copy";
 import {formatDateTime} from "@/lib/date-format";
@@ -21,8 +22,8 @@ import {useSiteSettings} from "@/hooks/useSiteSettings";
 import {contactPresentation} from "@/lib/contact-settings";
 
 const COPY={
- vi:{qrHint:"Bạn có thể chuyển khoản trước theo mã QR bên dưới, hoặc thanh toán khi nhận hàng.",loading:"Đang tải đơn hàng…",failed:"Không thể tải đơn hàng",unknownMutation:"Kết quả thao tác chưa rõ. Thử lại để kiểm tra yêu cầu trước đó.",retry:"Thử lại",order:"Đơn hàng",products:"Sản phẩm",recipient:"Giao đến",cancel:"Hủy đơn",contact:"Nếu cần thay đổi sau khi gửi đơn, hãy liên hệ cửa hàng",status:"Trạng thái đơn hàng",timelineLabels:{stages:"Các giai đoạn đơn hàng",timeline:"Các mốc thời gian",show:"Xem các mốc thời gian",hide:"Ẩn các mốc thời gian"},adjustedTitle:"Cửa hàng đã điều chỉnh số lượng",adjustmentNote:(lower:boolean,from:string,to:string)=>`Tổng đơn ${lower?`giảm từ ${from} xuống ${to}`:`tăng từ ${from} lên ${to}`}.`,adjusted:"Đã điều chỉnh",ordered:"Lúc đặt",paymentStatus:"Thanh toán",paymentMethod:"Hình thức thanh toán"},
- en:{qrHint:"You can pay in advance with the QR code below, or pay when you receive the order.",loading:"Loading order…",failed:"Order could not be loaded",unknownMutation:"The action result is unknown. Retry to check the previous request.",retry:"Try again",order:"Order",products:"Products",recipient:"Deliver to",cancel:"Cancel order",contact:"If you need a change after submitting, contact the store",status:"Order status",timelineLabels:{stages:"Order stages",timeline:"Order timeline",show:"View timeline",hide:"Hide timeline"},adjustedTitle:"The store adjusted the quantities",adjustmentNote:(lower:boolean,from:string,to:string)=>`The total ${lower?"decreased":"increased"} from ${from} to ${to}.`,adjusted:"Adjusted",ordered:"As ordered",paymentStatus:"Payment",paymentMethod:"Payment method"},
+ vi:{qrHint:"Bạn có thể chuyển khoản trước theo mã QR bên dưới, hoặc thanh toán khi nhận hàng.",loading:"Đang tải đơn hàng…",failed:"Không thể tải đơn hàng",unknownMutation:"Kết quả thao tác chưa rõ. Thử lại để kiểm tra yêu cầu trước đó.",retry:"Thử lại",order:"Đơn hàng",products:"Sản phẩm",recipient:"Giao đến",orderNote:"Ghi chú đơn hàng",cancel:"Hủy đơn",contact:"Nếu cần thay đổi sau khi gửi đơn, hãy liên hệ cửa hàng",status:"Trạng thái đơn hàng",timelineLabels:{stages:"Các giai đoạn đơn hàng",timeline:"Các mốc thời gian",show:"Xem các mốc thời gian",hide:"Ẩn các mốc thời gian"},adjustedTitle:"Cửa hàng đã điều chỉnh số lượng",adjustmentNote:(lower:boolean,from:string,to:string)=>`Tổng đơn ${lower?`giảm từ ${from} xuống ${to}`:`tăng từ ${from} lên ${to}`}.`,adjusted:"Đã điều chỉnh",ordered:"Lúc đặt",paymentStatus:"Thanh toán",paymentMethod:"Hình thức thanh toán"},
+ en:{qrHint:"You can pay in advance with the QR code below, or pay when you receive the order.",loading:"Loading order…",failed:"Order could not be loaded",unknownMutation:"The action result is unknown. Retry to check the previous request.",retry:"Try again",order:"Order",products:"Products",recipient:"Deliver to",orderNote:"Order note",cancel:"Cancel order",contact:"If you need a change after submitting, contact the store",status:"Order status",timelineLabels:{stages:"Order stages",timeline:"Order timeline",show:"View timeline",hide:"Hide timeline"},adjustedTitle:"The store adjusted the quantities",adjustmentNote:(lower:boolean,from:string,to:string)=>`The total ${lower?"decreased":"increased"} from ${from} to ${to}.`,adjusted:"Adjusted",ordered:"As ordered",paymentStatus:"Payment",paymentMethod:"Payment method"},
 };
 const PAYMENT_METHOD:Record<StorePaymentMethod,Record<Locale,string>>={bank_transfer:{vi:"Chuyển khoản",en:"Bank transfer"},cash:{vi:"Tiền mặt",en:"Cash"}};
 const PAYMENT_STATUS:Record<StorePaymentStatus,Record<Locale,string>>={not_required:{vi:"Không cần thanh toán",en:"No payment required"},unconfirmed:{vi:"Chưa thanh toán",en:"Not paid yet"},refunded:{vi:"Đã hoàn tiền",en:"Refunded"},received:{vi:"Đã thanh toán",en:"Paid"}};
@@ -84,6 +85,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
  const totals=storeOrderTotals(order),paymentStatusText=PAYMENT_STATUS[order.paymentStatus][locale]+(order.paymentStatus==="received"&&order.paymentReceivedAt?` · ${formatDateTime(order.paymentReceivedAt)}`:""),statusView=storeOrderStatusView(order,locale),timeline=storeOrderTimeline(order,locale);
  const totalChanged=order.orderedTotalVnd!==order.totalVnd;
  const deliveryDate=order.deliveryDate;
+ const returnNote=storeReturnNote(order,locale);
  const contactLine=(contact.phone||contact.email)&&<p className="store-order-contact">{copy.contact}: {contact.phone&&<a href={contact.phoneHref}>{contact.phone}</a>}{contact.phone&&contact.email?" · ":null}{contact.email&&<a href={`mailto:${contact.email}`}>{contact.email}</a>}</p>;
  const mutationError=unresolved?copy.unknownMutation:mutation?.status==="idle"&&mutation.failed?copy.failed:"";
  return <div className="container order-detail-page store-commerce" ref={onRetired?captureFocusOnDetach:undefined}>
@@ -100,9 +102,11 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
      <div className="store-order-round"><strong>{order.csa.round.name}</strong>{!share&&<a className="acc-text-link" href={`/account/csa-rounds/${order.csa.round.id}/${locale}`}>{detail.canReselect?(locale==="vi"?"Chọn lại":"Choose again"):(locale==="vi"?"Xem đợt CSA":"View CSA round")}</a>}</div>
      {order.csa.selection.state==="reselecting"&&order.csa.selection.reopenUntil&&<p className="store-status-note">{locale==="vi"?"Hạn chọn lại":"Choose again by"}: <time dateTime={order.csa.selection.reopenUntil}>{formatDateTime(order.csa.selection.reopenUntil)}</time></p>}
     </div>}
+    {returnNote&&<p className={order.returnRequest?.status==="rejected"?"store-order-status-reason":"store-status-note"} role="status">{returnNote}</p>}
     {order.status==="pending_review"&&contactLine}
    </StoreSection>
    <StoreSection title={copy.recipient} className="store-order-address"><StoreRecipientSummary name={order.shippingAddress.recipientName} phone={order.shippingAddress.phoneNumber} address={storeOrderAddressLine(order.shippingAddress,addressNames)}/></StoreSection>
+   {order.customerNote&&<StoreSection title={copy.orderNote} className="store-order-note"><p className="store-order-note-body">{order.customerNote}</p></StoreSection>}
    <StoreSection title={copy.products} className="store-order-products">
     {totalChanged&&<div className="store-order-adjustment" role="status">
      <strong>{copy.adjustedTitle}</strong>
@@ -139,6 +143,7 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
      {unresolved&&retryIntent&&<Button loading={!!busy} disabled={!!busy||!detail.canMutate} onClick={()=>submit(retryIntent.action)}>{copy.retry}</Button>}
      {actions.buyAgain&&<Button variant="outline" className="store-buy-again" loading={!!buyAgain.busy} disabled={!!buyAgain.busy} onClick={()=>void buyAgain.start(order.id,detail.isViewCurrent)}><Icon name="refresh" size={15}/>{locale==="vi"?"Mua lại":"Buy again"}</Button>}
     </div>}
+    {access.mode==="owner"&&order.allowedActions.includes("request_return")&&<StoreReturnRequest locale={locale} orderId={order.id} isCurrent={detail.isViewCurrent} onChanged={()=>void detail.retry()}/>}
     {buyAgain.error&&<div className="callout" role="alert">{buyAgain.error} {buyAgain.chooseAgain&&<a className="inline-link" href={`/store/${locale}`}>{locale==="vi"?"Chọn lại ở Cửa hàng":"Choose products in the Store"}</a>}</div>}
     {state==="error"?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>void detail.retry()}}/>:mutationError&&<p className="help-error" role="alert">{mutationError}</p>}
    </StoreSection>

@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- v61 renders plain images with a sibling fallback; no fixed backend image sizes/domains are known. */
-import {useState, type AnchorHTMLAttributes, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode} from "react";
+import {useState, type AnchorHTMLAttributes, type ComponentPropsWithRef, type InputHTMLAttributes, type TextareaHTMLAttributes, type ReactNode} from "react";
 import type {Locale} from "@/types";
 
 const paths: Record<string,ReactNode> = {
@@ -51,6 +51,9 @@ export function ActionLink({variant="primary",small=false,children,className="",
 }
 export function FormInput(props:InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`nfv-control ${props.type==="search"?"nfv-control--search":""} ${props.className||""}`.trim()}/>;
+}
+export function FormTextarea(props:TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea {...props} className={`nfv-control ${props.className||""}`.trim()}/>;
 }
 export function FormSelect({children,...props}:React.SelectHTMLAttributes<HTMLSelectElement>){
   return <select {...props} className={`nfv-control ${props.className||""}`}>{children}</select>;

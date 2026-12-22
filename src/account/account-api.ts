@@ -50,7 +50,8 @@ export async function publicResponse<T>(url: string, init: RequestInit | undefin
   requireCurrent(409);
   const headers=new Headers(init?.headers);
   if(init?.body){
-    headers.set("Content-Type","application/json");
+    // A FormData body brings its own multipart type.
+    if(typeof init.body==="string")headers.set("Content-Type","application/json");
     headers.set("X-NFV-Public-Request","1");
   }
   if(expected)headers.set(PUBLIC_SESSION_HEADER,expected.binding);

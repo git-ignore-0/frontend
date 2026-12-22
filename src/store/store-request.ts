@@ -1,6 +1,6 @@
 import type {StoreLocale} from "./store-model";
 
-export type StoreSort="default"|"price_asc"|"price_desc"|"name";
+export type StoreSort="name"|"price_asc"|"price_desc";
 export type StorePriceBand="all"|"low"|"mid"|"high";
 export type StoreQuery={locale:StoreLocale;search?:string;categoryId?:string;csaEligible?:boolean;priceMin?:number;priceMax?:number;sort:StoreSort;page:number;pageSize:number};
 export const DEFAULT_STORE_PAGE_SIZE=24;
@@ -25,7 +25,7 @@ export function storePublicSearchParams(query:StoreQuery,priceBand:StorePriceBan
  if(query.categoryId)params.set("category_id",query.categoryId);
  if(query.csaEligible)params.set("csa_eligible","true");
  if(priceBand!=="all")params.set("price",priceBand);
- if(query.sort!=="default")params.set("sort",query.sort);
+ if(query.sort!=="name")params.set("sort",query.sort);
  if(query.page!==1)params.set("page",String(query.page));
  return params;
 }
@@ -38,7 +38,7 @@ export function parseStoreUrlState(params:URLSearchParams,locale:StoreLocale){
  const pageRaw=params.get("page");
  const priceBand:StorePriceBand=price==="low"||price==="mid"||price==="high"?price:"all";
  const page=pageRaw&&/^[1-9]\d*$/.test(pageRaw)&&Number(pageRaw)<=10_000?Number(pageRaw):1;
- const selectedSort:StoreSort=sort==="price_asc"||sort==="price_desc"||sort==="name"?sort:"default";
+ const selectedSort:StoreSort=sort==="price_asc"||sort==="price_desc"?sort:"name";
  const query:StoreQuery={locale,sort:selectedSort,page,pageSize:DEFAULT_STORE_PAGE_SIZE,...storePriceBounds(priceBand)};
  if(search&&search.length<=100)query.search=search;
  if(UUID.test(category))query.categoryId=category;

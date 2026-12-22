@@ -11,6 +11,8 @@ import {isStoreOrderShareToken} from "@/store/store-order-share-token";
 import {readRetryAfterMs} from "@/lib/public-request";
 
 export const runtime="nodejs";export const dynamic="force-dynamic";
+// Three 8 MB pictures and the text fields.
+const MAX_UPLOAD_BYTES=25*1024*1024;
 const privateHeaders={"Cache-Control":"private, no-store",Pragma:"no-cache"};
 function error(code:string,status:number){return NextResponse.json({error:code},{status,headers:privateHeaders})}
 function cookieValue(request:NextRequest,name:string){const value=request.cookies.get(name)?.value;return value&&value.length<=4096?value:""}
@@ -29,7 +31,7 @@ async function handler(request:NextRequest,context:{params:Promise<{path:string[
  const orderId=path[0]==="orders"?path[1]:null,guestToken=orderId?(readGuestOrderToken(cookieValue(request,guestOrderCookieName(orderId)),orderId)||readGuestOrders(cookieValue(request,STORE_GUEST_COOKIE)).orders[orderId]||""):"";
  // An obsolete detail operation cannot tell which credential is current when its response arrives.
  // Scoped 401s reach the guarded client; the auth route owns shared cookie retirement.
- const scopedOrder=orderId!==null||(path[0]==="user-orders"&&path[2]==="buy-again");
+ const scopedOrder=orderId!==null||(path[0]==="user-orders"&&path.length===3);
  // A matching sealed guest-order token is the authority for that order, even
  // when an unrelated (or expired) OAuth session cookie is also present.
  const useGuestAuthority=target.guestOrder&&!!orderId&&!!guestToken;
@@ -50,6 +52,13 @@ async function handler(request:NextRequest,context:{params:Promise<{path:string[
   }catch{return error("invalid_request",400)}
   // Forward the original JSON so a fractional value cannot round to an integer in transit.
   body=raw??undefined;
+ }else if(method==="POST"&&target.multipart){
+  // formData() holds the whole body in memory, so the declared size is checked first.
+  const length=Number(request.headers.get("content-length"));
+  if(!(length>0&&length<=MAX_UPLOAD_BYTES))return error("payload_too_large",413);
+  const form=await request.formData().catch(()=>null);
+  if(!form)return error("invalid_request",400);
+  body=form;
  }else if(method==="POST"){
   const parsed=await request.json().catch(()=>null);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return error("invalid_request",400);
   if(target.share){
@@ -64,14 +73,15 @@ async function handler(request:NextRequest,context:{params:Promise<{path:string[
  const clientIdentity=target.signedClientIdentity?storeLookupIdentityHeaders(request.headers):{};
  if(clientIdentity===null)return error("upstream_unavailable",503);
  const headers:Record<string,string>={...clientIdentity,...storeCommerceHeaders(version,saleConfigurationVersion),Accept:"application/json",...(session?{Authorization:`Bearer ${session.accessToken}`}:{})};
- if(method==="POST")headers["Content-Type"]="application/json";
+ // fetch writes the multipart boundary itself.
+ if(method==="POST"&&!target.multipart)headers["Content-Type"]="application/json";
  if(useGuestAuthority&&method==="GET")headers["X-Store-Access-Token"]=guestToken;
  if(target.lookupCookie){
   const lookup=cookieValue(request,STORE_LOOKUP_COOKIE);if(lookup)headers.Cookie=`${STORE_LOOKUP_COOKIE}=${lookup}`;
  }
  let upstream:Response;try{
   const url=new URL(target.path,authOrigin());url.search=requestUrl.search;
-  upstream=await fetch(url,{method,headers,body,cache:"no-store",redirect:target.share?"error":undefined,signal:AbortSignal.any([request.signal,AbortSignal.timeout(10_000)])});
+  upstream=await fetch(url,{method,headers,body,cache:"no-store",redirect:target.share?"error":undefined,signal:AbortSignal.any([request.signal,AbortSignal.timeout(target.multipart?60_000:10_000)])});
  }catch(reason){const timeout=reason instanceof DOMException&&["AbortError","TimeoutError"].includes(reason.name);return error(timeout?"upstream_timeout":"upstream_unavailable",timeout?504:502)}
  if(target.share&&upstream.status>=300&&upstream.status<400)return error("upstream_unavailable",502);
  if(session&&upstream.status===401&&!scopedOrder)await clearSession(session);

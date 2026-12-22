@@ -39,6 +39,8 @@ test("dialog actions preserve exact auth destination and only invoke caller navi
  let close=0,edit=0;const ref={current:{}};
  const auth=load("src/components/auth/SignInRequiredDialog.tsx").SignInRequiredDialog({locale:"en",returnTo:exact,onClose:()=>close++,returnRef:ref});
  assert.equal(auth.type,"ResponsiveDialog");assert.equal(auth.props.returnRef,ref);assert.equal(auth.props.descriptionId,"description");
+ assert.equal(auth.props.closeLabel,"Close");
+ assert.equal(walk(auth).some(node=>node.type==="Button"||node.type==="button"),false);
  const links=walk(auth).filter(node=>node.type==="a");assert.equal(links.length,2);
  assert.equal(new URL(links[0].props.href,"https://site.invalid").searchParams.get("returnTo"),exact);
  assert.equal(new URL(links[1].props.href,"https://site.invalid").pathname,"/api/auth/register");

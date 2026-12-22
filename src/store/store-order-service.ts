@@ -62,6 +62,13 @@ export function getStoreOrder(id:string,signal?:AbortSignal,isCurrent?:()=>boole
 export function cancelStoreOrder(id:string,idempotencyKey:string,isCurrent?:()=>boolean){
  return orderResponse(`${orderPath(id)}/cancel`,post({idempotency_key:idempotencyKey},isCurrent),id);
 }
+export function requestStoreReturn(id:string,input:{idempotencyKey:string;reason:string;images:Blob[]},isCurrent?:()=>boolean){
+ const body=new FormData();
+ body.set("idempotency_key",input.idempotencyKey);
+ body.set("reason",input.reason);
+ for(const image of input.images)body.append("images",image);
+ return orderResponse(`user-orders/${encodeURIComponent(id.toLowerCase())}/return-request`,{method:"POST",body,isCurrent},id);
+}
 export async function lookupStoreOrder(referenceCode:string,phoneNumber:string){
  const order=await orderResponse("lookup",post({reference_code:referenceCode,phone_number:phoneNumber}));
  if(order.referenceCode.toUpperCase()!==referenceCode.trim().toUpperCase())throw invalid();

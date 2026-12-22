@@ -13,8 +13,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  checks:
     if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Use project npm version
+        run: |
+          expected=$(node -p 'require("./package.json").packageManager')
+          if [ "npm@$(npm --version)" != "$expected" ]; then
+            npm install --global "$expected" --no-audit --no-fund
+          fi
+          test "npm@$(npm --version)" = "$expected"
+      - name: Install dependencies
+        run: npm ci
+      - name: Check code formatting
+        run: npm run format:check:code
+      - name: Report Markdown formatting
+        run: |
+          npm run format:check:docs || {
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            echo "::warning::Check Markdown formatting with npm run format:check:docs."
+          }
+      - name: Lint against existing baseline
+        run: npm run lint:ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Run Node tests
+        run: npm test
+      - name: Test packaging and deployment
+        run: |
+          bash tests/prepare-cpanel-deploy.test.sh
+          bash tests/deploy-test-ftps.test.sh
+          bash tests/smoke-test.test.sh
+          python3 tests/test_deploy_worker.py
+
+  deploy:
+    needs: checks
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -23,23 +66,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Quality gate
-        run: |
-          node scripts/lint-ci.mjs
-          npm run typecheck
-          npm test
-          bash tests/prepare-cpanel-deploy.test.sh
-          bash tests/deploy-test-ftps.test.sh
-          bash tests/smoke-test.test.sh
-          python3 tests/test_deploy_worker.py
-      - name: Use hosting Node version for build
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
           node-version: 20
+          cache: npm
       - name: Build Passenger bundle from commit
         env:
           DEPLOY_SITE_ORIGIN: https://test.naturalfarmingvietnam.com

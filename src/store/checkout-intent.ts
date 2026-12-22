@@ -1,6 +1,6 @@
 import {isStoreDeliveryDate} from "./store-delivery.ts";
 import type {checkoutPayload} from "./store-quote";
-import {storeQuantityCap,STORE_MAX_ORDER_LINES} from "./store-limits";
+import {storeQuantityCap,STORE_MAX_ORDER_LINES,STORE_MAX_ORDER_NOTE_LENGTH,normalizeOrderNote,orderNoteLength} from "./store-limits";
 import {isCanonicalVietnamPhone} from "../lib/phone-number.ts";
 
 import {isStoreSaleMode} from "./store-quantity.ts";
@@ -18,6 +18,7 @@ const uuid=(value:unknown):value is string=>typeof value==="string"&&/^[0-9a-f]{
 const record=(value:unknown):value is RecordValue=>!!value&&typeof value==="object"&&!Array.isArray(value);
 const integer=(value:unknown,min=0,max=Number.MAX_SAFE_INTEGER):value is number=>Number.isSafeInteger(value)&&Number(value)>=min&&Number(value)<=max;
 const text=(value:unknown,max:number):value is string=>typeof value==="string"&&!!value.trim()&&value.length<=max;
+const validOrderNote=(note:unknown)=>typeof note==="string"&&!!note&&note===normalizeOrderNote(note)&&orderNoteLength(note)<=STORE_MAX_ORDER_NOTE_LENGTH;
 const exactKeys=(value:RecordValue,keys:string[])=>Object.keys(value).every(key=>keys.includes(key));
 
 function normalizeCheckoutIntent({owner,payload,contractVersion,saleConfigurationVersion,buyAgain}:StoreCheckoutIntent):StoreCheckoutIntent{
@@ -27,7 +28,8 @@ function normalizeCheckoutIntent({owner,payload,contractVersion,saleConfiguratio
 /** Validate the full strict Backend request contract before replaying any stored request. */
 export function isCheckoutPayload(value:unknown,guest:boolean,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion):value is StoreCheckoutPayload{
  if(saleConfigurationVersion!==undefined&&(version!==2||saleConfigurationVersion!==STORE_SALE_CONFIGURATION_VERSION))return false;
- if(!record(value)||!exactKeys(value,["delivery_date","idempotency_key","locale","lines","guest","expected_shipping_fee_vnd","expected_total_vnd","shipping_address_updated_at","shipping_address_version","coupon_code"]))return false;
+ if(!record(value)||!exactKeys(value,["delivery_date","idempotency_key","locale","lines","guest","expected_shipping_fee_vnd","expected_total_vnd","shipping_address_updated_at","shipping_address_version","coupon_code","customer_note"]))return false;
+ if(Object.hasOwn(value,"customer_note")&&!validOrderNote(value.customer_note))return false;
  if(Object.hasOwn(value,"coupon_code")&&(guest||!text(value.coupon_code,64)))return false;
  if(Object.hasOwn(value,"shipping_address_version")&&(guest||typeof value.shipping_address_version!=="string"||!/^[a-f0-9]{64}$/.test(value.shipping_address_version)))return false;
  // Core only accepts a date-less request when its key identifies a historical order.

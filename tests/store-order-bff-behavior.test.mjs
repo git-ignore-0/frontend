@@ -51,11 +51,12 @@ function routeHarness({cookieJar={},guestOrders={},storedSession=null,currentSes
     }
     return {};
   }});
-  const request=(path,{method="GET",body,raw,origin=true,marker=true,binding=storedSession?.sessionId??(storedSession?"member":"guest"),query="",version,saleConfiguration,cookie=JSON.stringify({orders:guestOrders}),signal=new AbortController().signal,headers={}}={})=>({
+  const request=(path,{method="GET",body,raw,formData,origin=true,marker=true,binding=storedSession?.sessionId??(storedSession?"member":"guest"),query="",version,saleConfiguration,cookie=JSON.stringify({orders:guestOrders}),signal=new AbortController().signal,headers={}}={})=>({
     url:`https://site.test/api/store-orders/${path.join("/")}${query}`,
     method,signal,
     headers:new Headers({...(version?{"X-NFV-Commerce-Contract":version}:{}),...(saleConfiguration?{"X-NFV-Store-Sale-Configuration":saleConfiguration}:{}),...(origin&&method==="POST"?{origin:"https://site.test",...(marker?{"x-nfv-public-request":"1"}:{})}:{}),...(binding?{"x-nfv-public-session":binding}:{}),...headers}),
     cookies:{get:name=>{cookieReads.push(name);return cookieJar[name]?{value:cookieJar[name]}:name==="nfv_store_guest_orders"&&cookie?{value:cookie}:undefined}},
+    formData,
     json:async()=>raw===undefined?body??{}:JSON.parse(raw),
     text:async()=>raw??JSON.stringify(body??{}),
   });
@@ -515,4 +516,32 @@ test("Store order list retains session retirement on authenticated 401",async()=
  const h=routeHarness({storedSession:{accessToken:"owner-token"},upstream:()=>Response.json({errors:[{code:"invalid_token"}]},{status:401})});
  assert.equal((await h.call(["user-orders"])).status,401);
  assert.deepEqual(h.clears,[true]);
+});
+
+test("a return request passes through as multipart with the buyer's token",async()=>{
+ const form=new FormData();form.set("reason","Dập");
+ const harness=routeHarness({storedSession:{sessionId:"s",accessToken:"token"}});
+ const path=["user-orders",UUID,"return-request"];
+ const request={method:"POST",version:"2",headers:{"content-length":"1000"},formData:async()=>form};
+ assert.equal((await harness.call(path,{...request,origin:false})).status,403);
+ assert.equal((await harness.call(path,{...request,binding:"other"})).status,409);
+ assert.equal((await harness.call(path,request)).status,200);
+ const [{url,init}]=harness.calls;
+ assert.equal(url,`https://auth.test/api/v1/store-orders/${UUID}/return-request`);
+ assert.equal(init.body,form);
+ assert.equal(init.headers.Authorization,"Bearer token");
+ assert.equal(init.headers["Content-Type"],undefined);
+ assert.equal((await routeHarness().call(path,request)).status,401);
+});
+
+test("an oversized or unsized upload is refused before it is read",async()=>{
+ const harness=routeHarness({storedSession:{sessionId:"s",accessToken:"token"}});
+ let reads=0;
+ for(const headers of [{"content-length":String(26*1024*1024)},{}]){
+  const response=await harness.call(["user-orders",UUID,"return-request"],{method:"POST",version:"2",headers,formData:async()=>{reads+=1;return new FormData()}});
+  assert.equal(response.status,413);
+  assert.deepEqual(await response.json(),{error:"payload_too_large"});
+ }
+ assert.equal(reads,0);
+ assert.equal(harness.calls.length,0);
 });

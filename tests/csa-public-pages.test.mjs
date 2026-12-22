@@ -6,9 +6,9 @@ import vm from "node:vm";
 
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
 const require=createRequire(import.meta.url),ts=require("typescript");
-function load(path,resolve=()=>({})){
+function load(path,resolve=()=>({}),globals={}){
  const exports={};
- vm.runInNewContext(ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,URLSearchParams,require:name=>name==="react/jsx-runtime"?{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})}:resolve(name)});
+ vm.runInNewContext(ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{...globals,exports,URLSearchParams,require:name=>name==="react/jsx-runtime"?{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})}:resolve(name)});
  return exports;
 }
 
@@ -52,4 +52,45 @@ test("purchase route passes exact public IDs and malformed-selection state witho
  const legacy=await props({package:packageId,page:"3"});assert.equal(legacy.initialSelection,null);assert.equal(legacy.initialPackageId,packageId);assert.equal(legacy.initialSelectionResume,false);
  const invalid=await props({...query,option:[priceOptionId,priceOptionId]});assert.equal(invalid.initialSelectionInvalid,true);assert.equal(invalid.initialSelection,null);assert.equal(invalid.initialSelectionResume,false);
  await assert.rejects(()=>route.default({params:Promise.resolve({locale:"fr"}),searchParams:Promise.resolve(query)}),/not-found/);
+});
+
+test("CSA landing keeps guests on the page until they choose a dialog action",async()=>{
+ const {csaPurchaseHref}=load("src/lib/csa-navigation.ts");
+ for(const [locale,href] of [["vi",csaPurchaseHref("vi","aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",2)],["en",csaPurchaseHref("en","aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",2)]]){
+  for(const result of ["guest","expired","authenticated","unauthorized","session_changed","error"]){
+   const visits=[],trigger={},refs=[];
+   let state,index,checks=0;
+   const auth={status:["guest","expired"].includes(result)?result:"authenticated",expire(){auth.status="expired"}};
+   const {useCsaPurchaseEntry:renderEntry}=load("src/screens/csa/useCsaPurchaseEntry.tsx",name=>{
+    if(name==="react")return {
+     useRef:value=>refs[index++]??={current:value},
+     useState:value=>[state??value,next=>{state=next}],
+     useEffect:fn=>fn()
+    };
+    if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
+    if(name==="@/auth/auth-service")return {getSession:async()=>{
+     checks++;
+     if(result==="authenticated")return {subject:"member"};
+     throw {code:result};
+    },isUnauthorized:error=>error.code==="unauthorized"};
+    if(name==="@/components/auth/SignInRequiredDialog")return {SignInRequiredDialog:"dialog"};
+    if(name==="@/components/UI")return {Button:"button"};
+    throw Error(name);
+   },{window:{location:{assign:url=>visits.push(url)}}});
+   const render=()=>{index=0;return renderEntry(locale)};
+   const click=render().purchaseButton(href,"Choose").props.onClick({currentTarget:trigger});
+   assert.deepEqual(visits,[]);
+   await click;
+   assert.equal(checks,["guest","expired"].includes(result)?0:1);
+   const {dialog}=render();
+   assert.deepEqual(visits,result==="authenticated"?[href]:[]);
+   if(result==="authenticated"||result==="error"){assert.ok(!dialog);continue}
+   assert.equal(dialog.type,"dialog");
+   assert.equal(dialog.props.returnTo,href);
+   assert.equal(dialog.props.returnRef.current,trigger);
+   dialog.props.onClose();
+   assert.ok(!render().dialog);
+   assert.deepEqual(visits,[]);
+  }
+ }
 });

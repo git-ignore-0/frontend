@@ -71,14 +71,15 @@ test('quote preserves business error context, auth errors, and network uncertain
  const service=loadStoreService(async()=>Response.json({errors:[{code,context:{reason:'test'}}]},{status}));await assert.rejects(()=>service.getStoreQuote({}),e=>e.code===code&&e.status===status&&e.context.reason==='test');}
  const service=loadStoreService(async()=>{throw Error('offline');});await assert.rejects(()=>service.getStoreQuote({}),e=>e.code==='network_error'&&e.status===0);
 });
-test('order parser keeps the ordered figures next to the finalized ones and rejects increases',()=>{
+test('order parser keeps the ordered figures next to the finalized ones, raised or lowered',()=>{
  const {parseStoreOrder}=load('src/store/store-order-model.ts');
  const parsed=parseStoreOrder(order());
  assert.equal(parsed.source,'customer');assert.deepEqual(plain(parsed.allowedActions),['cancel']);assert.equal(parsed.orderedTotalVnd,120000);assert.equal(parsed.lines[0].orderedQuantity,2);
  const finalized=order();finalized.lines=[{...finalized.lines[0],quantity:1,cash_quantity:1,cash_subtotal_vnd:'45000'}];
  finalized.subtotal_vnd='45000';finalized.total_vnd='75000';
  const result=parseStoreOrder(finalized);assert.equal(result.lines[0].quantity,1);assert.equal(result.lines[0].orderedQuantity,2);assert.equal(result.totalVnd,75000);assert.equal(result.orderedTotalVnd,120000);
- assert.throws(()=>parseStoreOrder({...finalized,lines:[{...finalized.lines[0],quantity:3,cash_quantity:3,cash_subtotal_vnd:'135000'}],subtotal_vnd:'135000',total_vnd:'165000'}));
+ const raised=parseStoreOrder({...finalized,lines:[{...finalized.lines[0],quantity:3,cash_quantity:3,cash_subtotal_vnd:'135000'}],subtotal_vnd:'135000',total_vnd:'165000'});
+ assert.equal(raised.lines[0].quantity,3);assert.equal(raised.lines[0].orderedQuantity,2);assert.equal(raised.totalVnd,165000);
  for(const source of [undefined,'web']){assert.throws(()=>parseStoreOrder({...order(),source}))}
  assert.throws(()=>parseStoreOrder({...order(),allowed_actions:[1]}));
  for(const key of ['expires_at','approved_at'])assert.equal(key in parseStoreOrder({...order(),[key]:'x'}),false);

@@ -23,13 +23,14 @@ test('CSA reuses V62 shared Button, DataState, assets and configuration',()=>{
  assert.match(read('app/api/csa-packages/route.ts'),/getPublicContentOrigin/);
  assert.match(read('app/api/csa-packages/route.ts'),/\/api\/v1\/public\/membership-packages/);
 });
-test('CSA links to public package selection without routing buyers through the legacy tracker',()=>{
+test('CSA floating action scrolls to packages and only package cards start purchase',()=>{
  const source=read('src/screens/CSAProgram.tsx');
  const packages=read('src/screens/csa/CsaPackages.tsx');
  const purchase=read('src/screens/csa/CsaPurchasePage.tsx');
  assert.doesNotMatch(source,/navigate\("account"|openCsaPurchase/);
  assert.doesNotMatch(source+purchase,/csaTrackerHref|trackerHref|trackCsa/);
- assert.match(source,/csaPurchaseHref\(locale\)/);
+ assert.doesNotMatch(source,/csaPurchaseHref/);
+ assert.match(source,/className="csa-v2-floating"><ActionLink href="#csa-packages">.*copy\.buyNow/);
  assert.match(source,/<ActionLink href="#csa-packages">\{copy\.viewPackages\}/);
  assert.match(packages,/id="csa-packages"/);
  assert.match(packages,/csaPurchaseHref\(locale,item\.id,page\)/);

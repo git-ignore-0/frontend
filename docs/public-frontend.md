@@ -6,13 +6,13 @@
 Home uses `/<locale>`. Other localized pages end in `vi` or `en`.
 See the [App Router](../app/) and [request locale handling](../src/lib/request-locale.ts).
 
-| Feature | Main routes | Source |
-| --- | --- | --- |
-| Home, About, Plants, and Animals | `/<locale>`, `/about/<locale>`, `/plants/<locale>`, `/animals/<locale>` | [Static content and translations](../src/data/) |
-| Workshops, Tracker, and Testimonials | `/workshops/<locale>`, `/tracker/<locale>`, `/testimonials/<locale>` | [Workshop pages](../app/workshops/), [Next.js public API](../app/api/) |
-| Account and CSA round selections | `/account/<locale>`, `/account/csa-rounds/<uuid>/<locale>` | [Account](../app/account/), [CSA selections](../src/screens/account-csa/) |
-| Store catalog, checkout, and orders | `/store/<locale>`, `/store/checkout/<locale>`, `/store/orders/<uuid>/<locale>` | [Store](../app/store/), [checkout](../src/screens/Checkout.tsx) |
-| CSA plan purchase and contract tracking | `/csa/purchase/<locale>`, `/csa/track/<locale>` | [CSA routes](../app/csa/), [plan purchase](../src/screens/csa/CsaPurchasePage.tsx) |
+| Feature                                 | Main routes                                                                    | Source                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Home, About, Plants, and Animals        | `/<locale>`, `/about/<locale>`, `/plants/<locale>`, `/animals/<locale>`        | [Static content and translations](../src/data/)                                    |
+| Workshops, Tracker, and Testimonials    | `/workshops/<locale>`, `/tracker/<locale>`, `/testimonials/<locale>`           | [Workshop pages](../app/workshops/), [Next.js public API](../app/api/)             |
+| Account and CSA round selections        | `/account/<locale>`, `/account/csa-rounds/<uuid>/<locale>`                     | [Account](../app/account/), [CSA selections](../src/screens/account-csa/)          |
+| Store catalog, checkout, and orders     | `/store/<locale>`, `/store/checkout/<locale>`, `/store/orders/<uuid>/<locale>` | [Store](../app/store/), [checkout](../src/screens/Checkout.tsx)                    |
+| CSA plan purchase and contract tracking | `/csa/purchase/<locale>`, `/csa/track/<locale>`                                | [CSA routes](../app/csa/), [plan purchase](../src/screens/csa/CsaPurchasePage.tsx) |
 
 Django Core owns identity, dynamic content, pricing, inventory, quotas, and transaction status.
 The frontend displays data, keeps track of the user's current selections, and sends requests through Next.js.
@@ -61,6 +61,7 @@ Signed-in visitors can open the referrals tab from the banner to review the invi
   At checkout, the frontend gets a fresh quote from Core to confirm prices, inventory, quotas, the address, the delivery date, and fees before placing the order. Store orders have no payment choice: checkout states that the customer pays on delivery, in cash or by bank transfer. A signed-in buyer may type one discount code; guests see the field disabled with a sign-in link. The code is priced only by Core's quote, so the total stays `—` until that quote arrives. A code refused by the quote or the checkout (including the 429 throttle on a key never sent before) is explained under the field and dropped from the request, and the order can be placed without it. After an unknown checkout outcome, a 429 keeps the saved key and payload. If the replay requires a new quote, checkout restores the code for that buyer and requests a fresh discount before a new order. Order detail shows only current amounts in the payment summary. When preparation changes the order total, the Products section compares the original and final totals. See [discount fields](../src/components/DiscountCodeField.tsx).
   See the [contract](../src/store/store-contract.ts), [quote](../src/store/store-quote.ts), and [checkout](../src/screens/Checkout.tsx).
 - If the outcome of order placement is uncertain, keep the intent and idempotency key to reconcile the order or retry the original request unchanged. See [Checkout intent](../src/store/checkout-intent.ts).
+- The checkout order note (`customer_note`, up to 120 characters) is typed inside the delivery date section, never sent to the price quote, kept only in the form and the pending intent, and starts empty for another buyer or a buy-again order. It is shown read-only in the order detail for the verified buyer; Core never returns it in lists or share links. See [note field](../src/components/store/StoreOrderNoteField.tsx) and [limits](../src/store/store-limits.ts).
 - Account orders, guest orders, order lookup, and Share Link each have their own access rules. A guest who looked an order up can cancel it while it is `pending_review` (`lookup/cancel`, bound to the lookup cookie); a Share Link only reads.
   Share Link reads the token from the URL fragment and passes it in the BFF request body.
   See [order read access](../src/store/store-order-access.ts), [Share Link](../src/screens/store/SharedStoreOrderEntry.tsx), and [proxy configuration](development.md#local-development).

@@ -376,6 +376,20 @@ test("an older page response cannot overwrite the newer filter response",async()
 });
 
 
+test("order cards preview the first two products and count remaining lines regardless of quantity",async()=>{
+ for(const [locale,count,label] of [["vi",2,undefined],["vi",3,"+1 sản phẩm khác"],["vi",10,"+8 sản phẩm khác"],["en",3,"+1 more product"],["en",10,"+8 more products"]]){
+  const item=order("SO-1");
+  item.lines=Array.from({length:count},(_,i)=>({...item.lines[0],id:String(i),name:`Product ${i+1}`,quantity:4}));
+  const h=viewHarness(async()=>({items:[item],meta:{total:1}}),undefined,{locale});
+  try{
+   h.render();await h.settle();
+   const card=all(h.tree).find(n=>n.type==="article");
+   assert.deepEqual(all(card).filter(n=>n.type==="Photo").map(n=>n.props.alt),["Product 1","Product 2"]);
+   assert.equal(all(card).find(n=>n.props.className==="store-order-more")?.props.children,label);
+  }finally{h.dispose()}
+ }
+});
+
 test("order cards link to detail with identity, product preview and payment, without action buttons",async()=>{
  const h=viewHarness(async()=>({items:[order("SO-1","pending_review")],meta:{total:1}}));
  h.render();await h.settle();

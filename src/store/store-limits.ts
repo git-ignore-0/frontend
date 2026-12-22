@@ -4,6 +4,13 @@ import {STORE_MAX_WEIGHT_GRAMS, type StoreSaleMode} from "./store-quantity.ts";
 /** Matches the Store checkout line quantity limits enforced by Core. */
 export const STORE_MAX_LINE_QUANTITY = 999;
 export const STORE_MAX_ORDER_LINES = 50;
+export const STORE_MAX_ORDER_NOTE_LENGTH = 120;
+
+/** The note as Core stores it: LF line breaks, no outer space. */
+export const normalizeOrderNote = (note: string) => note.replace(/\r\n?/g, "\n").trim();
+/** Core counts characters, not UTF-16 units, so an emoji is one. */
+export const orderNoteLength = (note: string) => Array.from(note).length;
+export const orderNoteTooLong = (note: string) => orderNoteLength(normalizeOrderNote(note)) > STORE_MAX_ORDER_NOTE_LENGTH;
 
 export type StorePurchaseBounds = {min: number; max: number};
 type ProductCapacity = {

@@ -39,7 +39,7 @@ export function useOrderDetail(
  },[retired,onRetired]);
 
  const active=!!order;
- const polling=active&&(order.status!=="completed"&&order.status!=="cancelled");
+ const polling=active&&(order.status!=="completed"&&order.status!=="cancelled"&&order.status!=="returned");
  useEffect(()=>{
   if(!active)return;
   const refresh=()=>{

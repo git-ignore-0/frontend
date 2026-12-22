@@ -2,10 +2,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
-// Preserve the six pre-existing hook errors while blocking new errors in CI.
+// Preserve the remaining hook errors while blocking new errors in CI.
 // npm run lint continues to report all errors, including this baseline.
 export const baseline = new Map([
-  ["src/components/overlays/useOverlayDialog.ts:react-hooks/refs", 1],
   ["src/screens/csa/useCsaPackages.ts:react-hooks/set-state-in-effect", 1],
   ["src/screens/tracker/TrackerDialogs.tsx:react-hooks/set-state-in-effect", 1],
   ["src/screens/tracker/TrackerPage.tsx:react-hooks/set-state-in-effect", 1],
@@ -46,8 +45,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`CI rejected ${errors.length} new lint error(s).`);
     process.exitCode = 1;
   } else {
-    console.log(
-      "No new lint errors. The six pre-existing hook errors remain tracked in scripts/lint-ci.mjs.",
-    );
+    console.log(`No new lint errors. The baseline tracks ${baseline.size} file/rule pairs.`);
   }
 }

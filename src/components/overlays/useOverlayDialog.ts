@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,type RefObject} from "react";
+import {useEffect,useEffectEvent,type RefObject} from "react";
 
 let previousOverflow = "";
 let backgroundInert: Array<{element:HTMLElement;wasInert:boolean}> = [];
@@ -12,8 +12,7 @@ export function useOverlayDialog({panelRef,returnRef,onClose}:{
   returnRef?:RefObject<HTMLElement|null>;
   onClose:()=>void;
 }) {
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const handleClose = useEffectEvent(onClose);
 
   useEffect(()=>{
     const panel = panelRef.current;
@@ -37,7 +36,7 @@ export function useOverlayDialog({panelRef,returnRef,onClose}:{
       if (event.key==="Escape") {
         event.preventDefault();
         event.stopPropagation();
-        closeRef.current();
+        handleClose();
       } else if (event.key==="Tab") {
         const items = [...panel.querySelectorAll<HTMLElement>(focusableSelector)].filter(node=>node.getClientRects().length>0);
         if (!items.length) {event.preventDefault();panel.focus();return;}

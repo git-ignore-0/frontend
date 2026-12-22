@@ -25,7 +25,7 @@ export function useStoreCatalog(locale:Locale){
  const categoryRequestKey=`${STORE_COMMERCE_VERSION}:${categoryBaseKey}:${categoryRetryNonce}`;
  const productRequestKey=`${STORE_COMMERCE_VERSION}:${productBaseKey}:${productRetryNonce}`;
  // Sorting shares visible results; leaving these filters permanently invalidates that group.
- const groupKey=storeQueryParams({...parsed.query,sort:"default"}).toString();
+ const groupKey=storeQueryParams({...parsed.query,sort:"name"}).toString();
  const productGroup=useMemo(()=>({key:groupKey}),[groupKey]);
  // A new context belongs to each request cycle, even when returning to the same URL.
  const productContext=useMemo<ProductContext>(()=>({key:productRequestKey,query:parsed.query,group:productGroup}),[parsed.query,productRequestKey,productGroup]);

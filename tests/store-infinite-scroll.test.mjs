@@ -136,7 +136,7 @@ test("sort keeps existing products, blocks append and replaces with sorted page 
 });
 
 test("sort failure preserves products through repeated retries",async()=>{
- const h=harness();await h.respond(1,["old"],60);h.query("sort=name");
+ const h=harness();await h.respond(1,["old"],60);h.query("sort=price_asc");
  for(let i=0;i<2;i++){
   h.pending.shift()({ok:false});await tick();h.render();
   assert.equal(h.value.state,"error");assert.equal(h.value.keepProducts,true);assert.equal(h.value.hasMore,false);
@@ -146,17 +146,17 @@ test("sort failure preserves products through repeated retries",async()=>{
 });
 
 test("rapid sort changes retain products but discard obsolete responses",async()=>{
- const h=harness();await h.respond(1,["old"],60);h.query("sort=name");const obsolete=h.pending.shift();
+ const h=harness();await h.respond(1,["old"],60);h.query("sort=price_asc");const obsolete=h.pending.shift();
  h.query("");assert.equal(h.value.keepProducts,true);assert.equal(h.value.state,"loading");
  await h.respond(1,["fresh"],1);
  obsolete({ok:false});await tick();h.render();assert.equal(h.value.state,"ready");
  assert.deepEqual(Array.from(h.value.products,p=>p.id),["fresh"]);
- h.query("search=other&sort=name");assert.equal(h.value.keepProducts,false);h.dispose();
+ h.query("search=other&sort=price_asc");assert.equal(h.value.keepProducts,false);h.dispose();
 });
 
 
 test("sorting an empty result still exposes a failure and retry",async()=>{
- const h=harness();await h.respond(1,[],0);h.query("sort=name");
+ const h=harness();await h.respond(1,[],0);h.query("sort=price_asc");
  assert.equal(h.value.keepProducts,false);h.pending.shift()({ok:false});await tick();h.render();
  assert.equal(h.value.state,"error");assert.equal(h.value.keepProducts,false);
  h.value.retryProducts();h.render();await h.respond(1,[],0);assert.equal(h.value.state,"ready");h.dispose();

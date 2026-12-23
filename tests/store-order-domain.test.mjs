@@ -23,6 +23,15 @@ test('finalized lines retain their ordered quantity and amount',()=>{
  const weight={...line,saleMode:'weight',quantity:535,orderedQuantity:600,cashSubtotalVnd:96568,orderedCashSubtotalVnd:108300};
  assert.equal(p.storeOrderLineAmount(weight),96568);assert.equal(p.storeOrderLineAmount(weight,true),108300);
 });
+test('lines removed or added while preparing are told apart',()=>{
+ const line={saleMode:'unit',unitPriceVnd:45000,quantity:0,orderedQuantity:3,cashSubtotalVnd:0,orderedCashSubtotalVnd:135000,unitSize:'1.000',unitLabel:'kg'};
+ assert.equal(p.storeOrderLineRemoved(line),true);assert.equal(p.storeOrderLineAdded(line),false);
+ assert.equal(p.storeOrderLineNote(line,'vi'),'Đã bỏ khi chuẩn bị');assert.equal(p.storeOrderLineNote(line,'en'),'Removed while preparing');
+ const added={...line,quantity:2,orderedQuantity:0,cashSubtotalVnd:90000,orderedCashSubtotalVnd:0};
+ assert.equal(p.storeOrderLineAdded(added),true);assert.equal(p.storeOrderLineRemoved(added),false);
+ assert.equal(p.storeOrderLineNote(added,'vi'),'Thêm khi chuẩn bị');assert.equal(p.storeOrderLineNote(added,'en'),'Added while preparing');
+ assert.equal(p.storeOrderLineNote({...line,quantity:2},'vi'),null);
+});
 test('order BFF forwards only cancellation and the new status filters',()=>{
  const id='11111111-1111-4111-8111-111111111111';
  assert.equal(b.storeOrderTarget(['orders',id,'cancel'],'POST').path,`/api/v1/public/store-orders/${id}/cancel`);

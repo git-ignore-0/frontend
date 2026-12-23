@@ -159,6 +159,20 @@ test("a return is requested among the order actions, and a declined one is boxed
  assert.equal(text(all(tree).find(node=>node.props?.className==="store-order-status-reason")),"Từ chối trả hàng: Quá hạn");
 });
 
+test("lines removed or added while preparing say so, and a removed line shows what was ordered",()=>{
+ const removed=line({id:"l2",productId:"p2",name:"Cải",quantity:0,cashQuantity:0,cashSubtotalVnd:0});
+ const added=line({id:"l3",productId:"p3",name:"Mồng tơi",quantity:2,cashQuantity:2,cashSubtotalVnd:80000,orderedQuantity:0,orderedCashQuantity:0,orderedCashSubtotalVnd:0});
+ const value=order({status:"preparing",lines:[line(),removed,added],subtotalVnd:200000,totalVnd:230000,orderedSubtotalVnd:240000,orderedTotalVnd:270000});
+ const {h,exports}=detailModule(),tree=h.render(exports.StoreOrderDetail,{access:owner(value.id),locale:"vi",initialOrder:value});
+ const row=name=>all(tree).find(node=>node.props?.className==="store-product-row"&&text(node).includes(name));
+ assert.match(text(row("Cải")),/Đã bỏ khi chuẩn bị/);
+ assert.ok(all(row("Cải")).some(node=>node.type==="del"&&text(node).includes("3 ×")));
+ assert.match(text(row("Mồng tơi")),/Thêm khi chuẩn bị/);
+ assert.doesNotMatch(text(row("Mồng tơi")),/Lúc đặt/);
+ assert.equal(all(row("Mồng tơi")).some(node=>node.type==="del"),false);
+ assert.doesNotMatch(text(row("Rau")),/khi chuẩn bị/);
+});
+
 test("status view maps every status to one wording and a stage, and a cancelled order stops where it was",()=>{
  const {storeOrderStatusView}=presentation(),at="2026-11-02T01:00:00Z";
  const bar=value=>storeOrderStatusView(value,"vi").stages.map(stage=>stage.state).join();

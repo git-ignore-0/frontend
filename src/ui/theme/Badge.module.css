@@ -1,0 +1,11 @@
+.root {
+  font-family: var(--mantine-font-family);
+  font-weight: var(--badge-fw, var(--mantine-font-weight-medium));
+  line-height: var(--nfv-badge-lh, var(--mantine-line-height-sm));
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.label {
+  white-space: nowrap;
+}

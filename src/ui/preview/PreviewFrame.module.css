@@ -1,0 +1,51 @@
+.root {
+  min-width: 0;
+  background: var(--nfv-page);
+  color: var(--nfv-ink);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+  font-size: var(--mantine-font-size-md);
+  line-height: var(--mantine-line-height-md);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--mantine-spacing-sm);
+  margin-bottom: var(--mantine-spacing-sm);
+}
+
+.title {
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
+  line-height: var(--mantine-line-height-lg);
+}
+
+.meta {
+  color: var(--nfv-muted);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.draft {
+  padding: 0 var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-warningSoft);
+  color: var(--nfv-warning);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.scroller {
+  overflow-x: auto;
+  padding: 1px;
+}
+
+/* An outline instead of a border keeps the inner width exact. Components switch layouts with
+   `@container nfv`, so the frame width, not the viewport, decides. */
+.canvas {
+  container: nfv / inline-size;
+  background: var(--nfv-page);
+  outline: 1px dashed var(--nfv-border);
+}

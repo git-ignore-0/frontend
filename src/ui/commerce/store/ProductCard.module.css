@@ -1,0 +1,106 @@
+/* Figma ProductCard 7:88: borderless, 276 high, 12 padding, 6 gap, fluid width. */
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-6);
+  box-sizing: border-box;
+  min-width: 0;
+  height: 17.25rem;
+  padding: var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-md);
+  background: var(--nfv-surface);
+  box-shadow: var(--nfv-shadowCard);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+.root:hover {
+  box-shadow: var(--nfv-shadowCardHover);
+}
+
+.media {
+  position: relative;
+  flex: none;
+}
+
+.image {
+  height: 8rem;
+}
+
+.root[data-state="unavailable"] .image {
+  opacity: 0.72;
+}
+
+.badge {
+  position: absolute;
+  top: var(--nfv-space-6);
+  left: var(--nfv-space-6);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  box-sizing: border-box;
+  max-width: min(8.625rem, calc(100% - 0.75rem));
+  padding: var(--mantine-spacing-xs) var(--nfv-space-6);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-surface);
+  color: var(--nfv-primary);
+  font: var(--nfv-font-productBadge);
+}
+
+/* 36 is kept with or without a subtitle. */
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-2);
+  min-height: 2.25rem;
+}
+
+.open,
+.subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open {
+  flex: none;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-label);
+  text-align: left;
+}
+
+.subtitle {
+  color: var(--nfv-muted);
+  font: var(--nfv-font-micro);
+}
+
+.price {
+  display: flex;
+  align-items: baseline;
+  gap: var(--mantine-spacing-xs);
+  overflow: hidden;
+  height: 1.75rem;
+  white-space: nowrap;
+}
+
+.amount {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-productPrice);
+}
+
+.unit {
+  overflow: hidden;
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+  text-overflow: ellipsis;
+}
+
+/* Above the stretched open target. */
+.action {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-top: auto;
+}

@@ -1,0 +1,83 @@
+/* Figma RewardCard 8:812: fluid width, equal height inside a grid row. */
+.root {
+  height: 100%;
+}
+
+.media {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-soft);
+}
+
+/* Out of flow, so neither a tall picture nor a long caption changes the 4:3 slot. */
+.picture,
+.fallback {
+  position: absolute;
+  inset: 0;
+}
+
+.picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-xs);
+  text-align: center;
+}
+
+/* Two lines are kept for every name. */
+.name {
+  flex: none;
+  height: 2.5rem;
+}
+
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.points {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--mantine-spacing-xs);
+}
+
+.value {
+  color: var(--nfv-primary);
+  font: var(--nfv-font-heading);
+}
+
+.eligibility {
+  flex: none;
+  min-height: 1.25rem;
+}
+
+.root[data-state="available"] .eligibility {
+  color: var(--nfv-primary);
+}
+
+.root[data-state="insufficient"] .eligibility {
+  color: var(--nfv-muted);
+}
+
+.action {
+  flex: none;
+  margin-top: auto;
+}
+
+/* Figma keeps a border on this disabled button. */
+.root .action[data-disabled] {
+  border-color: var(--nfv-border);
+}

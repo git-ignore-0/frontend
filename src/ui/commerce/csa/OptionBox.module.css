@@ -1,0 +1,19 @@
+/* The radio option box of CsaPackageCard 7:302 and PaymentPlanSelector 7:321; each sets its own
+   direction and gap. */
+.option {
+  display: flex;
+  padding: var(--nfv-space-10);
+  border: 1px solid var(--nfv-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-surface);
+  cursor: pointer;
+}
+
+.option[data-checked] {
+  border-color: var(--nfv-primary);
+  background: var(--nfv-soft);
+}
+
+.option[data-checked] .accent {
+  color: var(--nfv-primary);
+}

@@ -1,0 +1,228 @@
+/* Figma Commerce / Header 33:1350: Wide 64 high with 64 gutters, Narrow 56 with 12. */
+.root {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-lg);
+  box-sizing: border-box;
+  min-height: 4rem;
+  padding-inline: var(--nfv-space-64);
+  background: var(--nfv-surface);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  width: 9.4375rem;
+  height: 2.5rem;
+}
+
+.brandName {
+  color: var(--nfv-primary);
+  font: var(--nfv-font-label);
+}
+
+.brandCountry {
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+}
+
+.nav {
+  min-width: 0;
+}
+
+.bar,
+.menu {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Wraps instead of overflowing between the breakpoint and the Figma Wide width. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: var(--mantine-spacing-xl);
+}
+
+.barLink {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 2.25rem;
+  color: var(--nfv-muted);
+  font: var(--nfv-font-body);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.barLink[aria-current="page"] {
+  color: var(--nfv-primary);
+  font-weight: var(--mantine-font-weight-bold);
+}
+
+.barLink[aria-current="page"]::after {
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  left: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--nfv-primary);
+  content: "";
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.locales,
+.localeItem {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+.locales {
+  height: 2.25rem;
+  padding-inline: var(--mantine-spacing-xs);
+  color: var(--nfv-muted);
+  font: var(--nfv-font-label);
+  font-weight: var(--mantine-font-weight-regular);
+}
+
+.locale {
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nfv-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.locale[aria-pressed="true"] {
+  color: var(--nfv-primary);
+  font-weight: var(--mantine-font-weight-medium);
+}
+
+/* No border: the cart badge is placed from the edge of the 36px box. */
+.action {
+  position: relative;
+  overflow: visible;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--nfv-muted);
+}
+
+.action[aria-current="page"] {
+  background: var(--nfv-soft);
+  color: var(--nfv-primary);
+}
+
+.cartCount {
+  position: absolute;
+  top: 0;
+  left: 1.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  border: 1.5px solid var(--nfv-surface);
+  border-radius: 0.5625rem;
+  background: var(--nfv-primary);
+  color: var(--mantine-color-white);
+  font: var(--nfv-font-caption);
+  line-height: 1;
+}
+
+.menuButton {
+  display: none;
+}
+
+/* The menu Drawer is portalled outside the container, so it has one look at every width. */
+.drawerHeader {
+  box-sizing: border-box;
+  min-height: 3.5rem;
+  padding-inline: var(--mantine-spacing-lg);
+}
+
+.drawerTitle {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-heading);
+  letter-spacing: normal;
+}
+
+.drawerBody {
+  padding-inline: var(--mantine-spacing-lg);
+}
+
+.menu {
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+}
+
+/* NavLink 6:115. */
+.menuLink {
+  display: flex;
+  align-items: center;
+  height: 2.25rem;
+  padding-inline: var(--nfv-space-10);
+  border-radius: var(--mantine-radius-sm);
+  color: var(--nfv-ink);
+  font: var(--nfv-font-label);
+  letter-spacing: normal;
+  text-decoration: none;
+}
+
+.menuLink[aria-current="page"] {
+  background: var(--nfv-soft);
+  color: var(--nfv-primary);
+}
+
+/* Without these only the faint legacy ring would show. */
+.barLink:focus-visible,
+.menuLink:focus-visible,
+.locale:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* Inside its own fill. */
+.menuLink:focus-visible {
+  outline-offset: -2px;
+}
+
+@container nfv (max-width: 767px) {
+  .root {
+    min-height: 3.5rem;
+    padding-inline: var(--mantine-spacing-md);
+  }
+
+  .brand {
+    width: 7.5rem;
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .actions {
+    gap: var(--mantine-spacing-xs);
+  }
+
+  .menuButton {
+    display: inline-flex;
+  }
+}

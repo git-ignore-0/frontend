@@ -1,0 +1,33 @@
+/* Figma OrderSummary 7:187: rows 8 apart inside the shared card. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+
+.value {
+  margin: 0;
+  text-align: right;
+}
+
+.row[data-tone="discount"] .value {
+  color: var(--nfv-primary);
+}
+
+/* The divider above the total; a `dl` may not hold an empty element. */
+.total {
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px solid var(--nfv-border);
+}
+
+.note {
+  display: block;
+}

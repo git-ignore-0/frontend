@@ -197,7 +197,7 @@ test("CSS declarations are scoped to Testimonials and floating Stories namespace
  const css=source("app/styles/12-testimonials.css");
  assert.match(css,/\.nfv-testimonials/);assert.match(css,/\.nfv-stories-widget/);
  for(const forbidden of [/^\s*body\s*\{/m,/^\s*html\s*\{/m,/^\s*\.site-header\s*\{/m,/^\s*\.site-footer\s*\{/m,/^\s*:root\s*\{/m])assert.doesNotMatch(css,forbidden);
- assert.match(source("app/layout.tsx"),/12-testimonials\.css/);
+ assert.match(source("app/styles/legacy.css"),/12-testimonials\.css/);
  assert.ok(existsSync(join(root,"src/screens/home/HomePage.tsx")));
 });
 test("all edited TS and TSX parse syntactically",()=>{

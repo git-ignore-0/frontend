@@ -1,0 +1,88 @@
+.root {
+  padding-inline: var(--button-padding-x);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+/* Mantine sweeps a light overlay over a loading button; Figma has none. */
+.root::before {
+  content: none;
+}
+
+/* The legacy stylesheet fades `button:disabled`; Figma draws disabled with its own colours. */
+.root:disabled,
+.root[data-disabled] {
+  border-color: transparent;
+  background: var(--nfv-disabled);
+  color: var(--nfv-muted);
+  opacity: 1;
+}
+
+/* Loading keeps the variant's colours, except Filled. */
+.root[data-loading]:not([data-disabled]) {
+  border: var(--button-bd);
+  background: var(--button-bg);
+  color: var(--button-color);
+}
+
+.root[data-loading][data-variant="filled"] {
+  background: var(--nfv-disabled);
+  color: var(--nfv-muted);
+}
+
+.root[data-variant="outline"]:is(:disabled, [data-disabled]) {
+  border-color: var(--nfv-border);
+}
+
+/* Loader and label sit side by side instead of the loader replacing the label. */
+.root[data-loading] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.root[data-loading][data-block] {
+  display: flex;
+}
+
+.root[data-loading] .loader {
+  position: static;
+  display: flex;
+  /* Mantine's transition writes an inline transform. */
+  transform: none !important;
+}
+
+.root[data-loading]:not([data-variant="filled"]) .loader {
+  display: none;
+}
+
+.root[data-loading] .inner {
+  opacity: 1;
+  transform: none;
+}
+
+.inner {
+  font-family: inherit;
+}
+
+.label {
+  line-height: var(--mantine-line-height-sm);
+  text-box-trim: none;
+}
+
+.label[data-loading] {
+  opacity: 1;
+}
+
+.section[data-position="left"] {
+  margin-inline-end: var(--mantine-spacing-sm);
+}
+
+.section[data-position="right"] {
+  margin-inline-start: var(--mantine-spacing-sm);
+}
+
+.loader {
+  line-height: 0;
+}

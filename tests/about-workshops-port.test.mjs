@@ -47,8 +47,8 @@ test("Workshop Home and list reuse the same card and translated copy",()=>{
 });
 
 test("About and Workshop styles stay fully scoped; app shared shell styles are unchanged",()=>{
-  const layout=source("app/layout.tsx");
-  for(const style of ["08-home.css","09-editorial.css","09-workshops.css"])assert.equal(layout.split(style).length-1,1);
+  const styles=source("app/styles/legacy.css");
+  for(const style of ["08-home.css","09-editorial.css","09-workshops.css"])assert.equal(styles.split(style).length-1,1);
   const about=source("app/styles/09-editorial.css"),wk=source("app/styles/09-workshops.css");
   assert.match(about,/\.nfv-editorial \.editorial-page-hero/);
   assert.match(wk,/\.nfv-workshops \.wk-calendar-card/);

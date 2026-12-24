@@ -1,0 +1,31 @@
+/* Figma WeightInput 7:57: 136 x 40 field, 12 padding, 4 gap. Colours come from the TextInput theme. */
+.root {
+  display: inline-block;
+}
+
+.wrapper {
+  width: 8.5rem;
+}
+
+/* Body 14/20 regular; the TextInput theme uses Label text. */
+.root .input {
+  font: var(--nfv-font-body);
+}
+
+/* The section ends 1px inside the field, so 11px here puts the unit 12px from the edge. */
+.section[data-position="right"] {
+  justify-content: flex-end;
+  box-sizing: border-box;
+  padding-inline-end: var(--nfv-space-11);
+}
+
+.unit {
+  color: var(--nfv-muted);
+  font: var(--nfv-font-label);
+  letter-spacing: normal;
+}
+
+/* Caption 4px below the field. */
+.root .error {
+  margin-top: var(--mantine-spacing-xs);
+}

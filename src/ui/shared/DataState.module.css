@@ -1,0 +1,129 @@
+/* Figma DataState 8:903: a white card, 8 gap; pages are 236 high, inline ones 116. */
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-sm);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 14.75rem;
+  padding: var(--nfv-space-20);
+  border-radius: var(--mantine-radius-md);
+  background: var(--nfv-surface);
+  box-shadow: var(--nfv-shadowCard);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+  text-align: center;
+}
+
+.root:is([data-state="emptyInline"], [data-state="errorInline"], [data-state="loadingInline"]) {
+  min-height: 7.25rem;
+  padding: var(--mantine-spacing-md);
+}
+
+.root:is([data-state="loading"], [data-state="loadingGrid"], [data-state="loadingInline"]) {
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.icon {
+  flex: none;
+  border: 0;
+  background: var(--nfv-soft);
+  color: var(--nfv-primary);
+}
+
+.icon[data-tone="error"] {
+  background: var(--nfv-errorSoft);
+  color: var(--nfv-error);
+}
+
+.title,
+.description {
+  margin: 0;
+}
+
+.title {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-heading);
+}
+
+.description {
+  color: var(--nfv-muted);
+  font: var(--nfv-font-body);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--nfv-space-10);
+  text-align: left;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+.row .text {
+  gap: var(--nfv-space-3);
+}
+
+.row .title {
+  font: var(--nfv-font-label);
+}
+
+.row .description {
+  font: var(--nfv-font-caption);
+}
+
+.rowAction {
+  display: flex;
+  justify-content: flex-end;
+  align-self: stretch;
+}
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+.root[data-state="loadingInline"] .placeholder {
+  gap: var(--mantine-spacing-sm);
+}
+
+.listRow {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+}
+
+.lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nfv-space-7);
+  min-width: 0;
+}
+
+.grid,
+.card {
+  display: flex;
+}
+
+.grid {
+  gap: var(--mantine-spacing-md);
+}
+
+.card {
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}

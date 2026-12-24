@@ -1,0 +1,20 @@
+.stack {
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+  padding: var(--mantine-spacing-lg);
+  background: var(--nfv-surface);
+}
+
+.cell {
+  display: grid;
+  justify-items: start;
+  gap: var(--mantine-spacing-xs);
+}
+
+.caption {
+  color: var(--nfv-muted);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+  font-size: var(--mantine-font-size-xs);
+  line-height: var(--mantine-line-height-xs);
+}

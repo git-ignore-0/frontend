@@ -1,0 +1,101 @@
+/* Figma StoreFilters 45:2104: a 248px card with 12 padding and gap; Narrow is bare and fluid. */
+.root[data-state] {
+  gap: var(--mantine-spacing-md);
+  width: 15.5rem;
+}
+
+.divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--nfv-border);
+}
+
+.price {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+/* 34 high; the track ends at the thumb centres, 9 from each side. */
+.slider {
+  justify-content: center;
+  height: 2.125rem;
+  padding-inline: var(--nfv-space-9);
+}
+
+.track {
+  --slider-track-bg: var(--nfv-disabled);
+}
+
+.track::before {
+  inset-inline: 0;
+}
+
+.thumb {
+  border-width: 2px;
+}
+
+.bounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+/* 36 high, 10 padding, Caption text. Colours come from the TextInput theme. */
+.field .wrapper {
+  --input-height-sm: 2.25rem;
+  --input-padding-inline-start: 0.625rem;
+  --input-padding-inline-end: 0.625rem;
+}
+
+.field .input {
+  font: var(--nfv-font-caption);
+}
+
+/* An untouched bound. */
+.unset .input {
+  color: var(--nfv-muted);
+}
+
+.field .label {
+  margin-bottom: var(--mantine-spacing-xs);
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+}
+
+.error {
+  margin: 0;
+  color: var(--nfv-error);
+  font: var(--nfv-font-caption);
+}
+
+/* Out of the flow, so an empty message takes no gap. */
+.error:empty {
+  position: absolute;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+@container nfv (max-width: 767px) {
+  .root[data-state] {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .title,
+  .actions {
+    display: none;
+  }
+
+  .field .wrapper {
+    --input-height-sm: var(--nfv-controlMd);
+  }
+}

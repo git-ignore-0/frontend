@@ -121,7 +121,7 @@ test('tracker style is namespace-scoped and does not reset site header/footer',(
  assert.match(css,/@media\s*\(max-width:\s*680px\)/);
  assert.match(css,/@media\s*\(max-width:\s*380px\)/);
  assert.doesNotMatch(css,/\.site-header\b|\.site-footer\b|\.account-nav-shell\b|\.checkout-form\b/);
- assert.match(read('app/layout.tsx'),/11-tracker\.css/);
+ assert.match(read('app/styles/legacy.css'),/11-tracker\.css/);
 });
 
 // The status card appears right after the stats on loading/error/empty states.

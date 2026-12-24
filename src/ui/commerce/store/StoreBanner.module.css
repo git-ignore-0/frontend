@@ -1,0 +1,89 @@
+/* Figma StoreBanner 110:5440: 224 high (Narrow 180); it grows rather than clips long copy. */
+.root {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  min-height: 14rem;
+  padding: var(--mantine-spacing-lg) var(--nfv-space-32);
+  border-radius: var(--mantine-radius-md);
+  background: var(--nfv-soft);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.root::after {
+  position: absolute;
+  inset: 0;
+  background: var(--nfv-bannerWide);
+  content: "";
+}
+
+.copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-sm);
+  width: 38.75rem;
+  max-width: 100%;
+}
+
+.title,
+.description {
+  margin: 0;
+  letter-spacing: normal;
+}
+
+.title {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-bannerTitle);
+}
+
+.description {
+  color: var(--nfv-muted);
+  font: var(--nfv-font-body);
+}
+
+.cta {
+  min-width: 8.5rem;
+}
+
+@container nfv (max-width: 767px) {
+  .root {
+    min-height: 11.25rem;
+    padding-inline: var(--mantine-spacing-lg);
+  }
+
+  .root::after {
+    background: var(--nfv-bannerNarrow);
+  }
+
+  .copy {
+    width: 13.75rem;
+  }
+
+  .title {
+    font: var(--nfv-font-bannerTitleNarrow);
+  }
+
+  .description {
+    max-width: 13.125rem;
+    font: var(--nfv-font-caption);
+  }
+
+  .cta {
+    height: 2.25rem;
+    min-width: 7rem;
+  }
+}

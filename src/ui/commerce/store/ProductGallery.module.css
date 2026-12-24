@@ -1,0 +1,67 @@
+/* Figma ProductGallery 128:5654: 520 wide, a 400 high photo, 72px thumbnails, 8 gap. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  width: 32.5rem;
+  max-width: 100%;
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+.main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  aspect-ratio: 520 / 400;
+  border-radius: var(--mantine-radius-md);
+  background: var(--nfv-soft);
+}
+
+.picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumbnails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+}
+
+.thumbnail {
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0;
+  border: 1px solid var(--nfv-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.thumbnail[aria-pressed="true"] {
+  border: 2px solid var(--nfv-primary);
+}
+
+.thumbnail:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+@container nfv (max-width: 767px) {
+  .root {
+    width: 100%;
+  }
+
+  .main {
+    aspect-ratio: auto;
+    height: 14rem;
+  }
+
+  .thumbnail {
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+}

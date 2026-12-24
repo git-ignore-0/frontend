@@ -1,0 +1,8 @@
+/* Figma draws flat `disabled` blocks; Mantine paints the pulsing colour on `::after`. */
+.root {
+  flex: none;
+}
+
+.root::after {
+  background: var(--nfv-disabled);
+}

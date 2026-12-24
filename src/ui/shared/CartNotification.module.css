@@ -1,0 +1,35 @@
+.root {
+  gap: var(--mantine-spacing-sm);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 21.25rem;
+  min-height: 3.25rem;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border: 1px solid var(--nfv-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--nfv-surface);
+  box-shadow: var(--nfv-shadowNotification);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+.icon {
+  flex: none;
+  margin: 0;
+  background: var(--nfv-primary);
+  color: var(--mantine-color-white);
+}
+
+.body {
+  margin: 0;
+}
+
+.description {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+}
+
+.closeButton {
+  flex: none;
+  color: var(--nfv-muted);
+}

@@ -31,8 +31,8 @@ test('Footer reproduces v2 brand/contact/links/copyright grouping',()=>{
 
 test('Brand/Footer CSS is isolated, old CSS is removed, locale behavior survives',()=>{
   const newStyles=file('app/styles/07-brand-and-footer.css');
-  const layout=file('app/layout.tsx');
-  assert.match(layout,/07-brand-and-footer\.css/);
+  const styles=file('app/styles/legacy.css');
+  assert.match(styles,/07-brand-and-footer\.css/);
   for(const selector of ['.nfv-brand-logo','\.nfv-site-footer__main','\.nfv-site-footer__nav','max-width:\\s*680px']){
     assert.match(newStyles,new RegExp(selector));
   }

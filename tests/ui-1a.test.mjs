@@ -1,0 +1,253 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { loadUiModule, React, renderUi } from "./helpers/load-ui-module.mjs";
+
+const root = new URL("../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+// Same CommonJS build as the loader, so both see one MantineProvider context.
+const { Badge, Button, Radio, Switch, TextInput } = createRequire(import.meta.url)("@mantine/core");
+const h = React.createElement;
+const rem = (value) => `calc\\(${value}rem \\* var\\(--mantine-scale\\)\\)`;
+const hasVar = (html, name, value) =>
+  assert.match(html, new RegExp(`${name}:${value}(;|")`), `${name}: ${value}`);
+
+const VARIANTS = {
+  filled: ["var\\(--nfv-primary\\)", "var\\(--nfv-hover\\)", "var\\(--mantine-color-white\\)"],
+  outline: ["var\\(--nfv-surface\\)", "var\\(--nfv-soft\\)", "var\\(--nfv-primary\\)"],
+  light: ["var\\(--nfv-soft\\)", "var\\(--nfv-soft\\)", "var\\(--nfv-primary\\)"],
+  subtle: ["var\\(--nfv-surface\\)", "var\\(--nfv-soft\\)", "var\\(--nfv-primary\\)"],
+};
+
+for (const [variant, [background, hover, color]] of Object.entries(VARIANTS)) {
+  test(`Button ${variant} uses the Figma colours`, () => {
+    const html = renderUi(h(Button, { variant }, "Tiếp tục"));
+    hasVar(html, "--button-bg", background);
+    hasVar(html, "--button-hover", hover);
+    hasVar(html, "--button-color", color);
+    hasVar(html, "--button-hover-color", color);
+    assert.match(html, /Tiếp tục/);
+  });
+}
+
+test("Button only Outline has a visible border", () => {
+  hasVar(
+    renderUi(h(Button, { variant: "outline" }, "x")),
+    "--button-bd",
+    '[^;"]*solid var\\(--nfv-border\\)',
+  );
+  hasVar(renderUi(h(Button, null, "x")), "--button-bd", '[^;"]*solid transparent');
+});
+
+test("Button sizes are 36, 40 by default and 44, with 12 padding and Label text", () => {
+  for (const [size, height] of [
+    ["compact", 2.25],
+    [undefined, 2.5],
+    ["lg", 2.75],
+  ]) {
+    const html = renderUi(h(Button, { size }, "x"));
+    hasVar(html, "--button-height", rem(height));
+    hasVar(html, "--button-padding-x", rem(0.75));
+    hasVar(html, "--button-fz", "var\\(--mantine-font-size-sm\\)");
+  }
+});
+
+test("Button filled disabled stays a Mantine button", () => {
+  const html = renderUi(h(Button, { disabled: true }, "Tiếp tục"));
+  assert.match(html, /data-disabled="true"/);
+  assert.match(html, /\sdisabled=""/);
+  assert.doesNotMatch(html, /class="(?:[^"]* )?btn(?: [^"]*)?"/);
+});
+
+test("Button loading cannot be activated and keeps its label", () => {
+  const html = renderUi(h(Button, { loading: true }, "Đang xử lý…"));
+  assert.match(html, /data-loading="true"/);
+  assert.match(html, /\sdisabled=""/);
+  assert.match(html, /Đang xử lý…/);
+  assert.match(html, /mantine-Button-loader/);
+});
+
+// Legacy `button:disabled{opacity:.45}` wins wherever Mantine declares no opacity.
+test("Button disabled resets the legacy opacity", () => {
+  assert.match(read("src/ui/theme/Button.module.css"), /\.root:disabled[^{]*\{[^}]*opacity: 1;/);
+});
+
+test("TextInput default, filled, error and disabled", () => {
+  const html = renderUi(h(TextInput, { "aria-label": "Tên", placeholder: "Nhập thông tin" }));
+  assert.match(html, /placeholder="Nhập thông tin"/);
+  assert.match(html, /aria-label="Tên"/);
+  assert.match(renderUi(h(TextInput, { defaultValue: "Nguyễn Văn An" })), /value="Nguyễn Văn An"/);
+  assert.match(renderUi(h(TextInput, { error: true })), /aria-invalid="true"/);
+  assert.match(renderUi(h(TextInput, { disabled: true })), /\sdisabled=""/);
+});
+
+test("TextInput is 40 high with Label text", () => {
+  const css = read("src/ui/theme/TextInput.module.css");
+  assert.match(css, /--input-height-sm: var\(--nfv-controlMd\);/);
+  const html = renderUi(h(TextInput, null));
+  hasVar(html, "--input-height", "var\\(--input-height-sm\\)");
+  hasVar(html, "--input-fz", "var\\(--mantine-font-size-sm\\)");
+});
+
+const TONES = {
+  neutral: ["disabled", "muted"],
+  success: ["soft", "primary"],
+  warning: ["warningSoft", "warning"],
+  info: ["infoSoft", "info"],
+  error: ["errorSoft", "error"],
+};
+
+for (const [tone, [background, color]] of Object.entries(TONES)) {
+  test(`Badge ${tone} uses its soft pair`, () => {
+    const html = renderUi(h(Badge, { color: tone }, "Đã hủy"));
+    hasVar(html, "--badge-bg", `var\\(--nfv-${background}\\)`);
+    hasVar(html, "--badge-color", `var\\(--nfv-${color}\\)`);
+    hasVar(html, "--badge-height", rem(1.625));
+    hasVar(html, "--badge-padding-x", rem(0.75));
+    assert.match(html, /Đã hủy/);
+  });
+}
+
+test("Badge without a color is neutral and not uppercase", () => {
+  hasVar(renderUi(h(Badge, null, "x")), "--badge-bg", "var\\(--nfv-disabled\\)");
+  assert.match(read("src/ui/theme/Badge.module.css"), /text-transform: none;/);
+});
+
+test("Radio checked and disabled are independent", () => {
+  for (const checked of [false, true]) {
+    for (const disabled of [false, true]) {
+      const html = renderUi(h(Radio, { label: "Theo đợt", defaultChecked: checked, disabled }));
+      assert.equal(/\schecked=""/.test(html), checked);
+      assert.equal(/\sdisabled=""/.test(html), disabled);
+      assert.match(html, /Theo đợt/);
+    }
+  }
+});
+
+test("Switch is 40x22 with a 16 thumb and no thumb indicator", () => {
+  for (const checked of [false, true]) {
+    for (const disabled of [false, true]) {
+      const html = renderUi(h(Switch, { label: "Bật", defaultChecked: checked, disabled }));
+      assert.equal(/\schecked=""/.test(html), checked);
+      assert.equal(/\sdisabled=""/.test(html), disabled);
+      hasVar(html, "--switch-width", rem(2.5));
+      hasVar(html, "--switch-height", rem(1.375));
+      hasVar(html, "--switch-thumb-size", rem(1));
+      assert.doesNotMatch(html, /data-with-thumb-indicator/);
+    }
+  }
+});
+
+test("Radio and Switch render without a label", () => {
+  assert.match(renderUi(h(Radio, { "aria-label": "Chọn" })), /aria-label="Chọn"/);
+  assert.match(renderUi(h(Switch, { "aria-label": "Bật" })), /aria-label="Bật"/);
+});
+
+const classesOf = (html, slot) => {
+  const match = html.match(new RegExp(`class="([^"]*mantine-${slot}(?![\\w-])[^"]*)"`));
+  assert.ok(match, slot);
+  return match[1].split(" ");
+};
+
+test("Button and Switch carry the CSS module classes", () => {
+  const button = renderUi(h(Button, { leftSection: "‹" }, "x"));
+  for (const slot of ["root", "inner", "label", "section"]) {
+    assert.ok(classesOf(button, `Button-${slot}`).includes(slot), slot);
+  }
+  const control = renderUi(h(Switch, { label: "Bật" }));
+  for (const slot of ["input", "track", "thumb", "label"]) {
+    assert.ok(classesOf(control, `Switch-${slot}`).includes(slot), slot);
+  }
+});
+
+test("ChevronIcon draws each direction at 20 unless sized", () => {
+  const { ChevronIcon } = loadUiModule("src/ui/shared/icons.tsx");
+  const paths = new Set();
+  for (const direction of ["up", "down", "left", "right"]) {
+    const html = renderUi(h(ChevronIcon, { direction }));
+    assert.match(html, new RegExp(`data-direction="${direction}"`));
+    assert.match(html, /width="20" height="20" viewBox="0 0 24 24"/);
+    assert.match(html, /stroke="currentColor" stroke-width="2"/);
+    assert.match(html, /aria-hidden="true"/);
+    paths.add(html.match(/ d="([^"]+)"/)[1]);
+  }
+  assert.equal(paths.size, 4);
+  assert.match(renderUi(h(ChevronIcon, { direction: "up", size: 16 })), /width="16" height="16"/);
+  assert.match(read("src/ui/shared/icons.module.css"), /color: var\(--nfv-muted\);/);
+});
+
+test("headings and Mantine state colours follow the Figma tokens", () => {
+  const { nfvTheme, nfvCssVariablesResolver } = loadUiModule("src/ui/theme/theme.ts");
+  assert.equal(nfvTheme.headings.fontWeight, "600");
+  const { h1, h2 } = nfvTheme.headings.sizes;
+  assert.match(h1.fontSize, new RegExp(rem(1.75)));
+  assert.equal(Math.round(h1.lineHeight * 28), 41);
+  assert.match(h2.fontSize, new RegExp(rem(1.25)));
+  assert.equal(Math.round(h2.lineHeight * 20), 29);
+  // Then Subheading, Compact Heading, Label and Caption, so every order is a Figma style.
+  const { h3, h4, h5, h6 } = nfvTheme.headings.sizes;
+  assert.match(h3.fontSize, new RegExp(rem(1.125)));
+  assert.equal(Math.round(h3.lineHeight * 18), 25);
+  assert.match(h4.fontSize, new RegExp(rem(1)));
+  assert.equal(Math.round(h4.lineHeight * 16), 23);
+  assert.match(h5.fontSize, new RegExp(rem(0.8125)));
+  assert.match(h6.fontSize, new RegExp(rem(0.75)));
+  const { light } = nfvCssVariablesResolver();
+  assert.equal(light["--mantine-color-error"], "#a33e31");
+  assert.equal(light["--mantine-color-disabled"], "#e6e9e2");
+  assert.equal(light["--mantine-color-disabled-color"], "#59695d");
+});
+
+test("Mantine weights are Figma Regular, Medium and SemiBold", () => {
+  const { nfvTheme } = loadUiModule("src/ui/theme/theme.ts");
+  // Mantine's own medium is 600; Button, Badge and input labels are drawn Medium 500.
+  assert.deepEqual({ ...nfvTheme.fontWeights }, { regular: "400", medium: "500", bold: "600" });
+  // What the page actually gets: Mantine writes these variables from the merged theme.
+  const { defaultCssVariablesResolver, mergeMantineTheme, DEFAULT_THEME } = createRequire(
+    import.meta.url,
+  )("@mantine/core");
+  const { variables } = defaultCssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, nfvTheme));
+  assert.equal(variables["--mantine-font-weight-medium"], "500");
+  assert.equal(variables["--mantine-font-weight-bold"], "600");
+});
+
+test("each text style is one font variable, and off-scale spacing has its own", () => {
+  const { nfvCssVariablesResolver } = loadUiModule("src/ui/theme/theme.ts");
+  const { variables } = nfvCssVariablesResolver();
+  const font = (weight, size, line) =>
+    `${weight} calc(${size}rem * var(--mantine-scale))/${line} var(--mantine-font-family)`;
+  assert.equal(variables["--nfv-font-label"], font(500, 0.8125, 19 / 13));
+  assert.equal(variables["--nfv-font-micro"], font(400, 0.6875, 15 / 11));
+  assert.equal(variables["--nfv-font-bannerTitle"], font(600, 2, 40 / 32));
+  assert.equal(variables["--nfv-space-3"], "calc(0.1875rem * var(--mantine-scale))");
+  assert.equal(variables["--nfv-space-10"], "calc(0.625rem * var(--mantine-scale))");
+  // On Mantine's scale, so components use --mantine-spacing-* instead.
+  assert.equal(variables["--nfv-space-8"], undefined);
+  assert.equal(variables["--nfv-focus-ring"], "2px solid var(--nfv-primary)");
+});
+
+test("an unknown Badge tone is neutral and an unknown Button variant is Filled", () => {
+  hasVar(renderUi(h(Badge, { color: "red" }, "x")), "--badge-bg", "var\\(--nfv-disabled\\)");
+  hasVar(
+    renderUi(h(Button, { variant: "gradient" }, "x")),
+    "--button-bg",
+    "var\\(--nfv-primary\\)",
+  );
+});
+
+test("layout loads the CSS of each Mantine component, dependencies first", () => {
+  const names = [
+    ...read("app/layout.tsx").matchAll(/@mantine\/core\/styles\/(\w+)\.layer\.css/g),
+  ].map((match) => match[1]);
+  for (const [before, after] of [
+    ["UnstyledButton", "Button"],
+    ["Loader", "Button"],
+    ["Input", "InlineInput"],
+    ["InlineInput", "Radio"],
+    ["InlineInput", "Switch"],
+    ["global", "Badge"],
+  ]) {
+    assert.ok(names.includes(before) && names.indexOf(before) < names.indexOf(after), after);
+  }
+});

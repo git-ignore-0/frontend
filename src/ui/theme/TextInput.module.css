@@ -1,0 +1,43 @@
+.wrapper {
+  /* Mantine writes `--input-height: var(--input-height-sm)` inline for the default size. */
+  --input-height-sm: var(--nfv-controlMd);
+  --input-padding-inline-start: var(--mantine-spacing-md);
+  --input-padding-inline-end: var(--mantine-spacing-md);
+  --input-bd: var(--nfv-border);
+  --input-bg: var(--nfv-surface);
+  --input-color: var(--nfv-ink);
+  --input-placeholder-color: var(--nfv-muted);
+}
+
+/* Mantine also reddens the text of an invalid field; Figma only reddens the border. */
+.root .wrapper[data-error] {
+  --input-bd: var(--nfv-error);
+  --input-color: var(--nfv-ink);
+  --input-placeholder-color: var(--nfv-muted);
+}
+
+.input {
+  font-weight: var(--mantine-font-weight-medium);
+}
+
+.input:disabled {
+  opacity: 1;
+}
+
+.label {
+  margin-bottom: var(--mantine-spacing-sm);
+  color: var(--nfv-ink);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+  line-height: var(--mantine-line-height-sm);
+}
+
+.root {
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+.error {
+  font: var(--nfv-font-caption);
+  letter-spacing: normal;
+}

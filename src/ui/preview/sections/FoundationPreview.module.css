@@ -1,0 +1,40 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-md);
+}
+
+.stack {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-md);
+}
+
+.cell {
+  display: grid;
+  align-content: start;
+  justify-items: stretch;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+}
+
+.caption {
+  color: var(--nfv-muted);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+  font-size: var(--mantine-font-size-xs);
+  line-height: var(--mantine-line-height-xs);
+}
+
+.swatch {
+  height: var(--nfv-controlMd);
+  border: 1px solid var(--nfv-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.text {
+  margin: 0;
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}

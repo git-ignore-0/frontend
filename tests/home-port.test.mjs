@@ -28,8 +28,8 @@ test('Home section order, reusable components and original image assets',()=>{
 });
 
 test('home CSS is imported only once and uses a dedicated namespace, not global CSS',()=>{
-  const layout=source('app/layout.tsx');
-  assert.equal(layout.split('08-home.css').length-1,1);
+  const styles=source('app/styles/legacy.css');
+  assert.equal(styles.split('08-home.css').length-1,1);
   const css=source('app/styles/08-home.css');
   assert.match(css,/\.nfv-home \.home-hero/);
   assert.match(css,/@media \(min-width:800px\)/);

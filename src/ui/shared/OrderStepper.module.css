@@ -1,0 +1,91 @@
+/* Figma Stepper 8:708: four equal tracks, a 28px row, 8 gap, a 19px label row. */
+.root {
+  display: flex;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  height: 1.75rem;
+}
+
+.connector {
+  flex: 1;
+  height: 2px;
+  background: var(--nfv-border);
+}
+
+.connector[data-reached="true"] {
+  background: var(--nfv-primary);
+}
+
+/* No line before the first step or after the last one. */
+.step:first-child .connector:first-child,
+.step:last-child .connector:last-child {
+  background: transparent;
+}
+
+.indicator {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--nfv-border);
+  border-radius: 50%;
+  background: var(--nfv-surface);
+  color: var(--nfv-muted);
+  font: var(--nfv-font-label);
+}
+
+.step[data-status="done"] .indicator {
+  border-color: var(--nfv-primary);
+  background: var(--nfv-primary);
+  color: var(--mantine-color-white);
+}
+
+.step[data-status="current"] .indicator {
+  border-color: var(--nfv-primary);
+  color: var(--nfv-primary);
+}
+
+.step[data-status="stopped"] .indicator {
+  border-color: var(--nfv-muted);
+}
+
+.label {
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+  line-height: var(--mantine-line-height-sm);
+  text-align: center;
+}
+
+.step[data-status="done"] .label {
+  color: var(--nfv-primary);
+}
+
+.step[data-status="current"] .label,
+.step[data-status="stopped"] .label {
+  font: var(--nfv-font-label);
+}
+
+.step[data-status="current"] .label {
+  color: var(--nfv-primary);
+}

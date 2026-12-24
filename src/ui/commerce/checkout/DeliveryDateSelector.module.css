@@ -1,0 +1,57 @@
+/* Figma DeliveryDateSelector 7:208: chips 8 apart, 4/8 padding, radius 6. */
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+}
+
+.option {
+  position: relative;
+  cursor: pointer;
+}
+
+/* Hidden but focusable. */
+.input {
+  position: absolute;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chip {
+  display: block;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-soft);
+  color: var(--nfv-primary);
+}
+
+.input:checked + .chip {
+  background: var(--nfv-primary);
+  color: var(--mantine-color-white);
+}
+
+/* After `:checked`: a disabled date never looks selected. */
+.input:disabled + .chip {
+  background: var(--nfv-disabled);
+  color: var(--nfv-muted);
+  cursor: default;
+}
+
+.input:focus-visible + .chip {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+.helper {
+  color: var(--nfv-primary);
+}
+
+[data-state="invalid"] .input:checked + .chip {
+  background: var(--nfv-errorSoft);
+  color: var(--nfv-error);
+}
+
+[data-state="invalid"] .helper {
+  color: var(--nfv-error);
+}

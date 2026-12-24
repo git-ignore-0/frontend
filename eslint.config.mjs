@@ -1,4 +1,19 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTypescript from "eslint-config-next/typescript";
-export default defineConfig([...nextVitals, ...nextTypescript, globalIgnores([".next/**", "out/**", "cpanel-deploy/**", "next-env.d.ts"])]);
+
+const UI_IMPORTS = "src/ui chỉ dùng Mantine, src/ui và src/lib";
+const uiPatterns = [
+  // Of the "@/" aliases only src/ui and src/lib are allowed.
+  {regex: "^@/(?!(ui|lib)(/|$))", message: UI_IMPORTS},
+  // Relative ways out. `account` and `store` are also src/ui/commerce folders, so one "../" may mean those.
+  {regex: "^(\\.\\./)+(src/)?(components|screens|state|context|auth|hooks|data|config|types)(/|\\.|$)", message: UI_IMPORTS},
+  {regex: "^(\\.\\./){2,}(src/)?(account|store)(/|$)", message: UI_IMPORTS},
+];
+const uiRule = patterns => ({rules: {"no-restricted-imports": ["error", {patterns}]}});
+
+export default defineConfig([...nextVitals, ...nextTypescript, globalIgnores([".next/**", "out/**", "cpanel-deploy/**", "next-env.d.ts"]),
+  {files: ["src/ui/**", "app/ui-preview/**"], ...uiRule(uiPatterns)},
+  // From a file directly in src/ui, one "../" already reaches the legacy src/account and src/store.
+  {files: ["src/ui/*"], ...uiRule([...uiPatterns, {regex: "^\\.\\./(account|store)(/|$)", message: UI_IMPORTS}])},
+]);

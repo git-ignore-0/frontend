@@ -1,0 +1,6 @@
+/* Figma CsaRoundCard 7:375: the badge is as wide as its text. */
+.status {
+  flex: none;
+  align-self: flex-start;
+  max-width: 100%;
+}

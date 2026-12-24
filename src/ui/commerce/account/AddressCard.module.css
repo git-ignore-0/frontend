@@ -1,0 +1,9 @@
+.lines {
+  display: flex;
+  flex-direction: column;
+}
+
+.action {
+  flex: none;
+  align-self: flex-start;
+}

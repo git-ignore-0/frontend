@@ -1,0 +1,5 @@
+/* Portalled to the body, so no component root resets the legacy body text for it. */
+.tooltip {
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}

@@ -1,0 +1,42 @@
+/* Figma OrderCardSkeleton 185:253: OrderCard's size, drawn with a border instead of a shadow. */
+.root[data-state] {
+  /* The border is inside the 12 padding, so the size matches OrderCard. */
+  padding: calc(var(--mantine-spacing-md) - 1px);
+}
+
+.header,
+.dates,
+.total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+
+.header {
+  min-height: 1.5rem;
+}
+
+.dates,
+.total {
+  min-height: 1.25rem;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  height: 2.75rem;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-6);
+}

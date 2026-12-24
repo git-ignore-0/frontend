@@ -40,8 +40,8 @@ test('Testimonials consumes v62 UI primitives and keeps a single story presentat
 test('new overlay CSS avoids app-wide rules and preserves Header/Footer files from base',()=>{
  const styles=read('app/styles/03-overlays.css')+'\n'+read('app/styles/12-testimonials.css');
  for(const selector of [/^\s*body\s*\{/m,/^\s*:root\s*\{/m,/^\s*\.site-header\s*\{/m,/^\s*\.site-footer\s*\{/m])assert.doesNotMatch(styles,selector);
- assert.match(read('app/layout.tsx'),/03-overlays\.css/);
- assert.match(read('app/layout.tsx'),/12-testimonials\.css/);
+ assert.match(read('app/styles/legacy.css'),/03-overlays\.css/);
+ assert.match(read('app/styles/legacy.css'),/12-testimonials\.css/);
  const files=['src/components/navigation/SiteHeader.tsx','src/components/layout/SiteFooter.tsx'];
  for(const file of files)assert.ok(existsSync(join(root,file)));
 });

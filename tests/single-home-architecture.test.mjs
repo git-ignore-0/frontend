@@ -19,6 +19,6 @@ test("Home names and CSS namespace describe the page, not its source version",()
   assert.match(css,/\.nfv-home \.home-hero/);
   assert.doesNotMatch(home+css,/\bV2Home\b|\.v2-home-|--v2-|nfv-v2-home/);
   assert.match(read("src/screens/home/useHomeContent.ts"),/api\/home-content/);
-  assert.match(read("app/layout.tsx"),/08-home\.css/);
+  assert.match(read("app/styles/legacy.css"),/08-home\.css/);
   assert.ok(existsSync(new URL("../app/api/home-content/route.ts",import.meta.url)));
 });

@@ -1,0 +1,37 @@
+/* The Figma text styles. Components compose these classes, or set `font: var(--nfv-font-<style>)`
+   in their own rules; the values live once, in the theme tokens. */
+.title {
+  font: var(--nfv-font-title);
+}
+
+.heading {
+  font: var(--nfv-font-heading);
+}
+
+.subheading {
+  font: var(--nfv-font-subheading);
+}
+
+.compactHeading {
+  font: var(--nfv-font-compactHeading);
+}
+
+.body {
+  font: var(--nfv-font-body);
+}
+
+.label {
+  font: var(--nfv-font-label);
+}
+
+.caption {
+  font: var(--nfv-font-caption);
+}
+
+.micro {
+  font: var(--nfv-font-micro);
+}
+
+.muted {
+  color: var(--nfv-muted);
+}

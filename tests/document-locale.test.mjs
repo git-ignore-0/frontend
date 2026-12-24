@@ -60,6 +60,8 @@ test("root layout renders the document language from the trusted proxy header",a
       if(id==="@/config/site-brand")return {SITE_ORIGIN:"https://site.test"};
       if(id==="react/jsx-runtime")return require("react/jsx-runtime");
       if(id.endsWith(".css"))return {};
+      if(id==="@mantine/core")return {ColorSchemeScript:()=>null,mantineHtmlProps:{}};
+      if(id==="@/ui/foundation/NfvMantineProvider")return {NfvMantineProvider:({children})=>children};
       throw new Error(`Unexpected import ${id}`);
     },
   });

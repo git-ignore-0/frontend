@@ -1,0 +1,80 @@
+/* Figma CsaPackageCard 7:302: sections 12 apart; the selected card has a primary border. */
+.root[data-state] {
+  gap: var(--mantine-spacing-md);
+}
+
+.root[data-state="selected"] {
+  border-color: var(--nfv-primary);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+
+/* 3 between the name and the description. */
+.title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-3);
+  min-width: 0;
+}
+
+/* Decoration only, so no pointer. */
+.indicator {
+  cursor: default;
+}
+
+.indicator:not([data-checked]) {
+  border-color: var(--nfv-muted);
+}
+
+.allocations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-6);
+  margin: 0;
+}
+
+.allocation {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+
+.allocation dd {
+  margin: 0;
+  text-align: right;
+}
+
+.durations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+.option {
+  flex-direction: column;
+  gap: var(--nfv-space-6);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.prices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+
+.price {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-2);
+}

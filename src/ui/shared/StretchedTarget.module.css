@@ -1,0 +1,18 @@
+/* A button whose ::after covers its nearest positioned ancestor (a card or a row), so the whole
+   surface is one click target without nesting buttons. Other controls inside sit above it with
+   `position: relative; z-index: 1`. A row sets `--nfv-target-radius` and `--nfv-target-offset`. */
+.target::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--nfv-target-radius, var(--mantine-radius-md));
+  content: "";
+}
+
+.target:focus-visible {
+  outline: none;
+}
+
+.target:focus-visible::after {
+  outline: var(--nfv-focus-ring);
+  outline-offset: var(--nfv-target-offset, 2px);
+}

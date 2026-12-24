@@ -69,5 +69,5 @@ test("package metadata matches lockfile and navigation CSS is included",()=>{
   assert.equal(pkg.name,"natural-farming-vietnam-frontend");
   assert.equal(pkg.name,lock.name);
   assert.equal(pkg.version,lock.version);
-  assert.match(source("app/layout.tsx"),/05-main-navigation\.css/);
+  assert.match(source("app/styles/legacy.css"),/05-main-navigation\.css/);
 });

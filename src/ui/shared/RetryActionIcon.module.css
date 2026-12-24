@@ -1,0 +1,14 @@
+.root {
+  border: 1px solid var(--nfv-border);
+  background: var(--nfv-surface);
+  color: var(--nfv-primary);
+}
+
+/* Busy while it retries: it keeps its colours and only the loader shows the work. */
+.root:hover:not([aria-busy="true"]) {
+  background: var(--nfv-soft);
+}
+
+.root[aria-busy="true"] {
+  cursor: progress;
+}

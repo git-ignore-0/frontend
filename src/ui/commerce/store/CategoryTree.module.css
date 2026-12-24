@@ -1,0 +1,76 @@
+/* Figma CategoryTree 8:430: a 248px card with 12 padding and 3 between the rows. */
+.root[data-state] {
+  gap: var(--nfv-space-3);
+  width: 15.5rem;
+  max-width: 100%;
+}
+
+.list,
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  box-sizing: border-box;
+  height: 2.25rem;
+  /* 4px at level 1 and 30px at level 2, as drawn; each deeper level adds the same 26px. */
+  padding: 0 var(--mantine-spacing-sm) 0
+    calc(var(--mantine-spacing-xs) + var(--nfv-tree-depth, 0) * 1.625rem);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.row[data-selected] {
+  background: var(--nfv-soft);
+}
+
+.leading {
+  display: flex;
+  flex: none;
+  width: 1.75rem;
+  height: 2rem;
+}
+
+/* Above the stretched select target. */
+.toggle {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.select {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+  text-align: left;
+  --nfv-target-radius: var(--mantine-radius-sm);
+  --nfv-target-offset: -2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The whole row selects, not only the text. */
+
+.row[data-selected] .select {
+  color: var(--nfv-primary);
+  font: var(--nfv-font-label);
+}
+
+.toggle:focus-visible {
+  outline: var(--nfv-focus-ring);
+}

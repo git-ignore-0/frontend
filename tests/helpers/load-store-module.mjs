@@ -26,6 +26,7 @@ export function loadStoreDependency(name){
  if(match)return loadStoreModule(new URL(`store/${match[1]}.ts`,src));
  if(name==="./store-order-model")return loadStoreModule(new URL("store/store-order-model.ts",src));
  if(name==="@/lib/payment-presentation"||name==="../lib/payment-presentation")return loadStoreModule(new URL("lib/payment-presentation.ts",src));
+ if(name==="@/lib/weight-draft")return loadStoreModule(new URL("lib/weight-draft.ts",src));
  if(name==="../lib/format")return loadStoreModule(new URL("lib/format.ts",src));
  return undefined;
 }

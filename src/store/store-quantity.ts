@@ -1,4 +1,4 @@
-import {WEIGHT_DECIMAL_DIGITS, WEIGHT_WHOLE_DIGITS} from "@/lib/weight-draft";
+import {WEIGHT_DECIMAL_DIGITS, WEIGHT_WHOLE_DIGITS} from "../lib/weight-draft.ts";
 
 export type StoreSaleMode = "unit" | "weight";
 

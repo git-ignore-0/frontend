@@ -103,7 +103,7 @@ test("QuantitySelector disabled blocks both buttons and keeps them focusable", (
 // The loader stubs CSS modules, so the Figma geometry is checked in the source.
 test("QuantitySelector follows the 7:46 geometry and is not faded by legacy styles", () => {
   const css = read("src/ui/commerce/cart/QuantitySelector.module.css");
-  assert.match(rule(css, ".stepper"), /width: 8\.5rem;[^}]*height: 2\.5rem;/);
+  assert.match(rule(css, ".stepper"), /width: 8\.5rem;[^}]*height: var\(--nfv-control-default\);/);
   assert.match(rule(css, ".button"), /width: 2\.4375rem;/);
   assert.match(rule(css, ".value"), /width: 3\.375rem;/);
   assert.match(rule(css, ".separator"), /width: 1px;[^}]*height: 1\.25rem;/);

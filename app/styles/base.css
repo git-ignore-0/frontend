@@ -1,0 +1,8 @@
+/* Figma page colours and body text, for everything that does not set its own. */
+body {
+  margin: 0;
+  background: var(--nfv-page);
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+  letter-spacing: normal;
+}

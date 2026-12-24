@@ -48,9 +48,9 @@ export type NfvButtonVariant = keyof typeof BUTTON_VARIANTS;
 const BADGE_TONES = {
   neutral: { bg: nfv("disabled"), color: nfv("muted") },
   success: { bg: nfv("soft"), color: nfv("primary") },
-  warning: { bg: nfv("warningSoft"), color: nfv("warning") },
-  info: { bg: nfv("infoSoft"), color: nfv("info") },
-  error: { bg: nfv("errorSoft"), color: nfv("error") },
+  warning: { bg: nfv("warning-soft"), color: nfv("warning") },
+  info: { bg: nfv("info-soft"), color: nfv("info") },
+  error: { bg: nfv("error-soft"), color: nfv("error") },
 } satisfies Record<string, { bg: string; color: string }>;
 
 /** The Badge tones drawn in Figma; use them through `StatusBadge`. Any other is drawn neutral. */

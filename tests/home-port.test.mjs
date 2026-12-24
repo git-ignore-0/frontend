@@ -11,7 +11,7 @@ test('Home has real local routes and remains inside existing shared Header/Foote
   assert.match(source('app/page.tsx'),/permanentRedirect\("\/vi"\)/);
   const app=source('app/NFVClientApp.tsx');
   assert.match(app,/ui\.page==="home"\?<HomePage\/>/);
-  assert.match(app,/<Header\/>/);assert.match(app,/<SiteFooter\/>/);
+  assert.match(app,/<SiteHeader\/>/);assert.match(app,/<SiteFooter\/>/);
   assert.match(source('src/components/brand/BrandLogo.tsx'),/href=\{`\/\$\{locale\}`\}/);
 });
 

@@ -117,9 +117,9 @@ test('locale navigation preserves the selected CSA package query and hash',async
 });
 
 test('links are resolved by a shared function and obsolete wrappers are removed',()=>{
-  const main=readFileSync(new URL('../src/components/navigation/MainNavigation.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/data/header-navigation.ts',import.meta.url),'utf8');
   const footer=readFileSync(new URL('../src/data/footer-navigation.ts',import.meta.url),'utf8');
-  assert.match(main,/resolveMainNavHref\(item,ui\.locale\)/);
+  assert.match(main,/resolveMainNavHref\(item, locale\)/);
   assert.match(footer,/resolveMainNavHref\(shared,locale\)/);
   assert.equal(existsSync(new URL('../src/components/Shell.tsx',import.meta.url)),false);
   assert.equal(existsSync(new URL('../src/components/account/AccountLogout.tsx',import.meta.url)),false);

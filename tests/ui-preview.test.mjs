@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
-import { loadUiModule, React, renderUi } from "./helpers/load-ui-module.mjs";
+import { loadUiModule, mountUi, React, renderUi } from "./helpers/load-ui-module.mjs";
 
 const root = new URL("../", import.meta.url);
 
@@ -51,7 +51,7 @@ test("UiPreview lists the 1a foundation section", () => {
   const { UiPreview, previewSections } = loadUiModule("src/ui/preview/UiPreview.tsx");
   assert.deepEqual(
     Array.from(previewSections, (section) => section.id),
-    ["1a", "1b", "1c", "1d", "1e", "1f", "1g"],
+    ["1a", "1b", "1c", "1d", "1e", "1f", "1g", "2"],
   );
   const html = renderUi(React.createElement(UiPreview));
   assert.match(html, /<a href="#1a">1a · Foundation<\/a>/);
@@ -62,14 +62,57 @@ test("UiPreview lists the 1a foundation section", () => {
 });
 
 test("UiPreview lists the 1b shared section", () => {
-  const { UiPreview } = loadUiModule("src/ui/preview/UiPreview.tsx");
-  const html = renderUi(React.createElement(UiPreview));
-  assert.match(html, /<h2[^>]*>1b · Shared<\/h2>/);
+  const { UiPreview, previewSections } = loadUiModule("src/ui/preview/UiPreview.tsx");
+  assert.match(renderUi(React.createElement(UiPreview)), /<h2[^>]*>1b · Shared<\/h2>/);
+  // Counted in this section only: the app shell section has headers of its own.
+  const html = renderUi(previewSections.find((section) => section.id === "1b").render());
   assert.ok(html.includes("33:1350"));
-  // Wide and Narrow each show all 8 `active` values; each also shows an empty cart.
-  assert.equal(html.match(/<header[^>]*data-active="/g).length, 18);
+  // Wide and Narrow each show all 8 `active` values; each also shows an empty cart and one over 99.
+  assert.equal(html.match(/<header[^>]*data-active="/g).length, 20);
   assert.equal(html.match(/aria-label="Giỏ hàng"/g).length, 2);
   assert.match(html, /aria-label="Giỏ hàng \(2\)"/);
+  assert.match(html, /aria-label="Giỏ hàng \(120\)"/);
+});
+
+const shellSection = () => {
+  const { previewSections } = loadUiModule("src/ui/preview/UiPreview.tsx");
+  return previewSections.find((section) => section.id === "2");
+};
+
+test("UiPreview lists the app shell section at Wide, Medium and Narrow", () => {
+  const { UiPreview } = loadUiModule("src/ui/preview/UiPreview.tsx");
+  assert.match(renderUi(React.createElement(UiPreview)), /<h2[^>]*>2 · App shell<\/h2>/);
+
+  const html = renderUi(shellSection().render());
+  for (const width of [1440, 1024, 390]) assert.ok(html.includes(`width:${width}px`), `${width}`);
+  assert.equal(html.match(/<header[^>]*data-active="/g).length, 3);
+  assert.equal(html.match(/<footer/g).length, 3);
+  // The preview page is already a `main`.
+  assert.doesNotMatch(html, /<main/);
+  assert.match(html, /aria-label="Diễn đàn \(mở trong tab mới\)"/);
+  assert.match(html, /aria-label="Mở giỏ hàng \(2\)"/);
+  for (const tone of ["success", "error"]) {
+    assert.equal(html.match(new RegExp(`data-tone="${tone}"`, "g")).length, 3, tone);
+  }
+});
+
+test("the app shell section shows a real toast, success then error", async () => {
+  await mountUi(shellSection().render(), async ({ document, act }) => {
+    const live = () => document.querySelector('body > [role="status"]');
+    const press = (label) =>
+      act(async () =>
+        [...document.querySelectorAll("button")]
+          .find((button) => button.textContent === label)
+          .click(),
+      );
+    assert.equal(live().textContent, "");
+    await press("Hiện toast thành công");
+    assert.ok(live().querySelector('[data-tone="success"]'));
+    await press("Hiện toast lỗi");
+    assert.ok(live().querySelector('[data-tone="error"]'));
+    await act(async () => live().querySelector("button").click());
+    assert.equal(live().textContent, "");
+  });
 });
 
 test("src/ui has no hex outside tokens", () => {

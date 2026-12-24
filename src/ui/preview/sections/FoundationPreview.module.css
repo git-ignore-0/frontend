@@ -28,7 +28,7 @@
 }
 
 .swatch {
-  height: var(--nfv-controlMd);
+  height: var(--nfv-control-default);
   border: 1px solid var(--nfv-border);
   border-radius: var(--mantine-radius-sm);
 }

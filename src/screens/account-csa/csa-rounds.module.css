@@ -238,10 +238,10 @@
 @media (min-width: 1025px) and (min-height: 480px) {
   .workspace > .summary {
     position: sticky;
-    top: 74px;
+    top: calc(var(--nfv-header-height) + 16px);
     display: flex;
     flex-direction: column;
-    max-block-size: calc(100dvh - 74px - var(--store-content-gap));
+    max-block-size: calc(100dvh - var(--nfv-header-height) - 16px - var(--store-content-gap));
   }
 
   .summaryContent {

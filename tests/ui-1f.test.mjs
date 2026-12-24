@@ -239,28 +239,28 @@ test("ReferralCard reports copy and share to the screen", async () => {
   assert.deepEqual(calls, ["copy", "share"]);
 });
 
-test("AccountNavigation CSS: 280 wide sidebar, rows 36 and 44, subheading title", () => {
+test("AccountNavigation CSS: 280 wide sidebar, rows compact and large, subheading title", () => {
   const sheet = css("AccountNavigation");
   assert.match(rule(sheet, '.root[data-state="sidebar"]'), /width: 17\.5rem;/);
   assert.match(rule(sheet, '.root[data-state="hub"]'), /width: 100%;/);
-  assert.match(rule(sheet, ".row"), /height: 2\.25rem;/);
+  assert.match(rule(sheet, ".row"), /height: var\(--nfv-control-compact\);/);
   assert.match(rule(sheet, ".row"), /padding: 0 var\(--nfv-space-10\);/);
-  assert.match(rule(sheet, '.root[data-state="hub"] .row'), /height: 2\.75rem;/);
+  assert.match(rule(sheet, '.root[data-state="hub"] .row'), /height: var\(--nfv-control-large\);/);
   assert.match(rule(sheet, '.row[aria-current="page"]'), /background: var\(--nfv-soft\);/);
   assert.match(rule(sheet, ".title"), /font: var\(--nfv-font-subheading\);/);
   const { nfvTokens } = loadUiModule("src/ui/theme/tokens.ts");
-  assert.deepEqual({ ...nfvTokens.type.subheading }, { size: 18, lineHeight: 25, weight: 600 });
+  assert.deepEqual({ ...nfvTokens.type.subheading }, { size: 16, lineHeight: 24, weight: 600 });
   const { nfvCssVariablesResolver } = loadUiModule("src/ui/theme/theme.ts");
   const { variables } = nfvCssVariablesResolver();
   assert.equal(
     variables["--nfv-font-subheading"],
-    `600 calc(1.125rem * var(--mantine-scale))/${25 / 18} var(--mantine-font-family)`,
+    `600 calc(1rem * var(--mantine-scale))/${24 / 16} var(--mantine-font-family)`,
   );
 });
 
-test("account cards CSS: 8 radius, 12 padding, 4:3 image, 40 high pinned CTA", () => {
+test("account cards CSS: 8 radius, 12 padding, 4:3 image, 34 high pinned CTA", () => {
   const card = rule(read("src/ui/shared/Card.module.css"), ".card");
-  assert.match(card, /padding: var\(--mantine-spacing-md\);/);
+  assert.match(card, /padding: var\(--nfv-card-padding\);/);
   assert.match(card, /border-radius: var\(--mantine-radius-md\);/);
   assert.match(card, /border: 1px solid var\(--nfv-border\);/);
   assert.match(card, /gap: var\(--mantine-spacing-sm\);/);
@@ -268,11 +268,11 @@ test("account cards CSS: 8 radius, 12 padding, 4:3 image, 40 high pinned CTA", (
   assert.match(rule(sheet, ".root"), /height: 100%;/);
   assert.match(rule(sheet, ".media"), /aspect-ratio: 4 \/ 3;/);
   assert.match(rule(sheet, ".picture"), /object-fit: cover;/);
-  assert.match(rule(sheet, ".name"), /height: 2\.5rem;/);
+  assert.match(rule(sheet, ".name"), /height: 2\.125rem;/);
   assert.match(rule(sheet, ".action"), /margin-top: auto;/);
   assert.match(rule(sheet, ".root .action[data-disabled]"), /border-color: var\(--nfv-border\);/);
   // The CTA takes the theme's default control height.
-  assert.match(renderUi(reward()), /--button-height:calc\(2\.5rem/);
+  assert.match(renderUi(reward()), /--button-height:calc\(2\.125rem/);
 });
 
 test("UiPreview shows every 1f state", () => {

@@ -1,4 +1,4 @@
-/* Figma QuantitySelector 7:46: 136 x 40 with the border; 39 + 1 + 54 + 1 + 39 inside. */
+/* Figma QuantitySelector 7:46: 136 wide, default control height; 39 + 1 + 54 + 1 + 39 inside. */
 .root {
   display: inline-flex;
   flex-direction: column;
@@ -12,7 +12,7 @@
   align-items: center;
   box-sizing: border-box;
   width: 8.5rem;
-  height: 2.5rem;
+  height: var(--nfv-control-default);
   border: 1px solid var(--nfv-border);
   border-radius: var(--mantine-radius-sm);
   background: var(--nfv-surface);
@@ -24,7 +24,7 @@
   align-items: center;
   justify-content: center;
   width: 2.4375rem;
-  height: 2.375rem;
+  height: calc(var(--nfv-control-default) - 2px);
   padding: 0;
   border: 0;
   border-radius: var(--mantine-radius-sm);

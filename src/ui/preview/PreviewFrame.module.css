@@ -32,7 +32,7 @@
 .draft {
   padding: 0 var(--mantine-spacing-sm);
   border-radius: var(--mantine-radius-sm);
-  background: var(--nfv-warningSoft);
+  background: var(--nfv-warning-soft);
   color: var(--nfv-warning);
   font-size: var(--mantine-font-size-xs);
 }

@@ -45,7 +45,7 @@
 
 /* v62.8.14 — Store rail and unified search / filter / sort controls.
    One CSA panel follows the category sidebar on desktop and the product list on mobile. */
-.catalog-rail{min-width:0;display:flex;flex-direction:column;gap:14px;align-self:start;position:sticky;top:90px}
+.catalog-rail{min-width:0;display:flex;flex-direction:column;gap:14px;align-self:start;position:sticky;top:calc(var(--nfv-header-height) + 32px)}
 .catalog-csa-editorial{margin:0;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:14px 13px}
 .catalog-csa-editorial h3{line-height:1.42;overflow-wrap:anywhere}
 .catalog-csa-editorial p{line-height:1.6;overflow-wrap:anywhere}

@@ -87,7 +87,6 @@
   .acc-order{min-width:0;max-width:100%}
 }
 @media(max-width:600px){
-  .header-inner{gap:9px}
   
   
   .account-title{padding:14px 0 9px}
@@ -158,10 +157,8 @@
   
 }
 @media(max-width:360px){
-  .header-actions{gap:3px}
   
   
-  .locale-button{font-size:11px;margin-right:2px}
   .categories{align-items:flex-start;gap:7px}
   .category-label{display:none}
   .categories-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;gap:6px;padding:0;width:100%}
@@ -192,8 +189,6 @@
 
 /* final mobile touch and related-product audit */
 @media(max-width:600px){
-  .locale-button{min-height:42px;display:flex;align-items:center}
-  .header-actions .header-text-btn{min-height:42px}
   
   
   .acc-address-actions button{min-height:38px;padding:7px 0}
@@ -211,8 +206,3 @@
   .related-grid .card-copy{padding:10px 9px;min-width:0}
   .related-grid .card-bottom{margin-top:auto}
 }
-
-
-/* Header account icon is the sole global account entry; keep a visible active state. */
-.account-button.is-active{border-color:#9cbba0;background:#eaf1e5;color:var(--green)}
-.account-button.is-active:hover{background:#e2eddf}

@@ -1,0 +1,41 @@
+# UI base and moving a screen onto it
+
+The public site renders every screen inside one shell. [`app/NFVClientApp.tsx`](../app/NFVClientApp.tsx) wraps the screen switch in `AppShell` with the site header, footer and toast. Screens that are not refactored yet keep their old type and their own `<main>`.
+
+## Where things live
+
+| Folder                                                | Holds                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`src/ui/`](../src/ui/)                               | Presentational components and the Mantine theme. Props in, callbacks out, every visible string from props. Imports only `src/lib`, Mantine and itself.                                                                                                              |
+| [`src/ui/theme/tokens.ts`](../src/ui/theme/tokens.ts) | Every colour, and every size used by more than one rule; a few one-off sizes are still raw `rem` in modules. [`theme.ts`](../src/ui/theme/theme.ts) turns tokens into kebab-case `--nfv-*` variables; any other `--nfv-*` name is legacy or local to one component. |
+| [`src/shell/`](../src/shell/)                         | App shell adapters: they map app state onto `src/ui` shell components (`SiteHeader`, `SiteFooter`) and list the legacy screens (`legacy-screens.ts`).                                                                                                               |
+| [`src/data/`](../src/data/)                           | Copy as `Record<Locale, …>` in `<area>-copy.ts`, and mappings such as `toLinkItem`.                                                                                                                                                                                 |
+| [`src/lib/`](../src/lib/)                             | Pure helpers that `src/ui` may import.                                                                                                                                                                                                                              |
+| `app/styles/`                                         | Legacy CSS in the `legacy` layer, plus `base.css` (Figma body text and colours) and `legacy-bridge.css` (old colour names pointing at the tokens). Layer order: `base < legacy < bridge < mantine`; CSS modules sit outside layers.                                 |
+
+## Moving a screen onto the base
+
+One change does all four parts:
+
+1. Remove the screen from `LEGACY_TYPE_SCREENS` in [`src/shell/legacy-screens.ts`](../src/shell/legacy-screens.ts). The shell then renders `<main>` and drops `.nfv-legacy-type` for it.
+2. Delete the screen's own `<main>`.
+3. Wrap its content in `<PageContainer spacing="page">`.
+4. Delete the legacy CSS only this screen used, including its sticky offsets.
+
+Do not add `nfv-legacy-type` anywhere new. When the list is empty, delete `legacyShellProps`, the `contentAs` and `contentClassName` props of `AppShell`, and the legacy layers.
+
+## Conventions
+
+- **Links:** every link list takes `LinkItem[]` and renders `ExternalAwareLink` from [`src/ui/shared/links.tsx`](../src/ui/shared/links.tsx). Adapters build items with `toLinkItem`. Never write `target="_blank"` by hand.
+- **Props:** content strings are top-level props; accessible names and captions go in one `labels` object once there are two or more. `src/ui` has no fallback text and never recognises app ids: active state arrives as a boolean or an enum.
+- **Copy:** no inline `locale === "vi" ? … : …` in adapters or `app/`; put it in `src/data/<area>-copy.ts`.
+- **Tokens:** a size used by more than one rule, every colour, and every z-index that stacks against other components (the shell, overlays, toasts) comes from `tokens.ts` through a generated variable. A colour derived from a token is generated in `theme.ts`, and a local `z-index: 1` that only orders layers inside one component is fine. Do not add a token nothing uses. Comments name the token, not the pixel value.
+- **Responsive:** `src/ui` switches layout only with `@container nfv (max-width: 767px)` and `(max-width: 1279px)`. `AppShell`'s header slot and `PageContainer` are the containers; never put a container on the shell root or `main`, because it would trap `position: fixed`. `@media` is allowed only for something portalled outside every container, with a comment saying so (`ToastRegion`).
+- **Sticky offsets:** use `calc(var(--nfv-header-height) + gap)`, and `--nfv-header-height-narrow` below 768px.
+- **Tests:** test behaviour with jsdom through [`tests/helpers/`](../tests/helpers/), test models and adapter mappings as functions, and keep guard tests that scan all modules. Do not regex source files, compare whole HTML strings, or snapshot whole CSS rules, except a rule that is a contract (for example the shell's containment rules). New helpers go in `tests/helpers/`.
+
+## Before the first drawer or modal screen (step 3)
+
+The cart drawer needs three additions to the base: a query-container class for drawer and modal bodies, one responsive header-offset variable for sticky elements, and a toast z-index above Mantine's Drawer.
+
+Before adding any wrapper element inside `AppShell`, make `useOverlayDialog` inert every ancestor level: today it inerts exactly two levels below `.nfv-app`, so an extra wrapper would leave the header and footer focusable behind dialogs.

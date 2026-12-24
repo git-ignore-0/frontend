@@ -17,10 +17,20 @@ const items = [
   { id: "store", label: "Cửa hàng", href: "/store" },
 ];
 const base = {
+  brand: h("img", { alt: "NFV", src: "/logo.svg" }),
   items,
   active: null,
+  accountActive: false,
   cartCount: 2,
-  labels: { cart: "Giỏ hàng", account: "Tài khoản", menu: "Menu", close: "Đóng" },
+  labels: {
+    cart: "Giỏ hàng",
+    account: "Tài khoản",
+    navigation: "Điều hướng chính",
+    openMenu: "Mở menu",
+    menu: "Menu",
+    close: "Đóng",
+    language: "Ngôn ngữ",
+  },
   onNavigate() {},
   onCart() {},
   onAccount() {},
@@ -41,8 +51,8 @@ for (const { id, href } of items) {
   });
 }
 
-test("Header active=account marks the account button and no link", () => {
-  const html = render({ active: "account" });
+test("Header accountActive marks the account button and no link", () => {
+  const html = render({ active: "account", accountActive: true });
   const marked = current(html);
   assert.equal(marked.length, 1);
   assert.match(marked[0], /^<button [^>]*aria-label="Tài khoản"/);
@@ -56,12 +66,12 @@ test("Header active=null marks nothing", () => {
 
 test("Header renders the nav links in order, the actions and the menu button", () => {
   const html = render();
-  assert.match(html, /<nav[^>]*aria-label="Menu"/);
+  assert.match(html, /<nav[^>]*aria-label="Điều hướng chính"/);
   assert.deepEqual(
     [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1]),
     items.map((item) => item.href),
   );
-  for (const label of ["Giỏ hàng \\(2\\)", "Tài khoản", "Menu"]) {
+  for (const label of ["Giỏ hàng \\(2\\)", "Tài khoản", "Mở menu"]) {
     assert.ok(button(html, label), label);
   }
 });
@@ -73,11 +83,10 @@ test("Header cartCount 0 shows no number", () => {
   assert.match(render({ cartCount: 12 }), /class="cartCount"[^>]*>12</);
 });
 
-test("Header brand defaults to the Figma text placeholder and can be replaced", () => {
-  assert.match(render(), />Natural Farming<.*>VIETNAM</);
-  const html = render({ brand: h("img", { alt: "NFV", src: "/logo.svg" }) });
-  assert.match(html, /alt="NFV"/);
-  assert.doesNotMatch(html, /VIETNAM/);
+test("Header renders the brand it is given and no text of its own", () => {
+  const html = render();
+  assert.match(html, /<div class="brand"><img alt="NFV" src="\/logo.svg"\/><\/div>/);
+  assert.doesNotMatch(html, /Natural Farming|VIETNAM/);
 });
 
 test("Header shows the locale toggle only with onLocaleChange", () => {
@@ -108,7 +117,7 @@ test("Header menu closes once the layout is Wide and its button is hidden", asyn
   };
   try {
     await mountUi(h(load().CommerceHeader, base), async ({ document, act }) => {
-      const menu = document.querySelector('button[aria-label="Menu"][aria-haspopup="dialog"]');
+      const menu = document.querySelector('button[aria-label="Mở menu"][aria-haspopup="dialog"]');
       await act(async () => menu.click());
       assert.equal(menu.getAttribute("aria-expanded"), "true");
       const watcher = observers.find(
@@ -143,7 +152,9 @@ test("Header calls onNavigate only for unmodified primary clicks", () => {
     variant: "bar",
     onNavigate: (id, event) => calls.push([id, event]),
   });
-  const link = list.props.children[0].props.children;
+  // PublicLinks renders ExternalAwareLink, which renders the anchor.
+  const { ExternalAwareLink } = loadUiModule("src/ui/shared/links.tsx");
+  const link = ExternalAwareLink(list.props.children[0].props.children.props);
   const click = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
   for (const change of [
     { button: 1 },
@@ -167,6 +178,7 @@ test("Header cart badge sits at the Figma position: the action has no border", (
 // The loader stubs CSS modules, so layout switching is checked in the source.
 test("Header switches layout with the nfv container only", () => {
   const css = read("src/ui/shared/CommerceHeader.module.css");
+  assert.match(css, /@container nfv \(max-width: 1279px\)/);
   assert.match(css, /@container nfv \(max-width: 767px\)/);
   assert.doesNotMatch(css, /@media/);
   assert.doesNotMatch(read("src/ui/shared/CommerceHeader.tsx"), /useMediaQuery|[hv]isibleFrom/);
@@ -511,10 +523,10 @@ test("CopyActionIcon copies through the shared clipboard helper", () => {
 test("shared styles keep legacy fading off and use the token shadows", () => {
   // Retry is never natively disabled, so only Copy needs the reset.
   assert.match(read("src/ui/shared/CopyActionIcon.module.css"), /:disabled[^{]*\{[^}]*opacity: 1;/);
-  assert.match(read("src/ui/shared/DataState.module.css"), /var\(--nfv-shadowCard\)/);
+  assert.match(read("src/ui/shared/DataState.module.css"), /var\(--nfv-shadow-card\)/);
   assert.match(
-    read("src/ui/shared/CartNotification.module.css"),
-    /var\(--nfv-shadowNotification\)/,
+    read("src/ui/shared/NotificationCard.module.css"),
+    /var\(--nfv-shadow-notification\)/,
   );
 });
 

@@ -3,20 +3,19 @@ import {existsSync,readFileSync} from "node:fs";
 import {test} from "node:test";
 
 const source=path=>readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
-const nav=source("src/components/navigation/MainNavigation.tsx");
-const drawer=source("src/components/navigation/MobileNavDrawer.tsx");
+const header=source("src/shell/SiteHeader.tsx");
 const data=source("src/data/main-navigation.ts");
 const context=source("src/state/NFVContext.tsx");
 const account=source("src/screens/Account.tsx");
 const profile=source("src/screens/AccountProfile.tsx");
 const logout=source("src/components/auth/LogoutButton.tsx");
 
-test("drawer shows only site links, Account and language selector",()=>{
-  assert.match(nav,/mainNavigationItems\(settings\)\.map/);
-  assert.match(nav,/item=\{MAIN_NAV_ACCOUNT\}/);
-  assert.doesNotMatch(nav,/shortcut|Quick access|Truy cập nhanh|Khám phá NFV/);
-  assert.doesNotMatch(drawer,/nfv-mobile-nav-shortcuts/);
-  assert.match(drawer,/<LocaleToggle variant="drawer"\/>/);
+// The menu's markup (links, then menuItems, then the language row) is tested on CommerceHeader in ui-2c.
+test("menu shows only site links, Account and language selector",()=>{
+  assert.match(header,/headerNavItems\(publicItems, ui\.locale\)/);
+  assert.match(header,/headerNavItems\(\[MAIN_NAV_ACCOUNT\], ui\.locale\)/);
+  assert.doesNotMatch(header,/shortcut|Quick access|Truy cập nhanh|Khám phá NFV/);
+  assert.match(header,/onLocaleChange=\{switchLocale\}/);
   assert.match(data,/path:"\/account\/\{locale\}"/);
   assert.match(context,/navigationHrefForPage\(page,ui\.locale,opts\?\.tab,opts\?\.productId\)/);
   assert.match(data,/page==="account"\s*\?\s*MAIN_NAV_ACCOUNT/);

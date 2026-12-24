@@ -48,7 +48,7 @@
 }
 
 [data-state="invalid"] .input:checked + .chip {
-  background: var(--nfv-errorSoft);
+  background: var(--nfv-error-soft);
   color: var(--nfv-error);
 }
 

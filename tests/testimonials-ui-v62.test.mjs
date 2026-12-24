@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=path=>readFileSync(join(root,path),'utf8');
 const ts=createRequire(import.meta.url)('typescript');
-test('Menu, cart and Stories use one navigation-style panel and shared close button',()=>{
+test('Cart and Stories use one navigation-style panel and shared close button',()=>{
  const shell=read('src/components/overlays/OverlayPrimitives.tsx');
  assert.match(shell,/className="nfv-mobile-nav-panel nfv-unified-panel"/);
  assert.match(shell,/className="nfv-mobile-nav-heading"/);
@@ -17,7 +17,6 @@ test('Menu, cart and Stories use one navigation-style panel and shared close but
  assert.match(shell,/useOverlayDialog/);
  assert.match(read('src/screens/Checkout.tsx'),/<SideDrawer/);
  assert.match(read('src/components/testimonials/StoriesWidget.tsx'),/<SideDrawer/);
- assert.match(read('src/components/navigation/MobileNavDrawer.tsx'),/<SideDrawer/);
  assert.match(read('app/styles/05-main-navigation.css'),/width:\s*min\(360px, 90vw\)/);
 });
 test('product filters and story details share existing Store modal/bottom-sheet classes',()=>{
@@ -42,7 +41,7 @@ test('new overlay CSS avoids app-wide rules and preserves Header/Footer files fr
  for(const selector of [/^\s*body\s*\{/m,/^\s*:root\s*\{/m,/^\s*\.site-header\s*\{/m,/^\s*\.site-footer\s*\{/m])assert.doesNotMatch(styles,selector);
  assert.match(read('app/styles/legacy.css'),/03-overlays\.css/);
  assert.match(read('app/styles/legacy.css'),/12-testimonials\.css/);
- const files=['src/components/navigation/SiteHeader.tsx','src/components/layout/SiteFooter.tsx'];
+ const files=['src/shell/SiteHeader.tsx','src/shell/SiteFooter.tsx'];
  for(const file of files)assert.ok(existsSync(join(root,file)));
 });
 test('all modified TSX components parse without syntax errors',()=>{

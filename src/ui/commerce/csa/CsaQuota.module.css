@@ -28,17 +28,17 @@
 
 .segment[data-segment="remaining"],
 .metric[data-part="remaining"] .dot {
-  background: var(--nfv-quotaAvailable);
+  background: var(--nfv-quota-available);
 }
 
 .segment[data-segment="reserved"],
 .metric[data-part="reserved"] .dot {
-  background: var(--nfv-quotaReserved);
+  background: var(--nfv-quota-reserved);
 }
 
 .segment[data-segment="used"],
 .metric[data-part="used"] .dot {
-  background: var(--nfv-quotaUsed);
+  background: var(--nfv-quota-used);
 }
 
 .metrics {

@@ -448,16 +448,17 @@ test("ProductCard opening and adding are separate actions", async () => {
 
 test("ProductCard CSS: fixed height, stretched open target, hover and focus, faded image", () => {
   const sheet = css("ProductCard");
-  assert.match(sheet, /height: 17\.25rem;/);
-  assert.match(sheet, /min-height: 2\.25rem;/);
-  assert.match(sheet, /box-shadow: var\(--nfv-shadowCard\);/);
-  assert.match(sheet, /\.root:hover \{\s*box-shadow: var\(--nfv-shadowCardHover\);/);
+  assert.match(sheet, /height: 16\.3125rem;/);
+  assert.match(sheet, /min-height: 2\.0625rem;/);
+  assert.match(rule(sheet, ".price"), /height: 1\.5rem;/);
+  assert.match(sheet, /box-shadow: var\(--nfv-shadow-card\);/);
+  assert.match(sheet, /\.root:hover \{\s*box-shadow: var\(--nfv-shadow-card-hover\);/);
   // The stretched target and its focus ring come from the shared module.
   assert.match(
     read("src/ui/commerce/store/ProductCard.tsx"),
     /\$\{stretched\.target\} \$\{classes\.open\}/,
   );
-  assert.match(sheet, /\.amount \{[^}]*font: var\(--nfv-font-productPrice\);/);
+  assert.match(sheet, /\.amount \{[^}]*font: var\(--nfv-font-product-price\);/);
   assert.match(sheet, /\[data-state="unavailable"\] \.image \{\s*opacity: 0\.72;/);
   // The legacy stylesheet's disabled fade is reset by the Button theme.
   assert.match(read("src/ui/theme/Button.module.css"), /:disabled,[^}]*opacity: 1;/);
@@ -467,10 +468,10 @@ test("the card hover shadow and banner gradients are tokens", () => {
   const { nfvTokens } = loadUiModule("src/ui/theme/tokens.ts");
   const { nfvCssVariablesResolver } = loadUiModule("src/ui/theme/theme.ts");
   const { variables } = nfvCssVariablesResolver();
-  assert.equal(variables["--nfv-shadowCardHover"], nfvTokens.shadow.cardHover);
+  assert.equal(variables["--nfv-shadow-card-hover"], nfvTokens.shadow.cardHover);
   for (const [name, value] of [
-    ["--nfv-bannerWide", nfvTokens.gradient.bannerWide],
-    ["--nfv-bannerNarrow", nfvTokens.gradient.bannerNarrow],
+    ["--nfv-banner-wide", nfvTokens.gradient.bannerWide],
+    ["--nfv-banner-narrow", nfvTokens.gradient.bannerNarrow],
   ]) {
     assert.match(value, /linear-gradient\(\s*90deg,\s*rgba\(250, 247, 240, 0\.6\) 0%/);
     assert.equal(variables[name], value);
@@ -665,14 +666,14 @@ test("StoreBanner CSS follows the Figma Desktop and Mobile sizes", () => {
   const [wide, narrow] = layouts("StoreBanner");
   declares(wide, ".root", "min-height: 14rem");
   declares(wide, ".copy", "width: 38.75rem");
-  declares(wide, ".title", "font: var(--nfv-font-bannerTitle)");
+  declares(wide, ".title", "font: var(--nfv-font-banner-title)");
   declares(wide, ".cta", "min-width: 8.5rem");
-  // 40 high is the default Button size.
-  assert.equal(loadUiModule("src/ui/theme/tokens.ts").nfvTokens.control.default, 40);
+  // 34 high is the default Button size.
+  assert.equal(loadUiModule("src/ui/theme/tokens.ts").nfvTokens.control.default, 34);
   declares(narrow, ".root", "min-height: 11.25rem");
   declares(narrow, ".copy", "width: 13.75rem");
-  declares(narrow, ".title", "font: var(--nfv-font-bannerTitleNarrow)");
-  declares(narrow, ".cta", "height: 2.25rem", "min-width: 7rem");
+  declares(narrow, ".title", "font: var(--nfv-font-banner-title-narrow)");
+  declares(narrow, ".cta", "height: var(--nfv-control-compact)", "min-width: 7rem");
 });
 
 test("ProductGallery CSS follows the Figma Wide and Narrow sizes", () => {

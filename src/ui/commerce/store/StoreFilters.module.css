@@ -42,9 +42,9 @@
   gap: var(--mantine-spacing-sm);
 }
 
-/* 36 high, 10 padding, Caption text. Colours come from the TextInput theme. */
+/* Compact control height, 10 padding, Caption text. Colours come from the TextInput theme. */
 .field .wrapper {
-  --input-height-sm: 2.25rem;
+  --input-height-sm: var(--nfv-control-compact);
   --input-padding-inline-start: 0.625rem;
   --input-padding-inline-end: 0.625rem;
 }
@@ -96,6 +96,6 @@
   }
 
   .field .wrapper {
-    --input-height-sm: var(--nfv-controlMd);
+    --input-height-sm: var(--nfv-control-default);
   }
 }

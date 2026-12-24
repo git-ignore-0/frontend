@@ -5,7 +5,7 @@
   gap: var(--mantine-spacing-sm);
   box-sizing: border-box;
   min-width: 0;
-  padding: var(--mantine-spacing-md);
+  padding: var(--nfv-card-padding);
   border: 1px solid var(--nfv-border);
   border-radius: var(--mantine-radius-md);
   background: var(--nfv-surface);

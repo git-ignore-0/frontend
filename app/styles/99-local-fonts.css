@@ -1,7 +1,7 @@
 /* The v61 stylesheet prefers Inter and uses Noto Sans on shared form fields,
    but neither font was bundled in its original standalone HTML. Keep all
    original CSS rules intact and make their intended faces available offline. */
-body {
+.nfv-legacy-type {
   font-family: "Inter Variable", "Inter", "Noto Sans Variable", "Noto Sans", Arial, sans-serif;
 }
 

@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { CartItem, type CartItemState } from "../../commerce/cart/CartItem";
 import { QuantitySelector } from "../../commerce/cart/QuantitySelector";
 import { WeightInput } from "../../commerce/cart/WeightInput";
+import { nfvTokens } from "../../theme/tokens";
 import { PreviewFrame } from "../PreviewFrame";
 import classes from "./CartPreview.module.css";
 
@@ -201,8 +202,12 @@ export function CartPreview() {
         </div>
       </PreviewFrame>
 
-      {/* 420 is the Wide drawer that holds the rows. */}
-      <PreviewFrame title="CartItem · Drawer Wide" figmaNode="7:155" width={420}>
+      {/* The Wide drawer that holds the rows. */}
+      <PreviewFrame
+        title="CartItem · Drawer Wide"
+        figmaNode="7:155"
+        width={nfvTokens.layout.drawer.wide}
+      >
         <CartItems />
       </PreviewFrame>
 

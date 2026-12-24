@@ -1,5 +1,6 @@
 // Figma ActionIcon · Retry 145:4473. For retrying a failed fetch.
 import { ActionIcon, Loader, Tooltip } from "@mantine/core";
+import { nfvTokens } from "../theme/tokens";
 import { RefreshIcon } from "./icons";
 import { busy } from "./soft-disabled";
 import classes from "./RetryActionIcon.module.css";
@@ -18,7 +19,7 @@ export function RetryActionIcon({ label, loading, onClick }: RetryActionIconProp
       <ActionIcon
         className={classes.root}
         variant="outline"
-        size={36}
+        size={nfvTokens.control.compact}
         aria-label={label}
         {...busy(loading, () => onClick?.())}
       >

@@ -7,7 +7,7 @@ const uiPatterns = [
   // Of the "@/" aliases only src/ui and src/lib are allowed.
   {regex: "^@/(?!(ui|lib)(/|$))", message: UI_IMPORTS},
   // Relative ways out. `account` and `store` are also src/ui/commerce folders, so one "../" may mean those.
-  {regex: "^(\\.\\./)+(src/)?(components|screens|state|context|auth|hooks|data|config|types)(/|\\.|$)", message: UI_IMPORTS},
+  {regex: "^(\\.\\./)+(src/)?(components|screens|shell|state|context|auth|hooks|data|config|types)(/|\\.|$)", message: UI_IMPORTS},
   {regex: "^(\\.\\./){2,}(src/)?(account|store)(/|$)", message: UI_IMPORTS},
 ];
 const uiRule = patterns => ({rules: {"no-restricted-imports": ["error", {patterns}]}});

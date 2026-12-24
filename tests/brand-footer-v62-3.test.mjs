@@ -5,8 +5,8 @@ const file=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 
 test('v2 logo is canonical asset reused by one BrandLogo in Header and Footer',()=>{
   const logo=file('src/components/brand/BrandLogo.tsx');
-  const site=file('src/components/navigation/SiteHeader.tsx');
-  const footer=file('src/components/layout/SiteFooter.tsx');
+  const site=file('src/shell/SiteHeader.tsx');
+  const footer=file('src/shell/SiteFooter.tsx');
   assert.match(logo,/BRAND_IMAGES\[variant\]/);
   assert.match(logo,/aria-label/);
   assert.match(logo,/alt=""/);
@@ -16,9 +16,9 @@ test('v2 logo is canonical asset reused by one BrandLogo in Header and Footer',(
 });
 
 test('Footer reproduces v2 brand/contact/links/copyright grouping',()=>{
-  const footer=file('src/components/layout/SiteFooter.tsx');
+  const footer=file('src/shell/SiteFooter.tsx');
   const data=file('src/data/footer-navigation.ts');
-  for(const required of ['nfv-site-footer__about','nfv-site-footer__contact','nfv-site-footer__nav','nfv-site-footer__bottom','mailto:']){
+  for(const required of ['<CommerceFooter','contact={{','links={links}','legal={','mailto:']){
     assert.ok(footer.includes(required),required);
   }
   assert.match(data,/FOOTER_LINKS:[^=]+=/);
@@ -29,16 +29,16 @@ test('Footer reproduces v2 brand/contact/links/copyright grouping',()=>{
   assert.match(data,/href:resolveMainNavHref\(shared,locale\)/);
 });
 
-test('Brand/Footer CSS is isolated, old CSS is removed, locale behavior survives',()=>{
+// Footer and header rules left the legacy CSS with the move to CommerceFooter/CommerceHeader.
+test('Brand CSS is isolated and the replaced header/footer CSS is removed',()=>{
   const newStyles=file('app/styles/07-brand-and-footer.css');
   const styles=file('app/styles/legacy.css');
   assert.match(styles,/07-brand-and-footer\.css/);
-  for(const selector of ['.nfv-brand-logo','\.nfv-site-footer__main','\.nfv-site-footer__nav','max-width:\\s*680px']){
-    assert.match(newStyles,new RegExp(selector));
-  }
+  assert.match(newStyles,/\.nfv-brand-logo/);
+  assert.doesNotMatch(newStyles,/nfv-site-footer|nfv-app--full-height|site-header/);
   const original=file('app/styles/00-foundation-and-store.css')+'\n'+file('app/styles/10-account-and-responsive.css');
   assert.doesNotMatch(original,/\.brand\b|\.brand-symbol|\.footer\b|\.footer-links/);
-  assert.match(original,/\.locale-button\{min-height:42px/);
-  assert.doesNotMatch(file('app/styles/05-main-navigation.css'),/\.site-header \.brand\b/);
-  assert.match(file('app/NFVClientApp.tsx'),/from "@\/components\/layout\/SiteFooter"/);
+  assert.doesNotMatch(original,/\.site-header|\.header-inner|\.header-actions|\.header-text-btn|\.locale-button|\.account-button/);
+  assert.doesNotMatch(file('app/styles/05-main-navigation.css'),/\.site-header|\.main-nav|\.nfv-nav-link|\.header-cart/);
+  assert.match(file('app/NFVClientApp.tsx'),/from "@\/shell\/SiteFooter"/);
 });

@@ -1,0 +1,157 @@
+/* The public footer, on a deepened primary. The gutters come from PageContainer. */
+.root {
+  background: var(--nfv-footer-background);
+  color: var(--mantine-color-white);
+  font: var(--nfv-font-label);
+  font-weight: var(--mantine-font-weight-regular);
+  letter-spacing: normal;
+}
+
+.inner {
+  padding-block: var(--nfv-space-40) var(--mantine-spacing-xl);
+}
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr) minmax(0, 1.4fr);
+  align-items: start;
+  gap: var(--nfv-space-32) var(--nfv-space-40);
+  padding-bottom: var(--nfv-space-40);
+}
+
+.main > * {
+  min-width: 0;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+}
+
+.title {
+  font: var(--nfv-font-subheading);
+}
+
+.description,
+.note,
+.bottom {
+  color: var(--nfv-soft);
+}
+
+.description {
+  max-width: 22.5rem;
+  margin: var(--mantine-spacing-lg) 0 0;
+}
+
+.heading {
+  margin: 0 0 var(--mantine-spacing-md);
+  color: inherit;
+  font: var(--nfv-font-compact-heading);
+  letter-spacing: normal;
+}
+
+.items {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+}
+
+.term {
+  font-weight: var(--mantine-font-weight-bold);
+}
+
+.value {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
+  margin-top: var(--mantine-spacing-md);
+  font-weight: var(--mantine-font-weight-bold);
+}
+
+.note {
+  margin: var(--mantine-spacing-md) 0 0;
+}
+
+.links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--mantine-spacing-md) var(--nfv-space-20);
+  font-weight: var(--mantine-font-weight-medium);
+}
+
+.links a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.root a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.root a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* White: the primary focus ring would not show on the dark green. */
+.root a:focus-visible {
+  outline: 2px solid var(--mantine-color-white);
+  outline-offset: 3px;
+}
+
+.root a svg {
+  display: inline-block;
+  margin-inline-start: var(--mantine-spacing-xs);
+  vertical-align: middle;
+}
+
+.bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-xl);
+  padding-top: var(--nfv-space-20);
+  border-top: 1px solid color-mix(in srgb, var(--mantine-color-white) 24%, transparent);
+}
+
+@container nfv (max-width: 1279px) {
+  .main {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--mantine-spacing-xl);
+  }
+
+  .links {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container nfv (max-width: 767px) {
+  .inner {
+    padding-block: var(--nfv-space-32) var(--mantine-spacing-lg);
+  }
+
+  .main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mantine-spacing-xl);
+    padding-bottom: var(--mantine-spacing-xl);
+  }
+
+  .links {
+    grid-column: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bottom {
+    display: grid;
+  }
+}

@@ -62,7 +62,6 @@
 /app/styles/12-testimonials.css
 /app/styles/13-csa.css
 /app/styles/15-csa-public-flow.css
-/app/styles/16-notifications.css
 /app/styles/17-bank-transfer.css
 /app/styles/20-history-and-catalog.css
 /app/styles/30-account-navigation.css
@@ -113,7 +112,6 @@
 /src/components/BankTransferPanel.tsx
 /src/components/DiscountCodeField.tsx
 /src/components/PhoneInput.tsx
-/src/components/Toast.tsx
 /src/components/UI.tsx
 /src/components/account/GuestBuyerFields.tsx
 /src/components/account/ListPaginationFooter.tsx
@@ -134,11 +132,6 @@
 /src/components/editorial/PageHero.tsx
 /src/components/knowledge/KnowledgeContent.tsx
 /src/components/knowledge/KnowledgeLayout.tsx
-/src/components/layout/SiteFooter.tsx
-/src/components/navigation/LocaleToggle.tsx
-/src/components/navigation/MainNavigation.tsx
-/src/components/navigation/MobileNavDrawer.tsx
-/src/components/navigation/SiteHeader.tsx
 /src/components/overlays/OverlayPrimitives.tsx
 /src/components/overlays/useOverlayDialog.ts
 /src/components/store/StoreDeliveryDates.tsx
@@ -356,7 +349,6 @@
 /tests/csa-voucher-payment.test.mjs
 /tests/date-format.test.mjs
 /tests/document-locale.test.mjs
-/tests/footer-deeper-green-v62-3-3.test.mjs
 /tests/footer-layout-v62-3-1.test.mjs
 /tests/footer-site-settings.test.mjs
 /tests/helpers/load-store-module.mjs

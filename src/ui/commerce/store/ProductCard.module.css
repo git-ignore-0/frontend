@@ -1,4 +1,4 @@
-/* Figma ProductCard 7:88: borderless, 276 high, 12 padding, 6 gap, fluid width. */
+/* Figma ProductCard 7:88: borderless, 261 high, card padding, 6 gap, fluid width. */
 .root {
   position: relative;
   display: flex;
@@ -6,17 +6,17 @@
   gap: var(--nfv-space-6);
   box-sizing: border-box;
   min-width: 0;
-  height: 17.25rem;
-  padding: var(--mantine-spacing-md);
+  height: 16.3125rem;
+  padding: var(--nfv-card-padding);
   border-radius: var(--mantine-radius-md);
   background: var(--nfv-surface);
-  box-shadow: var(--nfv-shadowCard);
+  box-shadow: var(--nfv-shadow-card);
   font-family: var(--mantine-font-family);
   letter-spacing: normal;
 }
 
 .root:hover {
-  box-shadow: var(--nfv-shadowCardHover);
+  box-shadow: var(--nfv-shadow-card-hover);
 }
 
 .media {
@@ -46,15 +46,15 @@
   border-radius: var(--mantine-radius-sm);
   background: var(--nfv-surface);
   color: var(--nfv-primary);
-  font: var(--nfv-font-productBadge);
+  font: var(--nfv-font-product-badge);
 }
 
-/* 36 is kept with or without a subtitle. */
+/* 33 is kept with or without a subtitle. */
 .heading {
   display: flex;
   flex-direction: column;
   gap: var(--nfv-space-2);
-  min-height: 2.25rem;
+  min-height: 2.0625rem;
 }
 
 .open,
@@ -81,13 +81,13 @@
   align-items: baseline;
   gap: var(--mantine-spacing-xs);
   overflow: hidden;
-  height: 1.75rem;
+  height: 1.5rem;
   white-space: nowrap;
 }
 
 .amount {
   color: var(--nfv-ink);
-  font: var(--nfv-font-productPrice);
+  font: var(--nfv-font-product-price);
 }
 
 .unit {

@@ -37,7 +37,7 @@
 /* Two lines are kept for every name. */
 .name {
   flex: none;
-  height: 2.5rem;
+  height: 2.125rem;
 }
 
 .clamp {

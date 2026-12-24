@@ -67,7 +67,7 @@ test("one canonical Testimonials screen and locale routes",()=>{
  assert.match(source("app/NFVClientApp.tsx"),/ui\.page==="testimonials"\?<TestimonialsPage key=\{ui\.locale\}/);
  assert.match(source("src/data/main-navigation.ts"),/return "testimonials"/);
  assert.match(source("src/lib/site-links.ts"),/path==="testimonials"/);
- assert.equal(source("src/components/navigation/SiteHeader.tsx").includes("TestimonialsPage"),false);
+ assert.equal(source("src/shell/SiteHeader.tsx").includes("TestimonialsPage"),false);
 });
 test("floating Stories uses a drawer with shared story detail, not a redundant page",()=>{
  const widget=source("src/components/testimonials/StoriesWidget.tsx");

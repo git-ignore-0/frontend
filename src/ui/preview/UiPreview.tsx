@@ -7,6 +7,7 @@ import { CheckoutPreview } from "./sections/CheckoutPreview";
 import { CsaPreview } from "./sections/CsaPreview";
 import { FoundationPreview } from "./sections/FoundationPreview";
 import { SharedPreview } from "./sections/SharedPreview";
+import { ShellPreview } from "./sections/ShellPreview";
 import { StorePreview } from "./sections/StorePreview";
 import classes from "./UiPreview.module.css";
 
@@ -21,6 +22,7 @@ export const previewSections: PreviewSection[] = [
   { id: "1e", title: "1e · Checkout & Orders", render: () => <CheckoutPreview /> },
   { id: "1f", title: "1f · Account", render: () => <AccountPreview /> },
   { id: "1g", title: "1g · CSA", render: () => <CsaPreview /> },
+  { id: "2", title: "2 · App shell", render: () => <ShellPreview /> },
 ];
 
 export function UiPreview() {

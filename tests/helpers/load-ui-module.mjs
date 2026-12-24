@@ -1,10 +1,11 @@
-// Compiles TS/TSX from src/ui in vm, with the real React and Mantine from node_modules.
+// Compiles the project's TS/TSX in vm, with the real React and Mantine from node_modules.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const root = new URL("../../", import.meta.url);
+const uiRoot = new URL("src/ui/", root).href;
 const requireFromRoot = createRequire(new URL("package.json", root));
 const ts = requireFromRoot("typescript");
 const modules = new Map();
@@ -47,10 +48,13 @@ function resolveFile(url) {
   throw new Error(`Cannot resolve ${fileURLToPath(url)}`);
 }
 
-function load(file) {
-  if (modules.has(file.href)) return modules.get(file.href).exports;
+// UI mode enforces what src/ui may import. App mode (`app` set) compiles any project module, takes
+// `stubs` in place of imports, and hands src/ui back to UI mode so React contexts are shared.
+function load(file, app) {
+  const cache = app?.cache ?? modules;
+  if (cache.has(file.href)) return cache.get(file.href).exports;
   const record = { exports: {} };
-  modules.set(file.href, record);
+  cache.set(file.href, record);
   const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -59,7 +63,12 @@ function load(file) {
       esModuleInterop: true,
     },
   });
+  const local = (url) => {
+    const target = resolveFile(url);
+    return load(target, target.href.startsWith(uiRoot) ? undefined : app);
+  };
   const require = (name) => {
+    if (app && Object.hasOwn(app.stubs, name)) return app.stubs[name];
     if (PACKAGES.test(name)) return requireFromRoot(name);
     if (name.endsWith(".module.css")) {
       const url = name.startsWith("@/")
@@ -68,10 +77,10 @@ function load(file) {
       return cssModule(url);
     }
     // Pure helpers of src/lib are the only code outside src/ui that src/ui may use.
-    if (name.startsWith("@/ui/") || name.startsWith("@/lib/"))
-      return load(resolveFile(new URL(`src/${name.slice(2)}`, root)));
-    if (name.startsWith(".")) return load(resolveFile(new URL(name, file)));
-    throw new Error(`src/ui may not import "${name}"`);
+    if (name.startsWith("@/") && (app || /^@\/(ui|lib)\//.test(name)))
+      return local(new URL(`src/${name.slice(2)}`, root));
+    if (name.startsWith(".")) return local(new URL(name, file));
+    throw new Error(`${app ? "Unexpected import" : "src/ui may not import"} "${name}"`);
   };
   // compileFunction keeps the main realm, so Mantine and React see ordinary objects and globals.
   vm.compileFunction(outputText, ["exports", "require", "module"], {
@@ -131,6 +140,17 @@ export async function mountUi(element, run) {
 /** @param {string} path Path from the frontend root, e.g. "src/ui/theme/theme.ts". */
 export function loadUiModule(path) {
   return load(resolveFile(new URL(path, root)));
+}
+
+/**
+ * Loads any project module, such as an adapter or `app/` file. Each call compiles afresh, so the
+ * `stubs` (import name to exports) of one test never reach another.
+ *
+ * @param {string} path Path from the frontend root.
+ */
+export function loadAppModule(path, { stubs = {} } = {}) {
+  const file = resolveFile(new URL(path, root));
+  return load(file, file.href.startsWith(uiRoot) ? undefined : { stubs, cache: new Map() });
 }
 
 export function renderUi(element) {

@@ -1,0 +1,14 @@
+.container {
+  container: nfv / inline-size;
+}
+
+/* The page's top and bottom padding: tokens `layout.wide` and `layout.narrow`. */
+.page {
+  padding-block: var(--nfv-page-top-wide) var(--nfv-page-bottom-wide);
+}
+
+@container nfv (max-width: 767px) {
+  .page {
+    padding-block: var(--nfv-page-top-narrow) var(--nfv-page-bottom-narrow);
+  }
+}

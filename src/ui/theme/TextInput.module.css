@@ -1,6 +1,6 @@
 .wrapper {
   /* Mantine writes `--input-height: var(--input-height-sm)` inline for the default size. */
-  --input-height-sm: var(--nfv-controlMd);
+  --input-height-sm: var(--nfv-control-default);
   --input-padding-inline-start: var(--mantine-spacing-md);
   --input-padding-inline-end: var(--mantine-spacing-md);
   --input-bd: var(--nfv-border);

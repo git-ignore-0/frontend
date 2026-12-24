@@ -32,10 +32,11 @@ function load(file, imports = {}, extra = "") {
   return exports;
 }
 
-function setup(t) {
-  const dom = new JSDOM(
-    '<div class="nfv-app"><button id="opener">Open</button><aside></aside><main></main></div>',
-  );
+function setup(
+  t,
+  html = '<div class="nfv-app"><button id="opener">Open</button><aside></aside><main></main></div>',
+) {
+  const dom = new JSDOM(html);
   globalThis.window = dom.window;
   globalThis.document = window.document;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -137,6 +138,31 @@ test("only the top panel handles keys and the last close restores focus and back
   assert.equal(opener.inert, false);
   assert.equal(aside.inert, true);
   assert.equal(press("Escape"), false);
+});
+
+test("a dialog in the shell content makes the header, footer and overlays inert, not the page", async (t) => {
+  const { Panel, render } = setup(
+    t,
+    '<div class="nfv-app"><div id="shell"><header></header><main></main><footer></footer></div>' +
+      '<div id="overlays"><button id="launcher">Stories</button></div></div>',
+  );
+  const inert = () =>
+    Object.fromEntries(
+      ["#shell", "header", "main", "footer", "#overlays"].map((selector) => [
+        selector,
+        document.querySelector(selector).inert === true,
+      ]),
+    );
+  await render(h(Panel, { onClose() {} }, h("button", null, "Close")));
+  assert.deepEqual(inert(), {
+    "#shell": false,
+    header: true,
+    main: false,
+    footer: true,
+    "#overlays": true,
+  });
+  await render(null);
+  assert.deepEqual(Object.values(inert()), [false, false, false, false, false]);
 });
 
 test("GiftModal respects the current redemption lock when Escape is pressed", async (t) => {

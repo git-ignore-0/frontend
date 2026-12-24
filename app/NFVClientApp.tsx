@@ -5,8 +5,8 @@ import {AuthProvider,useAuth} from "@/auth/AuthProvider";
 import {AuthGate} from "@/components/auth/AuthGate";
 import type {AccountTab,Locale,Screen} from "@/types";
 import type {PublicSiteSettings} from "@/types/site-settings";
-import {Header} from "@/components/navigation/SiteHeader";
-import {SiteFooter} from "@/components/layout/SiteFooter";
+import {SiteHeader} from "@/shell/SiteHeader";
+import {SiteFooter} from "@/shell/SiteFooter";
 import {HomePage} from "@/screens/home/HomePage";
 import {AboutPage} from "@/screens/about/AboutPage";
 import {WorkshopsPage} from "@/screens/workshops/WorkshopsPage";
@@ -20,10 +20,13 @@ import {CSAProgram} from "@/screens/CSAProgram";
 import {CartDrawer,Checkout} from "@/screens/Checkout";
 import {Account} from "@/screens/Account";
 import {OrderDetail} from "@/screens/AccountOrders";
-import {Toast} from "@/components/Toast";
 import {ReferralFloatingAction} from "@/components/account/ReferralFloatingAction";
 import {shouldShowReferralFloatingAction} from "@/components/account/referral-floating-action-model";
 import {SiteSettingsProvider} from "@/context/SiteSettingsContext";
+import {legacyShellProps} from "@/shell/legacy-screens";
+import {SHELL_COPY} from "@/data/shell-copy";
+import {AppShell} from "@/ui/shared/AppShell";
+import {ToastRegion} from "@/ui/shared/ToastRegion";
 
 /** Show public storytelling only on editorial pages. Keep checkout/account free of floating overlays. */
 const PUBLIC_STORY_PAGES = new Set<Screen>(["home","about","plants","animals","tracker"]);
@@ -36,13 +39,18 @@ function Body({children,initialPage}:{children?:ReactNode;initialPage:Screen}){
    const close=(e:KeyboardEvent)=>{if(e.key==="Escape"&&ui.orderDateOpen)patch({orderDateOpen:false});};
    window.addEventListener("keydown",close);return ()=>window.removeEventListener("keydown",close);
  },[patch,ui.orderDateOpen]);
- return <div className={`nfv-app${ui.page==="account"||ui.page==="order-detail"||ui.page==="checkout"||ui.page==="csa-round-selection"||ui.page==="csa-request"||ui.page==="order-share"?" nfv-app--full-height":""}`}><Header/>
-   <CartDrawer/>
+ // useOverlayDialog makes the rest of `.nfv-app` inert behind a dialog. The legacy overlays sit
+ // outside the content, so their wrapper carries the old type for them.
+ return <div className="nfv-app">
+   <AppShell header={<SiteHeader/>} footer={<SiteFooter/>} {...legacyShellProps(ui.page)}>
    {children&&ui.page===initialPage?children:(ui.page==="home"?<HomePage/>:ui.page==="about"?<AboutPage/>:ui.page==="workshops"?<WorkshopsPage/>:ui.page==="plants"?<PlantsPage/>:ui.page==="animals"?<AnimalsPage/>:ui.page==="tracker"?<TrackerPage/>:ui.page==="testimonials"?<TestimonialsPage key={ui.locale}/>:ui.page==="store"?<Store/>:ui.page==="checkout"?<Checkout/>:ui.page==="account"?<Account/>:ui.page==="csa"?<CSAProgram/>:ui.page==="order-detail"?<AuthGate><OrderDetail/></AuthGate>:<Store/>)}
-   <SiteFooter/>
-   {!children&&PUBLIC_STORY_PAGES.has(ui.page)&&<StoriesWidget key={ui.locale}/>} 
-   {showReferralAction&&<ReferralFloatingAction locale={ui.locale}/>} 
-   <Toast message={ui.toast} tone={ui.toastTone} sequence={ui.toastSequence}/>
+   </AppShell>
+   <div className="nfv-legacy-type">
+   <CartDrawer/>
+   {!children&&PUBLIC_STORY_PAGES.has(ui.page)&&<StoriesWidget key={ui.locale}/>}
+   {showReferralAction&&<ReferralFloatingAction locale={ui.locale}/>}
+   </div>
+   <ToastRegion message={ui.toast} tone={ui.toastTone} sequence={ui.toastSequence} closeLabel={SHELL_COPY[ui.locale].closeNotification} onClose={()=>patch({toast:""})}/>
  </div>;
 }
 

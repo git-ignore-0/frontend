@@ -231,7 +231,7 @@
 .nfv-workshops .wk-inline-image { width: 100%; height: auto; margin: 1.5rem 0; border-radius: var(--workshop-surface-radius); }
 .nfv-workshops .wk-body-empty { color: var(--muted); }
 .nfv-workshops .wk-detail-facts {
-  position: sticky; top: 5.5rem; padding: 1rem; border: 1px solid var(--line);
+  position: sticky; top: calc(var(--nfv-header-height) + 30px); padding: 1rem; border: 1px solid var(--line);
   border-radius: var(--workshop-surface-radius); background: var(--paper);
 }
 .nfv-workshops .wk-detail-facts dl { margin: 0; }

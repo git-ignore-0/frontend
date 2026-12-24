@@ -5,9 +5,10 @@ import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
 
 test("header does not call an undeclared useAuth hook",()=>{
-  const header=read("src/components/navigation/SiteHeader.tsx");
-  assert.doesNotMatch(header,/\buseAuth\s*\(/);
-  assert.match(header,/export function Header\(/);
+  const header=read("src/shell/SiteHeader.tsx");
+  // The header now reads auth for its menu, so the hook must be imported from the provider.
+  assert.match(header,/import \{ useAuth \} from "@\/auth\/AuthProvider";/);
+  assert.match(header,/export function SiteHeader\(/);
 });
 
 test("the local BFF session is checked on initial load and browser return",()=>{
@@ -22,7 +23,7 @@ test("the local BFF session is checked on initial load and browser return",()=>{
 
 test("guest Account and Drawer reuse links without local auth forms",()=>{
   assert.match(read("src/components/auth/AuthGate.tsx"),/<AuthEntry locale=\{ui.locale\}/);
-  assert.match(read("src/components/navigation/MainNavigation.tsx"),/<GuestAuthActions locale=\{ui.locale\} variant="drawer"\/>/);
+  assert.match(read("src/shell/SiteHeader.tsx"),/<GuestAuthActions locale=\{ui\.locale\} variant="drawer" \/>/);
   const actions=read("src/components/auth/GuestAuthActions.tsx");
   assert.match(actions,/<a className="btn" href=\{siteAuthHref\("login",locale,returnTo\)\}/);
   assert.match(actions,/<a className="btn btn-outline" href=\{siteAuthHref\("register",locale,returnTo\)\}/);

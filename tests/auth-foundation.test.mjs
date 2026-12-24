@@ -182,11 +182,12 @@ test("silent auth refresh recognizes an unchanged session",()=>{
 });
 
 test("OAuth entry and logout are same-origin native navigation",()=>{
-  const header=read("src/components/navigation/SiteHeader.tsx"),nav=read("src/components/navigation/MainNavigation.tsx");
+  const header=read("src/shell/SiteHeader.tsx");
   const logout=read("src/components/auth/LogoutButton.tsx");
-  assert.match(header,/onClick=\{\(\)=>navigate\("account"\)\}/);
-  assert.match(nav,/status==="authenticated"\?<MainNavLink item=\{MAIN_NAV_ACCOUNT\}/);
-  assert.match(nav,/<GuestAuthActions locale=\{ui.locale\} variant="drawer"\/>/);
+  assert.match(header,/onAccount=\{\(\) => navigate\("account"\)\}/);
+  assert.match(header,/status === "authenticated" \? headerNavItems\(\[MAIN_NAV_ACCOUNT\], ui\.locale\)/);
+  assert.match(header,/status === "guest" \|\| status === "expired" \?/);
+  assert.match(header,/<GuestAuthActions locale=\{ui\.locale\} variant="drawer" \/>/);
   assert.match(logout,/<form method="post" action=\{siteLogoutHref\(ui.locale\)\}>/);
   assert.doesNotMatch(logout,/externalSiteAccountHref/);
   assert.match(read("app/login/[locale]/page.tsx"),/redirect\(siteAuthHref\("login"/);

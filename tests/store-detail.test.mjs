@@ -197,4 +197,6 @@ test("Store detail error boundary retries through a bounded URL nonce",()=>{
  assert.match(boundary,/current>=10_000\?1:current\+1/);
  assert.match(boundary,/params\.set\("retry"/);
  assert.match(boundary,/router\.replace/);
+ // Outside NFVApp: the boundary restores the legacy type itself, around `.main-content`.
+ assert.match(boundary,/<div className="nfv-legacy-type"><main className="main-content">[\s\S]*<\/main><\/div>/);
 });

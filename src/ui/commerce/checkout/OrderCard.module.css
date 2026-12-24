@@ -1,7 +1,7 @@
 /* Figma OrderCard 7:242: the shared card, borderless with the ProductCard shadow. */
 .root {
   position: relative;
-  box-shadow: var(--nfv-shadowCard);
+  box-shadow: var(--nfv-shadow-card);
 }
 
 /* Overrides of `.card` take a second selector, so they never depend on stylesheet order. */
@@ -10,7 +10,7 @@
 }
 
 .root:hover {
-  box-shadow: var(--nfv-shadowCardHover);
+  box-shadow: var(--nfv-shadow-card-hover);
 }
 
 .header,

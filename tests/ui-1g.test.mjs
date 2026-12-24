@@ -178,7 +178,7 @@ const roundCard = (props) =>
 for (const [status, variant, color] of [
   ["open", "filled", "soft"],
   ["readOnly", "outline", "soft"],
-  ["reselect", "filled", "warningSoft"],
+  ["reselect", "filled", "warning-soft"],
 ]) {
   test(`CsaRoundCard ${status} has its badge tone and one ${variant} action`, async () => {
     const element = roundCard({ status });
@@ -287,7 +287,7 @@ test("CsaQuota hides the decorative bar and dots and marks an empty remainder", 
 // The loader stubs CSS modules, so sizes are checked in the source.
 test("1g key sizes follow Figma", () => {
   const shared = read("src/ui/shared/Card.module.css");
-  assert.match(rule(shared, ".card"), /padding: var\(--mantine-spacing-md\);/);
+  assert.match(rule(shared, ".card"), /padding: var\(--nfv-card-padding\);/);
   assert.match(rule(shared, ".card"), /border-radius: var\(--mantine-radius-md\);/);
   assert.match(rule(shared, ".card"), /gap: var\(--mantine-spacing-sm\);/);
   const card = css("CsaPackageCard");
@@ -334,7 +334,7 @@ test("1g preview draws wide cards at the Figma widths", () => {
 test("UiPreview shows every 1g state in Draft frames", () => {
   const { UiPreview } = loadUiModule("src/ui/preview/UiPreview.tsx");
   const html = renderUi(h(UiPreview));
-  const section = html.slice(html.indexOf('<section id="1g"'));
+  const section = html.slice(html.indexOf('<section id="1g"'), html.indexOf('<section id="2"'));
   includesAll(section, ["7:302", "7:321", "7:375", "7:353"]);
   for (const state of [
     "default",

@@ -40,11 +40,11 @@ test("Button only Outline has a visible border", () => {
   hasVar(renderUi(h(Button, null, "x")), "--button-bd", '[^;"]*solid transparent');
 });
 
-test("Button sizes are 36, 40 by default and 44, with 12 padding and Label text", () => {
+test("Button sizes are 30, 34 by default and 38, with 12 padding and Label text", () => {
   for (const [size, height] of [
-    ["compact", 2.25],
-    [undefined, 2.5],
-    ["lg", 2.75],
+    ["compact", 1.875],
+    [undefined, 2.125],
+    ["lg", 2.375],
   ]) {
     const html = renderUi(h(Button, { size }, "x"));
     hasVar(html, "--button-height", rem(height));
@@ -82,9 +82,9 @@ test("TextInput default, filled, error and disabled", () => {
   assert.match(renderUi(h(TextInput, { disabled: true })), /\sdisabled=""/);
 });
 
-test("TextInput is 40 high with Label text", () => {
+test("TextInput is 34 high with Label text", () => {
   const css = read("src/ui/theme/TextInput.module.css");
-  assert.match(css, /--input-height-sm: var\(--nfv-controlMd\);/);
+  assert.match(css, /--input-height-sm: var\(--nfv-control-default\);/);
   const html = renderUi(h(TextInput, null));
   hasVar(html, "--input-height", "var\\(--input-height-sm\\)");
   hasVar(html, "--input-fz", "var\\(--mantine-font-size-sm\\)");
@@ -93,9 +93,9 @@ test("TextInput is 40 high with Label text", () => {
 const TONES = {
   neutral: ["disabled", "muted"],
   success: ["soft", "primary"],
-  warning: ["warningSoft", "warning"],
-  info: ["infoSoft", "info"],
-  error: ["errorSoft", "error"],
+  warning: ["warning-soft", "warning"],
+  info: ["info-soft", "info"],
+  error: ["error-soft", "error"],
 };
 
 for (const [tone, [background, color]] of Object.entries(TONES)) {
@@ -181,18 +181,18 @@ test("headings and Mantine state colours follow the Figma tokens", () => {
   const { nfvTheme, nfvCssVariablesResolver } = loadUiModule("src/ui/theme/theme.ts");
   assert.equal(nfvTheme.headings.fontWeight, "600");
   const { h1, h2 } = nfvTheme.headings.sizes;
-  assert.match(h1.fontSize, new RegExp(rem(1.75)));
-  assert.equal(Math.round(h1.lineHeight * 28), 41);
-  assert.match(h2.fontSize, new RegExp(rem(1.25)));
-  assert.equal(Math.round(h2.lineHeight * 20), 29);
+  assert.match(h1.fontSize, new RegExp(rem(1.5)));
+  assert.equal(Math.round(h1.lineHeight * 24), 32);
+  assert.match(h2.fontSize, new RegExp(rem(1.125)));
+  assert.equal(Math.round(h2.lineHeight * 18), 26);
   // Then Subheading, Compact Heading, Label and Caption, so every order is a Figma style.
   const { h3, h4, h5, h6 } = nfvTheme.headings.sizes;
-  assert.match(h3.fontSize, new RegExp(rem(1.125)));
-  assert.equal(Math.round(h3.lineHeight * 18), 25);
-  assert.match(h4.fontSize, new RegExp(rem(1)));
-  assert.equal(Math.round(h4.lineHeight * 16), 23);
-  assert.match(h5.fontSize, new RegExp(rem(0.8125)));
-  assert.match(h6.fontSize, new RegExp(rem(0.75)));
+  assert.match(h3.fontSize, new RegExp(rem(1)));
+  assert.equal(Math.round(h3.lineHeight * 16), 24);
+  assert.match(h4.fontSize, new RegExp(rem(0.875)));
+  assert.equal(Math.round(h4.lineHeight * 14), 20);
+  assert.match(h5.fontSize, new RegExp(rem(0.75)));
+  assert.match(h6.fontSize, new RegExp(rem(0.6875)));
   const { light } = nfvCssVariablesResolver();
   assert.equal(light["--mantine-color-error"], "#a33e31");
   assert.equal(light["--mantine-color-disabled"], "#e6e9e2");
@@ -217,9 +217,9 @@ test("each text style is one font variable, and off-scale spacing has its own", 
   const { variables } = nfvCssVariablesResolver();
   const font = (weight, size, line) =>
     `${weight} calc(${size}rem * var(--mantine-scale))/${line} var(--mantine-font-family)`;
-  assert.equal(variables["--nfv-font-label"], font(500, 0.8125, 19 / 13));
-  assert.equal(variables["--nfv-font-micro"], font(400, 0.6875, 15 / 11));
-  assert.equal(variables["--nfv-font-bannerTitle"], font(600, 2, 40 / 32));
+  assert.equal(variables["--nfv-font-label"], font(500, 0.75, 17 / 12));
+  assert.equal(variables["--nfv-font-micro"], font(400, 0.6875, 14 / 11));
+  assert.equal(variables["--nfv-font-banner-title"], font(600, 1.75, 36 / 28));
   assert.equal(variables["--nfv-space-3"], "calc(0.1875rem * var(--mantine-scale))");
   assert.equal(variables["--nfv-space-10"], "calc(0.625rem * var(--mantine-scale))");
   // On Mantine's scale, so components use --mantine-spacing-* instead.

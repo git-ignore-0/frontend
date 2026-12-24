@@ -35,10 +35,9 @@ const LEGACY_STYLES = [
   "12-testimonials",
   "13-csa",
   "15-csa-public-flow",
-  "16-notifications",
 ];
 
-test("tokens match Figma", () => {
+test("tokens hold the agreed values", () => {
   const { nfvTokens } = loadStoreModule(new URL("src/ui/theme/tokens.ts", root));
   // Values come from a vm realm, so compare plain copies.
   const { color, type, radius, control, layout, fontFamily } = JSON.parse(
@@ -48,10 +47,10 @@ test("tokens match Figma", () => {
   assert.equal(color.hover, "#376c4a");
   assert.equal(color.border, "#d6ded2");
   assert.equal(color.page, "#fafbf9");
-  assert.deepEqual(type.body, { size: 14, lineHeight: 20, weight: 400 });
-  assert.deepEqual(type.title, { size: 28, lineHeight: 41, weight: 600 });
+  assert.deepEqual(type.body, { size: 13, lineHeight: 19, weight: 400 });
+  assert.deepEqual(type.title, { size: 24, lineHeight: 32, weight: 600 });
   assert.equal(radius.control, 6);
-  assert.equal(control.default, 40);
+  assert.equal(control.default, 34);
   assert.equal(layout.wide.content, 1312);
   assert.ok(fontFamily.startsWith('"Inter Variable"'));
 });
@@ -62,23 +61,22 @@ test("legacy.css keeps the old import order inside layer(legacy)", () => {
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-  assert.equal(lines[0], "@layer legacy, mantine;");
   assert.deepEqual(
-    lines.slice(1),
+    lines,
     LEGACY_STYLES.map((name) => `@import "./${name}.css" layer(legacy);`),
   );
 });
 
-test("layout loads legacy first and no Mantine baseline", () => {
+test("layout loads the app stylesheet first and no Mantine baseline", () => {
   const layout = read("app/layout.tsx");
   const imports = [...layout.matchAll(/^import\s+"([^"]+\.css)";/gm)].map((match) => match[1]);
-  assert.equal(imports[0], "./styles/legacy.css");
+  assert.equal(imports[0], "./styles/app.css");
   assert.ok(imports.includes("@mantine/core/styles/default-css-variables.layer.css"));
   assert.ok(imports.includes("@mantine/core/styles/global.layer.css"));
   assert.doesNotMatch(layout, /baseline|@mantine\/core\/styles\.css|styles\.layer\.css"/);
   assert.deepEqual(
     imports.filter((name) => name.startsWith("./styles/")),
-    ["./styles/legacy.css"],
+    ["./styles/app.css"],
   );
 });
 
@@ -115,12 +113,14 @@ const definedNfv = (files) =>
 
 // The prefix is shared with the legacy styles, and the theme's unlayered values would win.
 test("no new --nfv- property redefines a legacy one", () => {
-  const legacy = definedNfv(filesIn("app/styles", /\.css$/));
+  const legacy = definedNfv([
+    ...filesIn("app/styles", /\.css$/),
+    ...filesIn("src/screens", /\.(css|tsx?)$/),
+  ]);
   const { nfvCssVariablesResolver } = loadUiModule("src/ui/theme/theme.ts");
-  const added = [
-    ...Object.keys(nfvCssVariablesResolver().variables),
-    ...definedNfv(filesIn("src/ui", /\.(css|tsx?)$/)),
-  ];
+  const generated = Object.keys(nfvCssVariablesResolver().variables);
+  for (const name of generated) assert.match(name, /^--nfv(-[a-z0-9]+)+$/);
+  const added = [...generated, ...definedNfv(filesIn("src/ui", /\.(css|tsx?)$/))];
   assert.ok(legacy.has("--nfv-surface-radius") && added.includes("--nfv-focus-ring"));
   assert.deepEqual(
     added.filter((name) => legacy.has(name)),

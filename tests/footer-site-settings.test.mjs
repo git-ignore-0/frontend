@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { loadAppModule, renderUi } from "./helpers/load-ui-module.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -23,20 +24,6 @@ function loadContactPresentation() {
   const exports = {};
   vm.runInNewContext(code, { exports, require: () => phoneNumber });
   return exports.contactPresentation;
-}
-
-function loadOrganizationJsonLd() {
-  const exports = {};
-  vm.runInNewContext(transpile("src/lib/organization-json-ld.ts"), {
-    exports,
-    URL,
-    require: (id) => {
-      if (id === "../config/site-brand.ts") return { SITE_ORIGIN: "https://site.example" };
-      if (id === "./phone-number.ts") return phoneNumber;
-      throw new Error(`Unexpected import ${id}`);
-    },
-  });
-  return exports;
 }
 
 function loadSiteSettingsHook(fetcher) {
@@ -141,42 +128,23 @@ function loadSiteLinks() {
 }
 
 function renderFooter(siteSettings) {
-  const path = join(root, "src/components/layout/SiteFooter.tsx");
-  const code = ts.transpileModule(readFileSync(path, "utf8"), {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-      jsx: ts.JsxEmit.ReactJSX,
-    },
-  }).outputText;
-  const exports = {};
-  const contactPresentation = loadContactPresentation();
-  const organizationJsonLd = loadOrganizationJsonLd();
-  vm.runInNewContext(code, {
-    exports,
-    require: (id) => {
-      if (id === "react/jsx-runtime") return require("react/jsx-runtime");
-      if (id === "@/components/brand/BrandLogo") {
-        return { BrandLogo: () => React.createElement("span", null, "Logo") };
-      }
-      if (id === "@/data/footer-navigation") {
-        return {
-          FOOTER_COPY: {
-            vi: { description: "Mô tả", contactTitle: "Kết nối", emailLabel: "Email", phoneLabel: "Điện thoại", contactNote: "Ghi chú", legal: "Pháp lý", closing: "Kết" },
-          },
-          footerNavigationLinks: () => [],
-          resolveFooterLink: () => { throw new Error("no footer links in fixture"); },
-        };
-      }
-      if (id === "@/state/NFVContext") return { useNFV: () => ({ ui: { locale: "vi" } }) };
-      if (id === "@/hooks/useSiteSettings") return { useSiteSettings: () => siteSettings };
-      if (id === "@/lib/contact-settings") return { contactPresentation };
-      if (id === "@/lib/organization-json-ld") return organizationJsonLd;
-      if (id === "@/lib/site-links") return { externalLinkLabel: (label,locale) => `${label} (${locale==="vi"?"mở trong tab mới":"opens in a new tab"})` };
-      throw new Error(`Unexpected import ${id}`);
+  const { SiteFooter } = loadAppModule("src/shell/SiteFooter.tsx", {
+    stubs: {
+      "@/components/brand/BrandLogo": {
+        BrandLogo: () => React.createElement("span", null, "Logo"),
+      },
+      "@/data/footer-navigation": {
+        FOOTER_COPY: {
+          vi: { description: "Mô tả", contactTitle: "Kết nối", emailLabel: "Email", phoneLabel: "Điện thoại", contactNote: "Ghi chú", legal: "Pháp lý", closing: "Kết" },
+        },
+        footerNavigationLinks: () => [],
+        resolveFooterLink: () => { throw new Error("no footer links in fixture"); },
+      },
+      "@/state/NFVContext": { useNFV: () => ({ ui: { locale: "vi" } }) },
+      "@/hooks/useSiteSettings": { useSiteSettings: () => siteSettings },
     },
   });
-  return renderToStaticMarkup(React.createElement(exports.SiteFooter));
+  return renderUi(React.createElement(SiteFooter));
 }
 
 const settings = {

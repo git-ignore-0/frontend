@@ -24,7 +24,7 @@
 .root::after {
   position: absolute;
   inset: 0;
-  background: var(--nfv-bannerWide);
+  background: var(--nfv-banner-wide);
   content: "";
 }
 
@@ -47,7 +47,7 @@
 
 .title {
   color: var(--nfv-ink);
-  font: var(--nfv-font-bannerTitle);
+  font: var(--nfv-font-banner-title);
 }
 
 .description {
@@ -66,7 +66,7 @@
   }
 
   .root::after {
-    background: var(--nfv-bannerNarrow);
+    background: var(--nfv-banner-narrow);
   }
 
   .copy {
@@ -74,7 +74,7 @@
   }
 
   .title {
-    font: var(--nfv-font-bannerTitleNarrow);
+    font: var(--nfv-font-banner-title-narrow);
   }
 
   .description {
@@ -83,7 +83,7 @@
   }
 
   .cta {
-    height: 2.25rem;
+    height: var(--nfv-control-compact);
     min-width: 7rem;
   }
 }

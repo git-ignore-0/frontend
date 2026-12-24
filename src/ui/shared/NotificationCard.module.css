@@ -2,13 +2,13 @@
   gap: var(--mantine-spacing-sm);
   box-sizing: border-box;
   width: 100%;
-  max-width: 21.25rem;
+  max-width: var(--nfv-toast-width);
   min-height: 3.25rem;
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
   border: 1px solid var(--nfv-border);
   border-radius: var(--mantine-radius-md);
   background: var(--nfv-surface);
-  box-shadow: var(--nfv-shadowNotification);
+  box-shadow: var(--nfv-shadow-notification);
   font-family: var(--mantine-font-family);
   letter-spacing: normal;
 }
@@ -32,4 +32,13 @@
 .closeButton {
   flex: none;
   color: var(--nfv-muted);
+}
+
+.root[data-tone="error"] {
+  border-color: var(--nfv-error);
+  background: var(--nfv-error-soft);
+}
+
+.root[data-tone="error"] .icon {
+  background: var(--nfv-error);
 }

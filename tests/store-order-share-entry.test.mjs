@@ -244,6 +244,8 @@ test("the Share shell renders its child once across auth states and cannot fall 
     "@/state/NFVContext": {NFVProvider: "NFVProvider", useNFV: () => ({ui, patch() {}})},
     "@/auth/AuthProvider": {AuthProvider: "AuthProvider", useAuth: () => auth},
     "@/components/account/referral-floating-action-model": loadStoreModule(source("src/components/account/referral-floating-action-model.ts")),
+    "@/shell/legacy-screens": loadStoreModule(source("src/shell/legacy-screens.ts")),
+    "@/data/shell-copy": loadStoreModule(source("src/data/shell-copy.ts")),
   }, {
     has: (target, name) => name in target || name.startsWith("@/"),
     get: (target, name) => target[name] ?? tags,
@@ -251,15 +253,19 @@ test("the Share shell renders its child once across auth states and cannot fall 
   const {NFVClientApp} = load("app/NFVClientApp.tsx", imports);
   const childrenFor = children => {
     const body = NFVClientApp({...props, children}).props.children.props.children.props.children;
-    const shell = body.type(body.props);
-    assert.match(shell.props.className, /nfv-app--full-height/);
-    return shell.props.children.filter(Boolean);
+    const app = body.type(body.props);
+    const [shell, overlays] = app.props.children;
+    assert.equal(shell.type, "AppShell");
+    // A legacy screen renders its own main, so the shell content is a div with the old type.
+    assert.equal(shell.props.contentAs, "div");
+    assert.equal(shell.props.contentClassName, "nfv-legacy-type");
+    return [shell.props.header, shell.props.children, shell.props.footer, ...overlays.props.children].filter(Boolean);
   };
   for (const status of ["guest", "checking", "authenticated", "error", "expired"]) {
     auth.status = status;
     const children = childrenFor(child);
     assert.equal(children.filter(element => element === child).length, 1);
-    assert.ok(children.some(element => element.type === "Header"));
+    assert.ok(children.some(element => element.type === "SiteHeader"));
     assert.ok(children.some(element => element.type === "SiteFooter"));
     assert.ok(children.every(element => !["AuthGate", "OrderDetail", "StoriesWidget", "ReferralFloatingAction"].includes(element.type)));
     assert.ok(childrenFor(undefined).every(element => !["AuthGate", "OrderDetail"].includes(element.type)));

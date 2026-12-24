@@ -2,12 +2,27 @@ import { createTheme, rem, type CSSVariablesResolver } from "@mantine/core";
 import { nfvComponents } from "./components";
 import { nfvTokens } from "./tokens";
 
-const { color, primaryScale, type, weight, radius, control, shadow, gradient, space, fontFamily } =
-  nfvTokens;
+const {
+  color,
+  primaryScale,
+  type,
+  weight,
+  radius,
+  control,
+  shadow,
+  gradient,
+  space,
+  zIndex,
+  fontFamily,
+} = nfvTokens;
+const { wide, medium, narrow, drawer, cardPadding, toast } = nfvTokens.layout;
 
 const fontSize = ({ size }: { size: number }) => rem(size);
 const lineHeight = (text: { size: number; lineHeight: number }) =>
   String(text.lineHeight / text.size);
+
+/** The space between things on Mantine's scale, in px: theme spacing and `--mantine-spacing-*`. */
+const SPACING = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
 
 const heading = (text: { size: number; lineHeight: number }) => ({
   fontSize: rem(text.size),
@@ -51,28 +66,38 @@ export const nfvTheme = createTheme({
   defaultRadius: "sm",
   // Mantine leaves the arrow cursor on buttons by default.
   cursorType: "pointer",
-  spacing: { xs: rem(4), sm: rem(8), md: rem(12), lg: rem(16), xl: rem(24) },
+  spacing: Object.fromEntries(Object.entries(SPACING).map(([size, px]) => [size, rem(px)])),
   colors: { nfv: primaryScale },
   primaryColor: "nfv",
   primaryShade: 6,
   components: nfvComponents,
 });
 
-const colorVariables = Object.fromEntries(
-  Object.entries(color)
-    .filter(([name]) => name !== "white")
-    .map(([name, value]) => [`--nfv-${name}`, value]),
-);
+// Every generated variable is kebab-case and comes only from this file. Any other `--nfv-*` name
+// belongs to the legacy styles or is local to one component.
+const cssName = (key: string) => key.replace(/[A-Z]/g, (capital) => `-${capital.toLowerCase()}`);
+
+/** One `--nfv-<prefix><key>` variable per entry. */
+function cssVariables<T>(prefix: string, values: Record<string, T>, value: (token: T) => string) {
+  return Object.fromEntries(
+    Object.entries(values).map(([key, token]) => [`--nfv-${prefix}${cssName(key)}`, value(token)]),
+  );
+}
+
+const asIs = (value: string) => value;
+
+const colorVariables = cssVariables("", color, asIs);
+// White is Mantine's own `--mantine-color-white`.
+delete colorVariables["--nfv-white"];
 
 /** One `font` shorthand per text style, so a rule names the style instead of repeating its values. */
-const fontVariables = Object.fromEntries(
-  Object.entries(type).map(([name, text]) => [
-    `--nfv-font-${name}`,
-    `${text.weight} ${rem(text.size)}/${lineHeight(text)} var(--mantine-font-family)`,
-  ]),
+const fontVariables = cssVariables(
+  "font-",
+  type,
+  (text) => `${text.weight} ${rem(text.size)}/${lineHeight(text)} var(--mantine-font-family)`,
 );
 
-const MANTINE_SPACING: readonly number[] = [4, 8, 12, 16, 24];
+const MANTINE_SPACING: readonly number[] = Object.values(SPACING);
 const spaceVariables = Object.fromEntries(
   space.filter((px) => !MANTINE_SPACING.includes(px)).map((px) => [`--nfv-space-${px}`, rem(px)]),
 );
@@ -82,14 +107,28 @@ export const nfvCssVariablesResolver: CSSVariablesResolver = () => ({
     ...colorVariables,
     ...fontVariables,
     ...spaceVariables,
-    "--nfv-controlMd": rem(control.default),
+    ...cssVariables("control-", control, rem),
+    "--nfv-content-max": rem(wide.content),
+    "--nfv-gutter-wide": rem(wide.gutter),
+    "--nfv-gutter-medium": rem(medium.gutter),
+    "--nfv-gutter-narrow": rem(narrow.gutter),
+    "--nfv-header-height": rem(wide.header),
+    "--nfv-header-height-narrow": rem(narrow.header),
+    "--nfv-header-height-drawer": rem(drawer.header),
+    "--nfv-page-top-wide": rem(wide.pageTop),
+    "--nfv-page-top-narrow": rem(narrow.pageTop),
+    "--nfv-page-bottom-wide": rem(wide.pageBottom),
+    "--nfv-page-bottom-narrow": rem(narrow.pageBottom),
+    "--nfv-drawer-gutter": rem(drawer.gutter),
+    "--nfv-card-padding": rem(cardPadding),
+    "--nfv-toast-width": rem(toast),
+    ...cssVariables("z-", zIndex, String),
+    // The primary deepened for the public footer.
+    "--nfv-footer-background": "color-mix(in srgb, var(--nfv-primary) 86%, black)",
     // The keyboard focus ring of every element that is not a Mantine control.
     "--nfv-focus-ring": "2px solid var(--nfv-primary)",
-    "--nfv-shadowCard": shadow.card,
-    "--nfv-shadowCardHover": shadow.cardHover,
-    "--nfv-bannerWide": gradient.bannerWide,
-    "--nfv-bannerNarrow": gradient.bannerNarrow,
-    "--nfv-shadowNotification": shadow.notification,
+    ...cssVariables("shadow-", shadow, asIs),
+    ...cssVariables("", gradient, asIs),
   },
   // Mantine's own state colours, so every native component follows Figma.
   light: {

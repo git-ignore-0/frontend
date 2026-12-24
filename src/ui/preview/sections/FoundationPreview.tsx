@@ -10,9 +10,9 @@ import classes from "./FoundationPreview.module.css";
 const VARIANTS = ["filled", "outline", "light", "subtle"] as const;
 const BUTTON_STATES = ["Default", "Hover", "Disabled", "Loading"] as const;
 const SIZES = [
-  ["compact", "compact · 36"],
-  ["md", "md · 40"],
-  ["lg", "lg · 44"],
+  ["compact", `compact · ${nfvTokens.control.compact}`],
+  ["md", `md · ${nfvTokens.control.default}`],
+  ["lg", `lg · ${nfvTokens.control.large}`],
 ] as const;
 const BADGES = [
   ["neutral", "Đã hủy"],

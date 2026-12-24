@@ -1,33 +1,22 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
-import {
-  CommerceHeader,
-  PublicLinks,
-  type HeaderLocale,
-  type NavId,
-  type NavItem,
-} from "../../shared/CommerceHeader";
+import { CommerceHeader, PublicLinks, type HeaderLocale } from "../../shared/CommerceHeader";
 import { BackLink } from "../../shared/BackLink";
 import { CartNotification } from "../../shared/CartNotification";
 import { CopyActionIcon } from "../../shared/CopyActionIcon";
 import { DataState, type DataStateProps } from "../../shared/DataState";
+import type { LinkItem } from "../../shared/links";
 import { OrderStepper, type OrderStepperProps } from "../../shared/OrderStepper";
 import { RetryActionIcon } from "../../shared/RetryActionIcon";
+import { HEADER_PROPS, NAV_ITEMS, noop, stay } from "../fixtures";
 import { PreviewFrame } from "../PreviewFrame";
 import classes from "./SharedPreview.module.css";
 
-const ITEMS: NavItem[] = [
-  { id: "home", label: "Trang chủ", href: "/" },
-  { id: "about", label: "Giới thiệu", href: "/about" },
-  { id: "workshops", label: "Workshop", href: "/workshops" },
-  { id: "csa", label: "CSA", href: "/csa" },
-  { id: "tracker", label: "Theo dõi nông trại", href: "/tracker" },
-  { id: "store", label: "Cửa hàng", href: "/store" },
-];
-const LABELS = { cart: "Giỏ hàng", account: "Tài khoản", menu: "Menu", close: "Đóng" };
+const MENU_ITEMS: LinkItem[] = [{ id: "orders", label: "Đơn hàng", href: "/account/orders" }];
+const MENU_EXTRA = <span>Nội dung thêm trong menu</span>;
 // The variants of Figma 33:1350, in its order.
-const ACTIVE: (NavId | null)[] = [
+const ACTIVE: (string | null)[] = [
   "store",
   "account",
   null,
@@ -38,21 +27,16 @@ const ACTIVE: (NavId | null)[] = [
   "tracker",
 ];
 
-// Preview links and actions stay on the page.
-const stay = (_id: NavId, event: MouseEvent) => event.preventDefault();
-const noop = () => {};
-
 function Headers() {
   const [locale, setLocale] = useState<HeaderLocale>("vi");
-  const header = (active: NavId | null, cartCount: number) => (
+  const header = (active: string | null, cartCount: number) => (
     <CommerceHeader
-      items={ITEMS}
+      {...HEADER_PROPS}
       active={active}
+      accountActive={active === "account"}
+      menuItems={MENU_ITEMS}
+      menuExtra={MENU_EXTRA}
       cartCount={cartCount}
-      labels={LABELS}
-      onNavigate={stay}
-      onCart={noop}
-      onAccount={noop}
       locale={locale}
       onLocaleChange={setLocale}
     />
@@ -68,6 +52,10 @@ function Headers() {
       <div>
         <span className={classes.caption}>giỏ trống</span>
         {header(null, 0)}
+      </div>
+      <div>
+        <span className={classes.caption}>giỏ trên 99</span>
+        {header(null, 120)}
       </div>
     </div>
   );
@@ -225,7 +213,12 @@ export function SharedPreview() {
       </PreviewFrame>
       <PreviewFrame title="Header, menu trong Drawer" figmaNode="33:1350" width="narrow">
         <div className={classes.menu}>
-          <PublicLinks items={ITEMS} active="store" variant="menu" onNavigate={stay} />
+          <PublicLinks
+            items={[...NAV_ITEMS, ...MENU_ITEMS]}
+            active="store"
+            variant="menu"
+            onNavigate={stay}
+          />
         </div>
       </PreviewFrame>
 

@@ -1,7 +1,7 @@
 /* Figma OrderCardSkeleton 185:253: OrderCard's size, drawn with a border instead of a shadow. */
 .root[data-state] {
-  /* The border is inside the 12 padding, so the size matches OrderCard. */
-  padding: calc(var(--mantine-spacing-md) - 1px);
+  /* The border is inside the card padding, so the size matches OrderCard. */
+  padding: calc(var(--nfv-card-padding) - 1px);
 }
 
 .header,

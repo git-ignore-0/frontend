@@ -12,7 +12,7 @@
   padding: var(--nfv-space-20);
   border-radius: var(--mantine-radius-md);
   background: var(--nfv-surface);
-  box-shadow: var(--nfv-shadowCard);
+  box-shadow: var(--nfv-shadow-card);
   font-family: var(--mantine-font-family);
   letter-spacing: normal;
   text-align: center;
@@ -36,7 +36,7 @@
 }
 
 .icon[data-tone="error"] {
-  background: var(--nfv-errorSoft);
+  background: var(--nfv-error-soft);
   color: var(--nfv-error);
 }
 

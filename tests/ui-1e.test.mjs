@@ -322,11 +322,11 @@ test("1e key sizes follow Figma", () => {
   const order = css("OrderCard");
   assert.match(rule(order, ".header"), /min-height: 1\.5rem;/);
   assert.match(rule(order, ".image"), /width: 2\.75rem;\s*height: 2\.75rem;/);
-  assert.match(rule(order, ".root"), /box-shadow: var\(--nfv-shadowCard\);/);
+  assert.match(rule(order, ".root"), /box-shadow: var\(--nfv-shadow-card\);/);
   assert.match(rule(order, ".root[data-state]"), /border: 0;/);
   assert.match(
     rule(css("OrderCardSkeleton"), ".root[data-state]"),
-    /padding: calc\(var\(--mantine-spacing-md\) - 1px\);/,
+    /padding: calc\(var\(--nfv-card-padding\) - 1px\);/,
   );
   const timeline = css("OrderTimeline");
   assert.match(rule(timeline, ".item"), /min-height: 1\.5rem;/);
@@ -366,7 +366,7 @@ test("1e status badges are the themed compact Mantine Badge", () => {
   for (const html of [renderUi(orderCard()), renderUi(panel({ available: false }))]) {
     assert.match(html, /mantine-Badge-root/);
     assert.match(html, /--badge-height:calc\(1\.5rem/);
-    assert.match(html, /--badge-bg:var\(--nfv-warningSoft\)/);
+    assert.match(html, /--badge-bg:var\(--nfv-warning-soft\)/);
     assert.match(html, /--badge-fw:var\(--mantine-font-weight-regular\)/);
     assert.match(html, /--nfv-badge-lh:var\(--mantine-line-height-xs\)/);
   }

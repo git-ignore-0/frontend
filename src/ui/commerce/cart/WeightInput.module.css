@@ -1,4 +1,4 @@
-/* Figma WeightInput 7:57: 136 x 40 field, 12 padding, 4 gap. Colours come from the TextInput theme. */
+/* Figma WeightInput 7:57: 136 wide field of default control height, 12 padding, 4 gap. Colours come from the TextInput theme. */
 .root {
   display: inline-block;
 }
@@ -7,7 +7,7 @@
   width: 8.5rem;
 }
 
-/* Body 14/20 regular; the TextInput theme uses Label text. */
+/* Body text; the TextInput theme uses Label text. */
 .root .input {
   font: var(--nfv-font-body);
 }

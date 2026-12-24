@@ -5,7 +5,7 @@
 
 /* NFV/Compact Heading. */
 .title {
-  font: var(--nfv-font-compactHeading);
+  font: var(--nfv-font-compact-heading);
 }
 
 .badge {

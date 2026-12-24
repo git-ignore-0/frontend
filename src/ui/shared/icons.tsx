@@ -80,6 +80,13 @@ export const ShoppingBagIcon = () => <TablerIcon name="shopping-bag" paths={SHOP
 export const UserIcon = () => <TablerIcon name="user" paths={USER} />;
 export const MenuIcon = () => <TablerIcon name="menu-2" paths={MENU} />;
 
+const EXTERNAL = [
+  "M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6",
+  "M11 13l9 -9",
+  "M15 4h5v5",
+];
+export const ExternalIcon = () => <TablerIcon name="external-link" paths={EXTERNAL} size={16} />;
+
 // Tabler outline icons of the shared components (1b), paths taken from the Figma exports.
 const REFRESH = [
   "M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4",

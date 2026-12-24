@@ -21,7 +21,7 @@
   align-items: center;
   gap: var(--mantine-spacing-xs);
   box-sizing: border-box;
-  height: 2.25rem;
+  height: var(--nfv-control-compact);
   /* 4px at level 1 and 30px at level 2, as drawn; each deeper level adds the same 26px. */
   padding: 0 var(--mantine-spacing-sm) 0
     calc(var(--mantine-spacing-xs) + var(--nfv-tree-depth, 0) * 1.625rem);
@@ -36,7 +36,7 @@
   display: flex;
   flex: none;
   width: 1.75rem;
-  height: 2rem;
+  height: 100%;
 }
 
 /* Above the stretched select target. */

@@ -4,7 +4,7 @@ import {ColorSchemeScript, mantineHtmlProps} from "@mantine/core";
 import {SITE_ORIGIN} from "@/config/site-brand";
 import {NfvMantineProvider} from "@/ui/foundation/NfvMantineProvider";
 // Declares the cascade layer order, so it must stay the first stylesheet.
-import "./styles/legacy.css";
+import "./styles/app.css";
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/noto-sans/wght.css";
 import "@fontsource-variable/noto-serif/wght.css";

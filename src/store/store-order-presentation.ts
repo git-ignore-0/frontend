@@ -80,6 +80,15 @@ export function storeOrderLineAmount(line:StoreOrderLine,ordered=false){
 
 /** The ordered figure only matters once the finalized one differs from it. */
 export function storeOrderLineChanged(line:StoreOrderLine){return line.quantity!==line.orderedQuantity}
+/** Admin removed the line while preparing: nothing of it is delivered or charged. */
+export function storeOrderLineRemoved(line:Pick<StoreOrderLine,"quantity">){return line.quantity===0}
+/** Admin added the Product while preparing: the buyer never ordered it. */
+export function storeOrderLineAdded(line:Pick<StoreOrderLine,"orderedQuantity">){return line.orderedQuantity===0}
+const LINE_NOTES={removed:{vi:"Đã bỏ khi chuẩn bị",en:"Removed while preparing"},added:{vi:"Thêm khi chuẩn bị",en:"Added while preparing"}} as const;
+export function storeOrderLineNote(line:Pick<StoreOrderLine,"quantity"|"orderedQuantity">,locale:"vi"|"en"){
+ if(storeOrderLineRemoved(line))return LINE_NOTES.removed[locale];
+ return storeOrderLineAdded(line)?LINE_NOTES.added[locale]:null;
+}
 
 const TIMELINE_LABELS={
   placed:{vi:"Đã đặt",en:"Placed"},

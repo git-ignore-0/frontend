@@ -1,7 +1,7 @@
 "use client";
 import {deliveryDateLabel} from "@/store/store-delivery";
 import {STORE_COPY} from "@/data/store-copy";
-import {storeOrderAddressLine,storeOrderTotals,storeOrderLineLabel,storeOrderLineAmount,storeOrderLineChanged,storeOrderStatusView,storeOrderTimeline,storeOrderDiscountLabel,storeOrderTotalLabel,storeShippingDiscountReason,storeReturnNote} from "@/store/store-order-presentation";
+import {storeOrderAddressLine,storeOrderTotals,storeOrderLineLabel,storeOrderLineAmount,storeOrderLineChanged,storeOrderLineAdded,storeOrderLineNote,storeOrderLineRemoved,storeOrderStatusView,storeOrderTimeline,storeOrderDiscountLabel,storeOrderTotalLabel,storeShippingDiscountReason,storeReturnNote} from "@/store/store-order-presentation";
 
 import {useCallback,useRef,type ReactNode,type Ref} from "react";
 import {useNFV} from "@/state/NFVContext";
@@ -113,10 +113,15 @@ export function StoreOrderDetail({access,locale,initialOrder,onInitialOrderConsu
      <span>{copy.adjustmentNote(order.totalVnd<order.orderedTotalVnd,money(order.orderedTotalVnd),money(order.totalVnd))}</span>
     </div>}
     {order.lines.map(line=>{
-     const changed=storeOrderLineChanged(line);
+     const note=storeOrderLineNote(line,locale),removed=storeOrderLineRemoved(line);
+     // A Product added while preparing has no ordered figure to compare with.
+     const changed=storeOrderLineChanged(line)&&!storeOrderLineAdded(line);
+     const ordered=storeOrderLineLabel(line,locale,true);
      return <StoreProductRow key={line.id} name={line.name}
       image={<Photo src={line.imageUrl??undefined} alt={line.name} locale={locale}/>}
-      meta={<>{storeOrderLineLabel(line,locale)}{changed&&<span className="store-product-adjusted">{copy.adjusted} · {copy.ordered} {storeOrderLineLabel(line,locale,true)}</span>}</>}
+      meta={removed
+       ?<><del>{ordered}</del><span className="store-product-adjusted">{note}</span></>
+       :<>{storeOrderLineLabel(line,locale)}{(note||changed)&&<span className="store-product-adjusted">{note??`${copy.adjusted} · ${copy.ordered} ${ordered}`}</span>}</>}
       amount={money(storeOrderLineAmount(line))}
       previous={changed?{amount:money(storeOrderLineAmount(line,true)),label:copy.ordered}:undefined}
       actions={line.quotaQuantity>0?<span className="store-csa-usage">{locale==="vi"?`Dùng ${line.quotaUnits} điểm CSA`:`Use ${line.quotaUnits} CSA points`}</span>:undefined}/>;

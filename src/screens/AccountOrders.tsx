@@ -12,7 +12,7 @@ import {useStoreSession} from "@/store/use-store-session";
 import {currentLookupStoreOrder,getStoreOrders,lookupStoreOrder} from "@/store/store-order-service";
 import type {StoreOrder,StoreOrderStatus} from "@/store/store-order-model";
 import {StoreOrderDetail} from "@/screens/store/StoreOrderDetail";
-import {storeOrderLineLabel,storeOrderStatusTabLabel,storeOrderStatusLabel,storeOrderStatusTone,storeReturnNote} from "@/store/store-order-presentation";
+import {storeOrderLineLabel,storeOrderLineRemoved,storeOrderStatusTabLabel,storeOrderStatusLabel,storeOrderStatusTone,storeReturnNote} from "@/store/store-order-presentation";
 import {money} from "@/lib/format";
 import {normalizeEditablePhone,type EditablePhone} from "@/lib/phone-number";
 import {PhoneInput} from "@/components/PhoneInput";
@@ -124,7 +124,10 @@ export function OrdersView({active=true}:{active?:boolean}={}){
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[active,owner,page,status,ui.accountHubOpen]);
  const viewState=resultOwner===owner&&auth.status==="authenticated"?state:"loading";
- return <StoreSection title={copy.title} className="store-commerce store-orders"><Tabs label={copy.title} value={status??"all"} items={[{value:"all",label:copy.all},...STATUSES.map(value=>({value,label:storeOrderStatusTabLabel(value,ui.locale)}))]} onChange={value=>selectStatus(value==="all"?undefined:value as StoreOrderStatus)}/>{refreshError&&<DataState compact kind="error" title={copy.stale} action={{label:copy.retry,onClick:()=>void refresh()}}/>}{viewState==="loading"?<DataState kind="loading" title={copy.loading}/>:viewState==="upgrade"?<DataState kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:viewState==="error"?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>{setState("loading");void load()}}}/>:items.length?<><div className="store-order-list">{items.map(order=><article className="store-order-card" key={order.id} aria-labelledby={`store-order-${order.id}`}>
+ return <StoreSection title={copy.title} className="store-commerce store-orders"><Tabs label={copy.title} value={status??"all"} items={[{value:"all",label:copy.all},...STATUSES.map(value=>({value,label:storeOrderStatusTabLabel(value,ui.locale)}))]} onChange={value=>selectStatus(value==="all"?undefined:value as StoreOrderStatus)}/>{refreshError&&<DataState compact kind="error" title={copy.stale} action={{label:copy.retry,onClick:()=>void refresh()}}/>}{viewState==="loading"?<DataState kind="loading" title={copy.loading}/>:viewState==="upgrade"?<DataState kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:viewState==="error"?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>{setState("loading");void load()}}}/>:items.length?<><div className="store-order-list">{items.map(order=>{
+ // A line removed while preparing is not part of what the customer gets.
+ const lines=order.lines.filter(line=>!storeOrderLineRemoved(line));
+ return <article className="store-order-card" key={order.id} aria-labelledby={`store-order-${order.id}`}>
  <a className="store-order-card-link" href={`/store/orders/${order.id}/${ui.locale}`} aria-label={`${copy.view} ${order.referenceCode}`} onClick={event=>{if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();navigate("order-detail",{productId:order.id,tab:"orders"})}}>
  <div className="store-order-top">
   <div className="store-order-identity">
@@ -136,14 +139,14 @@ export function OrdersView({active=true}:{active?:boolean}={}){
   <Status status={storeOrderStatusTone(order.status)} label={storeOrderStatusLabel(order.status,ui.locale)}/>
  </div>
  <div className="store-order-body">
-  <ul className="store-order-preview" aria-label={ui.locale==="vi"?"Sản phẩm trong đơn":"Order products"}>{order.lines.slice(0,PREVIEW_LIMIT).map(line=><li key={line.id}><span className="store-product-image"><Photo src={line.imageUrl??undefined} alt={line.name} locale={ui.locale}/></span><div><strong>{line.name}</strong><span>{storeOrderLineLabel(line,ui.locale)}</span></div></li>)}</ul>
-  {order.lines.length>PREVIEW_LIMIT&&<span className="store-order-more">{moreProductsLabel(order.lines.length-PREVIEW_LIMIT,ui.locale)}</span>}
+  <ul className="store-order-preview" aria-label={ui.locale==="vi"?"Sản phẩm trong đơn":"Order products"}>{lines.slice(0,PREVIEW_LIMIT).map(line=><li key={line.id}><span className="store-product-image"><Photo src={line.imageUrl??undefined} alt={line.name} locale={ui.locale}/></span><div><strong>{line.name}</strong><span>{storeOrderLineLabel(line,ui.locale)}</span></div></li>)}</ul>
+  {lines.length>PREVIEW_LIMIT&&<span className="store-order-more">{moreProductsLabel(lines.length-PREVIEW_LIMIT,ui.locale)}</span>}
  </div>
  <div className="store-order-footer">
   <div className="store-order-total-group"><span>{copy.total}</span><strong className="price store-order-total">{money(order.totalVnd)}</strong></div>
  </div>
  </a>
- </article>)}</div><ListPaginationFooter locale={ui.locale} shown={items.length} total={total} hasMore={items.length<total||state==="more_error"} pageSize={20} pending={state==="loading_more"} failed={state==="more_error"} onMore={()=>{if(state==="loading_more")return;setState("loading_more");if(state==="more_error")void load();else setPage(page+1)}}/></>:<DataState title={copy.empty}/>}</StoreSection>;
+ </article>})}</div><ListPaginationFooter locale={ui.locale} shown={items.length} total={total} hasMore={items.length<total||state==="more_error"} pageSize={20} pending={state==="loading_more"} failed={state==="more_error"} onMore={()=>{if(state==="loading_more")return;setState("loading_more");if(state==="more_error")void load();else setPage(page+1)}}/></>:<DataState title={copy.empty}/>}</StoreSection>;
 }
 export function OrderDetail(){const {ui}=useNFV();return <main className="main-content"><StoreOrderDetail access={{mode:"owner",orderId:ui.productId}} locale={ui.locale} returnTo={ui.accountTab==="csa"?"csa":"orders"}/></main>}
 

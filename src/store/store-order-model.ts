@@ -71,7 +71,8 @@ function parseOrderLine(value:unknown,version:StoreCommerceVersion):StoreOrderLi
  const sale=parseLineSale(row,version),mode=sale?.saleMode??"unit";
  const unitPriceVnd=pos(row.unit_price_vnd),cashSubtotalVnd=pos(row.cash_subtotal_vnd);
  const quotaGroupId=actor(row.quota_group_id),quotaCost=csaHundredths(row.quota_cost),quotaUnits=csaHundredths(row.quota_units);
- if(quantity<1||quotaQuantity+cashQuantity!==quantity||quotaUnits!==quotaCost*quotaQuantity||
+ // 0 marks a line removed while preparing; 0 ordered marks a Product added then.
+ if(quotaQuantity+cashQuantity!==quantity||quotaUnits!==quotaCost*quotaQuantity||
     (!quotaGroupId&&quotaQuantity!==0)||
     (mode==="weight"&&(quotaGroupId!==null||quotaCost!==0||quotaQuantity!==0||quantity>storeQuantityCap(mode)))||
     cashSubtotalVnd!==storeLineSubtotalVnd(mode,cashQuantity,unitPriceVnd))throw Error("invalid_response");

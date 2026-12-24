@@ -390,6 +390,18 @@ test("order cards preview the first two products and count remaining lines regar
  }
 });
 
+test("order cards leave out lines removed while preparing",async()=>{
+ const item=order("SO-1");
+ item.lines=[{...item.lines[0],id:"0",name:"Removed",quantity:0},...[1,2,3].map(i=>({...item.lines[0],id:String(i),name:`Product ${i}`}))];
+ const h=viewHarness(async()=>({items:[item],meta:{total:1}}));
+ try{
+  h.render();await h.settle();
+  const card=all(h.tree).find(n=>n.type==="article");
+  assert.deepEqual(all(card).filter(n=>n.type==="Photo").map(n=>n.props.alt),["Product 1","Product 2"]);
+  assert.equal(all(card).find(n=>n.props.className==="store-order-more")?.props.children,"+1 sản phẩm khác");
+ }finally{h.dispose()}
+});
+
 test("order cards link to detail with identity, product preview and payment, without action buttons",async()=>{
  const h=viewHarness(async()=>({items:[order("SO-1","pending_review")],meta:{total:1}}));
  h.render();await h.settle();

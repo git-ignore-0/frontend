@@ -169,6 +169,18 @@ test("Store order prepared above the ordered quantity stays readable",()=>{
  assert.throws(()=>parseStoreOrder({...raw,lines:[{...line,cash_quantity:2}]}));
 });
 
+test("Store order lines removed or added while preparing stay readable",()=>{
+ const {parseStoreOrder}=load("src/store/store-order-model.ts");
+ const kept={id:"11111111-1111-4111-8111-111111111111",product_id:"22222222-2222-4222-8222-222222222222",sku:"p",name:"Produce",unit_size:"1.000",unit_label:"kg",unit_price_vnd:45000,quantity:2,quota_group_id:null,quota_cost:0,quota_quantity:0,quota_units:0,cash_quantity:2,cash_subtotal_vnd:90000,ordered_quantity:2,ordered_quota_quantity:0,ordered_cash_quantity:2,ordered_cash_subtotal_vnd:90000};
+ const removed={...kept,id:"55555555-5555-4555-8555-555555555555",product_id:"66666666-6666-4666-8666-666666666666",quantity:0,cash_quantity:0,cash_subtotal_vnd:0};
+ const added={...kept,id:"77777777-7777-4777-8777-777777777777",product_id:"88888888-8888-4888-8888-888888888888",quantity:1,cash_quantity:1,cash_subtotal_vnd:45000,ordered_quantity:0,ordered_cash_quantity:0,ordered_cash_subtotal_vnd:0};
+ const raw={id:"44444444-4444-4444-8444-444444444444",source:"customer",allowed_actions:[],ordered_subtotal_vnd:180000,ordered_total_vnd:180000,confirmed_at:null,prepared_at:null,shipping_at:null,payment_received_at:null,payment_received_by:null,cancelled_by:null,delivered_by:null,reference_code:"S1",status:"pending_review",payment_status:"unconfirmed",locale:"en",lines:[kept,removed,added],shipping_address:{recipient_name:"An",phone_number:"0901234567",province_code:"66",ward_code:"1",address:"12 Street"},subtotal_vnd:135000,shipping_fee_vnd:0,shipping_discount_reason:null,total_vnd:135000,payment:null,server_time:"2026-11-01T01:00:00Z",created_at:"2026-11-01T01:00:00Z",updated_at:"2026-11-01T01:00:00Z",placed_at:"2026-11-01T01:00:00Z",payment_method:null,delivered_at:null,cancelled_at:null,cancellation_reason:null,reconciliation_note:""};
+ const order=parseStoreOrder(raw);
+ assert.deepEqual(order.lines.map(line=>[line.quantity,line.orderedQuantity]),[[2,2],[0,2],[1,0]]);
+ assert.throws(()=>parseStoreOrder({...raw,lines:[kept,{...removed,quantity:-1}]}));
+ assert.throws(()=>parseStoreOrder({...raw,lines:[kept,{...removed,cash_quantity:1}]}));
+});
+
 test("checkout quota parser accepts numeric hundredths and rejects malformed balances",async()=>{
  let value=.25,group="11111111-1111-4111-8111-111111111111";
  const service=loadStoreService(async()=>Response.json({data:{products:[{product_id:group,available_units:value,available_units_for_order:value}]}}));

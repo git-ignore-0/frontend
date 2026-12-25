@@ -101,7 +101,7 @@ test("weight: letters, pasted units and out-of-range values are invalid and give
   assert.equal(ready.unitText, "/ kg");
   assert.equal(ready.weight.text, "0,3");
   assert.equal(ready.weight.invalid, false);
-  assert.equal(ready.boundText, "Tối thiểu 300 g · Tối đa 2 kg");
+  assert.equal(ready.boundText, "0,3 – 2 kg");
   assert.equal(ready.boundTone, "muted");
   assert.equal(ready.lineAmountText, "10.500đ");
   assert.equal(ready.canAdd, true);

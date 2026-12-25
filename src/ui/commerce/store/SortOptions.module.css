@@ -12,18 +12,17 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--nfv-space-3);
+  gap: var(--mantine-spacing-md);
 }
 
-/* Rows like CategoryTree's, at the large control height for touch. */
+/* The large control height, for touch. */
 .row {
   display: flex;
   align-items: center;
-  gap: var(--mantine-spacing-xs);
   box-sizing: border-box;
   width: 100%;
   min-height: var(--nfv-control-large);
-  padding: 0 var(--mantine-spacing-sm) 0 var(--mantine-spacing-xs);
+  padding: 0 var(--mantine-spacing-sm) 0 var(--nfv-option-inset);
   border-radius: var(--mantine-radius-sm);
   background: transparent;
   color: var(--nfv-ink);
@@ -32,7 +31,6 @@
   text-align: left;
 }
 
-.check {
-  display: flex;
-  justify-content: center;
+.row[data-selected] {
+  background: var(--nfv-soft);
 }

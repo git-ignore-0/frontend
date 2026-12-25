@@ -8,7 +8,6 @@ import classes from "./CatalogFeedback.module.css";
 export type CatalogFeedbackProps =
   /** `top` sits above the grid, from its start; `end` under it, centred. */
   | { at: "top" | "end"; message: string; retryLabel: string; onRetry: () => void }
-  /** Read by screen readers; the button only shows the loader. */
   | { at: "end"; loadingLabel: string };
 
 export function CatalogFeedback(props: CatalogFeedbackProps) {
@@ -19,17 +18,13 @@ export function CatalogFeedback(props: CatalogFeedbackProps) {
           <VisuallyHidden component="span" role="status">
             {props.loadingLabel}
           </VisuallyHidden>
-          <Button
-            className={classes.loading}
-            variant="default"
-            loading
-            aria-hidden="true"
-            tabIndex={-1}
-          />
+          <Button className={classes.loading} loading aria-hidden="true" tabIndex={-1}>
+            {props.loadingLabel}
+          </Button>
         </>
       ) : (
         <>
-          <span className={`${classes.message} ${text.caption}`} role="alert">
+          <span className={`${text.caption} ${text.muted}`} role="alert">
             {props.message}
           </span>
           <RetryActionIcon label={props.retryLabel} onClick={props.onRetry} />

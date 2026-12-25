@@ -88,7 +88,7 @@ export function CartDrawer() {
           decrease: storeCopy.decreaseQuantity.replace("{name}", row.name),
           increase: storeCopy.increaseQuantity.replace("{name}", row.name),
         }}
-        disabled={view.locked}
+        locked={view.locked}
         describedBy={metaId}
         onChange={(value) => updateCart(row.id, value - line.value)}
       />
@@ -99,7 +99,7 @@ export function CartDrawer() {
         label={copy.weightOf.replace("{name}", row.name)}
         decimalSeparator={storeWeightSeparator(locale)}
         invalid={line.invalid}
-        disabled={view.locked}
+        locked={view.locked}
         describedBy={metaId}
         onChange={(value) => changeWeight(row.id, value)}
       />
@@ -117,6 +117,8 @@ export function CartDrawer() {
         close: copy.close,
         subtotal: copy.subtotal,
         checkout: copy.checkout,
+        checking: copy.checking,
+        processing: copy.processing,
         continue: copy.continue,
       }}
       onClose={close}
@@ -146,7 +148,7 @@ export function CartDrawer() {
                   imagePlaceholder: storeCopy.imagePlaceholder,
                 }}
                 reloading={row.reloading}
-                disabled={view.locked}
+                locked={view.locked}
                 onRemove={() => updateCart(row.id, -(ui.cart[row.id]?.quantity ?? 0))}
                 onReload={row.reload ? () => reload(row) : undefined}
               />

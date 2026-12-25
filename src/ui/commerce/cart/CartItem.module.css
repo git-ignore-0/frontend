@@ -9,6 +9,11 @@
   letter-spacing: normal;
 }
 
+/* Figma Cart Checking 58:2813, Locked 58:4639. A line that reloads shows its own progress. */
+.root[data-locked] {
+  opacity: var(--nfv-opacity-busy);
+}
+
 .image {
   width: 5.25rem;
   height: 5.25rem;
@@ -23,11 +28,13 @@
   min-width: 0;
 }
 
+/* As high as a Body line. */
 .heading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--mantine-spacing-sm);
+  min-height: 1.1875rem;
 }
 
 .name,
@@ -111,7 +118,12 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--mantine-spacing-sm);
-  min-height: var(--nfv-control-default);
+  min-height: 2.5rem;
+}
+
+/* Figma: the control starts the row; the total and the reload button end it. */
+.control {
+  align-self: flex-start;
 }
 
 /* Unavailable has no middle line: the caption sits at the bottom of the row. */

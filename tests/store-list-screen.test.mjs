@@ -398,12 +398,12 @@ test("applied filters read their value; clearing moves focus to the results head
   };
   await withStore({ catalog: { query } }, async ({ calls, buttons, button, press, document }) => {
     const price = buttons().find(
-      (node) => node.getAttribute("aria-label") === "Bỏ lọc Giá: 20.000đ – 50.000đ",
+      (node) => node.getAttribute("aria-label") === "Bỏ lọc 20.000 – 50.000đ",
     );
-    assert.equal(price.textContent, "Giá: 20.000đ – 50.000đ");
+    assert.equal(price.textContent, "20.000 – 50.000đ");
     await press(price);
     assert.deepEqual(calls.setQuery.at(-1), { priceMin: undefined, priceMax: undefined, page: 1 });
-    await press(button("Xóa bộ lọc"));
+    await press(button("Xóa lọc"));
     assert.deepEqual(calls.setQuery.at(-1), {
       priceMin: undefined,
       priceMax: undefined,
@@ -525,7 +525,7 @@ test("an empty catalog says so without a clear action", async () => {
     async ({ document, button }) => {
       assert.deepEqual(stateText("empty"), [
         "Chưa có sản phẩm",
-        "Sản phẩm sẽ hiển thị tại đây khi có hàng.",
+        "Sản phẩm sẽ hiển thị khi có hàng.",
       ]);
       assert.ok(document.body.textContent.includes("0 sản phẩm"));
       assert.ok(centred(document.querySelector('[data-state="empty"]')));
@@ -554,14 +554,11 @@ test("loading more observes the end of the grid and retries a failed page", asyn
       // Figma 101:4857: a loading button under the grid; 101:4990: one line and retry.
       await update({ loadingMore: true });
       const more = document.querySelector('[data-at="end"]');
-      assert.equal(more.querySelector('[role="status"]').textContent, "Đang tải thêm sản phẩm…");
+      assert.equal(more.querySelector('[role="status"]').textContent, "Đang tải thêm…");
       assert.ok(more.querySelector("button[data-loading]"));
       await update({ loadingMore: false, moreError: true });
       const failed = document.querySelector('[data-at="end"]');
-      assert.equal(
-        failed.querySelector('[role="alert"]').textContent,
-        "Không tải được thêm sản phẩm.",
-      );
+      assert.equal(failed.querySelector('[role="alert"]').textContent, "Không tải được thêm");
       assert.equal(document.querySelector('[data-state="errorInline"]'), null);
       await press(failed.querySelector('button[aria-label="Thử lại"]'));
       assert.equal(calls.loadMore, 2);
@@ -807,7 +804,7 @@ test("clearing right after a tick or typing drops what was waiting to be sent", 
   const query = { locale: "vi", sort: "name", page: 1, pageSize: 24, priceMin: 20_000 };
   await withStore({ catalog: { query } }, async ({ calls, sidebar, act, button, press }) => {
     await tick(act, csaBox(sidebar()));
-    await press(button("Xóa bộ lọc"));
+    await press(button("Xóa lọc"));
     await wait(act, 350);
     assert.deepEqual(calls.setQuery, [
       { priceMin: undefined, priceMax: undefined, csaEligible: undefined, page: 1 },

@@ -45,7 +45,8 @@
   font: var(--nfv-font-caption);
 }
 
-.price {
+.price,
+.amount {
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-sm);
@@ -54,7 +55,7 @@
 
 .priceValue {
   color: var(--nfv-ink);
-  font: var(--nfv-font-title);
+  font: var(--nfv-font-detail-price);
 }
 
 .unit {
@@ -87,14 +88,15 @@
   align-self: stretch;
 }
 
-.label,
-.supplierName {
+.label {
   margin: 0;
   color: var(--nfv-ink);
   font: var(--nfv-font-label);
 }
 
 .supplierName {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
   overflow-wrap: anywhere;
 }
 
@@ -126,15 +128,12 @@
   color: var(--nfv-error);
 }
 
-.amount {
-  display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-sm);
-  margin: 0;
+.amount .label {
+  color: var(--nfv-muted);
 }
 
 .amountValue {
-  color: var(--nfv-primary);
+  color: var(--nfv-ink);
   font: var(--nfv-font-subheading);
 }
 
@@ -154,6 +153,10 @@
 }
 
 @container nfv (max-width: 767px) {
+  .priceValue {
+    font: var(--nfv-font-detail-price-narrow);
+  }
+
   .add {
     flex: 1;
     width: auto;

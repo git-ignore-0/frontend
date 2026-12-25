@@ -451,7 +451,7 @@ export function Store() {
         >
           <AppliedFilters
             items={applied}
-            clearLabel={copy.clear}
+            clearLabel={copy.clearApplied}
             onRemove={removeFilter}
             onClear={clearFilters}
           />

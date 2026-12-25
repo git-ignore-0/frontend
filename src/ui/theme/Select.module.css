@@ -1,0 +1,34 @@
+/* The list of a Select, Figma 102:5407. The field itself is drawn like TextInput. */
+.dropdown {
+  padding: var(--nfv-space-6);
+  border-color: var(--nfv-border);
+  background: var(--nfv-surface);
+  box-shadow: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2.25rem;
+  padding: 0 var(--mantine-spacing-sm) 0 var(--nfv-option-inset);
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+}
+
+.option + .option {
+  margin-top: var(--nfv-space-2);
+}
+
+.option[data-checked],
+.option[data-combobox-selected],
+.option:hover {
+  background: var(--nfv-soft);
+  color: var(--nfv-ink);
+}
+
+/* The arrow keys move the mark, so only one row is filled. */
+.dropdown:has([data-combobox-selected])
+  .option[data-checked]:not([data-combobox-selected], :hover) {
+  background: transparent;
+}

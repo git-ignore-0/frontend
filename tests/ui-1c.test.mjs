@@ -562,8 +562,6 @@ test("CategoryTree shows expanded branches, chevrons and the selected row", () =
   const [selected, ...others] = root.querySelectorAll("[data-selected]");
   assert.equal(others.length, 0);
   assert.equal(selected.dataset.level, "2");
-  // The selected look is shared with SortOptions.
-  assert.ok(selected.classList.contains("selectable"));
 });
 
 test("CategoryTree toggle and select are separate controlled actions", async () => {

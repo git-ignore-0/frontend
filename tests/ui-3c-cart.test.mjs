@@ -12,6 +12,8 @@ const LABELS = {
   close: "Đóng giỏ hàng",
   subtotal: "Tiền hàng",
   checkout: "Tiến hành đặt hàng",
+  checking: "Đang kiểm tra…",
+  processing: "Đang xử lý…",
   continue: "Tiếp tục mua sắm",
 };
 
@@ -92,11 +94,28 @@ test("a blocked checkout keeps focus, ignores presses and is described by the fo
 
 test("while products are checked only the checkout button shows it is working", async () => {
   await mountDrawer({ checkout: "checking" }, async ({ button, press, calls }) => {
-    const checkout = button("Tiến hành đặt hàng");
+    const checkout = button("Đang kiểm tra…");
     assert.ok(checkout.hasAttribute("data-loading"));
     await press(checkout);
     assert.equal(calls.checkout, 0);
-    assert.equal(button("Tiếp tục mua sắm").hasAttribute("data-loading"), false);
+    await press(button("Tiếp tục mua sắm"));
+    assert.equal(calls.continue, 1);
+  });
+});
+
+test("while an order is processing neither footer button works, but the drawer still closes", async () => {
+  await mountDrawer({ checkout: "processing" }, async ({ button, press, calls }) => {
+    const checkout = button("Đang xử lý…");
+    assert.ok(checkout.hasAttribute("data-loading"));
+    await press(checkout);
+    const next = button("Tiếp tục mua sắm");
+    await press(next);
+    assert.equal(next.getAttribute("aria-disabled"), "true");
+    // Faded with its own look, not the grey disabled one.
+    assert.equal(next.hasAttribute("data-disabled"), false);
+    assert.deepEqual(calls, { close: 0, checkout: 0, continue: 0 });
+    await press(button("Đóng giỏ hàng"));
+    assert.equal(calls.close, 1);
   });
 });
 
@@ -130,7 +149,7 @@ test("the drawer is 420 wide from the drawer token, full width below 768, and a 
   );
 });
 
-test("a disabled cart item refuses removal and reload but keeps focus", async () => {
+test("a locked cart item refuses removal and reload but keeps focus", async () => {
   const calls = { remove: 0, reload: 0 };
   const item = (props) =>
     h(CartItem, {
@@ -139,7 +158,7 @@ test("a disabled cart item refuses removal and reload but keeps focus", async ()
       labels: { remove: "Xóa", reload: "Tải lại" },
       onRemove: () => calls.remove++,
       onReload: () => calls.reload++,
-      disabled: true,
+      locked: true,
       ...props,
     });
   await mountUi(
@@ -155,13 +174,82 @@ test("a disabled cart item refuses removal and reload but keeps focus", async ()
         assert.equal(button.getAttribute("aria-disabled"), "true");
         assert.equal(document.activeElement, button);
       }
+      // The whole row fades instead of the button turning grey.
+      assert.ok(document.querySelector("[data-locked]"));
+      assert.equal(reload.hasAttribute("data-disabled"), false);
       assert.deepEqual(calls, { remove: 0, reload: 0 });
     },
   );
 });
 
-test("a cart item row is a fixed 96 high", () => {
-  declares(cssRules("src/ui/commerce/cart/CartItem.module.css"), ".root", { height: "6rem" });
+test("locked cart controls refuse changes with their usual look and keep focus", async () => {
+  const { QuantitySelector } = loadUiModule("src/ui/commerce/cart/QuantitySelector.tsx");
+  const { WeightInput } = loadUiModule("src/ui/commerce/cart/WeightInput.tsx");
+  const changes = [];
+  const onChange = (value) => changes.push(value);
+  await mountUi(
+    h(
+      "div",
+      null,
+      h(QuantitySelector, {
+        value: 5,
+        min: 1,
+        max: 5,
+        labels: { decrease: "Giảm", increase: "Tăng" },
+        locked: true,
+        onChange,
+      }),
+      h(WeightInput, {
+        value: "0,5",
+        unitLabel: "kg",
+        label: "Khối lượng",
+        decimalSeparator: ",",
+        locked: true,
+        onChange,
+      }),
+    ),
+    async ({ document, window, act }) => {
+      const [decrease, increase] = document.querySelectorAll("button");
+      for (const button of [decrease, increase]) {
+        await act(async () => click(window, button));
+        assert.equal(button.getAttribute("aria-disabled"), "true");
+      }
+      assert.equal(decrease.hasAttribute("data-disabled"), false);
+      // At the maximum the plus stays grey, locked or not.
+      assert.ok(increase.hasAttribute("data-disabled"));
+      const input = document.querySelector("input");
+      assert.equal(input.readOnly, true);
+      assert.equal(input.disabled, false);
+      // Two pasted lines are handled by the component itself, which must refuse them too.
+      const paste = new window.Event("paste", { bubbles: true, cancelable: true });
+      paste.clipboardData = { getData: () => "0,7\n" };
+      await act(async () => input.dispatchEvent(paste));
+      assert.deepEqual(changes, []);
+    },
+  );
+});
+
+test("the cart states are as tall as Figma draws them", () => {
+  const sheet = cssRules("src/ui/commerce/cart/CartDrawer.module.css");
+  declares(sheet, ".message > [data-state]", { "min-height": "9.5rem" });
+  declares(sheet, '.message > [data-state="loading"]', { "min-height": "12.5rem" });
+});
+
+// Figma 7:155: 84 inside the padding, as a 19 name, a 20 line and a 40 row, 2 apart. The control
+// starts that row; the total and the reload button end it.
+test("a cart item row is a fixed 96 high and its total sits at the bottom", () => {
+  const sheet = cssRules("src/ui/commerce/cart/CartItem.module.css");
+  declares(sheet, ".root", { height: "6rem" });
+  declares(sheet, ".heading", { "min-height": "1.1875rem" });
+  declares(sheet, ".actions", { "align-items": "flex-end", "min-height": "2.5rem" });
+  declares(sheet, ".control", { "align-self": "flex-start" });
+});
+
+test("the page behind a drawer is washed with ink, as Figma draws it", async () => {
+  await mountDrawer({}, async ({ document }) => {
+    const overlay = document.querySelector(".mantine-Drawer-overlay");
+    assert.match(overlay.getAttribute("style"), /rgba\(36, 54, 41, 0\.34\)/);
+  });
 });
 
 test("/ui-preview opens the cart drawer in each of the ten Figma states", async () => {

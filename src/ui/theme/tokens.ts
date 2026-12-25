@@ -51,9 +51,11 @@ export const nfvTokens = {
     caption: { size: 11, lineHeight: 16, weight: 400 },
     micro: { size: 11, lineHeight: 14, weight: 400 },
     // One-off Figma styles, named so they are not written as raw values (ProductCard 7:88,
-    // StoreBanner 110:5440).
+    // StoreBanner 110:5440, ProductDetail 123:5490).
     productBadge: { size: 11, lineHeight: 14, weight: 400 },
     productPrice: { size: 16, lineHeight: 24, weight: 600 },
+    detailPrice: { size: 30, lineHeight: 36, weight: 600 },
+    detailPriceNarrow: { size: 26, lineHeight: 36, weight: 600 },
     bannerTitle: { size: 28, lineHeight: 36, weight: 600 },
     bannerTitleNarrow: { size: 20, lineHeight: 26, weight: 600 },
   },
@@ -87,13 +89,16 @@ export const nfvTokens = {
     toast: 340,
     // A page DataState placed on its own, in the Store results or the cart (Figma 101:3795, 58:2297).
     stateCard: 356,
+    // From the edge of a row to its text in a sort list (Figma 102:5407, 102:5221).
+    optionInset: 36,
     drawer: { wide: 420, gutter: 16, header: 52 },
   },
   // Stacking of the shell layers against the rest of the page. `overlay` (Drawer, Modal) also
   // clears the legacy floating layers and stays under the toast.
   zIndex: { header: 30, overlay: 150, toast: 200 },
   // `busy`: products shown while their replacement loads (sorting, filtering).
-  opacity: { busy: 0.5 },
+  // `overlay`: the ink over the page behind a drawer (Figma 33:1939, 102:5093).
+  opacity: { busy: 0.5, overlay: 0.34 },
   // Widest frame of each smaller layout. Container queries repeat these as literals.
   breakpoint: { narrow: 767, medium: 1279 },
   fontFamily: '"Inter Variable", "Inter", sans-serif',

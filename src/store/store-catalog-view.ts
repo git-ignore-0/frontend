@@ -80,7 +80,9 @@ export function storeAppliedFilters(query: StoreQuery, locale: Locale): StoreApp
   });
   const price =
     priceMin !== undefined && priceMax !== undefined
-      ? copy.priceChip.replace("{min}", money(priceMin)).replace("{max}", money(priceMax))
+      ? copy.priceChip
+          .replace("{min}", priceMin.toLocaleString("vi-VN"))
+          .replace("{max}", money(priceMax))
       : priceMin !== undefined
         ? copy.priceChipFrom.replace("{min}", money(priceMin))
         : priceMax !== undefined

@@ -34,7 +34,6 @@
 
 /* A long product name wraps instead of running off a narrow screen. */
 .current {
-  color: var(--nfv-ink);
   overflow-wrap: anywhere;
   white-space: normal;
 }

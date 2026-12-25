@@ -135,7 +135,7 @@ test("a weight product explains a wrong weight in the bound line and adds grams"
     const input = document.querySelector('input[inputmode="decimal"]');
     assert.equal(input.value, "0,3");
     assert.equal(input.getAttribute("aria-describedby"), bound().id);
-    assert.equal(bound().textContent, "Tối thiểu 300 g · Tối đa 2 kg");
+    assert.equal(bound().textContent, "0,3 – 2 kg");
 
     await type(input, "3");
     assert.equal(bound().dataset.tone, "error");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cssRules, declares } from "./helpers/css-rules.mjs";
+import { cssRules, declares, rule } from "./helpers/css-rules.mjs";
 import { parseHtml } from "./helpers/dom.mjs";
 import { loadUiModule, mountUi, React, renderUi } from "./helpers/load-ui-module.mjs";
 
@@ -222,16 +222,31 @@ test("detail spacing follows the Figma frames", () => {
 // price row and the line amount row centre their two texts.
 test("detail type and alignment follow the Figma frames", () => {
   const layout = cssRules("src/ui/commerce/store/ProductDetailLayout.module.css");
-  declares(layout, ".breadcrumb", { font: "var(--nfv-font-caption)" });
+  // The current page is as muted as the links before it.
+  declares(layout, ".breadcrumb", {
+    color: "var(--nfv-muted)",
+    font: "var(--nfv-font-caption)",
+  });
+  assert.equal(rule(layout, ".current").color, undefined);
   declares(layout, ".descriptionTitle", { font: "var(--nfv-font-subheading)" });
   const column = cssRules("src/ui/commerce/store/ProductPurchase.module.css");
   declares(column, ".title", { font: "var(--nfv-font-title)" });
-  declares(column, ".priceValue", { font: "var(--nfv-font-title)" });
+  declares(column, ".priceValue", { font: "var(--nfv-font-detail-price)" });
+  declares(
+    column,
+    ".priceValue",
+    { font: "var(--nfv-font-detail-price-narrow)" },
+    { container: "nfv (max-width: 767px)" },
+  );
   declares(column, ".unit", { font: "var(--nfv-font-body)" });
   declares(column, ".price", { "align-items": "center" });
   declares(column, ".amount", { "align-items": "center" });
-  declares(column, ".amountValue", { font: "var(--nfv-font-subheading)" });
-  declares(column, ".supplierName", { font: "var(--nfv-font-label)" });
+  declares(column, ".amount .label", { color: "var(--nfv-muted)" });
+  declares(column, ".amountValue", {
+    color: "var(--nfv-ink)",
+    font: "var(--nfv-font-subheading)",
+  });
+  declares(column, ".supplierName", { color: "var(--nfv-ink)", font: "var(--nfv-font-body)" });
   declares(column, ".location", { font: "var(--nfv-font-caption)" });
   const body = render(purchase({ suppliers: [{ id: "a", name: "Nông trại A" }] }));
   assert.equal(body.querySelector("li > span").className, "supplierName");

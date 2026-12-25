@@ -16,7 +16,8 @@ const {
   opacity,
   fontFamily,
 } = nfvTokens;
-const { wide, medium, narrow, drawer, cardPadding, toast, stateCard } = nfvTokens.layout;
+const { wide, medium, narrow, drawer, cardPadding, toast, stateCard, optionInset } =
+  nfvTokens.layout;
 
 const fontSize = ({ size }: { size: number }) => rem(size);
 const lineHeight = (text: { size: number; lineHeight: number }) =>
@@ -126,6 +127,7 @@ export const nfvCssVariablesResolver: CSSVariablesResolver = () => ({
     "--nfv-card-padding": rem(cardPadding),
     "--nfv-toast-width": rem(toast),
     "--nfv-state-card-width": rem(stateCard),
+    "--nfv-option-inset": rem(optionInset),
     ...cssVariables("z-", zIndex, String),
     ...cssVariables("opacity-", opacity, String),
     // The primary deepened for the public footer.

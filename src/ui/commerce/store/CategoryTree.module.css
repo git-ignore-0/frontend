@@ -30,8 +30,17 @@
   font: var(--nfv-font-body);
 }
 
+.row[data-selected] {
+  background: var(--nfv-soft);
+  color: var(--nfv-primary);
+  font: var(--nfv-font-label);
+}
+
+/* The slot of the chevron, kept by the rows without one. */
 .leading {
   display: flex;
+  flex: none;
+  width: 1.75rem;
   height: 100%;
 }
 
@@ -47,6 +56,7 @@
   border-radius: var(--mantine-radius-sm);
 }
 
+/* The whole row selects, not only the text. */
 .select {
   overflow: hidden;
   flex: 1;
@@ -59,8 +69,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* The whole row selects, not only the text. */
 
 .toggle:focus-visible {
   outline: var(--nfv-focus-ring);

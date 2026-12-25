@@ -20,6 +20,7 @@ import badge from "./Badge.module.css";
 import button from "./Button.module.css";
 import checkbox from "./Checkbox.module.css";
 import radio from "./Radio.module.css";
+import select from "./Select.module.css";
 import skeleton from "./Skeleton.module.css";
 import switchClasses from "./Switch.module.css";
 import textInput from "./TextInput.module.css";
@@ -71,7 +72,12 @@ export const nfvComponents = {
   // Mantine's own grey would not match the Figma border.
   Divider: Divider.extend({ vars: () => ({ root: { "--divider-color": nfv("border") } }) }),
   // Mantine's own 200 would tie with the toast.
-  Drawer: Drawer.extend({ defaultProps: { zIndex: nfv("z-overlay") } }),
+  Drawer: Drawer.extend({
+    defaultProps: {
+      zIndex: nfv("z-overlay"),
+      overlayProps: { color: nfvTokens.color.ink, backgroundOpacity: nfvTokens.opacity.overlay },
+    },
+  }),
   Modal: Modal.extend({ defaultProps: { zIndex: nfv("z-overlay") } }),
   Button: Button.extend({
     defaultProps: {
@@ -104,7 +110,10 @@ export const nfvComponents = {
   }),
   TextInput: TextInput.extend({ classNames: textInput }),
   NumberInput: NumberInput.extend({ classNames: textInput }),
-  Select: Select.extend({ classNames: textInput }),
+  Select: Select.extend({
+    defaultProps: { withCheckIcon: false },
+    classNames: { ...textInput, ...select },
+  }),
   Checkbox: Checkbox.extend({
     classNames: checkbox,
     vars: () => ({

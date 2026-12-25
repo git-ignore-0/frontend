@@ -127,7 +127,7 @@ test("layout and stacking variables are made from the tokens", () => {
   const { nfvCssVariablesResolver } = loadUiModule("src/ui/theme/theme.ts");
   const { variables } = nfvCssVariablesResolver();
   const rem = (px) => `calc(${px / 16}rem * var(--mantine-scale))`;
-  const { wide, medium, narrow, drawer, cardPadding, toast } = nfvTokens.layout;
+  const { wide, medium, narrow, drawer, cardPadding, toast, optionInset } = nfvTokens.layout;
   for (const [name, px] of [
     ["content-max", wide.content],
     ["gutter-wide", wide.gutter],
@@ -142,6 +142,7 @@ test("layout and stacking variables are made from the tokens", () => {
     ["page-bottom-narrow", narrow.pageBottom],
     ["drawer-gutter", drawer.gutter],
     ["card-padding", cardPadding],
+    ["option-inset", optionInset],
   ]) {
     assert.equal(variables[`--nfv-${name}`], rem(px), name);
   }

@@ -12,10 +12,6 @@
   min-height: calc(var(--nfv-control-default) + 2 * var(--mantine-spacing-xs));
 }
 
-.message {
-  color: var(--nfv-error);
-}
-
 .loading {
   width: 10rem;
 }

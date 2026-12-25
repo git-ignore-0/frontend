@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cssRules, declares } from "./helpers/css-rules.mjs";
+import { cssRules, declares, rule } from "./helpers/css-rules.mjs";
 import { click, parseHtml } from "./helpers/dom.mjs";
 import { loadUiModule, mountUi, React, renderUi } from "./helpers/load-ui-module.mjs";
 
@@ -59,7 +59,7 @@ test("below 768 the banner swaps to its short copy, and only one copy is shown",
   const body = parseHtml(
     renderUi(
       h(ui("StoreBanner"), {
-        title: "Nông sản tươi, chọn thật dễ.",
+        title: "Nông sản tươi, từ nông trại.",
         description: "Nông sản từ các nông trại.",
         narrow: { title: "Nông sản tự nhiên", description: "Tươi ngon theo mùa." },
         ctaLabel: "Mua ngay",
@@ -70,7 +70,7 @@ test("below 768 the banner swaps to its short copy, and only one copy is shown",
   );
   const copies = (node) => [...node.children].map((child) => [child.className, child.textContent]);
   assert.deepEqual(copies(body.querySelector("h2")), [
-    ["wideCopy", "Nông sản tươi, chọn thật dễ."],
+    ["wideCopy", "Nông sản tươi, từ nông trại."],
     ["narrowCopy", "Nông sản tự nhiên"],
   ]);
   assert.deepEqual(copies(body.querySelector("p")), [
@@ -123,12 +123,12 @@ test("sort options select by press and arrow keys", async () => {
     const state = () => ({
       checked: rows.map((row) => row.getAttribute("aria-checked")),
       tabbable: rows.map((row) => row.tabIndex),
-      checks: rows.map((row) => Boolean(row.querySelector('[data-icon="check"]'))),
+      drawn: rows.map((row) => row.hasAttribute("data-selected")),
     });
     const only = (at) => ({
       checked: rows.map((_, index) => String(index === at)),
       tabbable: rows.map((_, index) => (index === at ? 0 : -1)),
-      checks: rows.map((_, index) => index === at),
+      drawn: rows.map((_, index) => index === at),
     });
     const arrow = (code) =>
       act(async () =>
@@ -142,10 +142,6 @@ test("sort options select by press and arrow keys", async () => {
     assert.deepEqual(calls, ["price_desc"]);
     assert.deepEqual(commits, ["price_desc"]);
     assert.deepEqual(state(), only(2));
-    assert.deepEqual(
-      rows.map((row) => row.classList.contains("selectable") && row.hasAttribute("data-selected")),
-      [false, false, true],
-    );
 
     rows[2].focus();
     await arrow("ArrowDown");
@@ -189,6 +185,20 @@ test("sort options select by press and arrow keys", async () => {
       assert.deepEqual(commits, ["name"], code);
     }
   });
+});
+
+// Figma 102:5221: rows `md` apart; the chosen one is only filled, with no check.
+test("the chosen sort row is filled and keeps its text", () => {
+  const body = parseHtml(
+    renderUi(
+      h(ui("SortOptions"), { options: SORTS, value: "name", label: "Sắp xếp", onChange() {} }),
+    ),
+  );
+  assert.equal(body.querySelector('[role="radio"] svg'), null);
+  const sheet = cssRules("src/ui/commerce/store/SortOptions.module.css");
+  declares(sheet, ".list", { gap: "var(--mantine-spacing-md)" });
+  declares(sheet, ".row", { color: "var(--nfv-ink)", font: "var(--nfv-font-body)" });
+  assert.deepEqual(rule(sheet, ".row[data-selected]"), { background: "var(--nfv-soft)" });
 });
 
 test("sort options stay reachable by Tab when the value matches no row", () => {

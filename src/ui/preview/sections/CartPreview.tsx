@@ -2,6 +2,7 @@
 
 import { Button } from "@mantine/core";
 import { useId, useState, type ReactNode } from "react";
+import { money } from "@/lib/format";
 import {
   CartDrawer,
   CartList,
@@ -61,7 +62,7 @@ const ITEM_LABELS = {
   imagePlaceholder: "Ảnh",
 };
 
-function UnitItem({ disabled }: { disabled?: boolean }) {
+function UnitItem({ locked }: { locked?: boolean }) {
   const [value, setValue] = useState(2);
   const metaId = useId();
   return (
@@ -70,10 +71,10 @@ function UnitItem({ disabled }: { disabled?: boolean }) {
       state="ready"
       metaId={metaId}
       metaText="Tối đa 20 gói"
-      priceText="20.000 ₫ / gói"
-      totalText={`${(value * 20000).toLocaleString("vi-VN")} ₫`}
+      priceText="20.000đ / gói"
+      totalText={money(value * 20000)}
       labels={ITEM_LABELS}
-      disabled={disabled}
+      locked={locked}
       onRemove={() => {}}
       control={
         <QuantitySelector
@@ -81,7 +82,7 @@ function UnitItem({ disabled }: { disabled?: boolean }) {
           min={1}
           max={20}
           labels={LABELS}
-          disabled={disabled}
+          locked={locked}
           describedBy={metaId}
           onChange={setValue}
         />
@@ -94,11 +95,11 @@ function UnitItem({ disabled }: { disabled?: boolean }) {
 function WeightItem({
   initial,
   state,
-  disabled,
+  locked,
 }: {
   initial: string;
   state: CartItemState;
-  disabled?: boolean;
+  locked?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   const metaId = useId();
@@ -108,10 +109,10 @@ function WeightItem({
       state={state}
       metaId={metaId}
       metaText="0,5 – 5 kg"
-      priceText="35.000 ₫ / kg"
-      totalText="17.500 ₫"
+      priceText="35.000đ / kg"
+      totalText="17.500đ"
       labels={ITEM_LABELS}
-      disabled={disabled}
+      locked={locked}
       onRemove={() => {}}
       control={
         <WeightInput
@@ -120,7 +121,7 @@ function WeightItem({
           label="Khối lượng"
           decimalSeparator=","
           invalid={state === "weightInvalid"}
-          disabled={disabled}
+          locked={locked}
           describedBy={metaId}
           onChange={setValue}
         />
@@ -184,6 +185,8 @@ const DRAWER_LABELS = {
   close: "Đóng giỏ hàng",
   subtotal: "Tiền hàng",
   checkout: "Tiến hành đặt hàng",
+  checking: "Đang kiểm tra…",
+  processing: "Đang xử lý…",
   continue: "Tiếp tục mua sắm",
 };
 
@@ -191,27 +194,27 @@ type DrawerSample = Pick<CartDrawerProps, "title" | "children" | "subtotalText" 
   statusText?: string;
 };
 
-const readyLines = (disabled?: boolean) => [
-  <UnitItem key="unit" disabled={disabled} />,
-  <WeightItem key="weight" initial="0,5" state="ready" disabled={disabled} />,
+const readyLines = (locked?: boolean) => [
+  <UnitItem key="unit" locked={locked} />,
+  <WeightItem key="weight" initial="0,5" state="ready" locked={locked} />,
 ];
 
 // The ten Figma states of Cart / States 58:2294; the drawer switches to full width below 768.
 const DRAWER_SAMPLES: Record<string, DrawerSample> = {
   "Giỏ hợp lệ": {
     title: "Giỏ hàng (2)",
-    subtotalText: "57.500 ₫",
+    subtotalText: "57.500đ",
     checkout: "ready",
     children: <CartList>{readyLines()}</CartList>,
   },
   "Giỏ trống": {
     title: "Giỏ hàng (0)",
-    subtotalText: "0 ₫",
+    subtotalText: "0đ",
     checkout: "blocked",
     children: (
       <CartMessage
         state="empty"
-        title="Chiếc giỏ đang trống"
+        title="Giỏ hàng trống"
         description="Chọn nông sản để thêm vào giỏ hàng."
       />
     ),
@@ -224,7 +227,7 @@ const DRAWER_SAMPLES: Record<string, DrawerSample> = {
   },
   "Đang kiểm tra sản phẩm": {
     title: "Giỏ hàng (2)",
-    subtotalText: "57.500 ₫",
+    subtotalText: "57.500đ",
     checkout: "checking",
     children: <CartList>{readyLines(true)}</CartList>,
   },
@@ -288,7 +291,7 @@ const DRAWER_SAMPLES: Record<string, DrawerSample> = {
   },
   "Quá 50 sản phẩm": {
     title: "Giỏ hàng (51)",
-    subtotalText: "2.040.000 ₫",
+    subtotalText: "2.040.000đ",
     statusText: "Tối đa 50 sản phẩm · Xóa bớt",
     checkout: "blocked",
     children: (
@@ -301,8 +304,8 @@ const DRAWER_SAMPLES: Record<string, DrawerSample> = {
   },
   "Giỏ bị khóa khi xử lý checkout": {
     title: "Giỏ hàng (2)",
-    subtotalText: "57.500 ₫",
-    checkout: "blocked",
+    subtotalText: "57.500đ",
+    checkout: "processing",
     children: <CartList>{readyLines(true)}</CartList>,
   },
 };

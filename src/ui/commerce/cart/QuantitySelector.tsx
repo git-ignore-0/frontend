@@ -1,7 +1,7 @@
 // Figma QuantitySelector 7:46.
 import { MinusIcon, PlusIcon } from "../../shared/icons";
 import { LiveMessage } from "../../shared/LiveMessage";
-import { softDisabled } from "../../shared/soft-disabled";
+import { lockedPress } from "../../shared/soft-disabled";
 import classes from "./QuantitySelector.module.css";
 
 export type QuantitySelectorProps = {
@@ -13,6 +13,8 @@ export type QuantitySelectorProps = {
   labels: { decrease: string; increase: string };
   /** Blocks both buttons, e.g. while the cart is updating. */
   disabled?: boolean;
+  /** Blocks both buttons without the disabled look, when the parent fades the whole line. */
+  locked?: boolean;
   onChange: (value: number) => void;
   /** Id of the text that states the bound; describes the increase button. */
   describedBy?: string;
@@ -25,12 +27,17 @@ export function QuantitySelector({
   limitMessage,
   labels,
   disabled,
+  locked,
   onChange,
   describedBy,
 }: QuantitySelectorProps) {
   const atLimit = value >= max;
-  const decreaseBlocked = disabled || value <= min;
-  const increaseBlocked = disabled || atLimit;
+  const decreaseBlocked = Boolean(disabled) || value <= min;
+  const increaseBlocked = Boolean(disabled) || atLimit;
+  const press = (blocked: boolean, next: number) => ({
+    "data-disabled": blocked || undefined,
+    ...lockedPress(blocked || locked, () => onChange(next)),
+  });
 
   return (
     <div className={classes.root} data-state={atLimit ? "atLimit" : "default"}>
@@ -39,7 +46,7 @@ export function QuantitySelector({
           type="button"
           className={classes.button}
           aria-label={labels.decrease}
-          {...softDisabled(decreaseBlocked, () => onChange(Math.min(value - 1, max)))}
+          {...press(decreaseBlocked, Math.min(value - 1, max))}
         >
           <MinusIcon />
         </button>
@@ -52,7 +59,7 @@ export function QuantitySelector({
           className={classes.button}
           aria-label={labels.increase}
           aria-describedby={describedBy}
-          {...softDisabled(increaseBlocked, () => onChange(Math.max(value + 1, min)))}
+          {...press(increaseBlocked, Math.max(value + 1, min))}
         >
           <PlusIcon />
         </button>

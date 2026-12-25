@@ -309,7 +309,7 @@ test("the Store section's sheet, sort options and applied filters respond", asyn
     const filters = frame("AppliedFilters");
     await press(button("Bỏ lọc CSA", filters));
     assert.equal(button("Bỏ lọc CSA", filters), undefined);
-    await press(button("Xóa bộ lọc", filters));
+    await press(button("Xóa lọc", filters));
     await press(button("Khôi phục mẫu", filters));
     assert.ok(button("Bỏ lọc CSA", filters));
   };

@@ -4,7 +4,6 @@ import { useId, type CSSProperties } from "react";
 import card from "../../shared/Card.module.css";
 import text from "../../shared/Text.module.css";
 import { ChevronIcon } from "../../shared/icons";
-import selection from "../../shared/SelectedRow.module.css";
 import stretched from "../../shared/StretchedTarget.module.css";
 import classes from "./CategoryTree.module.css";
 
@@ -55,12 +54,12 @@ function Branch({ items, level, ...tree }: BranchProps) {
         return (
           <li key={id} className={classes.item}>
             <div
-              className={`${classes.row} ${selection.selectable}`}
+              className={classes.row}
               data-level={level}
               data-selected={selected || undefined}
               style={{ "--nfv-tree-depth": level - 1 } as CSSProperties}
             >
-              <span className={`${classes.leading} ${selection.slot}`}>
+              <span className={classes.leading}>
                 {branch && (
                   <UnstyledButton
                     className={classes.toggle}

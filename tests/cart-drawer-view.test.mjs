@@ -73,7 +73,7 @@ test("a valid cart can check out and shows each line's bound, unit price and tot
   assert.deepEqual(unit.control, { kind: "unit", value: 2, min: 1, max: 20 });
   assert.deepEqual(
     [weight.state, weight.metaText, weight.priceText, weight.totalText],
-    ["ready", "Tối thiểu 500 g · Tối đa 5 kg", "35.000đ / kg", "17.500đ"],
+    ["ready", "0,5 – 5 kg", "35.000đ / kg", "17.500đ"],
   );
   assert.deepEqual(weight.control, { kind: "weight", text: "0,5", invalid: false });
 });
@@ -179,7 +179,7 @@ test("an invalid weight draft is kept as typed, shows the range in red and adds 
     weightDrafts: { f1: { value: "0,25", locale: "vi" } },
   });
   assert.equal(row(result).state, "weightInvalid");
-  assert.equal(row(result).metaText, "Tối thiểu 500 g · Tối đa 5 kg");
+  assert.equal(row(result).metaText, "0,5 – 5 kg");
   assert.deepEqual(row(result).control, { kind: "weight", text: "0,25", invalid: true });
   assert.equal(result.subtotalText, "—");
   assert.equal(result.checkout, "blocked");
@@ -218,7 +218,12 @@ test("more than 50 lines still list and count, but block checkout with a footer 
 test("while checkout is processing the cart is locked and cannot check out again", () => {
   const result = view({ checkoutLocked: true });
   assert.equal(result.locked, true);
-  assert.equal(result.checkout, "blocked");
+  assert.equal(result.checkout, "processing");
+  // Also while the products are checked again.
+  assert.equal(
+    view({ checkoutLocked: true, productState: { p1: "loading" } }).checkout,
+    "processing",
+  );
   assert.equal(result.subtotalText, "40.000đ");
 });
 

@@ -2,6 +2,7 @@
 
 import { Button, Group, Select, Stack, TextInput } from "@mantine/core";
 import { useState, type ReactNode } from "react";
+import { money } from "@/lib/format";
 import { PRICE_RANGE_MAX } from "@/lib/price-range";
 import { AppliedFilters, type AppliedFiltersProps } from "../../commerce/store/AppliedFilters";
 import { CatalogFeedback } from "../../commerce/store/CatalogFeedback";
@@ -112,7 +113,7 @@ type CardExample = Pick<
 const GREENS = {
   name: "Cải xanh",
   subtitle: "Rau ăn lá tươi từ nông trại",
-  priceText: "20.000 ₫",
+  priceText: "20.000đ",
   unitText: "/ 500 g",
   csaText: "1 điểm · Rau củ",
 };
@@ -123,7 +124,7 @@ const CARDS: CardExample[] = [
     variant: "Weight",
     name: "Cà chua",
     subtitle: "Cà chua chín tự nhiên",
-    priceText: "35.000 ₫",
+    priceText: "35.000đ",
     unitText: "/ kg",
     state: "available",
   },
@@ -131,14 +132,14 @@ const CARDS: CardExample[] = [
     variant: "Unavailable",
     name: "Trứng gà",
     subtitle: "Trứng gà thả vườn",
-    priceText: "40.000 ₫",
+    priceText: "40.000đ",
     unitText: "/ 10 quả",
     state: "unavailable",
   },
   {
     variant: "UnitNonCsa",
     name: "Gạo lứt hữu cơ",
-    priceText: "65.000 ₫",
+    priceText: "65.000đ",
     unitText: "/ 1 kg",
     state: "available",
   },
@@ -146,7 +147,7 @@ const CARDS: CardExample[] = [
     variant: "UnavailableCsa",
     name: "Cải bó xôi hữu cơ theo mùa",
     subtitle: "Rau ăn lá theo mùa",
-    priceText: "25.000 ₫",
+    priceText: "25.000đ",
     unitText: "/ 500 g",
     csaText: "1 điểm · Rau củ quả theo mùa",
     state: "unavailable",
@@ -154,7 +155,7 @@ const CARDS: CardExample[] = [
   {
     variant: "WeightUnavailable",
     name: "Bí đỏ hồ lô",
-    priceText: "30.000 ₫",
+    priceText: "30.000đ",
     unitText: "/ kg",
     state: "unavailable",
   },
@@ -222,7 +223,7 @@ function PurchaseSample({ weight }: { weight?: boolean }) {
     shortDescription: "Thu hoạch buổi sáng, giao trong ngày.",
     onAdd: () => {},
     boundId: id,
-    lineAmountText: weight ? "—" : `${(quantity * 20_000).toLocaleString("vi-VN")}đ`,
+    lineAmountText: weight ? "—" : money(quantity * 20_000),
     suppliers: weight ? [] : [{ id: "a", name: "Nông trại Ba Vì", location: "Hà Nội" }],
     labels: weight ? { ...PURCHASE_LABELS, control: "Khối lượng" } : PURCHASE_LABELS,
   };
@@ -342,7 +343,7 @@ function SheetSample() {
 }
 
 const APPLIED: AppliedFiltersProps["items"] = [
-  { id: "price", label: "15.000 ₫ – 80.000 ₫", removeLabel: "Bỏ lọc giá" },
+  { id: "price", label: "15.000 – 80.000đ", removeLabel: "Bỏ lọc giá" },
   { id: "csa", label: "CSA", removeLabel: "Bỏ lọc CSA" },
 ];
 
@@ -352,7 +353,7 @@ function Applied() {
     <>
       <AppliedFilters
         items={items}
-        clearLabel="Xóa bộ lọc"
+        clearLabel="Xóa lọc"
         onRemove={(id) => setItems((all) => all.filter((item) => item.id !== id))}
         onClear={() => setItems([])}
       />
@@ -559,10 +560,10 @@ export function StorePreview() {
           retryLabel="Thử lại"
           onRetry={() => {}}
         />
-        <CatalogFeedback at="end" loadingLabel="Đang tải thêm sản phẩm…" />
+        <CatalogFeedback at="end" loadingLabel="Đang tải thêm…" />
         <CatalogFeedback
           at="end"
-          message="Không tải được thêm sản phẩm."
+          message="Không tải được thêm"
           retryLabel="Thử lại"
           onRetry={() => {}}
         />

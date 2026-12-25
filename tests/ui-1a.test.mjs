@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { cssRules, declares } from "./helpers/css-rules.mjs";
-import { loadUiModule, React, renderUi } from "./helpers/load-ui-module.mjs";
+import { loadUiModule, mountUi, React, renderUi } from "./helpers/load-ui-module.mjs";
 
 const root = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
@@ -95,6 +95,64 @@ test("TextInput is 34 high with Label text", () => {
   const html = renderUi(h(TextInput, null));
   hasVar(html, "--input-height", "var\\(--input-height-sm\\)");
   hasVar(html, "--input-fz", "var\\(--mantine-font-size-sm\\)");
+});
+
+// Figma 102:5407: a bordered list, 6 inside and 2 between rows of 36, the text 36 from the row's
+// edge; the chosen row is only filled.
+test("the Select list follows Figma, not Mantine's colours", async (t) => {
+  // Mantine's scroll area observes its size; jsdom has no ResizeObserver.
+  const { ResizeObserver } = globalThis;
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  t.after(() => (globalThis.ResizeObserver = ResizeObserver));
+  const data = ["Tên A–Z", "Giá tăng dần"];
+  await mountUi(
+    h(Select, { data, defaultValue: data[1] }),
+    async ({ document, act }) => {
+      await act(async () => document.querySelector("input").click());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      const options = [...document.querySelectorAll('[role="option"]')];
+      assert.deepEqual(
+        options.map((option) => [
+          option.textContent,
+          option.classList.contains("option"),
+          option.hasAttribute("data-checked"),
+        ]),
+        [
+          [data[0], true, false],
+          [data[1], true, true],
+        ],
+      );
+      assert.equal(document.querySelector('[role="option"] svg'), null);
+    },
+    {
+      prepare: (window) => {
+        window.HTMLElement.prototype.scrollIntoView = () => {};
+        window.cancelAnimationFrame = clearTimeout;
+      },
+    },
+  );
+  const sheet = cssRules("src/ui/theme/Select.module.css");
+  declares(sheet, ".dropdown", {
+    padding: "var(--nfv-space-6)",
+    "border-color": "var(--nfv-border)",
+    "box-shadow": "none",
+  });
+  declares(sheet, ".option", {
+    "min-height": "2.25rem",
+    color: "var(--nfv-ink)",
+    font: "var(--nfv-font-body)",
+  });
+  declares(sheet, ".option + .option", { "margin-top": "var(--nfv-space-2)" });
+  for (const state of ["[data-checked]", "[data-combobox-selected]", ":hover"]) {
+    declares(sheet, `.option${state}`, {
+      background: "var(--nfv-soft)",
+      color: "var(--nfv-ink)",
+    });
+  }
 });
 
 test("Select is drawn like TextInput, 34 high beside the search", () => {

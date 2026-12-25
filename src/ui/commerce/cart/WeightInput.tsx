@@ -19,6 +19,8 @@ export type WeightInputProps = {
   /** Id of the parent's text that describes the field. */
   describedBy?: string;
   disabled?: boolean;
+  /** Refuses edits without the disabled look, when the parent fades the whole line. */
+  locked?: boolean;
   onChange: (value: string) => void;
 };
 
@@ -31,6 +33,7 @@ export function WeightInput({
   invalid,
   describedBy,
   disabled,
+  locked,
   onChange,
 }: WeightInputProps) {
   // The caption id is fixed so the description can repeat it; without `describedBy`, Mantine's own
@@ -56,6 +59,7 @@ export function WeightInput({
 
   // A text input drops line breaks, which would join pasted rows into one number.
   const pasteOneRow = (event: ClipboardEvent<HTMLInputElement>) => {
+    if (locked) return;
     const pasted = event.clipboardData.getData("text/plain");
     if (!/[\r\n]/.test(pasted)) return;
     event.preventDefault();
@@ -82,6 +86,7 @@ export function WeightInput({
       error={error || invalid}
       errorProps={errorId ? { id: errorId } : undefined}
       disabled={disabled}
+      readOnly={locked}
       rightSection={
         <span className={classes.unit} aria-hidden="true">
           {unitLabel}

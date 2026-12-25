@@ -2,7 +2,7 @@
 import { Button } from "@mantine/core";
 import type { ReactNode } from "react";
 import { LiveMessage } from "../../shared/LiveMessage";
-import { busy, softDisabled } from "../../shared/soft-disabled";
+import { busy, lockedPress } from "../../shared/soft-disabled";
 import { ImagePlaceholder, Thumbnail } from "../../shared/Thumbnail";
 import classes from "./CartItem.module.css";
 
@@ -32,8 +32,8 @@ export type CartItemProps = {
     imagePlaceholder?: string;
   };
   reloading?: boolean;
-  /** Refuses removal and reload, e.g. while the cart is checked; the parent disables `control`. */
-  disabled?: boolean;
+  /** Fades the row and refuses removal and reload; the parent locks `control` as well. */
+  locked?: boolean;
   onRemove: () => void;
   onReload?: () => void;
 };
@@ -50,7 +50,7 @@ export function CartItem({
   message,
   labels,
   reloading,
-  disabled,
+  locked,
   onRemove,
   onReload,
 }: CartItemProps) {
@@ -69,7 +69,11 @@ export function CartItem({
     );
 
   return (
-    <div className={classes.root} data-state={state}>
+    <div
+      className={classes.root}
+      data-state={state}
+      data-locked={(locked && !reloading) || undefined}
+    >
       {/* The name is beside it, so the picture is decorative. */}
       <Thumbnail className={classes.image} src={imageSrc}>
         <ImagePlaceholder text={labels.imagePlaceholder} />
@@ -81,7 +85,7 @@ export function CartItem({
             type="button"
             className={classes.remove}
             aria-label={`${labels.remove} ${name}`}
-            {...softDisabled(disabled, onRemove)}
+            {...lockedPress(locked, onRemove)}
           >
             {labels.remove}
           </button>
@@ -95,7 +99,7 @@ export function CartItem({
               <span className={classes.price}>{priceText}</span>
             </div>
             <div className={classes.actions}>
-              {control}
+              <div className={classes.control}>{control}</div>
               {total}
             </div>
           </>
@@ -113,7 +117,7 @@ export function CartItem({
                 <Button
                   variant="outline"
                   className={classes.reload}
-                  {...(reloading ? busy(true, onReload) : softDisabled(disabled, onReload))}
+                  {...(reloading ? busy(true, onReload) : lockedPress(locked, onReload))}
                 >
                   {reloading ? (labels.reloading ?? labels.reload) : labels.reload}
                 </Button>

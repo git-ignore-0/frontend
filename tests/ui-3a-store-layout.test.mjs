@@ -106,7 +106,9 @@ test("catalog feedback: a failure with retry, or loading more", async () => {
     h(Feedback, { at: "top", message: "Không cập nhật được", retryLabel: "Thử lại", onRetry() {} }),
     async ({ document }) => {
       const root = document.querySelector('[data-at="top"]');
-      assert.equal(root.querySelector('[role="alert"]').textContent, "Không cập nhật được");
+      const message = root.querySelector('[role="alert"]');
+      assert.equal(message.textContent, "Không cập nhật được");
+      assert.ok(message.classList.contains("muted"));
       assert.ok(root.querySelector('button[aria-label="Thử lại"]'));
     },
   );
@@ -128,6 +130,9 @@ test("catalog feedback: a failure with retry, or loading more", async () => {
   const button = loading.querySelector("button");
   assert.ok(button.hasAttribute("data-loading"));
   assert.equal(button.getAttribute("aria-hidden"), "true");
+  // The theme draws the loader of a loading button only in `filled`.
+  assert.equal(button.dataset.variant, "filled");
+  assert.equal(button.textContent, "Đang tải thêm…");
   assert.ok(button.classList.contains("loading"));
 
   const sheet = css("CatalogFeedback");
@@ -143,7 +148,6 @@ test("catalog feedback: a failure with retry, or loading more", async () => {
     "justify-content": "center",
     "min-height": "calc(var(--nfv-control-default) + 2 * var(--mantine-spacing-xs))",
   });
-  declares(sheet, ".message", { color: "var(--nfv-error)" });
   declares(sheet, ".loading", { width: "10rem" });
   noMedia(sheet);
 });

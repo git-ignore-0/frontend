@@ -6,7 +6,7 @@ import { DataState, type DataStateProps } from "../../shared/DataState";
 import { drawerCloseButton } from "../../shared/drawer-close";
 import drawer from "../../shared/Drawer.module.css";
 import { LiveMessage } from "../../shared/LiveMessage";
-import { softDisabled } from "../../shared/soft-disabled";
+import { lockedPress, softDisabled } from "../../shared/soft-disabled";
 import classes from "./CartDrawer.module.css";
 
 export type CartDrawerProps = {
@@ -17,9 +17,17 @@ export type CartDrawerProps = {
   subtotalText: string;
   /** Under the subtotal label: why checkout is blocked. */
   statusText?: string;
-  /** `checking`: the lines are checked again, so only the checkout button shows it is working. */
-  checkout: "ready" | "blocked" | "checking";
-  labels: { close: string; subtotal: string; checkout: string; continue: string };
+  /** `checking`: the lines are checked again. `processing`: an order is being placed. */
+  checkout: "ready" | "blocked" | "checking" | "processing";
+  labels: {
+    close: string;
+    subtotal: string;
+    checkout: string;
+    /** Replace `checkout` in those two states. */
+    checking: string;
+    processing: string;
+    continue: string;
+  };
   onClose: () => void;
   onCheckout: () => void;
   onContinue: () => void;
@@ -38,6 +46,7 @@ export function CartDrawer({
   onContinue,
 }: CartDrawerProps) {
   const statusId = useId();
+  const working = checkout === "checking" || checkout === "processing";
   return (
     <Drawer
       opened={opened}
@@ -66,13 +75,19 @@ export function CartDrawer({
         </div>
         <Button
           fullWidth
-          loading={checkout === "checking"}
+          loading={working}
           aria-describedby={statusText ? statusId : undefined}
           {...softDisabled(checkout === "blocked", onCheckout)}
         >
-          {labels.checkout}
+          {working ? labels[checkout] : labels.checkout}
         </Button>
-        <Button fullWidth variant="subtle" size="compact" onClick={onContinue}>
+        <Button
+          fullWidth
+          variant="subtle"
+          size="compact"
+          className={classes.continue}
+          {...lockedPress(checkout === "processing", onContinue)}
+        >
           {labels.continue}
         </Button>
       </div>

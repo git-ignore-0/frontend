@@ -4,6 +4,7 @@ import { CART_COPY } from "@/data/cart-copy";
 import { STORE_COPY } from "@/data/store-copy";
 import { money } from "@/lib/format";
 import type { FetchStatus, Locale } from "@/types";
+import type { CartItemState } from "@/ui/commerce/cart/CartItem";
 import {
   isPendingCartWeightDraft,
   type CartProductNotice,
@@ -21,8 +22,6 @@ import type { StoreProductCard } from "./store-model";
 import { storeProductImage, storeProductOffer } from "./store-product-offer";
 import { storeLineSubtotalExactVnd, storeWeightSeparator } from "./store-quantity";
 
-export type CartLineState = "ready" | "changed" | "refreshError" | "unavailable" | "weightInvalid";
-
 export type CartLineControl =
   | { kind: "unit"; value: number; min: number; max: number }
   | { kind: "weight"; text: string; invalid: boolean };
@@ -31,7 +30,7 @@ export type CartLineView = {
   id: string;
   name: string;
   imageSrc?: string;
-  state: CartLineState;
+  state: CartItemState;
   metaText?: string;
   priceText?: string;
   totalText?: string;
@@ -49,8 +48,8 @@ export type CartDrawerView = {
   rows: CartLineView[];
   subtotalText: string;
   statusText?: string;
-  /** `checking` while products are checked again: checkout waits and the lines are locked. */
-  checkout: "ready" | "blocked" | "checking";
+  /** `checking` while products are checked again, `processing` while an order is placed. */
+  checkout: "ready" | "blocked" | "checking" | "processing";
   /** No line can be changed or removed. */
   locked: boolean;
 };
@@ -87,7 +86,10 @@ export function cartDrawerView(input: CartDrawerInput): CartDrawerView {
   const allReady = rows.every((row) => row.state === "ready");
   const subtotal = lines.reduce((sum, line) => sum + line.amount, BigInt(0));
   const body = !input.hydrated ? "loading" : rows.length ? "items" : "empty";
-  const canCheckOut = body === "items" && allReady && !tooMany && !input.checkoutLocked;
+  let checkout: CartDrawerView["checkout"] = allReady && !tooMany ? "ready" : "blocked";
+  if (body !== "items") checkout = "blocked";
+  else if (input.checkoutLocked) checkout = "processing";
+  else if (checking) checkout = "checking";
   return {
     body,
     title:
@@ -97,7 +99,7 @@ export function cartDrawerView(input: CartDrawerInput): CartDrawerView {
     statusText: tooMany
       ? copy.tooMany.replace("{count}", String(STORE_MAX_ORDER_LINES))
       : undefined,
-    checkout: checking && !input.checkoutLocked ? "checking" : canCheckOut ? "ready" : "blocked",
+    checkout,
     locked: checking || input.checkoutLocked,
   };
 }

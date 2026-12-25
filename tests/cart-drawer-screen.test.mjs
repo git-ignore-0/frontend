@@ -123,7 +123,8 @@ async function withCart({ ui = {}, products = [product()], hydrated = true } = {
         setter.call(input, text);
         input.dispatchEvent(new window.Event("input", { bubbles: true }));
       });
-    const checkout = () => button("Tiến hành đặt hàng");
+    const checkout = () =>
+      button("Tiến hành đặt hàng") ?? button("Đang kiểm tra…") ?? button("Đang xử lý…");
     await run({ ...env, app: () => app, calls, dialog, button, press, type, checkout });
   });
 }
@@ -168,7 +169,7 @@ test("the quantity cannot go below the product's minimum; Remove takes the line 
       assert.equal(decrease.getAttribute("aria-disabled"), "true");
       await press(button("Xóa Cải xanh"));
       assert.deepEqual(calls.update, [["p1", -1]]);
-      assert.match(dialog().textContent, /Chiếc giỏ đang trống/);
+      assert.match(dialog().textContent, /Giỏ hàng trống/);
     },
   );
 });
@@ -246,7 +247,7 @@ test("while products are checked every line is locked and only checkout spins", 
   await withCart(
     { ui: { cartProductState: { p1: "loading" } } },
     async ({ button, press, calls, checkout }) => {
-      assert.ok(checkout().hasAttribute("data-loading"));
+      assert.equal(checkout().textContent, "Đang kiểm tra…");
       for (const name of ["Tăng số lượng Cải xanh", "Xóa Cải xanh"]) {
         assert.equal(button(name).getAttribute("aria-disabled"), "true", name);
         await press(button(name));
@@ -258,19 +259,19 @@ test("while products are checked every line is locked and only checkout spins", 
 
 test("while checkout is processing the cart cannot change or check out", async () => {
   await withCart({ ui: { checkoutLocked: true } }, async ({ button, press, calls, checkout }) => {
-    for (const name of ["Tăng số lượng Cải xanh", "Xóa Cải xanh", "Tiến hành đặt hàng"]) {
+    for (const name of ["Tăng số lượng Cải xanh", "Xóa Cải xanh", "Đang xử lý…"]) {
       await press(button(name));
     }
     assert.deepEqual(calls.update, []);
     assert.equal(calls.checkout, 0);
-    assert.equal(checkout().hasAttribute("data-loading"), false);
+    assert.equal(checkout().textContent, "Đang xử lý…");
   });
 });
 
 test("an empty cart and a loading cart keep the footer with checkout blocked", async () => {
   await withCart({ ui: { cart: {}, cartProductState: {} } }, async ({ dialog, checkout }) => {
     assert.match(dialog().textContent, /Giỏ hàng \(0\)/);
-    assert.match(dialog().textContent, /Chiếc giỏ đang trống/);
+    assert.match(dialog().textContent, /Giỏ hàng trống/);
     assert.match(dialog().textContent, /Tiền hàng0đ/);
     assert.equal(checkout().getAttribute("aria-disabled"), "true");
   });

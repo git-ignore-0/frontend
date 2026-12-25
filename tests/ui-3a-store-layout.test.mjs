@@ -93,7 +93,7 @@ test("a catalog message is a 356 card centred in the grid's place", () => {
     "justify-content": "center",
     "min-height": "34.375rem",
   });
-  declares(sheet, ".root > *", { "max-width": "22.25rem" });
+  declares(sheet, ".root > *", { "max-width": "var(--nfv-state-card-width)" });
   declares(sheet, ".root", { "min-height": "30rem" }, narrow);
   noMedia(sheet);
 });

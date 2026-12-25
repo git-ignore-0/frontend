@@ -1,6 +1,13 @@
 "use client";
 
+import { Button } from "@mantine/core";
 import { useId, useState, type ReactNode } from "react";
+import {
+  CartDrawer,
+  CartList,
+  CartMessage,
+  type CartDrawerProps,
+} from "../../commerce/cart/CartDrawer";
 import { CartItem, type CartItemState } from "../../commerce/cart/CartItem";
 import { QuantitySelector } from "../../commerce/cart/QuantitySelector";
 import { WeightInput } from "../../commerce/cart/WeightInput";
@@ -54,7 +61,7 @@ const ITEM_LABELS = {
   imagePlaceholder: "Ảnh",
 };
 
-function UnitItem() {
+function UnitItem({ disabled }: { disabled?: boolean }) {
   const [value, setValue] = useState(2);
   const metaId = useId();
   return (
@@ -66,6 +73,7 @@ function UnitItem() {
       priceText="20.000 ₫ / gói"
       totalText={`${(value * 20000).toLocaleString("vi-VN")} ₫`}
       labels={ITEM_LABELS}
+      disabled={disabled}
       onRemove={() => {}}
       control={
         <QuantitySelector
@@ -73,6 +81,7 @@ function UnitItem() {
           min={1}
           max={20}
           labels={LABELS}
+          disabled={disabled}
           describedBy={metaId}
           onChange={setValue}
         />
@@ -82,7 +91,15 @@ function UnitItem() {
 }
 
 // The total and the validity are fixed per cell: parsing belongs to the screen.
-function WeightItem({ initial, state }: { initial: string; state: CartItemState }) {
+function WeightItem({
+  initial,
+  state,
+  disabled,
+}: {
+  initial: string;
+  state: CartItemState;
+  disabled?: boolean;
+}) {
   const [value, setValue] = useState(initial);
   const metaId = useId();
   return (
@@ -94,6 +111,7 @@ function WeightItem({ initial, state }: { initial: string; state: CartItemState 
       priceText="35.000 ₫ / kg"
       totalText="17.500 ₫"
       labels={ITEM_LABELS}
+      disabled={disabled}
       onRemove={() => {}}
       control={
         <WeightInput
@@ -102,6 +120,7 @@ function WeightItem({ initial, state }: { initial: string; state: CartItemState 
           label="Khối lượng"
           decimalSeparator=","
           invalid={state === "weightInvalid"}
+          disabled={disabled}
           describedBy={metaId}
           onChange={setValue}
         />
@@ -161,6 +180,156 @@ function CartItems() {
   );
 }
 
+const DRAWER_LABELS = {
+  close: "Đóng giỏ hàng",
+  subtotal: "Tiền hàng",
+  checkout: "Tiến hành đặt hàng",
+  continue: "Tiếp tục mua sắm",
+};
+
+type DrawerSample = Pick<CartDrawerProps, "title" | "children" | "subtotalText" | "checkout"> & {
+  statusText?: string;
+};
+
+const readyLines = (disabled?: boolean) => [
+  <UnitItem key="unit" disabled={disabled} />,
+  <WeightItem key="weight" initial="0,5" state="ready" disabled={disabled} />,
+];
+
+// The ten Figma states of Cart / States 58:2294; the drawer switches to full width below 768.
+const DRAWER_SAMPLES: Record<string, DrawerSample> = {
+  "Giỏ hợp lệ": {
+    title: "Giỏ hàng (2)",
+    subtotalText: "57.500 ₫",
+    checkout: "ready",
+    children: <CartList>{readyLines()}</CartList>,
+  },
+  "Giỏ trống": {
+    title: "Giỏ hàng (0)",
+    subtotalText: "0 ₫",
+    checkout: "blocked",
+    children: (
+      <CartMessage
+        state="empty"
+        title="Chiếc giỏ đang trống"
+        description="Chọn nông sản để thêm vào giỏ hàng."
+      />
+    ),
+  },
+  "Đang tải giỏ": {
+    title: "Giỏ hàng",
+    subtotalText: "—",
+    checkout: "blocked",
+    children: <CartMessage state="loading" title="Đang tải giỏ hàng…" />,
+  },
+  "Đang kiểm tra sản phẩm": {
+    title: "Giỏ hàng (2)",
+    subtotalText: "57.500 ₫",
+    checkout: "checking",
+    children: <CartList>{readyLines(true)}</CartList>,
+  },
+  "Thông tin thay đổi": {
+    title: "Giỏ hàng (2)",
+    subtotalText: "—",
+    checkout: "blocked",
+    children: (
+      <CartList>
+        {[
+          <StaleItem key="changed" state="changed" message="Thông tin thay đổi" />,
+          <UnitItem key="unit" />,
+        ]}
+      </CartList>
+    ),
+  },
+  "Hết hàng / ngừng bán": {
+    title: "Giỏ hàng (3)",
+    subtotalText: "—",
+    checkout: "blocked",
+    children: (
+      <CartList>
+        {[
+          <StaleItem key="out" state="unavailable" message="Hết hàng" />,
+          <StaleItem key="gone" state="unavailable" message="Ngừng bán" />,
+          // The longest reason, to see it wrap in the fixed row.
+          <StaleItem
+            key="mode"
+            state="unavailable"
+            message="Phương thức bán đã thay đổi. Vui lòng xóa sản phẩm và chọn lại."
+          />,
+        ]}
+      </CartList>
+    ),
+  },
+  "Lỗi kiểm tra sản phẩm": {
+    title: "Giỏ hàng (2)",
+    subtotalText: "—",
+    checkout: "blocked",
+    children: (
+      <CartList>
+        {[
+          <StaleItem key="error" state="refreshError" message="Không tải được sản phẩm" />,
+          <UnitItem key="unit" />,
+        ]}
+      </CartList>
+    ),
+  },
+  "Khối lượng chưa hợp lệ": {
+    title: "Giỏ hàng (2)",
+    subtotalText: "—",
+    checkout: "blocked",
+    children: (
+      <CartList>
+        {[
+          <UnitItem key="unit" />,
+          <WeightItem key="weight" initial="0,25" state="weightInvalid" />,
+        ]}
+      </CartList>
+    ),
+  },
+  "Quá 50 sản phẩm": {
+    title: "Giỏ hàng (51)",
+    subtotalText: "2.040.000 ₫",
+    statusText: "Tối đa 50 sản phẩm · Xóa bớt",
+    checkout: "blocked",
+    children: (
+      <CartList>
+        {Array.from({ length: 51 }, (_, index) => (
+          <UnitItem key={index} />
+        ))}
+      </CartList>
+    ),
+  },
+  "Giỏ bị khóa khi xử lý checkout": {
+    title: "Giỏ hàng (2)",
+    subtotalText: "57.500 ₫",
+    checkout: "blocked",
+    children: <CartList>{readyLines(true)}</CartList>,
+  },
+};
+
+function CartDrawerSamples() {
+  const [opened, setOpened] = useState<string | null>(null);
+  const sample = opened ? DRAWER_SAMPLES[opened] : DRAWER_SAMPLES["Giỏ hợp lệ"];
+  const close = () => setOpened(null);
+  return (
+    <div className={classes.buttons}>
+      {Object.keys(DRAWER_SAMPLES).map((name) => (
+        <Button key={name} variant="default" onClick={() => setOpened(name)}>
+          {name}
+        </Button>
+      ))}
+      <CartDrawer
+        opened={opened !== null}
+        {...sample}
+        labels={DRAWER_LABELS}
+        onClose={close}
+        onCheckout={close}
+        onContinue={close}
+      />
+    </div>
+  );
+}
+
 // CartItem fills its container, so these cells stretch.
 function Row({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -213,6 +382,10 @@ export function CartPreview() {
 
       <PreviewFrame title="CartItem · Narrow" figmaNode="7:155" width="narrow">
         <CartItems />
+      </PreviewFrame>
+
+      <PreviewFrame title="Cart drawer · 10 trạng thái" figmaNode="133:5623" width="narrow">
+        <CartDrawerSamples />
       </PreviewFrame>
     </>
   );

@@ -938,16 +938,14 @@ test("catalog add at the cart line limit keeps the cart closed and reports the l
 });
 
 test("Store detail and cart pass their real stock/line limits to the shared Quantity control",()=>{
- const jsx=(type,props)=>({type,props}),ui={};
- vm.runInNewContext(compile("src/components/UI.tsx"),{exports:ui,require:name=>name==="react/jsx-runtime"?{jsx,jsxs:jsx}:{}});
- const all=tree=>Array.isArray(tree)?tree.flatMap(all):!tree||typeof tree!=="object"?[]:[tree,...all(tree.props?.children)];
+ const jsx=(type,props)=>({type,props});
+ const {cartDrawerView}=loadStoreModule(new URL("../src/store/cart-drawer-view.ts",import.meta.url));
  for(const stock of [150,2000,6,0]){
   const product={id:"p",slug:"p",name:"Rau",category:{id:"c",name:"Rau"},available_quantity:stock,retail_price_vnd:10000,unit_size:"1.000",unit_label:"kg",primary_image:null,csa_quota_group:null};
   const exports={},context={data:{storeProducts:{p:product}},ui:{locale:"vi",cartOpen:true,cart:{p:unitCartLine(99)},cartProductState:{p:"ready"},cartProductNotice:{}},storeAvailability:{},cartHydrated:true,recheckStoreProducts(){},addCart(){}};
   const requireModule=name=>{
    if(name==="react/jsx-runtime")return {jsx,jsxs:jsx};
    if(name==="react")return {useState:initial=>[initial===1?99:initial,()=>{}],useEffect:effect=>effect(),useRef:current=>({current})};
-   if(name==="@/components/UI")return ui;
    if(name==="@/state/NFVContext")return {useNFV:()=>context};
    if(name==="@/data/store-copy"){const value={};vm.runInNewContext(compile("src/data/store-copy.ts"),{exports:value});return value}
    if(name==="@/store/store-limits"){return loadStoreDependency(name)}
@@ -960,17 +958,12 @@ test("Store detail and cart pass their real stock/line limits to the shared Quan
   const detail=exports.ProductDetail({product:{...product,subtitle:"",description:"",suppliers:[]},locale:"vi"}).props.children.props.purchase.props;
   assert.deepEqual([detail.control.props.value,detail.control.props.max],[99,Math.min(999,stock)]);
   assert.equal(detail.canAdd,stock>=99);
-  // The cart drawer passes the same bound to its Quantity control.
-  vm.runInNewContext(compile("src/screens/Checkout.tsx"),{exports,require:requireModule});
-  const tree=all(exports.CartDrawer());
-  const quantity=tree.find(node=>node.type===ui.Quantity);assert.ok(quantity);assert.equal(quantity.props.max,Math.min(999,stock));
-  assert.equal(quantity.props.count,99);
-  const controls=all(ui.Quantity(quantity.props));
-  const plus=controls.find(node=>node.type==="button"&&node.props["aria-label"].includes("Tăng"));assert.equal(plus.props.disabled,stock<99);
-  const minus=controls.find(node=>node.type==="button"&&node.props["aria-label"].includes("Giảm"));assert.equal(minus.props.disabled,false);
-  const purchase=tree.find(node=>node.type===ui.Button&&node.props["aria-label"]);
-  assert.equal(purchase.props.disabled,stock<99);
-  const full=all(ui.Quantity({...quantity.props,count:Math.min(999,stock)})).find(node=>node.type==="button"&&node.props["aria-label"].includes("Tăng"));assert.equal(full.props.disabled,true);
+  // The cart drawer gives its QuantitySelector the same bound; above it the line asks for a reload.
+ const line=cartDrawerView({cart:{p:unitCartLine(99)},products:{p:{...product,subtitle:""}},availability:{},productState:{p:"ready"},
+  notices:{},hydrated:true,checkoutLocked:false,retrying:new Set(),locale:"vi"}).rows[0];
+ if(stock===0)assert.equal(line.state,"unavailable");
+ else if(stock<99)assert.equal(line.state,"changed");
+ else assert.deepEqual([line.control.value,line.control.max],[99,Math.min(999,stock)]);
  }
 });
 
@@ -1282,4 +1275,24 @@ test("a conflict for a replaced row does not cancel its newer authoritative vali
  assert.equal(pending.signal.aborted,false);
  pending.resolve({ok:true,status:200,json:async()=>p});await tick();
  assert.equal(h.render().ui.cartProductState.p,"ready");assert.equal(h.render().ui.cart.p.saleConfigurationReview,undefined);
+});
+
+test("reloading a cart line moves its quantity into the new stock bound and drops a stale weight draft",async()=>{
+ // Stock fell below the cart quantity without a notice: reload takes the new maximum.
+ const h=providerHarness();h.render();h.hydrateCart();let context=h.render();
+ context.patch({cart:{p:unitCartLine(8)}});
+ h.render().retryCartProduct("p");h.responses[0].resolve({ok:true,status:200,json:async()=>({...h.original,available_quantity:3})});await tick();
+ context=h.render();assert.equal(context.ui.cart.p.quantity,8);
+ context.acknowledgeCartProduct("p");
+ assert.equal(h.render().ui.cart.p.quantity,3);
+ // A notice and a too-large quantity are taken together.
+ const weighted={...h.original,sale_mode:"weight",min_order_quantity:500,available_quantity:5000};
+ const w=providerHarness();w.render();w.hydrateCart();
+ w.render().patch({cart:{p:{saleMode:"weight",quantity:4000}},cartWeightDrafts:{p:{value:"4",locale:"vi"}}});
+ w.render().retryCartProduct("p");w.responses[0].resolve({ok:true,status:200,json:async()=>({...weighted,available_quantity:1500,retail_price_vnd:41000})});await tick();
+ context=w.render();assert.equal(context.ui.cartProductNotice.p,"price_changed");
+ context.acknowledgeCartProduct("p");context=w.render();
+ assert.equal(context.ui.cart.p.quantity,1500);
+ assert.equal(context.ui.cartProductNotice.p,undefined);
+ assert.equal(context.ui.cartWeightDrafts.p,undefined);
 });

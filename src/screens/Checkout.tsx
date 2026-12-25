@@ -5,12 +5,10 @@ import {useRouter,useSearchParams} from "next/navigation";
 import {StoreSection,StorePageHeading,StoreProductRow,StoreRecipientSummary,StoreSummaryAmounts} from "@/components/store/StorePrimitives";
 import {StoreOrderNoteField} from "@/components/store/StoreOrderNoteField";
 import {orderNoteTooLong} from "@/store/store-limits";
-import {StoreWeightInput} from "@/components/store/StoreWeightInput";
 import {DiscountCodeField} from "@/components/DiscountCodeField";
 import {codeRefusal,useStoreVoucher} from "@/store/use-store-voucher";
 import {couponErrorMessage} from "@/lib/voucher-copy";
-import {SideDrawer} from "@/components/overlays/OverlayPrimitives";
-import {Button,DataState,Icon,MoneyLine,Photo,Quantity} from "@/components/UI";
+import {Button,DataState,Icon,MoneyLine,Photo} from "@/components/UI";
 import {useNFV} from "@/state/NFVContext";
 import {useAuth} from "@/auth/AuthProvider";
 import {isUnauthorized} from "@/auth/auth-service";
@@ -22,7 +20,7 @@ import {capturePageSession,GUEST_SESSION_BINDING,isPageSessionCurrent} from "@/a
 import {buyAgainMessage} from "@/store/use-buy-again";
 import {prepareBuyAgain,type BuyAgainLine,type StoreCheckoutQuote} from "@/store/store-order-service";
 import {useStoreSession} from "@/store/use-store-session";
-import {formatStoreWeightInput,formatStoreWeightKg,formatUnitSize,storeWeightAvailability,storeWeightQuantityError} from "@/store/store-format";
+import {formatStoreWeightKg,formatUnitSize,storeWeightAvailability,storeWeightQuantityError} from "@/store/store-format";
 import {money} from "@/lib/format";
 import {StoreDeliveryDates,DELIVERY_COPY} from "@/components/store/StoreDeliveryDates";
 import {deliveryDateLabel} from "@/store/store-delivery";
@@ -40,7 +38,6 @@ import {readCheckoutIntent,pendingCheckoutOwner,saveCheckoutIntent,clearCheckout
 import {isStorePurchaseQuantity,storePurchaseBounds,STORE_MAX_ORDER_LINES} from "@/store/store-limits";
 import {STORE_COMMERCE_VERSION,STORE_SALE_CONFIGURATION_VERSION} from "@/store/store-contract";
 import type {StoreProductCard} from "@/store/store-model";
-import {parseStoreWeightKg,storeLineSubtotalExactVnd,storeWeightSeparator} from "@/store/store-quantity";
 import {acknowledgeCartSaleConfiguration,cartAfterCheckout,hasPendingCartWeightEdit,isPendingCartWeightDraft,recordCartSaleConflict as recordSaleConflict,saleConfigurationConflict} from "@/store/cart-checkout";
 import {AccountApiError} from "@/account/account-api";
 import type {Address} from "@/types";
@@ -48,8 +45,8 @@ import {checkoutAddressHref,checkoutContinuationForRoute,checkoutDestination,che
 import {CHECKOUT_CONTINUATION_COPY} from "@/data/checkout-continuation-copy";
 
 const COPY={
- vi:{cart:"Giỏ đi chợ",close:"Đóng giỏ hàng",empty:"Chiếc giỏ đang trống",emptyBody:"Chọn nông sản để thêm vào giỏ hàng.",explore:"Khám phá nông sản",remove:"Xóa",goods:"Tiền hàng",checkout:"Tiến hành đặt hàng",continue:"Tiếp tục mua sắm",unavailable:"Sản phẩm không còn bán",refreshing:"Đang làm mới sản phẩm…",refreshError:"Chưa thể làm mới sản phẩm",out:"Hết hàng",priceChanged:"Giá vừa được cập nhật.",stockChanged:"Số lượng có thể mua vừa thay đổi.",acknowledge:"Dùng thông tin mới",title:"Đặt nông sản",recipient:"Giao đến",editAddress:"Sửa địa chỉ",quota:"Dùng quyền lợi CSA",quotaPoints:"Dùng {points} điểm CSA",quotaPartial:"còn trả",quotaInsufficient:"Chưa đủ quyền lợi CSA, thanh toán bằng tiền",quotaUsed:"CSA thanh toán",cash:"Tiền hàng cần trả",shipping:"Phí giao",freeShipping:"Miễn phí giao kèm CSA",total:"Tổng đơn hàng",confirm:"Tiếp tục",acceptQuote:"Xác nhận thông tin mới",loading:"Đang tải thông tin đơn hàng…",unsupported:"Khu vực này chưa được hỗ trợ giao hàng.",addressRequired:"Vui lòng bổ sung địa chỉ giao hàng trong Tài khoản.",addressLoading:"Đang tải địa chỉ giao hàng…",addressError:"Chưa thể tải địa chỉ giao hàng.",retry:"Thử lại",changed:"Dữ liệu đơn hàng vừa thay đổi. Hãy kiểm tra lại và xác nhận lần nữa.",priceRequote:"Giá sản phẩm vừa thay đổi. Hãy kiểm tra và xác nhận thông tin mới.",stockRequote:"Tồn kho vừa thay đổi. Hãy kiểm tra và xác nhận số lượng mới.",quotaRequote:"Quota khả dụng vừa thay đổi. Hãy kiểm tra và xác nhận phân bổ mới.",addressRequote:"Địa chỉ giao hàng vừa thay đổi. Hãy kiểm tra và xác nhận địa chỉ mới.",totalRequote:"Phí giao hoặc tổng tiền vừa thay đổi. Hãy kiểm tra và xác nhận tổng mới.",failed:"Không thể tạo đơn. Vui lòng thử lại.",loadFailed:"Chưa thể tải dữ liệu checkout.",payOnDelivery:"Thanh toán khi nhận hàng (tiền mặt hoặc chuyển khoản).",tooManyProducts:`Giỏ hàng tối đa ${STORE_MAX_ORDER_LINES} sản phẩm khác nhau. Vui lòng xóa bớt để tiếp tục.`},
- en:{cart:"Shopping cart",close:"Close cart",empty:"Your cart is empty",emptyBody:"Choose farm products to add to your cart.",explore:"Explore products",remove:"Remove",goods:"Items subtotal",checkout:"Proceed to checkout",continue:"Continue shopping",unavailable:"Product is no longer available",refreshing:"Refreshing product…",refreshError:"Product could not be refreshed",out:"Out of stock",priceChanged:"The price was updated.",stockChanged:"Available stock was updated.",acknowledge:"Use updated details",title:"Order farm products",recipient:"Deliver to",editAddress:"Edit address",quota:"Use CSA benefit",quotaPoints:"Use {points} CSA points",quotaPartial:"remaining",quotaInsufficient:"Insufficient CSA benefit; pay in cash",quotaUsed:"Covered by CSA",cash:"Cash goods subtotal",shipping:"Delivery fee",freeShipping:"Free delivery with CSA",total:"Order total",confirm:"Continue",acceptQuote:"Confirm updated details",loading:"Loading order details…",unsupported:"This delivery area is not supported.",addressRequired:"Add a delivery address in Account before checkout.",addressLoading:"Loading delivery address…",addressError:"The delivery address could not be loaded.",retry:"Try again",changed:"Order data just changed. Review it and confirm again.",priceRequote:"A product price changed. Review and confirm the updated details.",stockRequote:"Stock changed. Review and confirm the updated availability.",quotaRequote:"Available quota changed. Review and confirm the updated allocation.",addressRequote:"The delivery address changed. Review and confirm the updated address.",totalRequote:"The delivery fee or total changed. Review and confirm the updated total.",failed:"The order could not be created. Try again.",loadFailed:"Checkout data could not be loaded.",payOnDelivery:"Pay on delivery (cash or bank transfer).",tooManyProducts:`Your cart can contain up to ${STORE_MAX_ORDER_LINES} different products. Remove some products to continue.`},
+ vi:{cart:"Giỏ đi chợ",empty:"Chiếc giỏ đang trống",explore:"Khám phá nông sản",remove:"Xóa",unavailable:"Sản phẩm không còn bán",refreshError:"Chưa thể làm mới sản phẩm",out:"Hết hàng",priceChanged:"Giá vừa được cập nhật.",stockChanged:"Số lượng có thể mua vừa thay đổi.",acknowledge:"Dùng thông tin mới",title:"Đặt nông sản",recipient:"Giao đến",editAddress:"Sửa địa chỉ",quota:"Dùng quyền lợi CSA",quotaPoints:"Dùng {points} điểm CSA",quotaPartial:"còn trả",quotaInsufficient:"Chưa đủ quyền lợi CSA, thanh toán bằng tiền",quotaUsed:"CSA thanh toán",cash:"Tiền hàng cần trả",shipping:"Phí giao",freeShipping:"Miễn phí giao kèm CSA",total:"Tổng đơn hàng",confirm:"Tiếp tục",acceptQuote:"Xác nhận thông tin mới",loading:"Đang tải thông tin đơn hàng…",unsupported:"Khu vực này chưa được hỗ trợ giao hàng.",addressRequired:"Vui lòng bổ sung địa chỉ giao hàng trong Tài khoản.",addressLoading:"Đang tải địa chỉ giao hàng…",addressError:"Chưa thể tải địa chỉ giao hàng.",retry:"Thử lại",changed:"Dữ liệu đơn hàng vừa thay đổi. Hãy kiểm tra lại và xác nhận lần nữa.",priceRequote:"Giá sản phẩm vừa thay đổi. Hãy kiểm tra và xác nhận thông tin mới.",stockRequote:"Tồn kho vừa thay đổi. Hãy kiểm tra và xác nhận số lượng mới.",quotaRequote:"Quota khả dụng vừa thay đổi. Hãy kiểm tra và xác nhận phân bổ mới.",addressRequote:"Địa chỉ giao hàng vừa thay đổi. Hãy kiểm tra và xác nhận địa chỉ mới.",totalRequote:"Phí giao hoặc tổng tiền vừa thay đổi. Hãy kiểm tra và xác nhận tổng mới.",failed:"Không thể tạo đơn. Vui lòng thử lại.",loadFailed:"Chưa thể tải dữ liệu checkout.",payOnDelivery:"Thanh toán khi nhận hàng (tiền mặt hoặc chuyển khoản).",tooManyProducts:`Giỏ hàng tối đa ${STORE_MAX_ORDER_LINES} sản phẩm khác nhau. Vui lòng xóa bớt để tiếp tục.`},
+ en:{cart:"Shopping cart",empty:"Your cart is empty",explore:"Explore products",remove:"Remove",unavailable:"Product is no longer available",refreshError:"Product could not be refreshed",out:"Out of stock",priceChanged:"The price was updated.",stockChanged:"Available stock was updated.",acknowledge:"Use updated details",title:"Order farm products",recipient:"Deliver to",editAddress:"Edit address",quota:"Use CSA benefit",quotaPoints:"Use {points} CSA points",quotaPartial:"remaining",quotaInsufficient:"Insufficient CSA benefit; pay in cash",quotaUsed:"Covered by CSA",cash:"Cash goods subtotal",shipping:"Delivery fee",freeShipping:"Free delivery with CSA",total:"Order total",confirm:"Continue",acceptQuote:"Confirm updated details",loading:"Loading order details…",unsupported:"This delivery area is not supported.",addressRequired:"Add a delivery address in Account before checkout.",addressLoading:"Loading delivery address…",addressError:"The delivery address could not be loaded.",retry:"Try again",changed:"Order data just changed. Review it and confirm again.",priceRequote:"A product price changed. Review and confirm the updated details.",stockRequote:"Stock changed. Review and confirm the updated availability.",quotaRequote:"Available quota changed. Review and confirm the updated allocation.",addressRequote:"The delivery address changed. Review and confirm the updated address.",totalRequote:"The delivery fee or total changed. Review and confirm the updated total.",failed:"The order could not be created. Try again.",loadFailed:"Checkout data could not be loaded.",payOnDelivery:"Pay on delivery (cash or bank transfer).",tooManyProducts:`Your cart can contain up to ${STORE_MAX_ORDER_LINES} different products. Remove some products to continue.`},
 };
 
 const SALE_CHANGE_COPY={
@@ -64,83 +61,6 @@ function isSaleConfigurationChange(reason:unknown){
 function saleConfigurationNotice(product:StoreProductCard,locale:"vi"|"en"){
  const copy=SALE_CHANGE_COPY[locale],group=product.csa_quota_group;
  return `${copy.configuration} ${group?`${group.name} · ${new Intl.NumberFormat(locale).format(group.cost)} ${copy.points}.`:copy.retail}`;
-}
-
-export function CartDrawer(){
- const {data,ui,storeAvailability,cartHydrated,patch,setUI,updateCart,setCartWeight,acknowledgeCartProduct,retryCartProduct,beginCheckout}=useNFV();
- if(!ui.cartOpen)return null;
- const copy=COPY[ui.locale],storeCopy=STORE_COPY[ui.locale];
- // Keep invalid edits available to correct when the drawer is closed from checkout.
- const setWeightDraft=(id:string,value:string)=>setUI(current=>({...current,
-  cartWeightDrafts:{...current.cartWeightDrafts,[id]:{value,locale:ui.locale}},
- }));
- const rows=Object.entries(ui.cart).map(([id,{quantity,saleMode}])=>{
-  const product=data.storeProducts[id],verified=storeAvailability[id],byWeight=saleMode==="weight";
-  const available=verified===null?0:verified??product?.available_quantity??0;
-  const bounds=product?storePurchaseBounds(product,verified):{min:1,max:0};
-  const draft=ui.cartWeightDrafts?.[id],pendingDraft=byWeight&&!!draft&&isPendingCartWeightDraft(draft,quantity);
-  const draftGrams=pendingDraft?parseStoreWeightKg(draft.value,draft.locale):quantity;
-  const value=pendingDraft?draft.value.replace(storeWeightSeparator(draft.locale),storeWeightSeparator(ui.locale)):
-   draft?.locale===ui.locale?draft.value:formatStoreWeightInput(quantity,ui.locale);
-  const modeMatches=!!product&&(product.sale_mode??"unit")===saleMode;
-  const modeChanged=ui.cartProductState[id]==="sale_mode_changed"||!!product&&!modeMatches;
-  const state=modeChanged?"sale_mode_changed":verified===null||!modeMatches?"unavailable":ui.cartProductState[id];
-  const amount=product&&modeMatches&&!modeChanged?storeLineSubtotalExactVnd(saleMode,quantity,product.retail_price_vnd):BigInt(0);
-  return {id,quantity,product,byWeight,bounds,state,available,value,pendingDraft,draftGrams,amount,notice:ui.cartProductNotice[id]};
- });
- const tooManyProducts=rows.length>STORE_MAX_ORDER_LINES;
- const checking=!cartHydrated||rows.some(row=>row.state==="loading");
- const subtotal=rows.reduce((sum,row)=>sum+row.amount,BigInt(0));
- const blocked=tooManyProducts||rows.some(row=>row.state!=="ready"||!!row.notice||
-  !isStorePurchaseQuantity(row.quantity,row.bounds)||row.pendingDraft);
- return <SideDrawer title={`${copy.cart} (${rows.length})`} closeLabel={copy.close} onClose={()=>patch({cartOpen:false})} className="cart-overlay">
-  <fieldset className="store-cart-fields" disabled={ui.checkoutLocked}>
-  {rows.length?<><div className="drawer-body">{rows.map(row=>{
-   const p=row.product,ready=row.state==="ready";
-   let stockMessage="";
-   if(row.byWeight){
-    const issue=row.draftGrams===null?storeCopy.weightInvalid:
-     row.bounds.max>0?storeWeightQuantityError(row.draftGrams,row.bounds,ui.locale):"";
-    stockMessage=issue||storeWeightAvailability(row.bounds,row.available,ui.locale);
-   }else if(row.bounds.max===0)stockMessage=copy.out;
-   else if(row.quantity>row.bounds.max)stockMessage=storeCopy.reduceQuantity.replace("{count}",String(row.bounds.max));
-   else if(row.notice==="stock_changed")stockMessage=copy.stockChanged;
-   const priceMessage=row.notice==="price_changed"?copy.priceChanged:"";
-   const configurationMessage=p&&row.notice==="sale_configuration_changed"?saleConfigurationNotice(p,ui.locale):"";
-   const readyMessage=[stockMessage,priceMessage,configurationMessage].filter(Boolean).join(" ");
-   const unavailable=!p||row.state==="unavailable"||row.state==="sale_mode_changed";
-   const message=row.state==="sale_mode_changed"?STORE_COPY[ui.locale].saleModeChanged:unavailable?copy.unavailable:row.state==="error"?copy.refreshError:
-    row.state==="loading"?copy.refreshing:readyMessage;
-   const messageId=message?`cart-availability-${row.id}`:undefined;
-   return <div className="drawer-item" data-cart-row={row.id} key={row.id}><div className="drawer-thumb"><Photo src={p?.primary_image?.url} alt={p?.name??row.id} locale={ui.locale}/></div><div>
-    <div className="flex" style={{alignItems:"start",gap:5}}><div className="grow">
-     <div className="item-name">{p?.name??row.id}</div>{p&&row.state!=="sale_mode_changed"&&<div className="item-meta">{row.byWeight?`${money(p.retail_price_vnd)}/kg`:`${formatUnitSize(p.unit_size)} ${p.unit_label} · ${money(p.retail_price_vnd)}`}</div>}
-     <div className="cart-availability">
-      <span className="cart-availability-space" aria-hidden="true">{copy.refreshing}</span>
-      {!unavailable&&readyMessage&&<span className="cart-availability-space" aria-hidden="true">{readyMessage}</span>}
-      <span id={messageId} className={row.byWeight&&ready&&!row.pendingDraft&&!priceMessage&&!configurationMessage&&isStorePurchaseQuantity(row.quantity,row.bounds)?"muted":"help-error"} role="status">{message}</span>
-     </div>
-     {row.state==="error"&&<Button small variant="plain" onClick={()=>retryCartProduct(row.id)}>{copy.retry}</Button>}
-     {ready&&row.bounds.max>0&&row.notice&&<Button small variant="plain" onClick={()=>acknowledgeCartProduct(row.id)}>{copy.acknowledge}</Button>}
-    </div><button type="button" className="remove-link" aria-describedby={messageId} onClick={()=>updateCart(row.id,-row.quantity)}>{copy.remove}</button></div>
-    {p&&row.state!=="sale_mode_changed"&&(!row.byWeight||row.state!=="unavailable")&&<div className={row.byWeight?"drawer-row-bottom store-weight-row":"drawer-row-bottom"}>{row.byWeight?
-     <StoreWeightInput id={`cart-weight-${row.id}`} value={row.value} locale={ui.locale} describedBy={messageId}
-      disabled={!ready||row.bounds.max===0} invalid={row.pendingDraft||(ready&&!isStorePurchaseQuantity(row.quantity,row.bounds))}
-      onChange={value=>{
-       setWeightDraft(row.id,value);
-       const grams=parseStoreWeightKg(value,ui.locale);
-       if(ready&&grams!==null&&isStorePurchaseQuantity(grams,row.bounds))setCartWeight(row.id,grams);
-      }}/>:
-     <Quantity id={p.name} min={0} max={ready?row.bounds.max:0} count={row.quantity} describedBy={messageId} locale={ui.locale} onMinus={()=>updateCart(row.id,-1)} onPlus={()=>updateCart(row.id,1)}/>}
-     <strong>{row.pendingDraft?"—":money(row.amount)}</strong></div>}
-   </div></div>;
-  })}</div><div className="drawer-foot">
-    {tooManyProducts&&<p className="help-error" role="alert">{copy.tooManyProducts}</p>}
-    <MoneyLine label={copy.goods} value={rows.some(row=>row.pendingDraft)?"—":money(subtotal)}/>
-    <Button style={{width:"100%"}} loading={checking} disabled={blocked||checking} aria-label={copy.checkout} onClick={beginCheckout}>{copy.checkout} <Icon name="arrow" size={17}/></Button>
-    <Button variant="plain" style={{width:"100%"}} onClick={()=>patch({cartOpen:false})}>{copy.continue}</Button>
-  </div></>:<div className="drawer-body cart-empty"><DataState kind={checking?"loading":"empty"} icon="bag" title={checking?copy.refreshing:copy.empty} description={checking?undefined:copy.emptyBody} action={checking?undefined:{label:copy.explore,onClick:()=>patch({cartOpen:false})}}/></div>}
- </fieldset></SideDrawer>;
 }
 
 type Guest=ShippingAddressDraft;

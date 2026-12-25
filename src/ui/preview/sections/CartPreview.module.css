@@ -18,3 +18,11 @@
   font-size: var(--mantine-font-size-xs);
   line-height: var(--mantine-line-height-xs);
 }
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-lg);
+  background: var(--nfv-surface);
+}

@@ -2,7 +2,7 @@
 import { Button } from "@mantine/core";
 import type { ReactNode } from "react";
 import { LiveMessage } from "../../shared/LiveMessage";
-import { busy } from "../../shared/soft-disabled";
+import { busy, softDisabled } from "../../shared/soft-disabled";
 import { ImagePlaceholder, Thumbnail } from "../../shared/Thumbnail";
 import classes from "./CartItem.module.css";
 
@@ -32,6 +32,8 @@ export type CartItemProps = {
     imagePlaceholder?: string;
   };
   reloading?: boolean;
+  /** Refuses removal and reload, e.g. while the cart is checked; the parent disables `control`. */
+  disabled?: boolean;
   onRemove: () => void;
   onReload?: () => void;
 };
@@ -48,6 +50,7 @@ export function CartItem({
   message,
   labels,
   reloading,
+  disabled,
   onRemove,
   onReload,
 }: CartItemProps) {
@@ -78,7 +81,7 @@ export function CartItem({
             type="button"
             className={classes.remove}
             aria-label={`${labels.remove} ${name}`}
-            onClick={onRemove}
+            {...softDisabled(disabled, onRemove)}
           >
             {labels.remove}
           </button>
@@ -107,7 +110,11 @@ export function CartItem({
             <div className={classes.actions}>
               {onReload ? (
                 // Not Mantine `loading`: it disables natively, which drops keyboard focus.
-                <Button variant="outline" className={classes.reload} {...busy(reloading, onReload)}>
+                <Button
+                  variant="outline"
+                  className={classes.reload}
+                  {...(reloading ? busy(true, onReload) : softDisabled(disabled, onReload))}
+                >
                   {reloading ? (labels.reloading ?? labels.reload) : labels.reload}
                 </Button>
               ) : (

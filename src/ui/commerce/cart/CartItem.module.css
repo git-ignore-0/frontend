@@ -1,9 +1,9 @@
-/* Figma CartItem 7:155: a flat 96px row, 84px picture, 12 gap, details with 2 gap. */
+/* Figma CartItem 7:155: a flat row of fixed height, so no state moves the lines below it. */
 .root {
   display: flex;
   gap: var(--mantine-spacing-md);
   box-sizing: border-box;
-  min-height: 6rem;
+  height: 6rem;
   padding-block: var(--nfv-space-6);
   font-family: var(--mantine-font-family);
   letter-spacing: normal;
@@ -59,6 +59,10 @@
   position: absolute;
   inset: -6px -8px;
   content: "";
+}
+
+.remove[aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 .remove:focus-visible {

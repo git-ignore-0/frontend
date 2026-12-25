@@ -69,16 +69,15 @@ test('Existing components remain the source of shared interactive UI',()=>{
 });
 
 
-test('Only shared Cart/Stories drawer headings are reduced to 16px',()=>{
+test('Only the shared Stories drawer heading is reduced to 16px',()=>{
   const nav=get('app/styles/05-main-navigation.css');
   const overlay=get('app/styles/03-overlays.css');
   const component=get('src/components/overlays/OverlayPrimitives.tsx');
-  const checkout=get('src/screens/Checkout.tsx');
   const stories=get('src/components/testimonials/StoriesWidget.tsx');
   assert.match(nav,/\.nfv-mobile-nav-heading h2\s*\{[^}]*font-size:\s*16px/s);
   assert.doesNotMatch(nav,/\.nfv-mobile-nav-heading h2\s*\{[^}]*font-size:\s*(?:17|18)px/s);
   assert.match(overlay,/\.nfv-unified-panel \.nfv-mobile-nav-heading h2/);
   assert.match(component,/className="nfv-mobile-nav-heading"/);
-  for(const x of [checkout,stories])assert.match(x,/SideDrawer/);
+  assert.match(stories,/SideDrawer/);
   assert.match(nav,/@keyframes nfv-nav-slide-in/);
 });

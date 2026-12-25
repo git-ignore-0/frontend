@@ -139,7 +139,6 @@
 /src/components/store/StorePhotoPicker.tsx
 /src/components/store/StorePrimitives.tsx
 /src/components/store/StoreReturnRequest.tsx
-/src/components/store/StoreWeightInput.tsx
 /src/components/testimonials/StoriesWidget.tsx
 /src/components/testimonials/StoryDetail.tsx
 /src/components/testimonials/StoryPresentation.tsx

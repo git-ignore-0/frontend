@@ -35,8 +35,8 @@ Do not add `nfv-legacy-type` anywhere new. When the list is empty, delete `legac
 - **Sticky offsets:** use `calc(var(--nfv-header-height) + gap)`, and `--nfv-header-height-narrow` below 768px.
 - **Tests:** test behaviour with jsdom through [`tests/helpers/`](../tests/helpers/), test models and adapter mappings as functions, and keep guard tests that scan all modules. Do not regex source files, compare whole HTML strings, or snapshot whole CSS rules, except a rule that is a contract (for example the shell's containment rules). New helpers go in `tests/helpers/`.
 
-## Before the first drawer or modal screen (step 3)
+## Drawers and modals
 
-The cart drawer needs three additions to the base: a query-container class for drawer and modal bodies, one responsive header-offset variable for sticky elements, and a toast z-index above Mantine's Drawer.
+Mantine's `Drawer` and `Modal` take `zIndex.overlay` from the theme, below the toast. They are portalled outside every container, so their own CSS switches width with `@media` and says so. A drawer that holds `src/ui` content makes the scrolling part of its body an `nfv` query container (`BottomSheet`, `CartDrawer`). They share the title style in `src/ui/shared/Drawer.module.css`; side drawers also take its header row. The cart and the bottom sheet take the Figma close button from `drawerCloseButton`.
 
-Before adding any wrapper element inside `AppShell`, make `useOverlayDialog` inert every ancestor level: today it inerts exactly two levels below `.nfv-app`, so an extra wrapper would leave the header and footer focusable behind dialogs.
+The legacy overlays still use `useOverlayDialog`, which inerts exactly two levels below `.nfv-app`. Before adding any wrapper element inside `AppShell`, make it inert every ancestor level, or the header and footer stay focusable behind those dialogs.

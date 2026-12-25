@@ -103,13 +103,15 @@ test("the app shell wraps every screen in one main landmark and the old type", a
 test("legacy overlays outside the content keep the old type; the new shell parts do not", async () => {
   await withApp({ status: "authenticated" }, async ({ document }) => {
     const shell = document.querySelector(".nfv-app").firstElementChild;
-    const wrapper = document.querySelector("#cart").parentElement;
+    const wrapper = document.querySelector("#stories").parentElement;
     assert.equal(wrapper.localName, "div");
     assert.equal(wrapper.className, "nfv-legacy-type");
     assert.equal(wrapper.parentElement, shell.parentElement);
-    for (const id of ["cart", "stories", "referral"]) {
+    for (const id of ["stories", "referral"]) {
       assert.equal(document.getElementById(id).parentElement, wrapper, id);
     }
+    // The cart drawer is on the base UI now.
+    assert.equal(document.querySelector("#cart").parentElement, shell.parentElement);
     assert.equal(document.querySelector('.nfv-legacy-type [role="status"]'), null);
   });
   // The wrapper is a plain div: no container, so fixed overlays stay pinned to the viewport.

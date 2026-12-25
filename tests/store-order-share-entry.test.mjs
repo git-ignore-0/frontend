@@ -254,13 +254,14 @@ test("the Share shell renders its child once across auth states and cannot fall 
   const childrenFor = children => {
     const body = NFVClientApp({...props, children}).props.children.props.children.props.children;
     const app = body.type(body.props);
-    const [shell, overlays] = app.props.children;
+    const [shell, ...rest] = app.props.children;
+    const overlays = rest.find(element => element?.props?.className === "nfv-legacy-type");
     assert.equal(shell.type, "AppShell");
     // A legacy child renders its own main, so the shell content is a div with the old type. Without
     // a child the Store list shows, which the shell treats as a rebuilt screen.
     assert.equal(shell.props.contentAs, children ? "div" : undefined);
     assert.equal(shell.props.contentClassName, children ? "nfv-legacy-type" : undefined);
-    return [shell.props.header, shell.props.children, shell.props.footer, ...overlays.props.children].filter(Boolean);
+    return [shell.props.header, shell.props.children, shell.props.footer, ...rest.filter(element => element !== overlays), ...overlays.props.children].filter(Boolean);
   };
   for (const status of ["guest", "checking", "authenticated", "error", "expired"]) {
     auth.status = status;

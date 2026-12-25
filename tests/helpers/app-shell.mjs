@@ -46,7 +46,8 @@ export async function withApp({ ui = {}, status = "guest", props, stubs }, run) 
       "@/screens/CSAProgram": {},
       "@/screens/Account": {},
       "@/screens/AccountOrders": {},
-      "@/screens/Checkout": { CartDrawer: part("cart") },
+      "@/screens/Checkout": {},
+      "@/screens/store/CartDrawer": { CartDrawer: part("cart") },
       "@/components/testimonials/StoriesWidget": { StoriesWidget: part("stories") },
       "@/components/account/ReferralFloatingAction": {
         ReferralFloatingAction: part("referral"),

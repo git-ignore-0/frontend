@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=path=>readFileSync(join(root,path),'utf8');
 const ts=createRequire(import.meta.url)('typescript');
-test('Cart and Stories use one navigation-style panel and shared close button',()=>{
+test('Stories use the navigation-style panel and shared close button',()=>{
  const shell=read('src/components/overlays/OverlayPrimitives.tsx');
  assert.match(shell,/className="nfv-mobile-nav-panel nfv-unified-panel"/);
  assert.match(shell,/className="nfv-mobile-nav-heading"/);
@@ -15,7 +15,6 @@ test('Cart and Stories use one navigation-style panel and shared close button',(
  assert.match(shell,/nfv-mobile-nav-overlay nfv-unified-panel-overlay/);
  assert.match(shell,/export function IconButton/);
  assert.match(shell,/useOverlayDialog/);
- assert.match(read('src/screens/Checkout.tsx'),/<SideDrawer/);
  assert.match(read('src/components/testimonials/StoriesWidget.tsx'),/<SideDrawer/);
  assert.match(read('app/styles/05-main-navigation.css'),/width:\s*min\(360px, 90vw\)/);
 });

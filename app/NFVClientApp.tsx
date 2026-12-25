@@ -17,7 +17,8 @@ import {TestimonialsPage} from "@/screens/testimonials/TestimonialsPage";
 import {StoriesWidget} from "@/components/testimonials/StoriesWidget";
 import {Store} from "@/screens/Store";
 import {CSAProgram} from "@/screens/CSAProgram";
-import {CartDrawer,Checkout} from "@/screens/Checkout";
+import {Checkout} from "@/screens/Checkout";
+import {CartDrawer} from "@/screens/store/CartDrawer";
 import {Account} from "@/screens/Account";
 import {OrderDetail} from "@/screens/AccountOrders";
 import {ReferralFloatingAction} from "@/components/account/ReferralFloatingAction";
@@ -53,8 +54,8 @@ function Body({children,initialPage,childScreen}:{children?:ReactNode;initialPag
    <AppShell header={<SiteHeader/>} footer={<SiteFooter/>} {...legacyShellProps(shellScreen(screen,showChild,childScreen))}>
    {showChild?children:(SCREENS[screen]??SCREENS.store)(ui.locale)}
    </AppShell>
-   <div className="nfv-legacy-type">
    <CartDrawer/>
+   <div className="nfv-legacy-type">
    {!children&&PUBLIC_STORY_PAGES.has(ui.page)&&<StoriesWidget key={ui.locale}/>}
    {showReferralAction&&<ReferralFloatingAction locale={ui.locale}/>}
    </div>

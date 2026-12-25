@@ -4,11 +4,10 @@ import {readFileSync,existsSync} from "node:fs";
 const read=(file)=>readFileSync(new URL(`../${file}`,import.meta.url),"utf8");
 
 // The header menu moved to CommerceHeader (Mantine Drawer); cart and Stories keep SideDrawer.
-test("Cart and Stories use one actual panel component",()=>{
-  const cart=read("src/screens/Checkout.tsx");
+test("Stories use the shared panel component",()=>{
   const stories=read("src/components/testimonials/StoriesWidget.tsx");
   const panel=read("src/components/overlays/OverlayPrimitives.tsx");
-  for(const consumer of [cart,stories])assert.match(consumer,/<SideDrawer/);
+  assert.match(stories,/<SideDrawer/);
   assert.match(panel,/nfv-mobile-nav-overlay nfv-unified-panel-overlay/);
   assert.match(panel,/className="nfv-mobile-nav-panel nfv-unified-panel"/);
   assert.match(panel,/className="nfv-mobile-nav-heading"/);

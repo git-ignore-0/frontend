@@ -146,23 +146,6 @@
   display: none;
 }
 
-/* The menu Drawer is portalled outside the container, so it has one look at every width. */
-.drawerHeader {
-  box-sizing: border-box;
-  min-height: var(--nfv-header-height-drawer);
-  padding-inline: var(--nfv-drawer-gutter);
-}
-
-.drawerTitle {
-  color: var(--nfv-ink);
-  font: var(--nfv-font-heading);
-  letter-spacing: normal;
-}
-
-.drawerBody {
-  padding-inline: var(--nfv-drawer-gutter);
-}
-
 .menu {
   display: grid;
   gap: var(--mantine-spacing-xs);

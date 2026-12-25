@@ -85,6 +85,8 @@ export const nfvTokens = {
     narrow: { gutter: 12, header: 52, pageTop: 16, pageBottom: 40 },
     cardPadding: 12,
     toast: 340,
+    // A page DataState placed on its own, in the Store results or the cart (Figma 101:3795, 58:2297).
+    stateCard: 356,
     drawer: { wide: 420, gutter: 16, header: 52 },
   },
   // Stacking of the shell layers against the rest of the page. `overlay` (Drawer, Modal) also

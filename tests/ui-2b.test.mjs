@@ -110,9 +110,9 @@ test("layout and stacking variables are made from the tokens", () => {
   assert.deepEqual(style(PAGE, ".page", NARROW), {
     "padding-block": "var(--nfv-page-top-narrow) var(--nfv-page-bottom-narrow)",
   });
-  for (const selector of [".drawerHeader", ".drawerBody"]) {
+  for (const selector of [".header", ".body"]) {
     assert.equal(
-      style("src/ui/shared/CommerceHeader.module.css", selector)["padding-inline"],
+      style("src/ui/shared/Drawer.module.css", selector)["padding-inline"],
       "var(--nfv-drawer-gutter)",
       selector,
     );

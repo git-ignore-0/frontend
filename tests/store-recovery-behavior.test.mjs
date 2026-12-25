@@ -96,7 +96,6 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/components/store/StorePrimitives")return {...load("src/components/store/StorePrimitives.tsx"),...primitives};
   if(name==="@/components/store/StoreOrderStatusCard")return {StoreOrderStatusCard:"StoreOrderStatusCard"};
   if(name==="@/components/overlays/OverlayPrimitives")return {ResponsiveDialog:"ResponsiveDialog",SideDrawer:"SideDrawer"};
-  if(name==="@/components/store/StoreWeightInput")return {StoreWeightInput:"StoreWeightInput"};
   if(name==="@/components/BankTransferPanel")return {BankTransferPanel:"BankTransferPanel"};
   if(name==="@/store/use-store-session")return load("src/store/use-store-session.ts");
   if(name==="@/auth/site-auth")return load("src/auth/site-auth.ts");
@@ -2731,9 +2730,7 @@ test("changed stock keeps 2 kg in the draft and blocks new checkout at a 1.5 kg 
  assert.match(text(r.tree),/Bạn chọn 2 kg\. Hiện có thể đặt tối đa 1,5 kg/);
  assert.equal(confirm(r).props.disabled,true);
  r.context.setCartWeight=(id,quantity)=>{r.context.ui.cart[id]={...r.context.ui.cart[id],saleMode:"weight",quantity};};
- r.context.patch({cartOpen:true});
- nodes(r.render("CartDrawer")).find(node=>node.type==="StoreWeightInput").props.onChange("1,5");
- r.context.patch({cartOpen:false});
+ r.context.setCartWeight(OTHER_PRODUCT_ID,1500);
  r.render("Checkout");await r.settle();
  const accept=nodes(r.tree).find(node=>node.type==="Button"&&text(node).includes("Xác nhận thông tin mới"));
  assert.equal(accept.props.disabled,false);
@@ -2745,53 +2742,13 @@ test("changed stock keeps 2 kg in the draft and blocks new checkout at a 1.5 kg 
  r.dispose();
 });
 
-test("cart keeps an invalid weight edit uncommitted and lets the buyer correct it in place",()=>{
- const r=checkout();
- r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
- r.context.ui.cartOpen=true;
- r.context.ui.cart={[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535,saleConfigurationFingerprint:SALE_FINGERPRINT}};
- r.context.ui.cartProductState={[OTHER_PRODUCT_ID]:"ready"};
- let proceeded=0;
- r.context.setCartWeight=(id,quantity)=>{r.context.ui.cart[id]={...r.context.ui.cart[id],saleMode:"weight",quantity};};
- r.context.beginCheckout=()=>proceeded++;
- const render=()=>nodes(r.render("CartDrawer"));
- const input=tree=>tree.find(node=>node.type==="StoreWeightInput");
- const button=tree=>tree.find(node=>node.type==="Button"&&node.props["aria-label"]==="Tiến hành đặt hàng");
- let tree=render();
- assert.equal(input(tree).props.value,"0,535");
- assert.equal(button(tree).props.disabled,false);
- input(tree).props.onChange("0,05");tree=render();
- assert.equal(input(tree).props.value,"0,05");
- assert.equal(input(tree).props.invalid,true);
- assert.equal(input(tree).props.error,undefined);
- assert.ok(!tree.some(node=>node.type==="Button"&&text(node).includes("Bỏ thay đổi khối lượng")));
- assert.equal(button(tree).props.disabled,true);
- assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,535);
- assert.equal(proceeded,0);
- for(const invalid of ["0,5359","2,001"]){
-  input(tree).props.onChange(invalid);tree=render();
-  assert.equal(input(tree).props.value,invalid);
-  assert.equal(input(tree).props.invalid,true);
-  assert.equal(button(tree).props.disabled,true);
-  assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,535);
- }
- assert.ok(tree.some(node=>node.props.role==="status"&&text(node).includes("2,001 kg")));
- input(tree).props.onChange("1,25");tree=render();
- assert.equal(input(tree).props.invalid,false);
- assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,1250);
- assert.equal(button(tree).props.disabled,false);
-});
-
 test("closing the cart with an invalid weight edit cannot submit the old quantity from checkout",async()=>{
  let quotes=0;
  const r=checkout({services:{getStoreQuote:async()=>{quotes++;throw Error("must validate draft first");}}});
  r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
  r.context.ui.cart={[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535,saleConfigurationFingerprint:SALE_FINGERPRINT}};
  r.context.ui.cartProductState={[OTHER_PRODUCT_ID]:"ready"};
- r.context.ui.cartOpen=true;
- const drawer=nodes(r.render("CartDrawer"));
- drawer.find(node=>node.type==="StoreWeightInput").props.onChange("0,5359");
- r.context.patch({cartOpen:false});
+ r.context.ui.cartWeightDrafts={[OTHER_PRODUCT_ID]:{value:"0,5359",locale:"vi"}};
  r.render("Checkout");await r.settle();
  assert.equal(confirm(r).props.disabled,true);
  const row=nodes(r.tree).find(node=>node.type==="StoreProductRow");
@@ -2809,37 +2766,7 @@ test("closing the cart with an invalid weight edit cannot submit the old quantit
  r.dispose();
 });
 
-test("switching languages translates the decimal separator of a pending cart edit",()=>{
- const r=checkout();
- Object.assign(r.context.ui,{locale:"en",cartOpen:true,cart:{[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535,saleConfigurationFingerprint:SALE_FINGERPRINT}},
-  cartProductState:{[OTHER_PRODUCT_ID]:"ready"},cartWeightDrafts:{[OTHER_PRODUCT_ID]:{value:"0,05",locale:"vi"}}});
- r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
- r.context.setCartWeight=(id,quantity)=>{r.context.ui.cart[id]={...r.context.ui.cart[id],saleMode:"weight",quantity};};
- const input=()=>nodes(r.render("CartDrawer")).find(node=>node.type==="StoreWeightInput");
- assert.equal(input().props.value,"0.05");
- assert.equal(input().props.invalid,true);
- input().props.onChange("0.5");
- assert.equal(input().props.invalid,false);
- assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,500);
- r.dispose();
-});
-
-test("cart loading reserves the wrapped stock warning from the verified snapshot",()=>{
- const r=checkout();
- Object.assign(r.context.ui,{cartOpen:true,cart:{[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:2000,saleConfigurationFingerprint:SALE_FINGERPRINT}},cartProductState:{[OTHER_PRODUCT_ID]:"ready"}});
- r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
- r.context.storeAvailability={[OTHER_PRODUCT_ID]:1500};
- const warning="Bạn chọn 2 kg. Hiện có thể đặt tối đa 1,5 kg.";
- const spans=()=>nodes(r.render("CartDrawer")).filter(node=>node.type==="span");
- assert.ok(spans().some(span=>span.props.role==="status"&&text(span)===warning));
- r.context.ui.cartProductState[OTHER_PRODUCT_ID]="loading";
- const loading=spans();
- assert.ok(loading.some(span=>span.props.role==="status"&&text(span)==="Đang làm mới sản phẩm…"));
- assert.ok(loading.some(span=>span.props.className==="cart-availability-space"&&span.props["aria-hidden"]&&text(span)===warning));
- r.dispose();
-});
-
-test("cart and checkout allow a safe cash subtotal when CSA covers the amount above the safe integer limit",async()=>{
+test("checkout allows a safe cash subtotal when CSA covers the amount above the safe integer limit",async()=>{
  const writes=[];
  const r=memberCheckout({services:{getStoreQuota:async()=>({active:true,products:[{productId:QUOTA_GROUP_ID,availableUnits:2}]}),
   createStoreCheckout:async body=>{writes.push(body);return order();},storeOrderHref:()=>"/done"}});
@@ -2851,11 +2778,7 @@ test("cart and checkout allow a safe cash subtotal when CSA covers the amount ab
   quantities[id]={saleMode:"weight",quantity:grams,saleConfigurationFingerprint:SALE_FINGERPRINT};
  }
  r.context.data.storeProducts=Object.fromEntries(products.map(item=>[item.id,item]));
- Object.assign(r.context.ui,{cartOpen:true,cart:quantities,cartProductState:Object.fromEntries(products.map(item=>[item.id,"ready"]))});
- const cart=nodes(r.render("CartDrawer"));
- assert.equal(cart.find(node=>node.type==="Button"&&node.props["aria-label"]==="Tiến hành đặt hàng").props.disabled,false);
- assert.equal(cart.find(node=>node.type==="MoneyLine"&&node.props.label==="Tiền hàng").props.value,"9007199999999999");
- r.context.ui.cartOpen=false;
+ Object.assign(r.context.ui,{cart:quantities,cartProductState:Object.fromEntries(products.map(item=>[item.id,"ready"]))});
  r.render("Checkout");await r.settle();
  assert.equal(checkoutTotal(r),"—");
  r.context.patch({applyCSA:{[PRODUCT_ID]:true}});

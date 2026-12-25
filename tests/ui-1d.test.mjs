@@ -395,7 +395,6 @@ test("CartItem unavailable caption and remove hit area", () => {
 
 test("CartItem follows the 7:155 geometry", () => {
   const css = read("src/ui/commerce/cart/CartItem.module.css");
-  assert.match(rule(css, ".root"), /min-height: 6rem;/);
   assert.match(rule(css, ".image"), /width: 5\.25rem;[^}]*height: 5\.25rem;/);
   assert.match(rule(css, ".reload"), /width: 8\.5rem;/);
   assert.match(css, /\.root\[data-state="weightInvalid"\] \.meta \{\s*color: var\(--nfv-error\);/);

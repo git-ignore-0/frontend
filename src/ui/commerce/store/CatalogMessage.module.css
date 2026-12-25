@@ -1,4 +1,4 @@
-/* The grid's place is 550 high from 768 px and 480 below; the card is 356 wide. */
+/* The grid's place is 550 high from 768 px and 480 below; the card is `layout.stateCard` wide. */
 .root {
   display: flex;
   align-items: center;
@@ -7,7 +7,7 @@
 }
 
 .root > * {
-  max-width: 22.25rem;
+  max-width: var(--nfv-state-card-width);
 }
 
 @container nfv (max-width: 767px) {

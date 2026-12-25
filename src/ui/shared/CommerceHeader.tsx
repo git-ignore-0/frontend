@@ -5,6 +5,7 @@ import { ActionIcon, Drawer } from "@mantine/core";
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { nfvTokens } from "../theme/tokens";
 import classes from "./CommerceHeader.module.css";
+import drawer from "./Drawer.module.css";
 import { MenuIcon, ShoppingBagIcon, UserIcon } from "./icons";
 import layout from "./Layout.module.css";
 import { ExternalAwareLink, type LinkItem } from "./links";
@@ -198,11 +199,7 @@ export function CommerceHeader({
         size="100%"
         title={labels.menu}
         closeButtonProps={{ "aria-label": labels.close }}
-        classNames={{
-          header: classes.drawerHeader,
-          title: classes.drawerTitle,
-          body: classes.drawerBody,
-        }}
+        classNames={{ header: drawer.header, title: drawer.title, body: drawer.body }}
       >
         <nav aria-label={labels.navigation}>
           <PublicLinks

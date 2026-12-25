@@ -54,6 +54,11 @@ export function isStorePurchaseQuantity(quantity: number, {min, max}: StorePurch
   return Number.isSafeInteger(quantity) && quantity >= min && quantity <= max;
 }
 
+/** The nearest quantity the bounds allow; the bounds must allow some (`max >= min`). */
+export function clampStorePurchaseQuantity(quantity: number, {min, max}: StorePurchaseBounds): number {
+  return Math.min(Math.max(quantity, min), max);
+}
+
 export function storeAdditionBounds({min,max}:StorePurchaseBounds,inCart:number):StorePurchaseBounds {
   return {min:Math.max(1,min-inCart),max:Math.max(0,max-inCart)};
 }

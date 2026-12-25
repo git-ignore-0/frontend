@@ -16,7 +16,5 @@ test("only the shared overlay hook controls background scroll locking",()=>{
   assert.match(hook,/document\.body\.style\.overflow\s*=\s*previousOverflow/);
   const panel=read("src/components/overlays/OverlayPrimitives.tsx");
   assert.match(panel,/useOverlayDialog\(\{panelRef,returnRef,onClose\}\)/);
-  for(const f of ["src/screens/Checkout.tsx","src/components/testimonials/StoriesWidget.tsx"]){
-    assert.match(read(f),/<SideDrawer/);
-  }
+  assert.match(read("src/components/testimonials/StoriesWidget.tsx"),/<SideDrawer/);
 });

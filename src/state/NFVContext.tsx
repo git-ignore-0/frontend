@@ -17,7 +17,7 @@ import {parseStoredStoreProduct,type StoreProductCard} from "@/store/store-model
 import {copyWithFeedback,type ToastTone} from "@/lib/copy-feedback";
 import {mergeStoreProductSnapshots} from "@/store/store-product-snapshots";
 import {createCartProductRefreshCoordinator} from "@/store/cart-product-refresh";
-import {hasUnverifiedStoreSaleChange,isStorePurchaseQuantity,sameStorePurchaseFields,storeAdditionBounds,storePurchaseBounds,storePurchaseProduct,STORE_MAX_ORDER_LINES} from "@/store/store-limits";
+import {clampStorePurchaseQuantity,hasUnverifiedStoreSaleChange,isStorePurchaseQuantity,sameStorePurchaseFields,storeAdditionBounds,storePurchaseBounds,storePurchaseProduct,STORE_MAX_ORDER_LINES} from "@/store/store-limits";
 import {acknowledgeCartSaleConfiguration,cartRequiresProductReselection,isPendingCartWeightDraft,recordCartSaleConflict as recordSaleConflict,reviewCartSaleConfiguration,type SaleConfigurationConflict,type StoreCart} from "@/store/cart-checkout";
 import {STORE_COMMERCE_VERSION} from "@/store/store-contract";
 import {STORE_COPY} from "@/data/store-copy";
@@ -425,22 +425,29 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   },[changeCartQuantity,ui.cart]);
   const setCartWeight=useCallback((id:string,grams:number)=>changeCartQuantity(id,grams,"weight_set"),[changeCartQuantity]);
   const acknowledgeCartProduct=useCallback((id:string)=>{
-    const displayedFingerprint=data.storeProducts[id]?.sale_configuration_fingerprint;
+    const product=data.storeProducts[id];
+    const bounds=product?storePurchaseBounds(product,storeAvailability[id]):null;
     setUI(s=>{
       const entry=s.cart[id];
       if(!entry||s.cartProductState[id]!=="ready")return s;
-      const review=entry.saleConfigurationReview;
-      let cart=s.cart;
-      if(review){
-        const accepted=acknowledgeCartSaleConfiguration(entry,displayedFingerprint);
-        if(accepted===entry)return s;
-        cart={...s.cart,[id]:accepted};
+      let line=entry;
+      if(entry.saleConfigurationReview){
+        line=acknowledgeCartSaleConfiguration(entry,product?.sale_configuration_fingerprint);
+        if(line===entry)return s;
+      }
+      // The buyer takes the new stock bound as well: a quantity outside it moves to its edge.
+      let cartWeightDrafts=s.cartWeightDrafts;
+      const quantity=bounds&&bounds.max>0?clampStorePurchaseQuantity(line.quantity,bounds):line.quantity;
+      if(quantity!==line.quantity){
+        line={...line,quantity};
+        cartWeightDrafts={...cartWeightDrafts};
+        delete cartWeightDrafts[id];
       }
       const cartProductNotice={...s.cartProductNotice};
       delete cartProductNotice[id];
-      return {...s,cart,cartProductNotice};
+      return {...s,cart:line===entry?s.cart:{...s.cart,[id]:line},cartWeightDrafts,cartProductNotice};
     });
-  },[data.storeProducts]);
+  },[data.storeProducts,storeAvailability]);
   const retryCartProduct=useCallback((id:string)=>{
     const cached=data.storeProducts[id];
     if(!cached||!ui.cart[id]){

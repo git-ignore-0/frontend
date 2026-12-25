@@ -1,7 +1,8 @@
-/* Figma StoreFilters 45:2104: a 248px card with 12 padding and gap; Narrow is bare and fluid. */
+/* Figma StoreFilters 45:2104: a sidebar-wide card, `md` between its parts; below 1280 it is the
+   bare, fluid Mobile layout. */
 .root[data-state] {
   gap: var(--mantine-spacing-md);
-  width: 15.5rem;
+  width: var(--nfv-sidebar-width);
 }
 
 .divider {
@@ -17,7 +18,7 @@
   gap: var(--mantine-spacing-sm);
 }
 
-/* 34 high; the track ends at the thumb centres, 9 from each side. */
+/* 34 high; the track ends at the thumb centres, `--nfv-space-9` from each side. */
 .slider {
   justify-content: center;
   height: 2.125rem;
@@ -42,11 +43,12 @@
   gap: var(--mantine-spacing-sm);
 }
 
-/* Compact control height, 10 padding, Caption text. Colours come from the TextInput theme. */
+/* Compact control height, `--nfv-space-10` padding, Caption text. Colours come from the TextInput
+   theme. */
 .field .wrapper {
   --input-height-sm: var(--nfv-control-compact);
-  --input-padding-inline-start: 0.625rem;
-  --input-padding-inline-end: 0.625rem;
+  --input-padding-inline-start: var(--nfv-space-10);
+  --input-padding-inline-end: var(--nfv-space-10);
 }
 
 .field .input {
@@ -81,7 +83,8 @@
   gap: var(--mantine-spacing-sm);
 }
 
-@container nfv (max-width: 767px) {
+/* Mobile wherever the card does not fit: below 1280 the Store shows the filters in a sheet. */
+@container nfv (max-width: 1279px) {
   .root[data-state] {
     width: 100%;
     padding: 0;

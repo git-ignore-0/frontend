@@ -1,0 +1,12 @@
+/* The selected row of a pick list (CategoryTree 8:430, the sort sheet). */
+.selectable[data-selected] {
+  background: var(--nfv-soft);
+  color: var(--nfv-primary);
+  font: var(--nfv-font-label);
+}
+
+/* The leading slot of such a row: the tree's chevron, the sort row's check. */
+.slot {
+  flex: none;
+  width: 1.75rem;
+}

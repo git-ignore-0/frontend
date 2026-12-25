@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { cssRules, declares } from "./helpers/css-rules.mjs";
 import { loadUiModule, React, renderUi } from "./helpers/load-ui-module.mjs";
 
 const root = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
 // Same CommonJS build as the loader, so both see one MantineProvider context.
-const { Badge, Button, Radio, Switch, TextInput } = createRequire(import.meta.url)("@mantine/core");
+const { Badge, Button, Divider, Radio, Select, Switch, TextInput } = createRequire(import.meta.url)(
+  "@mantine/core",
+);
 const h = React.createElement;
 const rem = (value) => `calc\\(${value}rem \\* var\\(--mantine-scale\\)\\)`;
 const hasVar = (html, name, value) =>
@@ -18,6 +21,8 @@ const VARIANTS = {
   outline: ["var\\(--nfv-surface\\)", "var\\(--nfv-soft\\)", "var\\(--nfv-primary\\)"],
   light: ["var\\(--nfv-soft\\)", "var\\(--nfv-soft\\)", "var\\(--nfv-primary\\)"],
   subtle: ["var\\(--nfv-surface\\)", "var\\(--nfv-soft\\)", "var\\(--nfv-primary\\)"],
+  // The Select-looking triggers of the Store controls (Narrow 33:1573).
+  default: ["var\\(--nfv-surface\\)", "var\\(--nfv-soft\\)", "var\\(--nfv-ink\\)"],
 };
 
 for (const [variant, [background, hover, color]] of Object.entries(VARIANTS)) {
@@ -31,12 +36,14 @@ for (const [variant, [background, hover, color]] of Object.entries(VARIANTS)) {
   });
 }
 
-test("Button only Outline has a visible border", () => {
-  hasVar(
-    renderUi(h(Button, { variant: "outline" }, "x")),
-    "--button-bd",
-    '[^;"]*solid var\\(--nfv-border\\)',
-  );
+test("Button only Outline and Default have a visible border", () => {
+  for (const variant of ["outline", "default"]) {
+    hasVar(
+      renderUi(h(Button, { variant }, "x")),
+      "--button-bd",
+      '[^;"]*solid var\\(--nfv-border\\)',
+    );
+  }
   hasVar(renderUi(h(Button, null, "x")), "--button-bd", '[^;"]*solid transparent');
 });
 
@@ -88,6 +95,17 @@ test("TextInput is 34 high with Label text", () => {
   const html = renderUi(h(TextInput, null));
   hasVar(html, "--input-height", "var\\(--input-height-sm\\)");
   hasVar(html, "--input-fz", "var\\(--mantine-font-size-sm\\)");
+});
+
+test("Select is drawn like TextInput, 34 high beside the search", () => {
+  const wrapperClasses = (element) =>
+    renderUi(element)
+      .match(/class="([^"]*mantine-\w+-wrapper[^"]*)"/)[1]
+      .split(" ")
+      .filter((name) => !name.startsWith("mantine-"));
+  const own = wrapperClasses(h(TextInput, null));
+  assert.ok(own.length);
+  assert.deepEqual(wrapperClasses(h(Select, { data: ["a"] })), own);
 });
 
 const TONES = {
@@ -250,4 +268,36 @@ test("layout loads the CSS of each Mantine component, dependencies first", () =>
   ]) {
     assert.ok(names.includes(before) && names.indexOf(before) < names.indexOf(after), after);
   }
+});
+
+test("Divider uses the Figma border colour", () => {
+  hasVar(renderUi(h(Divider)), "--divider-color", "var\\(--nfv-border\\)");
+});
+
+// Figma search 33:1457 and Select 33:1462: 12 to the icon, a 20 icon, 8 to the text. The
+// theme's own padding is unlayered, so without these rules it would put the text over the icon.
+test("an input with an icon keeps its text clear of the icon", () => {
+  const sheet = cssRules("src/ui/theme/TextInput.module.css");
+  const section = "var(--nfv-input-icon-section)";
+  declares(sheet, ".wrapper", {
+    "--nfv-input-icon-section":
+      "calc(var(--mantine-spacing-md) + 1.25rem + var(--mantine-spacing-sm))",
+  });
+  declares(sheet, ".wrapper[data-with-left-section]", {
+    "--input-left-section-width": section,
+    "--input-padding-inline-start": "var(--input-left-section-size)",
+  });
+  declares(sheet, ".wrapper[data-with-right-section]", {
+    "--input-right-section-width": section,
+    "--input-padding-inline-end": "var(--input-right-section-size)",
+  });
+  declares(sheet, '.section[data-position="left"]', {
+    "justify-content": "flex-start",
+    "padding-inline-start": "var(--mantine-spacing-md)",
+  });
+  declares(sheet, '.section[data-position="right"]', {
+    "justify-content": "flex-end",
+    "padding-inline-end": "var(--mantine-spacing-md)",
+  });
+  declares(sheet, ".wrapper", { "--input-section-color": "var(--nfv-muted)" });
 });

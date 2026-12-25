@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { parseHtml } from "./helpers/dom.mjs";
 import { loadUiModule, mountUi, React, renderUi } from "./helpers/load-ui-module.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -156,7 +157,8 @@ function parent(initial, calls) {
       onApply: () => calls.apply++,
       onReset: () => {
         calls.reset++;
-        setState({ priceMin: 0, priceMax: MAX, csaOnly: false });
+        // Reset is for the price only; CSA applies on its own.
+        setState({ ...state, priceMin: 0, priceMax: MAX });
       },
     });
   };
@@ -319,15 +321,18 @@ test("checkbox, Apply and Reset report to the parent", async () => {
         inputs().map((input) => input.value),
         ["0", "99.000.000"],
       );
-      assert.equal(document.querySelector('input[type="checkbox"]').checked, false);
+      // Reset leaves the CSA box as it was.
+      assert.equal(document.querySelector('input[type="checkbox"]').checked, true);
       assert.deepEqual(thumbs(document), [0, 100]);
     },
   );
 });
 
-test("StoreFilters switches to the Mobile layout with the nfv container only", () => {
+// Two layouts only: the card from 1280, where the sidebar shows; Mobile below, as in the sheet.
+test("StoreFilters switches to the Mobile layout below 1280 with the nfv container only", () => {
   const css = read("src/ui/commerce/store/StoreFilters.module.css");
-  assert.match(css, /@container nfv \(max-width: 767px\) \{/);
+  assert.match(css, /@container nfv \(max-width: 1279px\) \{/);
+  assert.doesNotMatch(css, /max-width: 767px/);
   assert.doesNotMatch(css, /@media/);
   const narrow = css.slice(css.indexOf("@container"));
   for (const selector of [".title", ".actions"]) {
@@ -392,7 +397,7 @@ const card = (props) =>
     unitText: "/ 500 g",
     state: "available",
     labels: CARD_LABELS,
-    onOpen() {},
+    href: "/store/cai-xanh/vi",
     onAdd() {},
     ...props,
   });
@@ -432,18 +437,57 @@ test("ProductCard unavailable is natively disabled; added stays focusable but in
   assert.equal(adds, 0);
 });
 
-test("ProductCard opening and adding are separate actions", async () => {
-  const calls = [];
-  await mountUi(
-    card({ onOpen: () => calls.push("open"), onAdd: () => calls.push("add") }),
-    async ({ document, act }) => {
-      assert.equal(document.querySelectorAll("button button").length, 0);
-      await press(act, byText(document, "Thêm vào giỏ"));
-      assert.deepEqual(calls, ["add"]);
-      await press(act, byText(document, "Cải xanh"));
-      assert.deepEqual(calls, ["add", "open"]);
-    },
-  );
+test("ProductCard opens by a real link", async () => {
+  await mountUi(card(), async ({ document }) => {
+    const link = document.querySelector("a");
+    assert.equal(link.textContent, "Cải xanh");
+    assert.equal(link.getAttribute("href"), "/store/cai-xanh/vi");
+    assert.equal(byText(document, "Cải xanh"), undefined);
+    assert.equal(document.querySelectorAll("a button, button a").length, 0);
+  });
+});
+
+test("a double press adds once", async () => {
+  let adds = 0;
+  // A parent that switches to `added`, as the cart does.
+  function Parent() {
+    const [state, setState] = React.useState("available");
+    return card({
+      state,
+      onAdd: () => {
+        adds++;
+        setState("added");
+      },
+    });
+  }
+  await mountUi(h(Parent), async ({ document, act }) => {
+    const add = byText(document, "Thêm vào giỏ");
+    add.focus();
+    await press(act, add);
+    await press(act, add);
+    assert.equal(adds, 1);
+    assert.equal(add.textContent, "Đã thêm vào giỏ");
+    assert.equal(document.activeElement, add);
+  });
+});
+
+test("ProductCardSkeleton is a hidden, empty card of the same shell", async () => {
+  const Skeleton = ui("ProductCardSkeleton");
+  await mountUi(h(Skeleton), async ({ document }) => {
+    const root = document.querySelector("#root > div");
+    assert.equal(root.getAttribute("aria-hidden"), "true");
+    assert.ok(root.classList.contains("root"));
+    assert.equal(root.textContent, "");
+    assert.equal(root.querySelectorAll("a, button, img").length, 0);
+    // Picture, two text lines, price and action; the lines as wide as Figma 101:3522 draws them
+    // in a 171 wide card: 155, 130 and 120.
+    const bars = [...root.querySelectorAll(".mantine-Skeleton-root")];
+    assert.equal(bars.length, 5);
+    assert.deepEqual(
+      bars.slice(1, 4).map((bar) => bar.style.getPropertyValue("--skeleton-width").trim()),
+      ["90%", "76%", "70%"],
+    );
+  });
 });
 
 test("ProductCard CSS: fixed height, stretched open target, hover and focus, faded image", () => {
@@ -504,16 +548,22 @@ const tree = (props) =>
 
 test("CategoryTree shows expanded branches, chevrons and the selected row", () => {
   const html = renderUi(tree());
+  const root = parseHtml(html);
   for (const text of ["Danh mục", "Tất cả sản phẩm", "Rau ăn lá", "Trái cây"]) {
-    assert.ok(html.includes(text), text);
+    assert.ok(root.textContent.includes(text), text);
   }
-  assert.ok(!html.includes("Cam quýt"));
-  assert.match(html, /aria-label="Mở rộng Rau củ"[^>]*aria-expanded="true"/);
-  assert.match(html, /aria-label="Mở rộng Trái cây"[^>]*aria-expanded="false"/);
-  assert.equal((html.match(/data-direction="down"/g) ?? []).length, 1);
-  assert.equal((html.match(/data-direction="right"/g) ?? []).length, 1);
-  assert.equal((html.match(/aria-current="true"/g) ?? []).length, 1);
-  assert.match(html, /data-level="2" data-selected="true"/);
+  assert.ok(!root.textContent.includes("Cam quýt"));
+  const toggle = (label) => root.querySelector(`[aria-label="Mở rộng ${label}"]`);
+  assert.equal(toggle("Rau củ").getAttribute("aria-expanded"), "true");
+  assert.equal(toggle("Trái cây").getAttribute("aria-expanded"), "false");
+  assert.equal(root.querySelectorAll('[data-direction="down"]').length, 1);
+  assert.equal(root.querySelectorAll('[data-direction="right"]').length, 1);
+  assert.equal(root.querySelectorAll('[aria-current="true"]').length, 1);
+  const [selected, ...others] = root.querySelectorAll("[data-selected]");
+  assert.equal(others.length, 0);
+  assert.equal(selected.dataset.level, "2");
+  // The selected look is shared with SortOptions.
+  assert.ok(selected.classList.contains("selectable"));
 });
 
 test("CategoryTree toggle and select are separate controlled actions", async () => {
@@ -561,8 +611,6 @@ test("CategoryTree CSS follows the Figma rows", () => {
     /padding: 0 var\(--mantine-spacing-sm\) 0\s+calc\(var\(--mantine-spacing-xs\) \+ var\(--nfv-tree-depth, 0\) \* 1\.625rem\);/,
   );
   assert.doesNotMatch(sheet, /\.list \.list \.row/);
-  assert.match(sheet, /\[data-selected\] \{\s*background: var\(--nfv-soft\);/);
-  assert.match(sheet, /\[data-selected\] \.select \{[^}]*color: var\(--nfv-primary\);/);
 });
 
 const IMAGES = [1, 2, 3].map((n) => ({ src: `/g${n}.jpg`, alt: `Ảnh ${n}` }));

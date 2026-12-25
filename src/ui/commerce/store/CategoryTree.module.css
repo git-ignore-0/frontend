@@ -1,7 +1,7 @@
-/* Figma CategoryTree 8:430: a 248px card with 12 padding and 3 between the rows. */
+/* Figma CategoryTree 8:430: a sidebar-wide card, `--nfv-space-3` between the rows. */
 .root[data-state] {
   gap: var(--nfv-space-3);
-  width: 15.5rem;
+  width: var(--nfv-sidebar-width);
   max-width: 100%;
 }
 
@@ -26,16 +26,12 @@
   padding: 0 var(--mantine-spacing-sm) 0
     calc(var(--mantine-spacing-xs) + var(--nfv-tree-depth, 0) * 1.625rem);
   border-radius: var(--mantine-radius-sm);
-}
-
-.row[data-selected] {
-  background: var(--nfv-soft);
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
 }
 
 .leading {
   display: flex;
-  flex: none;
-  width: 1.75rem;
   height: 100%;
 }
 
@@ -55,8 +51,8 @@
   overflow: hidden;
   flex: 1;
   min-width: 0;
-  color: var(--nfv-ink);
-  font: var(--nfv-font-body);
+  color: inherit;
+  font: inherit;
   text-align: left;
   --nfv-target-radius: var(--mantine-radius-sm);
   --nfv-target-offset: -2px;
@@ -65,11 +61,6 @@
 }
 
 /* The whole row selects, not only the text. */
-
-.row[data-selected] .select {
-  color: var(--nfv-primary);
-  font: var(--nfv-font-label);
-}
 
 .toggle:focus-visible {
   outline: var(--nfv-focus-ring);

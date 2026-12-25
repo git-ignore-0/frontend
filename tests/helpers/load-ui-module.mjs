@@ -90,8 +90,8 @@ function load(file, app) {
 }
 
 // Mounts into jsdom under the NFV theme, so events and effects run. `run` gets the document, the
-// window and `act`.
-export async function mountUi(element, run) {
+// window and `act`. `prepare` gets the window before the first render, to add what jsdom lacks.
+export async function mountUi(element, run, { prepare } = {}) {
   const { JSDOM } = requireFromRoot("jsdom");
   const dom = new JSDOM("<!doctype html><div id=root></div>");
   const globals = {
@@ -120,6 +120,7 @@ export async function mountUi(element, run) {
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   }
   try {
+    prepare?.(dom.window);
     const { createRoot } = requireFromRoot("react-dom/client");
     const { nfvTheme } = loadUiModule("src/ui/theme/theme.ts");
     const root = createRoot(dom.window.document.getElementById("root"));

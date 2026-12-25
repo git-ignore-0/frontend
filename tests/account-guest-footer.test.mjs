@@ -9,7 +9,9 @@ test('guest Account stays inside the shared app shell before the shared footer',
   const entry=file('src/components/auth/AuthEntry.tsx');
   const shell=root.slice(root.indexOf('<AppShell'),root.indexOf('</AppShell>'));
   assert.match(shell,/footer=\{<SiteFooter\/>\}/);
-  assert.match(shell,/ui\.page==="account"\?<Account\/>/);
+  // Every screen of the SCREENS table, Account included, renders inside the shell.
+  assert.match(shell,/\(SCREENS\[screen\]\?\?SCREENS\.store\)\(ui\.locale\)/);
+  assert.match(root,/account:\(\)=><Account\/>/);
   assert.doesNotMatch(root,/<AuthGate><Account\/><\/AuthGate>/);
   assert.match(gate,/auth\.status==="guest"\|\|auth\.status==="expired"/);
   assert.match(entry,/<main className="main-content nfv-auth-page">/);

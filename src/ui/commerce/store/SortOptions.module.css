@@ -1,0 +1,38 @@
+/* Spoken only: it names the group and takes no line. */
+.label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-3);
+}
+
+/* Rows like CategoryTree's, at the large control height for touch. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--nfv-control-large);
+  padding: 0 var(--mantine-spacing-sm) 0 var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  background: transparent;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+  letter-spacing: normal;
+  text-align: left;
+}
+
+.check {
+  display: flex;
+  justify-content: center;
+}

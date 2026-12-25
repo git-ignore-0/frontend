@@ -6,13 +6,10 @@
 }
 
 .serif,
-.welcome-copy h1,
-.detail-info h1,
 .store-page-heading h1,
 .account-hello h2,
 .result h1,
 .csa-hero h1,
-.editorial h3,
 .csa-side strong {
   font-family: "Inter Variable", "Inter", "Noto Sans Variable", "Noto Sans", Arial, sans-serif;
 }

@@ -3,7 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import type {Locale} from "@/types";
 import {parseStoreCategories,parseStorePage,type StoreCategory,type StorePage,type StoreProductCard} from "./store-model";
-import {DEFAULT_STORE_PAGE_SIZE,parseStoreUrlState,storePublicSearchParams,storeQueryParams,storeRetrySuffix,type StorePriceBand,type StoreQuery} from "./store-request";
+import {DEFAULT_STORE_PAGE_SIZE,parseStoreUrlState,storePublicSearchParams,storeQueryParams,storeRetrySuffix,type StoreQuery} from "./store-request";
 
 import {STORE_COMMERCE_VERSION,storeCommerceHeaders} from "./store-contract";
 
@@ -46,11 +46,11 @@ export function useStoreCatalog(locale:Locale){
  },[canonical,search]);
  useEffect(()=>{const controller=new AbortController();fetch(`/api/store/categories?locale=${locale}${storeRetrySuffix(categoryRetryNonce)}`,{cache:"no-store",signal:controller.signal,headers:storeCommerceHeaders(STORE_COMMERCE_VERSION)}).then(async response=>{if(!response.ok)throw Error("categories_failed");return response.json()}).then(body=>setCategoryResult({key:categoryRequestKey,state:"ready",data:parseStoreCategories(body,locale)})).catch(error=>{if(error?.name!=="AbortError")setCategoryResult(result=>({...result,key:categoryRequestKey,state:"error"}))});return()=>controller.abort()},[categoryRequestKey,categoryRetryNonce,locale]);
  useEffect(()=>{const controller=new AbortController();moreRequest.current?.abort();moreRequest.current=null;currentProductKey.current=productContext;const params=storeQueryParams(parsed.query);if(productRetryNonce>0)params.set("retry",String(productRetryNonce));fetch(`/api/store/products?${params}`,{cache:"no-store",signal:controller.signal,headers:storeCommerceHeaders(STORE_COMMERCE_VERSION)}).then(async response=>{if(!response.ok)throw Error("products_failed");return response.json()}).then(body=>{if(!controller.signal.aborted&&currentProductKey.current===productContext){const page=parseStorePage(body,parsed.query,STORE_COMMERCE_VERSION);setProductResult({key:productContext,state:"ready",page,batch:page.data});setMoreState({key:productContext,state:"ready"});}}).catch(error=>{if(!controller.signal.aborted&&error?.name!=="AbortError"&&currentProductKey.current===productContext)setProductFailure(productContext)});return()=>{controller.abort();moreRequest.current?.abort();moreRequest.current=null;currentProductKey.current=null}},[parsed.query,productContext,productRetryNonce]);
- const setQuery=useCallback(({priceBand,...change}:Partial<StoreQuery>&{priceBand?:StorePriceBand})=>{
+ const setQuery=useCallback((change:Partial<StoreQuery>)=>{
   const url=new URL(window.location.href);
   const current=parseStoreUrlState(url.searchParams,locale);
   const query={...current.query,...change,page:change.page??1};
-  const next=storePublicSearchParams(query,priceBand??current.priceBand).toString();
+  const next=storePublicSearchParams(query).toString();
   if(next===url.searchParams.toString())return;
   url.search=next;
   window.history.pushState(null,"",url);
@@ -86,5 +86,5 @@ export function useStoreCatalog(locale:Locale){
  const loadingMore=moreState.key===productContext&&moreState.state==="loading";
  const moreError=moreState.key===productContext&&moreState.state==="error";
  const nextRetry=(value:number)=>value>=10_000?1:value+1;
- return {keepProducts,batch:productResult.batch,hasMore,loadingMore,moreError,loadMore,categories:categoryResult.data,products:productResult.page.data,meta:productResult.page.meta,query:parsed.query,priceBand:parsed.priceBand,state,categoryState,setQuery,retryProducts:()=>setProductRetry(value=>({key:productBaseKey,nonce:value.key===productBaseKey?nextRetry(value.nonce):1})),retryCategories:()=>setCategoryRetry(value=>({key:categoryBaseKey,nonce:value.key===categoryBaseKey?nextRetry(value.nonce):1}))};
+ return {keepProducts,batch:productResult.batch,hasMore,loadingMore,moreError,loadMore,categories:categoryResult.data,products:productResult.page.data,meta:productResult.page.meta,query:parsed.query,state,categoryState,setQuery,retryProducts:()=>setProductRetry(value=>({key:productBaseKey,nonce:value.key===productBaseKey?nextRetry(value.nonce):1})),retryCategories:()=>setCategoryRetry(value=>({key:categoryBaseKey,nonce:value.key===categoryBaseKey?nextRetry(value.nonce):1}))};
 }

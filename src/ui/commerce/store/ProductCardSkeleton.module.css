@@ -1,0 +1,4 @@
+/* The card's own shell, without its hover lift: there is nothing to press yet. */
+.root.root:hover {
+  box-shadow: var(--nfv-shadow-card);
+}

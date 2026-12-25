@@ -149,3 +149,43 @@ test("src/ui components with state or effects are client modules", () => {
     }
   }
 });
+
+// Mantine draws a component only when its stylesheet is loaded: without Stack or Group CSS a
+// `gap` does nothing and the pieces touch.
+const MANTINE_STYLES = {
+  Breadcrumbs: ["Breadcrumbs"],
+  Checkbox: ["Checkbox", "InlineInput"],
+  Drawer: ["Drawer", "ModalBase", "Overlay"],
+  MantineProvider: [],
+  NumberInput: ["NumberInput", "Input"],
+  RangeSlider: ["Slider"],
+  Select: ["Combobox", "Popover", "Input"],
+  Switch: ["Switch", "InlineInput"],
+  TextInput: ["Input"],
+};
+
+test("layout loads the stylesheet of every Mantine component the new UI draws", () => {
+  const loaded = new Set(
+    [...read("app/layout.tsx").matchAll(/@mantine\/core\/styles\/(\w+)\.layer\.css/g)].map(
+      (match) => match[1],
+    ),
+  );
+  const files = ["src/ui/", "src/screens/", "src/shell/"].flatMap((folder) =>
+    readdirSync(new URL(folder, root), { recursive: true })
+      .filter((name) => name.endsWith(".tsx"))
+      .map((name) => `${folder}${name.replaceAll("\\", "/")}`),
+  );
+  const missing = new Set();
+  for (const file of files) {
+    const source = read(file);
+    for (const [, names] of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*"@mantine\/core"/g)) {
+      for (const name of names.split(",").map((part) => part.trim().split(/\s+as\s+/)[0])) {
+        if (!/^[A-Z]/.test(name) || !new RegExp(`<${name}[\\s/>]`).test(source)) continue;
+        for (const sheet of MANTINE_STYLES[name] ?? [name]) {
+          if (!loaded.has(sheet)) missing.add(`${sheet} (${name} in ${file})`);
+        }
+      }
+    }
+  }
+  assert.deepEqual([...missing], []);
+});

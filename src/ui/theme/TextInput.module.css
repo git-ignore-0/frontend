@@ -7,6 +7,31 @@
   --input-bg: var(--nfv-surface);
   --input-color: var(--nfv-ink);
   --input-placeholder-color: var(--nfv-muted);
+  --input-section-color: var(--nfv-muted);
+  --nfv-input-icon-section: calc(var(--mantine-spacing-md) + 1.25rem + var(--mantine-spacing-sm));
+}
+
+/* Figma search 33:1457 and Select 33:1462: the icon `md` from the edge, the text `sm` after it
+   (`--nfv-input-icon-section`). These rules are unlayered like the padding above, which would
+   otherwise put the text over the icon. */
+.wrapper[data-with-left-section] {
+  --input-left-section-width: var(--nfv-input-icon-section);
+  --input-padding-inline-start: var(--input-left-section-size);
+}
+
+.wrapper[data-with-right-section] {
+  --input-right-section-width: var(--nfv-input-icon-section);
+  --input-padding-inline-end: var(--input-right-section-size);
+}
+
+.section[data-position="left"] {
+  justify-content: flex-start;
+  padding-inline-start: var(--mantine-spacing-md);
+}
+
+.section[data-position="right"] {
+  justify-content: flex-end;
+  padding-inline-end: var(--mantine-spacing-md);
 }
 
 /* Mantine also reddens the text of an invalid field; Figma only reddens the border. */

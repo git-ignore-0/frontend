@@ -11,9 +11,17 @@ const uiPatterns = [
   {regex: "^(\\.\\./){2,}(src/)?(account|store)(/|$)", message: UI_IMPORTS},
 ];
 const uiRule = patterns => ({rules: {"no-restricted-imports": ["error", {patterns}]}});
+// Screens moved onto src/ui use no legacy component.
+const SCREEN_IMPORTS = "Màn đã refactor chỉ dùng src/ui, không dùng component cũ";
+const refactoredScreen = uiRule([
+  {regex: "^@/components(/|$)", message: SCREEN_IMPORTS},
+  {regex: "^(\\.\\./)+(src/)?components(/|$)", message: SCREEN_IMPORTS},
+]);
 
 export default defineConfig([...nextVitals, ...nextTypescript, globalIgnores([".next/**", "out/**", "cpanel-deploy/**", "next-env.d.ts"]),
   {files: ["src/ui/**", "app/ui-preview/**"], ...uiRule(uiPatterns)},
   // From a file directly in src/ui, one "../" already reaches the legacy src/account and src/store.
   {files: ["src/ui/*"], ...uiRule([...uiPatterns, {regex: "^\\.\\./(account|store)(/|$)", message: UI_IMPORTS}])},
+  // `[[]` is a literal "[" in a file pattern, for the route folders.
+  {files: ["src/screens/Store.tsx", "src/screens/store/ProductDetail.tsx", "app/store/[[]segment]/[[]locale]/error.tsx"], ...refactoredScreen},
 ]);

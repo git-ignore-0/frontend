@@ -30,9 +30,10 @@ export type StoreFiltersProps = {
     reset: string;
     apply: string;
   };
-  /** `none` when the parent draws Reset and Apply, as in a Drawer footer. Narrow never draws them. */
+  /** `none` when the parent draws Reset and Apply, as in a Drawer footer. Below 1280 they are never drawn. */
   actions?: "inline" | "none";
   onPriceChange: (priceMin: PriceBound, priceMax: PriceBound) => void;
+  /** The parent applies CSA on its own; Apply and Reset sit in the price group and are for the price. */
   onCsaChange: (csaOnly: boolean) => void;
   onApply: () => void;
   onReset: () => void;

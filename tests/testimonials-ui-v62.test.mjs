@@ -19,11 +19,10 @@ test('Cart and Stories use one navigation-style panel and shared close button',(
  assert.match(read('src/components/testimonials/StoriesWidget.tsx'),/<SideDrawer/);
  assert.match(read('app/styles/05-main-navigation.css'),/width:\s*min\(360px, 90vw\)/);
 });
-test('product filters and story details share existing Store modal/bottom-sheet classes',()=>{
+test('story details use the shared legacy modal/bottom-sheet classes',()=>{
  const shell=read('src/components/overlays/OverlayPrimitives.tsx');
  assert.match(shell,/className={`filter-sheet nfv-responsive-dialog/);
  assert.match(shell,/className="filter-sheet-inner"/);
- assert.match(read('src/screens/Store.tsx'),/<ResponsiveDialog/);
  assert.match(read('src/components/testimonials/StoryDetail.tsx'),/<ResponsiveDialog/);
  assert.ok(!existsSync(join(root,'src/components/testimonials/useStoryDialog.ts')));
  assert.match(read('app/styles/20-history-and-catalog.css'),/max-width:560px/);

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
+import { parseHtml } from "./helpers/dom.mjs";
 import { loadUiModule, mountUi, React, renderUi } from "./helpers/load-ui-module.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -172,6 +173,33 @@ test("eslint blocks legacy imports in src/ui and app/ui-preview", async () => {
   }
 });
 
+// A screen moved onto src/ui, and its route error page, keep no legacy component.
+test("eslint blocks legacy components in the refactored Store screens", async () => {
+  const eslint = new ESLint({ cwd: fileURLToPath(root) });
+  const restricted = async (filePath, source) => {
+    const [result] = await eslint.lintText(`import { Button } from "${source}";\nButton;\n`, {
+      filePath,
+    });
+    return result.messages.some((message) => message.ruleId === "no-restricted-imports");
+  };
+  for (const filePath of [
+    "src/screens/Store.tsx",
+    "src/screens/store/ProductDetail.tsx",
+    "app/store/[segment]/[locale]/error.tsx",
+  ]) {
+    for (const source of [
+      "@/components/UI",
+      "@/components/store/StorePrimitives",
+      "@/components/workshops/WorkshopRichText",
+      "../components/UI",
+      "../../components/store/StorePrimitives",
+    ]) {
+      assert.ok(await restricted(filePath, source), `${filePath} may import ${source}`);
+    }
+    assert.equal(await restricted(filePath, "@/ui/shared/DataState"), false);
+  }
+});
+
 test("eslint allows local src/ui imports", async () => {
   const eslint = new ESLint({ cwd: fileURLToPath(root) });
   for (const source of [
@@ -192,4 +220,98 @@ test("eslint allows local src/ui imports", async () => {
       source,
     );
   }
+});
+
+const storeSection = () => {
+  const { previewSections } = loadUiModule("src/ui/preview/UiPreview.tsx");
+  return previewSections.find((section) => section.id === "1c");
+};
+
+test("the Store section lists the list pieces, the catalog layout and the product page", () => {
+  const page = parseHtml(renderUi(storeSection().render()));
+  const titles = [...page.querySelectorAll("h3")].map((node) => node.textContent);
+  for (const title of [
+    "BottomSheet",
+    "SortOptions",
+    "AppliedFilters",
+    "ProductCardSkeleton",
+    "CategoryTree · framed={false}",
+    "StoreCatalogLayout · Wide",
+    "StoreCatalogLayout · Medium",
+    "StoreCatalogLayout · Narrow",
+    "ProductDetailLayout · Unit · Wide",
+    "ProductDetailLayout · Weight · Wide",
+    "ProductDetailLayout · Medium",
+    "ProductDetailLayout · Unit · Narrow",
+    "ProductDetailLayout · Weight · Narrow",
+  ]) {
+    assert.ok(titles.includes(title), title);
+  }
+  for (const node of [
+    "102:5093",
+    "102:5221",
+    "101:4278",
+    "33:1390",
+    "33:1573",
+    "123:5490",
+    "123:5609",
+    "123:5549",
+    "123:5660",
+  ]) {
+    assert.ok(page.textContent.includes(node), node);
+  }
+  assert.ok([...page.querySelectorAll("[style]")].some((node) => node.style.width === "1024px"));
+  // One sample catalog per width; the preview page is already a `main` with its own `h1`.
+  const headings = [...page.querySelectorAll("h2")].filter(
+    (node) => node.textContent === "Kết quả mẫu",
+  );
+  assert.equal(headings.length, 3);
+  assert.equal(page.querySelectorAll("main, h1").length, 0);
+});
+
+test("the Store section's sheet, sort options and applied filters respond", async (t) => {
+  // Mantine's Slider observes its size; jsdom has no ResizeObserver.
+  const { ResizeObserver } = globalThis;
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  t.after(() => (globalThis.ResizeObserver = ResizeObserver));
+  const prepare = (window) => {
+    window.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+    window.cancelAnimationFrame = clearTimeout;
+  };
+  const run = async ({ document, act }) => {
+    const button = (name, scope = document) =>
+      [...scope.querySelectorAll("button")].find(
+        (item) => item.textContent === name || item.getAttribute("aria-label") === name,
+      );
+    const press = (element) => act(async () => element.click());
+    const frame = (title) =>
+      [...document.querySelectorAll("h3")]
+        .find((heading) => heading.textContent === title)
+        .closest("section");
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+    await press(button("Mở sheet mẫu"));
+    await settle();
+    const dialog = document.querySelector('[role="dialog"]');
+    await press(button("Giá tăng dần", dialog));
+    await settle();
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+
+    const sort = frame("SortOptions");
+    await press(button("Giá giảm dần", sort));
+    assert.match(sort.textContent, /Đã chọn: Giá giảm dần/);
+
+    const filters = frame("AppliedFilters");
+    await press(button("Bỏ lọc CSA", filters));
+    assert.equal(button("Bỏ lọc CSA", filters), undefined);
+    await press(button("Xóa bộ lọc", filters));
+    await press(button("Khôi phục mẫu", filters));
+    assert.ok(button("Bỏ lọc CSA", filters));
+  };
+  await mountUi(storeSection().render(), run, { prepare });
 });

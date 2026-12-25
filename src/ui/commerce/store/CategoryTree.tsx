@@ -1,9 +1,10 @@
 // Figma CategoryTree 8:430. Controlled: the parent owns the selection and the open branches.
-import { UnstyledButton } from "@mantine/core";
+import { UnstyledButton, VisuallyHidden } from "@mantine/core";
 import { useId, type CSSProperties } from "react";
 import card from "../../shared/Card.module.css";
 import text from "../../shared/Text.module.css";
 import { ChevronIcon } from "../../shared/icons";
+import selection from "../../shared/SelectedRow.module.css";
 import stretched from "../../shared/StretchedTarget.module.css";
 import classes from "./CategoryTree.module.css";
 
@@ -18,21 +19,30 @@ export type CategoryTreeProps = {
   toggleLabel: (label: string) => string;
   onSelect: (id: string) => void;
   onToggle: (id: string) => void;
+  /** `false` drops the card and only speaks the title, for the category sheet. */
+  framed?: boolean;
 };
 
-export function CategoryTree({ title, items, ...tree }: CategoryTreeProps) {
+export function CategoryTree({ title, items, framed = true, ...tree }: CategoryTreeProps) {
   const titleId = useId();
+  const heading = { id: titleId, children: title };
   return (
-    <nav className={`${card.card} ${classes.root}`} data-state="default" aria-labelledby={titleId}>
-      <span id={titleId} className={text.label}>
-        {title}
-      </span>
+    <nav
+      className={framed ? `${card.card} ${classes.root}` : undefined}
+      data-state="default"
+      aria-labelledby={titleId}
+    >
+      {framed ? (
+        <span className={text.label} {...heading} />
+      ) : (
+        <VisuallyHidden component="span" {...heading} />
+      )}
       <Branch items={items} level={1} {...tree} />
     </nav>
   );
 }
 
-type BranchProps = Omit<CategoryTreeProps, "title"> & { level: number };
+type BranchProps = Omit<CategoryTreeProps, "title" | "framed"> & { level: number };
 
 function Branch({ items, level, ...tree }: BranchProps) {
   const { selectedId, expandedIds, toggleLabel, onSelect, onToggle } = tree;
@@ -45,12 +55,12 @@ function Branch({ items, level, ...tree }: BranchProps) {
         return (
           <li key={id} className={classes.item}>
             <div
-              className={classes.row}
+              className={`${classes.row} ${selection.selectable}`}
               data-level={level}
               data-selected={selected || undefined}
               style={{ "--nfv-tree-depth": level - 1 } as CSSProperties}
             >
-              <span className={classes.leading}>
+              <span className={`${classes.leading} ${selection.slot}`}>
                 {branch && (
                   <UnstyledButton
                     className={classes.toggle}

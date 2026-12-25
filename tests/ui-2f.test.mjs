@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { withApp } from "./helpers/app-shell.mjs";
 import { cssRules } from "./helpers/css-rules.mjs";
 import { click, parseHtml } from "./helpers/dom.mjs";
 import {
@@ -65,12 +66,12 @@ test("toLinkItem labels only links to other sites as opening a new tab", () => {
   });
 });
 
-test("every screen is still on the legacy list", () => {
+test("every screen but the rebuilt Store list and product page is still on the legacy list", () => {
   const { legacyShellProps, LEGACY_TYPE_SCREENS } = loadAppModule("src/shell/legacy-screens.ts");
   assert.ok(SCREENS.length >= 17);
-  for (const screen of SCREENS) assert.ok(LEGACY_TYPE_SCREENS.has(screen), screen);
-  assert.equal(LEGACY_TYPE_SCREENS.size, SCREENS.length);
-  for (const screen of SCREENS)
+  const legacy = SCREENS.filter((screen) => screen !== "store" && screen !== "product");
+  assert.deepEqual([...LEGACY_TYPE_SCREENS].sort(), legacy.sort());
+  for (const screen of legacy)
     assert.deepEqual(
       { ...legacyShellProps(screen) },
       { contentAs: "div", contentClassName: "nfv-legacy-type" },
@@ -80,64 +81,8 @@ test("every screen is still on the legacy list", () => {
 
 test("a screen off the legacy list gets the shell's own main and type", () => {
   const { legacyShellProps } = loadAppModule("src/shell/legacy-screens.ts");
-  // Every Screen is legacy today, so stand in with a value outside the list.
-  assert.deepEqual({ ...legacyShellProps("refactored-screen") }, {});
+  assert.deepEqual({ ...legacyShellProps("store") }, {});
 });
-
-/** Mounts the real app `Body` and AppShell; screens, providers and shell adapters are stand-ins. */
-async function withApp({ ui = {}, status = "guest" }, run) {
-  const patches = [];
-  let rerender;
-  const state = {
-    page: "home",
-    locale: "vi",
-    toast: "",
-    toastTone: "success",
-    giftIntent: null,
-    ...ui,
-  };
-  const part =
-    (id, tag = "i") =>
-    () =>
-      h(tag, { id });
-  const pass = ({ children }) => children;
-  const { NFVClientApp } = loadAppModule("app/NFVClientApp.tsx", {
-    stubs: {
-      "@/state/NFVContext": {
-        NFVProvider: pass,
-        useNFV: () => {
-          const [current, setCurrent] = React.useState(state);
-          rerender = (change) => setCurrent((previous) => ({ ...previous, ...change }));
-          return { ui: current, patch: (update) => patches.push(update) };
-        },
-      },
-      "@/auth/AuthProvider": { AuthProvider: pass, useAuth: () => ({ status }) },
-      "@/context/SiteSettingsContext": { SiteSettingsProvider: pass },
-      "@/components/auth/AuthGate": { AuthGate: pass },
-      "@/shell/SiteHeader": { SiteHeader: part("header", "header") },
-      "@/shell/SiteFooter": { SiteFooter: part("footer", "footer") },
-      "@/screens/home/HomePage": { HomePage: part("screen", "main") },
-      "@/screens/about/AboutPage": {},
-      "@/screens/workshops/WorkshopsPage": {},
-      "@/screens/plants/PlantsPage": {},
-      "@/screens/animals/AnimalsPage": {},
-      "@/screens/tracker/TrackerPage": {},
-      "@/screens/testimonials/TestimonialsPage": {},
-      "@/screens/Store": {},
-      "@/screens/CSAProgram": {},
-      "@/screens/Account": {},
-      "@/screens/AccountOrders": {},
-      "@/screens/Checkout": { CartDrawer: part("cart") },
-      "@/components/testimonials/StoriesWidget": { StoriesWidget: part("stories") },
-      "@/components/account/ReferralFloatingAction": {
-        ReferralFloatingAction: part("referral"),
-      },
-    },
-  });
-  await mountUi(h(NFVClientApp), (env) =>
-    run({ ...env, patches, update: (change) => env.act(async () => rerender(change)) }),
-  );
-}
 
 test("the app shell wraps every screen in one main landmark and the old type", async () => {
   await withApp({ status: "authenticated" }, async ({ document }) => {

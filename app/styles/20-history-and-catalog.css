@@ -1,7 +1,6 @@
 /* v7: realistic, bounded history lists; compact at 320px without horizontal scroll. */
 .hist-control-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:6px 0 10px;min-width:0}
 .hist-control-head .acc-search-row{margin:0;flex:1 1 440px;min-width:0;justify-content:flex-start;flex-wrap:wrap}
-.hist-control-head .acc-order-search{width:min(330px,100%);flex:1 1 190px}
 .hist-period,.hist-test{display:inline-flex;align-items:center;gap:7px;color:#728474;font-size:12px;min-width:0;line-height:1.4}
 .hist-period select,.hist-test select{background:#fff;border:1px solid var(--line);border-radius:3px;font:inherit;font-size:13px;color:#365042;max-width:100%;height:36px;padding:0 25px 0 8px}
 .hist-test{white-space:normal;flex:none}
@@ -20,7 +19,7 @@
 .hist-skeleton{height:43px;margin:7px 0;border-radius:3px;background:#edf1eb}
 @media(max-width:560px){
  .hist-control-head{align-items:stretch;flex-direction:column;gap:9px}.hist-control-head .acc-search-row{flex:none;width:100%;display:grid;grid-template-columns:1fr;gap:7px}
- .hist-control-head .acc-order-search{width:100%;flex:none}.hist-period{justify-content:space-between}.hist-period select{width:60%;height:38px}
+ .hist-period{justify-content:space-between}.hist-period select{width:60%;height:38px}
  .hist-control-head .hist-test{align-self:flex-start}.acc-order-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;gap:6px;padding:0 0 8px}
  .acc-order-tabs .acc-order-tab{min-width:0;white-space:normal;padding:8px 5px;min-height:36px}
  .acc-order-tabs .acc-order-tab:first-child{grid-column:1/-1}
@@ -50,32 +49,9 @@
 @media(max-width:560px){.acc-checkout-one{flex-direction:column;align-items:stretch}.acc-checkout-one .btn{align-self:flex-start}}
 
 
-/* v9 — Danh mục là navigation, Bộ lọc là thuộc tính bổ sung */
-.catalog-filter-btn{display:inline-flex!important;align-items:center;gap:6px;min-height:34px;background:#fff;border-color:#ccd9cc;color:#345a3f}
-.catalog-filter-btn.has-filters{border-color:#80a888;background:#f0f6ed}
-.filter-count{background:#365a40;color:white;border-radius:9px;min-width:15px;height:15px;padding:0 4px;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
-.facet-chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:-2px 0 11px}
-.facet-chip{border:1px solid #cadec8;background:#f2f7ee;color:#355a3d;padding:4px 9px;border-radius:3px;font-size:12px}
-.facet-clear{background:none;border:0;color:#68786d;text-decoration:underline;font-size:12px;padding:6px}
+/* Centred dialog, bottom sheet on a phone: used by ResponsiveDialog. */
 .filter-sheet{display:flex;position:fixed;z-index:70;inset:0;background:rgba(16,38,25,.46);justify-content:center;align-items:center;padding:16px}
 .filter-sheet-inner{height:auto;max-height:min(600px,90vh);overflow-y:auto;width:min(390px,100%);padding:21px 22px 19px;background:#fff;border:1px solid #dde7d8;border-radius:7px;box-shadow:none}
-.facet-dialog-title{font-size:16px;font-weight:700;color:#24452e}
-.facet-panel{display:block}
-.facet-section{padding:15px 0 12px;border-top:1px solid #e3eae1}
-.facet-label{font-size:13px;font-weight:650;margin-bottom:10px}
-.facet-checkbox{display:flex;align-items:center;gap:10px;text-align:left;width:100%;background:#fff;border:1px solid #dbe4d8;padding:11px;border-radius:4px;color:#2c4b33;font-size:13px}
-.facet-checkbox.selected{border-color:#a7c4a4;background:#f5f9f2}
-.facet-checkbox small{display:block;color:#849184;margin-top:3px;font-size:11px}
-.facet-check{width:18px;height:18px;border:1px solid #b3c2b0;border-radius:3px;flex:none;display:grid;place-items:center;color:white}
-.facet-checkbox.selected .facet-check{border-color:#477c52;background:#477c52}
-.facet-options{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.facet-option{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid #dfe7dc;background:white;padding:9px;border-radius:4px;font-size:12px;min-height:42px;color:#3f5542}
-.facet-option.selected{background:#f2f8ee;border-color:#8cba8f;color:#2c5b39}
-.facet-radio{width:13px;height:13px;border:1px solid #9eafa0;border-radius:50%;flex:none;display:grid;place-items:center}
-.facet-option.selected .facet-radio:after{content:'';width:7px;height:7px;border-radius:50%;background:#477a52}
-.facet-note{font-size:11px;color:#728274;margin:11px 0 0}
-.facet-dialog-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:15px}
-.facet-dialog-actions .btn{flex:1;white-space:normal}
 .categories-row{overflow:visible}
 @media(max-width:800px){.filter-sheet .filter-sheet-inner{height:auto;width:min(390px,100%);max-height:90vh}.filter-sheet{align-items:center}}
 @media(max-width:560px){
@@ -84,7 +60,6 @@
  .filter-sheet{align-items:flex-end;justify-content:center;padding:0}
  .filter-sheet .filter-sheet-inner{width:100%;max-width:100%;max-height:85vh;border-radius:12px 12px 0 0;padding:20px 18px max(18px,env(safe-area-inset-bottom));}
 }
-@media(max-width:340px){.catalog-filter-btn{padding:6px 9px;font-size:12px}.sort-wrap select{min-width:110px;max-width:120px}}
 
 /* Shared order, CSA, rewards, and referral history styles. */
 /* v13: Shared StatusBadge / StatusFilter for order + referral histories. */

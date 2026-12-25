@@ -12,7 +12,7 @@ test("each page has one screen and two local language entrypoints",()=>{
       assert.match(source(file),new RegExp(`initialPage="${page}"`));
       assert.match(source(file),/notFound\(\)/);
     }
-    assert.match(source("app/NFVClientApp.tsx"),new RegExp(`ui\.page==="${page}"`));
+    assert.match(source("app/NFVClientApp.tsx"),new RegExp(`${page}:\\(\\)=>`));
   }
   assert.match(source("app/NFVClientApp.tsx"),/<SiteHeader\/>/);
   assert.match(source("app/NFVClientApp.tsx"),/<SiteFooter\/>/);

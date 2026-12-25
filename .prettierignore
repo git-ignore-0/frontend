@@ -42,7 +42,6 @@
 /app/share/ref/\[code\]/opengraph-image/route.tsx
 /app/share/ref/\[code\]/page.tsx
 /app/sitemap.ts
-/app/store/\[segment\]/\[locale\]/error.tsx
 /app/store/\[segment\]/\[locale\]/page.tsx
 /app/store/\[segment\]/page.tsx
 /app/store/checkout/\[locale\]/page.tsx
@@ -139,7 +138,6 @@
 /src/components/store/StoreOrderStatusCard.tsx
 /src/components/store/StorePhotoPicker.tsx
 /src/components/store/StorePrimitives.tsx
-/src/components/store/StoreProductDescription.tsx
 /src/components/store/StoreReturnRequest.tsx
 /src/components/store/StoreWeightInput.tsx
 /src/components/testimonials/StoriesWidget.tsx
@@ -201,7 +199,6 @@
 /src/screens/AccountProfile.tsx
 /src/screens/CSAProgram.tsx
 /src/screens/Checkout.tsx
-/src/screens/Store.tsx
 /src/screens/about/AboutPage.tsx
 /src/screens/account-csa/AccountCsaPackageSelection.tsx
 /src/screens/account-csa/AccountCsaPurchaseHistory.tsx
@@ -247,7 +244,6 @@
 /src/screens/home/useHomeContent.ts
 /src/screens/plants/PlantsPage.tsx
 /src/screens/profile-presentation.ts
-/src/screens/store/ProductDetail.tsx
 /src/screens/store/SharedStoreOrderEntry.tsx
 /src/screens/store/StoreOrderDetail.tsx
 /src/screens/testimonials/TestimonialsPage.tsx
@@ -390,7 +386,6 @@
 /tests/store-delivery.test.mjs
 /tests/store-detail.test.mjs
 /tests/store-infinite-scroll.test.mjs
-/tests/store-layout-refinement.test.mjs
 /tests/store-order-access.test.mjs
 /tests/store-order-bff-behavior.test.mjs
 /tests/store-order-controller-lifecycle.test.mjs

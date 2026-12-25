@@ -23,18 +23,16 @@ test('Testimonials hides prior filter/page results even during error, loading, a
  assert.equal(visibleTestimonials({...state,status:'loading'},state.key),null);
  assert.equal(visibleTestimonials({...state,status:'error'},state.key),null);
 });
-test('Overlay and category/gift dialogs have a single scroll-lock owner',()=>{
+test('Overlay and gift dialogs have a single scroll-lock owner',()=>{
  const context=read('src/state/NFVContext.tsx');
  const hook=read('src/components/overlays/useOverlayDialog.ts');
  assert.doesNotMatch(context,/classList\.toggle\("noscroll"/);
  assert.match(hook,/activePanels\.push/);
- assert.match(read('src/screens/Store.tsx'),/useOverlayDialog\(\{panelRef,onClose\}\)/);
  assert.match(read('src/screens/AccountBenefits.tsx'),/useOverlayDialog\(\{panelRef,onClose:close\}\)/);
 });
-test('Business pagination and catalog logic are not duplicated inside UI primitives',()=>{
+test('Business pagination is not duplicated inside UI primitives',()=>{
  assert.doesNotMatch(read('src/components/UI.tsx'),/export function PagedList/);
  assert.match(read('src/components/account/PagedList.tsx'),/export function PagedList/);
- assert.match(read('src/screens/Store.tsx'),/useStoreCatalog\(locale\)/);
  assert.doesNotMatch(read('app/styles/00-foundation-and-store.css'),/\.drawer-head h2\{/);
 });
 test('Paged lists do not repeat an end message after the visible total',()=>{

@@ -64,7 +64,7 @@ function runTestimonialsRoute(path,{result={data:[]},error=null}={}){
 }
 test("one canonical Testimonials screen and locale routes",()=>{
  assert.match(source("app/testimonials/[locale]/page.tsx"),/initialPage="testimonials"/);
- assert.match(source("app/NFVClientApp.tsx"),/ui\.page==="testimonials"\?<TestimonialsPage key=\{ui\.locale\}/);
+ assert.match(source("app/NFVClientApp.tsx"),/testimonials:locale=><TestimonialsPage key=\{locale\}/);
  assert.match(source("src/data/main-navigation.ts"),/return "testimonials"/);
  assert.match(source("src/lib/site-links.ts"),/path==="testimonials"/);
  assert.equal(source("src/shell/SiteHeader.tsx").includes("TestimonialsPage"),false);

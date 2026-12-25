@@ -58,6 +58,27 @@ test("catalog URL cleanup replaces the current entry without navigation",async()
  h.dispose();
 });
 
+test("a legacy price band link is rewritten in place and requests its range once",async()=>{
+ const h=harness("/store/vi?price=low#catalog");
+ const count=h.calls.length;
+ assert.equal(new URL(h.calls.at(-1).url,"https://nfv.test").searchParams.get("price_max"),"24999");
+ await tick();
+ h.render();
+ assert.deepEqual(h.historyWrites,[{method:"replace",url:"/store/vi?price_max=24999#catalog"}]);
+ assert.equal(h.calls.length,count);
+ h.dispose();
+});
+
+test("setting and clearing price bounds pushes price_min and price_max",()=>{
+ const h=harness("/store/vi");
+ h.value.setQuery({priceMin:0,priceMax:50000});
+ h.render();
+ h.value.setQuery({priceMin:undefined,priceMax:undefined});
+ h.render();
+ assert.deepEqual(h.historyWrites,[{method:"push",url:"/store/vi?price_max=50000"},{method:"push",url:"/store/vi"}]);
+ h.dispose();
+});
+
 test("Store loads batches of 24, appends once, deduplicates and stops at the last page",async()=>{
  const h=harness();assert.match(h.calls[1].url,/page=1&page_size=24/);
  await h.respond(1,["a","b"],30);assert.equal(h.value.hasMore,true);assert.deepEqual(Array.from(h.value.batch,p=>p.id),["a","b"]);const original=h.value.products[0];
@@ -177,6 +198,7 @@ test("CSA filtering survives category changes and can be removed independently",
  assert.equal(params().has("csa_eligible"),false);
  assert.equal(h.value.query.csaEligible,undefined);
  assert.equal(h.value.query.categoryId,id);
- assert.equal(h.value.priceBand,"mid");
+ assert.equal(h.value.query.priceMin,25000);
+ assert.equal(h.value.query.priceMax,35000);
  h.dispose();
 });

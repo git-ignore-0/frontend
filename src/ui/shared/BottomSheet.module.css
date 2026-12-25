@@ -1,0 +1,35 @@
+/* Portalled outside every container, so the sheet has one look at every width. */
+
+/* As tall as what it holds; Mantine's `max-height` still caps it at the viewport. */
+.content {
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto;
+  border-radius: var(--mantine-radius-md) var(--mantine-radius-md) 0 0;
+}
+
+/* The close button gives the row its height. */
+.header {
+  min-height: 0;
+  padding: var(--mantine-spacing-lg) var(--mantine-spacing-lg) 0;
+}
+
+.title {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-heading);
+  letter-spacing: normal;
+}
+
+/* A query container of its own, so `src/ui` content switches to the sheet's width. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  padding-top: var(--mantine-spacing-md);
+  padding-bottom: calc(var(--mantine-spacing-lg) + env(safe-area-inset-bottom));
+  container: nfv / inline-size;
+}
+
+.footer {
+  flex: none;
+}

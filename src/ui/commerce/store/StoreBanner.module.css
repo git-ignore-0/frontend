@@ -59,7 +59,19 @@
   min-width: 8.5rem;
 }
 
+.narrowCopy {
+  display: none;
+}
+
 @container nfv (max-width: 767px) {
+  .wideCopy {
+    display: none;
+  }
+
+  .narrowCopy {
+    display: inline;
+  }
+
   .root {
     min-height: 11.25rem;
     padding-inline: var(--mantine-spacing-lg);

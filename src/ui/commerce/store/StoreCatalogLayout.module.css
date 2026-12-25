@@ -1,0 +1,49 @@
+.root,
+.sidebar,
+.content {
+  display: flex;
+  flex-direction: column;
+}
+
+.root,
+.content {
+  gap: var(--mantine-spacing-lg);
+}
+
+.columns {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-xl);
+}
+
+.sidebar {
+  flex: none;
+  width: var(--nfv-sidebar-width);
+  gap: var(--mantine-spacing-md);
+}
+
+/* A long word in a card never widens the column past the page. */
+.content {
+  flex: 1;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  gap: var(--mantine-spacing-md);
+}
+
+.controls {
+  display: none;
+}
+
+@container nfv (max-width: 1279px) {
+  .controls {
+    display: block;
+  }
+
+  .sidebar,
+  .toolbar {
+    display: none;
+  }
+}

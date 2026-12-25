@@ -15,12 +15,13 @@ The public site renders every screen inside one shell. [`app/NFVClientApp.tsx`](
 
 ## Moving a screen onto the base
 
-One change does all four parts:
+One change does all five parts:
 
 1. Remove the screen from `LEGACY_TYPE_SCREENS` in [`src/shell/legacy-screens.ts`](../src/shell/legacy-screens.ts). The shell then renders `<main>` and drops `.nfv-legacy-type` for it.
 2. Delete the screen's own `<main>`.
 3. Wrap its content in `<PageContainer spacing="page">`.
 4. Delete the legacy CSS only this screen used, including its sticky offsets.
+5. Add the screen's files, its route error page included, to the `refactoredScreen` entry in [`eslint.config.mjs`](../eslint.config.mjs), so they cannot import legacy components again.
 
 Do not add `nfv-legacy-type` anywhere new. When the list is empty, delete `legacyShellProps`, the `contentAs` and `contentClassName` props of `AppShell`, and the legacy layers.
 

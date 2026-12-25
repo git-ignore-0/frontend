@@ -1,0 +1,17 @@
+/* The grid's place is 550 high from 768 px and 480 below; the card is 356 wide. */
+.root {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34.375rem;
+}
+
+.root > * {
+  max-width: 22.25rem;
+}
+
+@container nfv (max-width: 767px) {
+  .root {
+    min-height: 30rem;
+  }
+}

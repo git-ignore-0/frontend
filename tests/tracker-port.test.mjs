@@ -46,7 +46,7 @@ test('tracker has exactly one local page and correct localized routes',()=>{
  assert.ok(existsSync(new URL('app/tracker/[locale]/page.tsx',root)));
  assert.match(read('app/tracker/[locale]/page.tsx'),/initialPage="tracker"/);
  assert.match(read('src/data/main-navigation.ts'),/screen:"tracker"/);
- assert.match(read('app/NFVClientApp.tsx'),/ui\.page==="tracker"\?<TrackerPage\/>/);
+ assert.match(read('app/NFVClientApp.tsx'),/tracker:\(\)=><TrackerPage\/>/);
 });
 test('tracker page returns not found for unsupported locale segments',async()=>{
  const page=loadTrackerPage();

@@ -13,6 +13,7 @@ const {
   gradient,
   space,
   zIndex,
+  opacity,
   fontFamily,
 } = nfvTokens;
 const { wide, medium, narrow, drawer, cardPadding, toast } = nfvTokens.layout;
@@ -109,6 +110,7 @@ export const nfvCssVariablesResolver: CSSVariablesResolver = () => ({
     ...spaceVariables,
     ...cssVariables("control-", control, rem),
     "--nfv-content-max": rem(wide.content),
+    "--nfv-sidebar-width": rem(wide.sidebar),
     "--nfv-gutter-wide": rem(wide.gutter),
     "--nfv-gutter-medium": rem(medium.gutter),
     "--nfv-gutter-narrow": rem(narrow.gutter),
@@ -123,6 +125,7 @@ export const nfvCssVariablesResolver: CSSVariablesResolver = () => ({
     "--nfv-card-padding": rem(cardPadding),
     "--nfv-toast-width": rem(toast),
     ...cssVariables("z-", zIndex, String),
+    ...cssVariables("opacity-", opacity, String),
     // The primary deepened for the public footer.
     "--nfv-footer-background": "color-mix(in srgb, var(--nfv-primary) 86%, black)",
     // The keyboard focus ring of every element that is not a Mantine control.

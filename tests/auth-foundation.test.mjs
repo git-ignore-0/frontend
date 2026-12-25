@@ -75,7 +75,7 @@ test("v1 delegates identity to the Core OAuth BFF and never renders local login/
   const provider=read("src/auth/AuthProvider.tsx"),gate=read("src/components/auth/AuthGate.tsx");
   const buttons=read("src/components/auth/GuestAuthActions.tsx"),guest=read("src/components/auth/AuthEntry.tsx");
   assert.match(app,/<AuthProvider><NFVProvider/);
-  assert.match(app,/ui\.page==="account"\?<Account\/>/);
+  assert.match(app,/account:\(\)=><Account\/>/);
   assert.doesNotMatch(app,/<AuthGate><Account\/><\/AuthGate>/);
   assert.match(app,/<AuthGate><OrderDetail\/><\/AuthGate>/);
   assert.doesNotMatch(app,/AuthForm|mode="login"|mode="register"/);

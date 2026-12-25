@@ -12,8 +12,9 @@
   font: var(--nfv-font-body);
 }
 
-/* The section ends 1px inside the field, so 11px here puts the unit 12px from the edge. */
-.section[data-position="right"] {
+/* The section ends inside the field's border, so `--nfv-space-11` puts the unit `md` from the
+   edge. `.root` wins over the theme's icon section padding. */
+.root .section[data-position="right"] {
   justify-content: flex-end;
   box-sizing: border-box;
   padding-inline-end: var(--nfv-space-11);

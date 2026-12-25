@@ -23,17 +23,25 @@ import {OrderDetail} from "@/screens/AccountOrders";
 import {ReferralFloatingAction} from "@/components/account/ReferralFloatingAction";
 import {shouldShowReferralFloatingAction} from "@/components/account/referral-floating-action-model";
 import {SiteSettingsProvider} from "@/context/SiteSettingsContext";
-import {legacyShellProps} from "@/shell/legacy-screens";
+import {legacyShellProps,shellScreen} from "@/shell/legacy-screens";
 import {SHELL_COPY} from "@/data/shell-copy";
 import {AppShell} from "@/ui/shared/AppShell";
 import {ToastRegion} from "@/ui/shared/ToastRegion";
 
 /** Show public storytelling only on editorial pages. Keep checkout/account free of floating overlays. */
 const PUBLIC_STORY_PAGES = new Set<Screen>(["home","about","plants","animals","tracker"]);
-function Body({children,initialPage}:{children?:ReactNode;initialPage:Screen}){
+/** The pages with a screen of their own. Any other page shows the Store list, and the shell treats it as "store". */
+const SCREENS:{store:(locale:Locale)=>ReactNode}&Partial<Record<Screen,(locale:Locale)=>ReactNode>>={
+ home:()=><HomePage/>,about:()=><AboutPage/>,workshops:()=><WorkshopsPage/>,plants:()=><PlantsPage/>,animals:()=><AnimalsPage/>,tracker:()=><TrackerPage/>,
+ testimonials:locale=><TestimonialsPage key={locale}/>,store:()=><Store/>,checkout:()=><Checkout/>,account:()=><Account/>,csa:()=><CSAProgram/>,
+ "order-detail":()=><AuthGate><OrderDetail/></AuthGate>,
+};
+function Body({children,initialPage,childScreen}:{children?:ReactNode;initialPage:Screen;childScreen?:Screen}){
  const {ui,patch}=useNFV();
  const auth=useAuth();
  const overlayOpen=ui.addressEditing||ui.orderDateOpen||ui.giftIntent!==null;
+ const showChild=!!children&&ui.page===initialPage;
+ const screen:Screen=SCREENS[ui.page]?ui.page:"store";
  const showReferralAction=shouldShowReferralFloatingAction({page:ui.page,overlayOpen,authenticated:auth.status==="authenticated"});
  useEffect(()=>{
    const close=(e:KeyboardEvent)=>{if(e.key==="Escape"&&ui.orderDateOpen)patch({orderDateOpen:false});};
@@ -42,8 +50,8 @@ function Body({children,initialPage}:{children?:ReactNode;initialPage:Screen}){
  // useOverlayDialog makes the rest of `.nfv-app` inert behind a dialog. The legacy overlays sit
  // outside the content, so their wrapper carries the old type for them.
  return <div className="nfv-app">
-   <AppShell header={<SiteHeader/>} footer={<SiteFooter/>} {...legacyShellProps(ui.page)}>
-   {children&&ui.page===initialPage?children:(ui.page==="home"?<HomePage/>:ui.page==="about"?<AboutPage/>:ui.page==="workshops"?<WorkshopsPage/>:ui.page==="plants"?<PlantsPage/>:ui.page==="animals"?<AnimalsPage/>:ui.page==="tracker"?<TrackerPage/>:ui.page==="testimonials"?<TestimonialsPage key={ui.locale}/>:ui.page==="store"?<Store/>:ui.page==="checkout"?<Checkout/>:ui.page==="account"?<Account/>:ui.page==="csa"?<CSAProgram/>:ui.page==="order-detail"?<AuthGate><OrderDetail/></AuthGate>:<Store/>)}
+   <AppShell header={<SiteHeader/>} footer={<SiteFooter/>} {...legacyShellProps(shellScreen(screen,showChild,childScreen))}>
+   {showChild?children:(SCREENS[screen]??SCREENS.store)(ui.locale)}
    </AppShell>
    <div className="nfv-legacy-type">
    <CartDrawer/>
@@ -62,8 +70,10 @@ type NFVClientAppProps={
   initialReferrerCode?:string;
   initialSiteSettings?:PublicSiteSettings|null;
   children?:ReactNode;
+  /** The screen `children` renders; a legacy one when left out. */
+  childScreen?:Screen;
 };
 
-export function NFVClientApp({initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialReferrerCode="",initialSiteSettings=null,children}:NFVClientAppProps){
-  return <SiteSettingsProvider locale={initialLocale} settings={initialSiteSettings}><AuthProvider><NFVProvider initialPage={initialPage} initialLocale={initialLocale} initialAccountTab={initialAccountTab} initialAccountHubOpen={initialAccountHubOpen} initialReferrerCode={initialReferrerCode}><Body initialPage={initialPage}>{children}</Body></NFVProvider></AuthProvider></SiteSettingsProvider>;
+export function NFVClientApp({initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialReferrerCode="",initialSiteSettings=null,children,childScreen}:NFVClientAppProps){
+  return <SiteSettingsProvider locale={initialLocale} settings={initialSiteSettings}><AuthProvider><NFVProvider initialPage={initialPage} initialLocale={initialLocale} initialAccountTab={initialAccountTab} initialAccountHubOpen={initialAccountHubOpen} initialReferrerCode={initialReferrerCode}><Body initialPage={initialPage} childScreen={childScreen}>{children}</Body></NFVProvider></AuthProvider></SiteSettingsProvider>;
 }

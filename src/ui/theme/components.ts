@@ -4,9 +4,13 @@ import {
   Badge,
   Button,
   Checkbox,
+  Divider,
+  Drawer,
+  Modal,
   NumberInput,
   Radio,
   rem,
+  Select,
   Skeleton,
   Switch,
   TextInput,
@@ -40,6 +44,8 @@ const BUTTON_VARIANTS = {
   outline: { bg: nfv("surface"), hover: nfv("soft"), color: nfv("primary"), border: nfv("border") },
   light: { bg: nfv("soft"), hover: nfv("soft"), color: nfv("primary") },
   subtle: { bg: nfv("surface"), hover: nfv("soft"), color: nfv("primary") },
+  // Looks like a Select: the Store's Category and Filters triggers (Narrow 33:1573).
+  default: { bg: nfv("surface"), hover: nfv("soft"), color: nfv("ink"), border: nfv("border") },
 } satisfies Record<string, ButtonColors>;
 
 /** The Button variants drawn in Figma; any other falls back to `filled`, never to Mantine's look. */
@@ -62,6 +68,11 @@ const isKey = <T extends object>(
 ): key is Extract<keyof T, string> => key !== undefined && Object.hasOwn(map, key);
 
 export const nfvComponents = {
+  // Mantine's own grey would not match the Figma border.
+  Divider: Divider.extend({ vars: () => ({ root: { "--divider-color": nfv("border") } }) }),
+  // Mantine's own 200 would tie with the toast.
+  Drawer: Drawer.extend({ defaultProps: { zIndex: nfv("z-overlay") } }),
+  Modal: Modal.extend({ defaultProps: { zIndex: nfv("z-overlay") } }),
   Button: Button.extend({
     defaultProps: {
       variant: "filled",
@@ -93,6 +104,7 @@ export const nfvComponents = {
   }),
   TextInput: TextInput.extend({ classNames: textInput }),
   NumberInput: NumberInput.extend({ classNames: textInput }),
+  Select: Select.extend({ classNames: textInput }),
   Checkbox: Checkbox.extend({
     classNames: checkbox,
     vars: () => ({

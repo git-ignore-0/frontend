@@ -94,64 +94,18 @@ textarea.nfv-control {
 .acc-form-grid .acc-readonly {font-size:calc(var(--nfv-control-label-size) - 1px);font-weight:400}
 .acc-form-grid .help-error,.form-grid .help-error {font-size:var(--nfv-control-label-size)}
 /* Dropdown trong Store / Lịch sử: đúng font/height select chung phía trên. */
-.sort-wrap,.hist-period,.hist-test {
+.hist-period,.hist-test {
   color:#66796b;
   font-size:var(--nfv-control-label-size);
   line-height:1.4;
 }
-.sort-wrap .nfv-control,.hist-period .nfv-control,.hist-test .nfv-control {
+.hist-period .nfv-control,.hist-test .nfv-control {
   height:calc(var(--nfv-control-height) - 2px);
   min-height:calc(var(--nfv-control-height) - 2px);
   font-size:calc(var(--nfv-control-font-size) - 1px);
   padding-left:var(--nfv-control-padding-x);
   padding-right:25px;
 }
-/* Search dùng cùng token; wrapper vẽ viền, input bên trong không vẽ viền thứ hai. */
-.store-search,.acc-order-search {
-  box-sizing:border-box;
-  display:flex;
-  align-items:center;
-  gap:8px;
-  height:var(--nfv-control-height);
-  min-height:var(--nfv-control-height);
-  border:1px solid var(--nfv-control-border);
-  border-radius:var(--nfv-control-radius);
-  background:#fff;
-  box-shadow:none;
-  transition:border-color .15s ease;
-}
-.store-search:focus-within,.acc-order-search:focus-within {
-  border-color:var(--nfv-control-focus);
-  box-shadow:none;
-}
-.store-search .nfv-control--search,.acc-order-search .nfv-control--search {
-  display:block;
-  flex:1 1 auto;
-  width:100%;
-  min-width:0;
-  height:100%;
-  min-height:0;
-  margin:0;
-  padding:0;
-  border:0!important;
-  border-radius:0;
-  background:transparent;
-  color:var(--nfv-control-text);
-  font-size:var(--nfv-control-font-size);
-  font-weight:400;
-  outline:0!important;
-  box-shadow:none!important;
-}
-.store-search .nfv-control--search:focus,.acc-order-search .nfv-control--search:focus {
-  border:0!important;
-  outline:0!important;
-  box-shadow:none!important;
-}
-@media(max-width:600px) {
-  /* Breakpoint chỉ quyết định width / layout; KHÔNG tăng font hoặc height. */
-  .sort-wrap .nfv-control {min-width:108px}
-}
-
 
 /* v21 — ONE visual component for category chips + order/referral status chips.
    Typography, size, colors, spacing, count, responsive scrolling live here. */

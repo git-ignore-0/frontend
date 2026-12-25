@@ -9,10 +9,7 @@ const NARROW = "--nfv-header-height-narrow";
 const styles = "app/styles";
 const OFFSETS = [
   [`${styles}/00-foundation-and-store.css`, `.checkout-summary{padding:14px 16px;top:`, WIDE, 16],
-  [`${styles}/00-foundation-and-store.css`, `scroll-margin-top:`, WIDE, 12],
-  [`${styles}/00-foundation-and-store.css`, `scroll-margin-top:`, NARROW, 12],
   [`${styles}/81-store-commerce.css`, `position:sticky;top:`, WIDE, 16],
-  [`${styles}/95-category-hierarchy.css`, `position:sticky;top:`, WIDE, 32],
   [`${styles}/09-workshops.css`, `position: sticky; top: `, WIDE, 30],
   [`${styles}/10-knowledge.css`, `position: sticky; top: `, WIDE, 46],
   [`${styles}/10-knowledge.css`, `scroll-margin-top: `, WIDE, 38],

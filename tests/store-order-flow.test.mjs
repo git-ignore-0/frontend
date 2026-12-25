@@ -68,7 +68,6 @@ test("Store order BFF allowlist is exact",()=>{
 test("cart and order routes are URL-owned and global cart UI is mounted",()=>{
   assert.match(read("app/NFVClientApp.tsx"),/<CartDrawer\/>/);
   assert.match(read("src/shell/SiteHeader.tsx"),/cartOpen/);
-  assert.match(read("src/screens/store/ProductDetail.tsx"),/addCart\(product/);
   assert.match(read("src/data/main-navigation.ts"),/checkout/);
   assert.match(read("src/data/main-navigation.ts"),/order-detail/);
 });

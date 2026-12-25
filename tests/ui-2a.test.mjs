@@ -47,6 +47,20 @@ test("base body follows the Figma body style", () => {
   });
 });
 
+// The page keeps a stable scrollbar gutter, so a Mantine Drawer or Modal must not add the
+// scrollbar's width again as body margin: that shifted the page each time a sheet opened.
+test("a Mantine scroll lock adds no second scrollbar gap", () => {
+  const html = rules(css("app/styles/00-foundation-and-store.css")).filter((rule) =>
+    rule.selectors.includes("html"),
+  );
+  assert.ok(html.some((rule) => rule.declarations["scrollbar-gutter"] === "stable"));
+  const locked = rules(css("app/styles/base.css")).find((rule) =>
+    rule.selectors.includes("body[data-scroll-locked]"),
+  );
+  // In layer(base): a layered `!important` beats the library's unlayered one.
+  assert.deepEqual(locked?.declarations, { "margin-right": "0 !important" });
+});
+
 test("old colour variables point to the Figma tokens", () => {
   const root = rules(css("app/styles/legacy-bridge.css"));
   assert.deepEqual(

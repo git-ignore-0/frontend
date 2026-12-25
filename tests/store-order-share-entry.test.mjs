@@ -256,9 +256,10 @@ test("the Share shell renders its child once across auth states and cannot fall 
     const app = body.type(body.props);
     const [shell, overlays] = app.props.children;
     assert.equal(shell.type, "AppShell");
-    // A legacy screen renders its own main, so the shell content is a div with the old type.
-    assert.equal(shell.props.contentAs, "div");
-    assert.equal(shell.props.contentClassName, "nfv-legacy-type");
+    // A legacy child renders its own main, so the shell content is a div with the old type. Without
+    // a child the Store list shows, which the shell treats as a rebuilt screen.
+    assert.equal(shell.props.contentAs, children ? "div" : undefined);
+    assert.equal(shell.props.contentClassName, children ? "nfv-legacy-type" : undefined);
     return [shell.props.header, shell.props.children, shell.props.footer, ...overlays.props.children].filter(Boolean);
   };
   for (const status of ["guest", "checking", "authenticated", "error", "expired"]) {

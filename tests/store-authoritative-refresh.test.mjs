@@ -611,74 +611,72 @@ function catalogCardHarness(options){
  const ui=load("src/components/UI.tsx");
  const copy=load("src/data/store-copy.ts");
  const limits=loadStoreDependency("./store-limits");
- const resolve=name=>({
+ // The page's `src/ui` parts stay names: the tests read the props the page hands them.
+ const named=name=>({[name.split("/").pop()]:name.split("/").pop()});
+ const resolve=name=>name.startsWith("@/ui/")?named(name):({
   "@/components/UI":ui,
-  "@/components/store/StoreWeightInput":{StoreWeightInput:"StoreWeightInput"},
   "@/data/store-copy":copy,
   "@/state/NFVContext":{useNFV:provider.render},
   "@/store/store-limits":limits,
   "@/store/store-format":loadStoreDependency("./store-format"),
-  "@/lib/format":{money:String}
  })[name]??loadStoreDependency(name)??{};
- const {ProductCard}=load("src/screens/Store.tsx",resolve);
+ const productCard=load("src/store/store-product-card.ts",resolve);
+ const {StoreProduct}=load("src/screens/Store.tsx",name=>name==="@/store/store-product-card"?productCard:resolve(name));
  const {ProductDetail}=load("src/screens/store/ProductDetail.tsx",resolve);
- const render=product=>all(ProductCard({product,locale:"vi"}));
- const renderDetail=product=>all(ProductDetail({product,locale:"vi"}));
- return {context:provider.render,responses:provider.responses,seedVerified:provider.seedVerified,hydrateCart:provider.hydrateCart,persistAvailability:provider.persistAvailability,render,renderDetail,ui,buttons:tree=>all(tree).filter(node=>node.type==="button")};
+ // The parser always fills the texts these fixtures leave out.
+ const parsed=product=>({subtitle:"",description:"",suppliers:[],...product});
+ // What the list passes to ProductCard. The card itself only acts while `available` (ui-1c).
+ const card=fixture=>{
+  const context=provider.render(),product=parsed(fixture);
+  const {props}=StoreProduct({product,cached:context.data.storeProducts[product.id],verifiedStock:context.storeAvailability[product.id],cartEntry:context.ui.cart[product.id],locale:"vi",addCart:context.addCart});
+  return {...props,text:props.labels[props.state==="available"?"add":props.state],press:()=>{if(props.state==="available")props.onAdd()}};
+ };
+ // The product page: its layout, its purchase column and the quantity or weight field in it.
+ const renderDetail=product=>{
+  const layout=ProductDetail({product:parsed(product),locale:"vi"}).props.children.props;
+  const purchase=layout.purchase.props;
+  return {layout,purchase,control:purchase.control.props,add:()=>purchase.canAdd&&purchase.onAdd()};
+ };
+ return {context:provider.render,responses:provider.responses,seedVerified:provider.seedVerified,hydrateCart:provider.hydrateCart,persistAvailability:provider.persistAvailability,card,renderDetail,ui,buttons:tree=>all(tree).filter(node=>node.type==="button")};
 }
 
-test("catalog quick-add keeps the shared add button and adds one unit per click",()=>{
+test("catalog quick-add adds one unit, then shows the product as in the cart",()=>{
  const h=catalogCardHarness();
  const product={id:"new",slug:"cai-ngot",name:"Cải ngọt",available_quantity:2,retail_price_vnd:25000,unit_size:"500.000",unit_label:"g",primary_image:null,csa_quota_group:null};
- const addButton=()=>{
-  const card=h.render(product),add=card.find(node=>node.type===h.ui.Button);
-  assert.ok(add,"the catalog card keeps its add button");
-  assert.ok(!card.some(node=>node.type===h.ui.Quantity));
-  return h.buttons(h.ui.Button(add.props))[0];
- };
- const button=addButton();
- assert.equal(button.props.className,h.ui.Button({small:true,variant:"outline"}).props.className);
- button.props.onClick();
+ assert.equal(h.card(product).state,"available");
+ h.card(product).press();
  assert.equal(h.context().ui.cart.new?.quantity,1);
  assert.equal(Boolean(h.context().ui.cartOpen),false);
- h.context().setData(state=>({...state,storeProducts:{...state.storeProducts,new:{...product,available_quantity:1}}}));
- assert.equal(addButton().props.disabled,false);
- addButton().props.onClick();
- assert.equal(h.context().ui.cart.new?.quantity,2);
- assert.equal(addButton().props.disabled,true);
- assert.equal(Boolean(h.context().ui.cartOpen),false);
+ assert.equal(h.card(product).state,"added");
+ assert.equal(h.card(product).text,"Đã thêm vào giỏ");
+ h.card(product).press();
+ assert.equal(h.context().ui.cart.new?.quantity,1);
 });
 
 test("a Store weight card adds the SKU minimum without opening the cart",()=>{
  const h=catalogCardHarness();
  const product={...h.context().data.storeProducts.p,id:"fish",slug:"ca",name:"Cá",sale_mode:"weight",min_order_quantity:100,
   available_quantity:100000,retail_price_vnd:180000,unit_size:"1.000",unit_label:"kg"};
- const card=h.render(product);
- assert.equal(card.find(node=>node.props.className==="price").props.children,"180000");
- const unit=card.find(node=>node.props.className==="unit");
- assert.equal([unit?.props.children].flat().join(""),"/ kg");
- assert.ok(!card.some(node=>typeof node.props.children==="string"&&/100 g|100 kg/.test(node.props.children)));
- const add=card.find(node=>node.type===h.ui.Button&&node.props["aria-label"]==="Thêm vào giỏ – Cá");
- assert.ok(add);
- assert.equal(add.props.disabled,false);
- add.props.onClick();
+ const card=h.card(product);
+ assert.equal(card.priceText,"180.000đ");
+ assert.equal(card.unitText,"/ kg");
+ assert.equal(card.state,"available");
+ card.press();
  assert.equal(h.context().ui.cart.fish?.quantity,100);
  assert.equal(h.context().ui.cart.fish?.saleMode,"weight");
  assert.equal(Boolean(h.context().ui.cartOpen),false);
 
- const almostFull=h.render({...product,available_quantity:150});
- assert.equal(almostFull.find(node=>node.type===h.ui.Button).props.disabled,true);
+ assert.equal(h.card({...product,available_quantity:150}).state,"added");
 
- const lowStockCard=h.render({...product,available_quantity:50});
- assert.ok(lowStockCard.some(node=>node.props.children==="Không đủ hàng"));
- assert.ok(!lowStockCard.some(node=>node.type===h.ui.Button));
+ const lowStockCard=h.card({...product,available_quantity:50});
+ assert.equal(lowStockCard.state,"unavailable");
+ assert.equal(lowStockCard.text,"Không đủ hàng");
 });
 
 test("quick-add and direct cart adds honor a refreshed minimum when stock is unchanged",async()=>{
  const h=catalogCardHarness();
  const stale={...h.context().data.storeProducts.p,id:"fish",name:"Cá",sale_mode:"weight",min_order_quantity:100,available_quantity:1000};
- const add=()=>h.render(stale).find(node=>node.type===h.ui.Button);
- add().props.onClick();
+ h.card(stale).press();
  assert.equal(h.context().ui.cart.fish.quantity,100);
 
  h.context().retryCartProduct("fish");
@@ -687,11 +685,12 @@ test("quick-add and direct cart adds honor a refreshed minimum when stock is unc
  h.context().addCart(stale,100,{openCart:false});
  assert.equal(h.context().ui.cart.fish.quantity,100);
  assert.equal(h.context().ui.toastTone,"error");
- assert.equal(add().props.disabled,false);
- add().props.onClick();
- assert.equal(h.context().ui.cart.fish.quantity,600);
+ h.context().updateCart("fish",-100);
+ assert.equal(h.card(stale).state,"available");
+ h.card(stale).press();
+ assert.equal(h.context().ui.cart.fish.quantity,500);
  assert.equal(Boolean(h.context().ui.cartOpen),false);
- assert.equal(add().props.disabled,true);
+ assert.equal(h.card(stale).state,"added");
 });
 
 test("a price change at the same stock triggers one check and updates weight detail and card",async()=>{
@@ -701,17 +700,17 @@ test("a price change at the same stock triggers one check and updates weight det
  const newer={...original,retail_price_vnd:60000};
  h.context().updateCart("p",-1);
  h.seedVerified(original);
- const showDetail=()=>h.renderDetail(newer).find(node=>node.props.className==="detail-price").props.children;
- const showCard=()=>h.render(newer).find(node=>node.props.className==="price").props.children;
- assert.equal(showDetail(),"40000");
+ const showDetail=()=>h.renderDetail(newer).purchase.priceText;
+ const showCard=()=>h.card(newer).priceText;
+ assert.equal(showDetail(),"40.000đ");
  showDetail();
  h.context().cacheStoreProducts([newer]);
  assert.equal(h.responses.length,1);
- assert.equal(showCard(),"40000");
+ assert.equal(showCard(),"40.000đ");
  h.responses[0].resolve({ok:true,status:200,json:async()=>newer});
  await tick();
- assert.equal(showDetail(),"60000");
- assert.equal(showCard(),"60000");
+ assert.equal(showDetail(),"60.000đ");
+ assert.equal(showCard(),"60.000đ");
  h.context().cacheStoreProducts([newer]);
  assert.equal(h.responses.length,1);
 });
@@ -742,19 +741,19 @@ test("a restored cart with a different catalog price verifies before adding more
  ]);
  const h=catalogCardHarness({storage});
  h.context();h.hydrateCart();
- const add=()=>h.render(catalog).find(node=>node.type===h.ui.Button);
- assert.equal(add().props.disabled,true);
+ // The card cannot add while the restored price is unverified.
+ assert.notEqual(h.card(catalog).state,"available");
  h.context().addCart(catalog,100,{openCart:false});
  assert.equal(h.context().ui.cart.fish.quantity,100);
  h.context().cacheStoreProducts([catalog]);
  h.context().cacheStoreProducts([catalog]);
  assert.equal(h.responses.length,1);
- assert.equal(add().props.disabled,true);
+ assert.notEqual(h.card(catalog).state,"available");
  h.responses[0].resolve({ok:true,status:200,json:async()=>saved});
  await tick();
- assert.equal(h.render(catalog).find(node=>node.props.className==="price").props.children,"200000");
- assert.equal(add().props.disabled,false);
- add().props.onClick();
+ assert.equal(h.card(catalog).priceText,"200.000đ");
+ assert.equal(h.card(catalog).state,"added");
+ h.context().addCart(catalog,100,{openCart:false});
  assert.equal(h.context().ui.cart.fish.quantity,200);
  assert.equal(h.context().data.storeProducts.fish.retail_price_vnd,200000);
 });
@@ -767,7 +766,7 @@ test("the catalog cannot reuse a verified weight quantity as units after a stale
  h.seedVerified(verified);
  h.context().cacheStoreProducts([stale]);
  assert.equal(h.context().data.storeProducts.p.sale_mode,"weight");
- assert.ok(!h.render(stale).some(node=>node.type===h.ui.Button&&!node.props.disabled));
+ assert.notEqual(h.card(stale).state,"available");
  h.context().addCart(stale,1,{openCart:false});
  assert.equal(h.context().ui.cart.p,undefined);
 
@@ -775,7 +774,7 @@ test("the catalog cannot reuse a verified weight quantity as units after a stale
  h.context().cacheStoreProducts([current]);
  assert.equal(h.context().data.storeProducts.p.name,current.name);
  assert.equal(h.context().data.storeProducts.p.retail_price_vnd,current.retail_price_vnd);
- h.render(verified).find(node=>node.type===h.ui.Button).props.onClick();
+ h.card(verified).press();
  assert.equal(h.context().ui.cart.p.saleMode,"weight");
  assert.equal(h.context().ui.cart.p.quantity,100);
 });
@@ -784,54 +783,52 @@ test("detail keeps an entered weight and explains why stock refresh blocks it",(
  const h=catalogCardHarness();
  const product={...h.context().data.storeProducts.p,id:"fish",name:"Cá",category:{id:"c",name:"Cá"},
   sale_mode:"weight",min_order_quantity:100,available_quantity:1000};
- const input=tree=>tree.find(node=>node.type==="StoreWeightInput");
- const button=tree=>tree.find(node=>node.type===h.ui.Button);
- const status=tree=>tree.find(node=>node.type==="p"&&node.props.role==="status");
- input(h.renderDetail(product)).props.onChange("0,8");
- assert.equal(button(h.renderDetail(product)).props.disabled,false);
+ h.renderDetail(product).control.onChange("0,8");
+ assert.equal(h.renderDetail(product).purchase.canAdd,true);
 
- input(h.renderDetail(product)).props.onChange("0,8009");
+ h.renderDetail(product).control.onChange("0,8009");
  const invalid=h.renderDetail(product);
- assert.equal(input(invalid).props.value,"0,8009");
- assert.equal(input(invalid).props.invalid,true);
- assert.match(status(invalid).props.children,/tối đa 3 chữ số/);
- assert.equal(button(invalid).props.disabled,true);
- input(invalid).props.onChange("0,8");
+ assert.equal(invalid.control.value,"0,8009");
+ assert.equal(invalid.control.invalid,true);
+ assert.match(invalid.purchase.boundText,/tối đa 3 chữ số/);
+ assert.equal(invalid.purchase.canAdd,false);
+ invalid.control.onChange("0,8");
 
  h.seedVerified({...product,available_quantity:500});
  const blocked=h.renderDetail(product);
- assert.equal(input(blocked).props.value,"0,8");
- assert.equal(input(blocked).props.disabled,false);
- assert.equal(button(blocked).props.disabled,true);
- assert.equal(input(blocked).props.describedBy,status(blocked).props.id);
- assert.equal(status(blocked).props.children,"Bạn chọn 0,8 kg. Hiện có thể đặt tối đa 500 g.");
+ assert.equal(blocked.control.value,"0,8");
+ assert.equal(blocked.control.disabled,false);
+ assert.equal(blocked.purchase.canAdd,false);
+ assert.equal(blocked.control.describedBy,blocked.purchase.boundId);
+ assert.equal(blocked.purchase.boundText,"Bạn chọn 0,8 kg. Hiện có thể đặt tối đa 500 g.");
 
- input(blocked).props.onChange("0,5");
+ blocked.control.onChange("0,5");
  const corrected=h.renderDetail(product);
- assert.equal(button(corrected).props.disabled,false);
- assert.notEqual(status(corrected).props.children,status(blocked).props.children);
+ assert.equal(corrected.purchase.canAdd,true);
+ assert.notEqual(corrected.purchase.boundText,blocked.purchase.boundText);
 });
 
 test("catalog card displays sold-out status when the latest cart stock is zero",()=>{
  const h=catalogCardHarness(),context=h.context();
  const product={...context.data.storeProducts.p,name:"Cải ngọt",unit_size:"500.000",unit_label:"g",primary_image:null,csa_quota_group:null};
  h.seedVerified({...product,available_quantity:0});
- const card=h.render(product);
- assert.ok(card.some(node=>node.props.children==="Hết hàng"));
- assert.ok(!card.some(node=>node.type===h.ui.Button||node.type===h.ui.Quantity));
+ const card=h.card(product);
+ assert.equal(card.state,"unavailable");
+ assert.equal(card.text,"Hết hàng");
  assert.equal(h.context().ui.cart.p?.quantity,1);
 });
 
 test("a cached zero-stock product stays viewable with disabled detail purchase controls",()=>{
  const h=catalogCardHarness();
  const product={id:"sold-out",slug:"cai-ngot",name:"Cải ngọt",category:{id:"c",slug:"rau",name:"Rau"},available_quantity:0,retail_price_vnd:25000,unit_size:"500.000",unit_label:"g",primary_image:null,csa_quota_group:null};
- const card=h.render(product);
- assert.ok(card.some(node=>node.props.href==="/store/cai-ngot/vi"));
- assert.ok(card.some(node=>node.props.children==="Hết hàng"));
- assert.equal(card.some(node=>node.type===h.ui.Button),false);
+ const card=h.card(product);
+ assert.equal(card.href,"/store/cai-ngot/vi");
+ assert.equal(card.text,"Hết hàng");
+ assert.equal(card.state,"unavailable");
  const detail=h.renderDetail(product);
- assert.ok(detail.some(node=>node.type==="h1"&&node.props.children===product.name));
- for(const control of [h.ui.Button,h.ui.Quantity])assert.equal(detail.find(node=>node.type===control).props.disabled,true);
+ assert.equal(detail.purchase.title,product.name);
+ assert.equal(detail.purchase.canAdd,false);
+ assert.equal(detail.control.disabled,true);
  assert.equal(h.responses.length,0);
 });
 
@@ -840,11 +837,10 @@ test("two supplier entries do not increase the authoritative six-unit capacity",
  const product={...h.context().data.storeProducts.p,available_quantity:6,name:"Rau",unit_size:"1.000",unit_label:"kg",
   category:{id:"c",name:"Rau"},suppliers:[{name:"Farm A"},{name:"Farm B"}]};
  const detail=h.renderDetail(product);
- assert.equal(detail.find(node=>node.type===h.ui.Quantity).props.max,6);
- const add=()=>h.render(product).find(node=>node.type===h.ui.Button);
- for(let i=0;i<5;i++)add().props.onClick();
+ assert.equal(detail.control.max,6);
+ for(let i=0;i<6;i++)h.context().addCart(product,1,{openCart:false});
  assert.equal(h.context().ui.cart.p?.quantity,6);
- assert.equal(add().props.disabled,true);
+ assert.equal(h.context().ui.toastTone,"error");
  assert.equal(h.responses.length,0);
 });
 
@@ -854,9 +850,9 @@ test("catalog blocks a confirmed unavailable product even after removal from the
  context.retryCartProduct("p");
  h.responses[0].resolve({ok:false,status:404});
  await tick();
- assert.ok(h.render(product).some(node=>node.props.children==="Ngừng bán"));
+ assert.equal(h.card(product).text,"Ngừng bán");
  h.context().updateCart("p",-1);
- assert.ok(h.render(product).some(node=>node.props.children==="Ngừng bán"));
+ assert.equal(h.card(product).text,"Ngừng bán");
  h.context().addCart(product,1,{openCart:false});
  assert.equal(h.context().ui.cart.p,undefined);
  assert.equal(h.context().ui.toastTone,"error");
@@ -875,10 +871,10 @@ test("an unavailable product stays blocked after reload even when the catalog an
  const restored=catalogCardHarness({storage});
  restored.context();restored.hydrateCart();restored.context().cacheStoreProducts([stale]);
  const checkBlocked=()=>{
-  const card=restored.render(stale),detail=restored.renderDetail(stale);
-  assert.ok(card.some(node=>node.props.children==="Ngừng bán"));
-  assert.equal(card.some(node=>node.type===restored.ui.Button),false);
-  assert.equal(detail.find(node=>node.type===restored.ui.Button).props.disabled,true);
+  const card=restored.card(stale),detail=restored.renderDetail(stale);
+  assert.equal(card.text,"Ngừng bán");
+  assert.equal(card.state,"unavailable");
+  assert.equal(detail.purchase.canAdd,false);
   restored.context().addCart(stale,1,{openCart:false});
   assert.equal(restored.context().ui.cart.p?.quantity,1);
  };
@@ -895,17 +891,14 @@ test("a restock is verified once before the catalog enables a previously sold-ou
  const product={...context.data.storeProducts.p,name:"Cải ngọt",unit_size:"500.000",unit_label:"g",primary_image:null,csa_quota_group:null};
  h.seedVerified({...product,available_quantity:0});
  h.context().updateCart("p",-1);
- assert.ok(h.render(product).some(node=>node.props.children==="Hết hàng"));
+ assert.equal(h.card(product).text,"Hết hàng");
  h.context().cacheStoreProducts([product]);
  h.context().cacheStoreProducts([product]);
  assert.equal(h.responses.length,1);
- assert.ok(h.render(product).some(node=>node.props.children==="Hết hàng"));
+ assert.equal(h.card(product).text,"Hết hàng");
  h.responses[0].resolve({ok:true,status:200,json:async()=>({...product,available_quantity:5})});
  await tick();
- const card=h.render({...product,available_quantity:0});
- const add=card.find(node=>node.type===h.ui.Button);
- assert.ok(add);
- assert.equal(h.ui.Button(add.props).props.disabled,false);
+ assert.equal(h.card({...product,available_quantity:0}).state,"available");
 });
 
 test("the catalog rechecks known positive stock when a newer result reports zero",async()=>{
@@ -916,7 +909,7 @@ test("the catalog rechecks known positive stock when a newer result reports zero
  assert.equal(h.responses.length,1);
  h.responses[0].resolve({ok:true,status:200,json:async()=>({...product,available_quantity:0})});
  await tick();
- assert.ok(h.render(product).some(node=>node.props.children==="Hết hàng"));
+ assert.equal(h.card(product).text,"Hết hàng");
 });
 
 test("opening a previously sold-out product detail rechecks it before enabling Add",async()=>{
@@ -924,13 +917,13 @@ test("opening a previously sold-out product detail rechecks it before enabling A
  const context=h.context();
  const product={...context.data.storeProducts.p,name:"Cải ngọt",category:{id:"c",slug:"rau",name:"Rau"},unit_size:"500.000",unit_label:"g",primary_image:null,csa_quota_group:null};
  h.seedVerified({...product,available_quantity:0});
- const add=()=>h.renderDetail(product).find(node=>node.type===h.ui.Button);
- assert.equal(add().props.disabled,true);
+ const canAdd=()=>h.renderDetail(product).purchase.canAdd;
+ assert.equal(canAdd(),false);
  assert.equal(h.responses.length,1);
  h.responses[0].resolve({ok:true,status:200,json:async()=>product});
  await tick();
- assert.equal(add().props.disabled,false);
- add().props.onClick();
+ assert.equal(canAdd(),true);
+ h.renderDetail(product).add();
  assert.equal(h.context().ui.cartOpen,true);
 });
 
@@ -959,20 +952,25 @@ test("Store detail and cart pass their real stock/line limits to the shared Quan
    if(name==="@/data/store-copy"){const value={};vm.runInNewContext(compile("src/data/store-copy.ts"),{exports:value});return value}
    if(name==="@/store/store-limits"){return loadStoreDependency(name)}
    if(name==="@/store/store-format")return loadStoreDependency(name);
+   if(name.startsWith("@/ui/")){const part=name.split("/").pop();return {[part]:part}}
    if(name==="@/lib/format")return {money:String};return loadStoreDependency(name)??{};
   };
-  for(const [file,component,props] of [["src/screens/store/ProductDetail.tsx","ProductDetail",{product,locale:"vi"}],["src/screens/Checkout.tsx","CartDrawer",undefined]]){
-   vm.runInNewContext(compile(file),{exports,require:requireModule});
-   const tree=all(exports[component](props));
-   const quantity=tree.find(node=>node.type===ui.Quantity);assert.ok(quantity);assert.equal(quantity.props.max,Math.min(999,stock));
-   assert.equal(quantity.props.count,99);
-   const controls=all(ui.Quantity(quantity.props));
-   const plus=controls.find(node=>node.type==="button"&&node.props["aria-label"].includes("Tăng"));assert.equal(plus.props.disabled,stock<99);
-   const minus=controls.find(node=>node.type==="button"&&node.props["aria-label"].includes("Giảm"));assert.equal(minus.props.disabled,false);
-   const purchase=tree.find(node=>node.type===ui.Button&&(component==="ProductDetail"||node.props["aria-label"]));
-   assert.equal(purchase.props.disabled,stock<99);
-   const full=all(ui.Quantity({...quantity.props,count:Math.min(999,stock)})).find(node=>node.type==="button"&&node.props["aria-label"].includes("Tăng"));assert.equal(full.props.disabled,true);
-  }
+  // The product page hands the same bound to its QuantitySelector and blocks Add past it.
+  vm.runInNewContext(compile("src/screens/store/ProductDetail.tsx"),{exports,require:requireModule});
+  const detail=exports.ProductDetail({product:{...product,subtitle:"",description:"",suppliers:[]},locale:"vi"}).props.children.props.purchase.props;
+  assert.deepEqual([detail.control.props.value,detail.control.props.max],[99,Math.min(999,stock)]);
+  assert.equal(detail.canAdd,stock>=99);
+  // The cart drawer passes the same bound to its Quantity control.
+  vm.runInNewContext(compile("src/screens/Checkout.tsx"),{exports,require:requireModule});
+  const tree=all(exports.CartDrawer());
+  const quantity=tree.find(node=>node.type===ui.Quantity);assert.ok(quantity);assert.equal(quantity.props.max,Math.min(999,stock));
+  assert.equal(quantity.props.count,99);
+  const controls=all(ui.Quantity(quantity.props));
+  const plus=controls.find(node=>node.type==="button"&&node.props["aria-label"].includes("Tăng"));assert.equal(plus.props.disabled,stock<99);
+  const minus=controls.find(node=>node.type==="button"&&node.props["aria-label"].includes("Giảm"));assert.equal(minus.props.disabled,false);
+  const purchase=tree.find(node=>node.type===ui.Button&&node.props["aria-label"]);
+  assert.equal(purchase.props.disabled,stock<99);
+  const full=all(ui.Quantity({...quantity.props,count:Math.min(999,stock)})).find(node=>node.type==="button"&&node.props["aria-label"].includes("Tăng"));assert.equal(full.props.disabled,true);
  }
 });
 
@@ -1088,9 +1086,8 @@ test("detail lets an existing weight line reach its maximum with a top-up smalle
  h.context().setData(state=>({...state,storeProducts:{...state.storeProducts,p:product}}));
  h.context().patch({cart:{p:{saleMode:"weight",quantity:950}}});
  const detail=h.renderDetail(product);
- const add=detail.find(node=>node.type===h.ui.Button);
- assert.equal(add.props.disabled,false);
- add.props.onClick();
+ assert.equal(detail.purchase.canAdd,true);
+ detail.add();
  assert.equal(h.context().ui.cart.p.quantity,1000);
 });
 
@@ -1221,10 +1218,11 @@ for(const mode of ["unit","weight"]){
 test("catalog and detail require removing a line blocked by a previously observed mode change",()=>{
  const h=catalogCardHarness(),product={...h.context().data.storeProducts.p,category:{id:"c",name:"Rau"},unit_size:"1.000",unit_label:"kg",sale_mode:"unit"};
  h.context().patch({cart:{p:{...unitCartLine(2),saleConfigurationReview:{kind:"sale_mode_changed"}}}});
- assert.ok(h.render(product).some(node=>node.props?.children==="Phương thức bán đã thay đổi. Vui lòng xóa sản phẩm và chọn lại."));
+ assert.equal(h.card(product).text,"Đã đổi cách bán");
  const detail=h.renderDetail(product);
- assert.equal(detail.find(node=>node.type===h.ui.Button).props.disabled,true);
- assert.match(detail.find(node=>node.props.role==="status").props.children,/xóa sản phẩm và chọn lại/);
+ assert.equal(detail.purchase.canAdd,false);
+ assert.equal(detail.purchase.boundTone,"error");
+ assert.match(detail.purchase.boundText,/xóa sản phẩm và chọn lại/);
 });
 
 test("BE conflict persists before refresh, survives a mode reversal and isolates removed/replaced lines",async()=>{

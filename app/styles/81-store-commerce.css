@@ -1,6 +1,4 @@
 /* Store purchase screens share the catalogue's surfaces, type and colour tokens. */
-.card-subtitle{margin:0 0 6px;color:var(--ink2);font-size:var(--store-meta-size);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.detail-subtitle{margin:0 0 10px;color:var(--ink2);font-size:var(--store-body-size);line-height:1.5;overflow-wrap:anywhere}
 .store-commerce{font-size:var(--store-body-size);color:var(--ink)}
 .store-page-breadcrumb .store-page-parent{border:0;background:none;padding:0;text-align:start}
 button.store-page-parent{color:var(--green)}
@@ -177,21 +175,6 @@ button.store-page-parent{color:var(--green)}
 .store-order-payment-state{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}
 
 /* Product information follows the Store Tiptap structure without Workshop layout rules. */
-.store-product-information{min-width:0}
-.store-product-information .store-product-prose{min-width:0;max-width:100%;color:var(--ink2);font-size:14px;line-height:1.7;overflow-wrap:anywhere}
-.store-product-information .store-product-prose h2,.store-product-information .store-product-prose h3,.store-product-information .store-product-prose h4{margin:1.4em 0 .6em;color:var(--ink);line-height:1.35;white-space:pre-wrap}
-.store-product-information .store-product-prose h2{font-size:20px}
-.store-product-information .store-product-prose h3{font-size:17px}
-.store-product-information .store-product-prose h4{font-size:15px}
-.store-product-information .store-product-prose p{margin:0 0 1em;font-size:inherit;color:inherit;line-height:inherit;white-space:pre-wrap}
-.store-product-information .store-product-prose p:empty::after{content:"\00a0"}
-.store-product-prose ul,.store-product-prose ol{margin:0 0 1em;padding-inline-start:1.4em}
-.store-product-prose li+li{margin-top:.35em}
-.store-product-information .store-product-prose li>p{margin-bottom:.35em}
-.store-product-prose a{color:var(--green);text-decoration:underline;text-underline-offset:3px}
-.store-product-information .store-product-prose>:first-child{margin-top:0}
-.store-product-information .store-product-prose>:last-child{margin-bottom:0}
-@media(max-width:560px){.store-product-information .store-product-prose h2{font-size:18px}.store-product-information .store-product-prose h3{font-size:16px}}
 
 /* Compact eight-day selector using the shared Store tokens. */
 .store-delivery-days{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;min-width:0}
@@ -248,7 +231,6 @@ button.store-page-parent{color:var(--green)}
   font-weight:700;
 }
 .store-weight-control>span{flex:none}
-.store-weight-purchase{display:grid;gap:var(--store-content-gap)}
 .drawer-row-bottom.store-weight-row{flex-wrap:wrap}
 
 /* Order progress and adjustments: one presentation for owner, guest lookup and shared link. */

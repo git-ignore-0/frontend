@@ -39,7 +39,6 @@ test('Common Store/Account buttons and inputs derive updated font sizes from sha
 test('Store, CSA, Account and Checkout typography is adjusted in existing feature rules',()=>{
   const foundation=get('app/styles/00-foundation-and-store.css');
   const account=get('app/styles/10-account-and-responsive.css');
-  assert.match(foundation,/\.card-title\{[^}]*font-size:13px/s);
   assert.match(foundation,/\.csa-hero h1\{[^}]*font-size:27px/s);
   assert.match(foundation,/\.checkout-top h1,\.account-title h1\{[^}]*font-size:23px/s);
   assert.match(account,/\.account-link\{[^}]*font-size:13px/s);

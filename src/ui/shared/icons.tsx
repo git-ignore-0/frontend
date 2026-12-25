@@ -87,6 +87,24 @@ const EXTERNAL = [
 ];
 export const ExternalIcon = () => <TablerIcon name="external-link" paths={EXTERNAL} size={16} />;
 
+// Tabler outline icons of the Store controls, Figma 33:1390 and 33:1573.
+const SEARCH = ["M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M21 21l-6 -6"];
+const ADJUSTMENTS = [
+  "M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+  "M4 6h8",
+  "M16 6h4",
+  "M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+  "M4 12h2",
+  "M10 12h10",
+  "M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+  "M4 18h11",
+  "M19 18h1",
+];
+export const SearchIcon = () => <TablerIcon name="search" paths={SEARCH} />;
+export const AdjustmentsIcon = () => (
+  <TablerIcon name="adjustments-horizontal" paths={ADJUSTMENTS} />
+);
+
 // Tabler outline icons of the shared components (1b), paths taken from the Figma exports.
 const REFRESH = [
   "M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4",

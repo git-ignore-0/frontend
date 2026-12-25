@@ -163,6 +163,7 @@ test("layout and control tokens are exactly the ones in use", () => {
     "header",
     "pageBottom",
     "pageTop",
+    "sidebar",
   ]);
   assert.deepEqual(Object.keys(layout.narrow).sort(), [
     "gutter",

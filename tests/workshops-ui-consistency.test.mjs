@@ -27,12 +27,14 @@ test('Workshop actions reuse Store button styles and open the local detail route
 
 test('Workshop detail renders CMS content, facts, registration and fallback states',()=>{
   const detail=source('src/screens/workshops/WorkshopDetail.tsx');
-  const richText=source('src/components/workshops/WorkshopRichText.tsx');
+  // Workshops render the shared rich text nodes and add quotes and images.
+  const richText=source('src/components/workshops/WorkshopRichText.tsx')+source('src/ui/shared/RichText.tsx');
   assert.match(detail,/workshop\.status==="upcoming"&&Boolean\(workshop\.registration_url\)/);
   assert.match(detail,/<WorkshopRichText document=\{workshop\.body\}/);
   assert.match(detail,/application\/ld\+json/);
   assert.match(detail,/workshop\.is_fallback/);
-  for(const node of ['paragraph','heading','bulletList','orderedList','blockquote','image'])assert.ok(richText.includes(`node.type==="${node}"`),node);
+  for(const node of ['paragraph','heading','bulletList','orderedList'])assert.ok(richText.includes(`case "${node}"`),node);
+  for(const node of ['blockquote','image'])assert.ok(richText.includes(`node.type==="${node}"`),node);
 });
 
 test('Workshop pages do not render a floating stories control over their content',()=>{

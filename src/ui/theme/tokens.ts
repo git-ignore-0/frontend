@@ -79,15 +79,19 @@ export const nfvTokens = {
   space: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 20, 24, 32, 40],
   layout: {
     // `pageTop` is the space above a page's content, `pageBottom` the space below it.
-    wide: { gutter: 64, content: 1312, header: 56, pageTop: 24, pageBottom: 64 },
+    // `sidebar`: the Store filter column and the cards in it.
+    wide: { gutter: 64, content: 1312, header: 56, pageTop: 24, pageBottom: 64, sidebar: 248 },
     medium: { gutter: 24 },
     narrow: { gutter: 12, header: 52, pageTop: 16, pageBottom: 40 },
     cardPadding: 12,
     toast: 340,
     drawer: { wide: 420, gutter: 16, header: 52 },
   },
-  // Stacking of the shell layers against the rest of the page.
-  zIndex: { header: 30, toast: 200 },
+  // Stacking of the shell layers against the rest of the page. `overlay` (Drawer, Modal) also
+  // clears the legacy floating layers and stays under the toast.
+  zIndex: { header: 30, overlay: 150, toast: 200 },
+  // `busy`: products shown while their replacement loads (sorting, filtering).
+  opacity: { busy: 0.5 },
   // Widest frame of each smaller layout. Container queries repeat these as literals.
   breakpoint: { narrow: 767, medium: 1279 },
   fontFamily: '"Inter Variable", "Inter", sans-serif',

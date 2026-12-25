@@ -87,9 +87,9 @@ test("an unavailable auth service is not treated as a guest session",()=>{
 
 test("the Account route is public but private order detail remains behind AuthGate",()=>{
   const app=source("app/NFVClientApp.tsx");
-  assert.match(app,/ui\.page==="account"\?<Account\/>/);
-  assert.match(app,/ui\.page==="order-detail"\?<AuthGate><OrderDetail\/><\/AuthGate>/);
-  assert.doesNotMatch(app,/ui\.page==="account"\?<AuthGate>/);
+  assert.match(app,/account:\(\)=><Account\/>/);
+  assert.match(app,/"order-detail":\(\)=><AuthGate><OrderDetail\/><\/AuthGate>/);
+  assert.doesNotMatch(app,/account:\(\)=><AuthGate>/);
 });
 
 test("signed-in Account keeps the hub and sidebar logout actions",()=>{

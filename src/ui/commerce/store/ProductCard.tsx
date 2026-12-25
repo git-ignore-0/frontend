@@ -21,8 +21,8 @@ export type ProductCardProps = {
   csaText?: string;
   state: ProductCardState;
   labels: { add: string; added: string; unavailable: string; imagePlaceholder?: string };
-  /** Pressing anywhere on the card but the action. */
-  onOpen: () => void;
+  /** The product page; pressing anywhere on the card but the action follows it. */
+  href: string;
   onAdd: () => void;
 };
 
@@ -36,7 +36,7 @@ export function ProductCard({
   csaText,
   state,
   labels,
-  onOpen,
+  href,
   onAdd,
 }: ProductCardProps) {
   const added = state === "added";
@@ -50,11 +50,12 @@ export function ProductCard({
         {csaText && <span className={classes.badge}>{csaText}</span>}
       </div>
       <div className={classes.heading}>
-        {/* Its ::after covers the card, so the whole card opens without nesting buttons. */}
+        {/* Its ::after covers the card, so the whole card opens without nesting controls. */}
         <UnstyledButton
+          component="a"
           id={nameId}
           className={`${stretched.target} ${classes.open}`}
-          onClick={onOpen}
+          href={href}
         >
           {name}
         </UnstyledButton>

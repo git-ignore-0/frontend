@@ -84,12 +84,13 @@ function providerHooks(){
 
 function tabHarness({getShippingAddress=async()=>null,saveShippingAddress=async value=>value}={}){
  const sessionRequests=[];
+ let pageSessionCurrent=true;
  const window=new EventTarget(),document=new EventTarget();
  const stored=new Map();
  window.sessionStorage={getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)};
  document.visibilityState='visible';document.cookie='';
  const load=(path,resolve=()=>({}))=>loadModule(path,resolve,{window,document,queueMicrotask,Error});
- const sessionContext={GUEST_SESSION_BINDING:'guest',browserSessionEpoch:()=>null,verifyPageSession:()=>true,onPageSessionRetired:()=>()=>{},retirePageSession(){}};
+ const sessionContext={GUEST_SESSION_BINDING:'guest',browserSessionEpoch:()=>null,verifyPageSession:()=>true,onPageSessionRetired:()=>()=>{},retirePageSession(){},capturePageSession:()=>null,isPageSessionCurrent:()=>pageSessionCurrent};
  const service=loadModule('src/auth/auth-service.ts',name=>name.includes('core-user')?load('src/auth/core-user.ts'):sessionContext,{
   fetch:path=>{assert.equal(path,'/api/auth/session');return new Promise(resolve=>sessionRequests.push(resolve))},
  });
@@ -128,6 +129,8 @@ function tabHarness({getShippingAddress=async()=>null,saveShippingAddress=async 
  render();commit();
  return {render,commit,storage:window.sessionStorage,restore:()=>event(window,'pageshow',{persisted:true}),
   returnToTab:()=>event(document,'visibilitychange'),
+  /** Another tab signed out or in, which this tab sees in the cookies. */
+  replaceSession(){pageSessionCurrent=false},
   async respond(response){assert.ok(sessionRequests.length,'expected a pending session check');sessionRequests.shift()(response);await tick()},
   takeRequest(){assert.ok(sessionRequests.length,'expected a pending session check');return sessionRequests.shift()},
  };
@@ -234,6 +237,71 @@ test('a background check preserves the guest flow on 502 and handles an expired 
  assert.equal(expired.auth.status,'expired');
  assert.equal(expired.auth.session,null);
  assert.equal(expired.auth.lastConfirmedSubject,null);
+});
+
+async function signedInTab(options){
+ const tab=tabHarness(options);
+ await tick();await tab.respond(sessionResponse(userA));
+ tab.render();tab.commit();await tick();
+ return tab;
+}
+
+test('returning to the tab checks the session behind the page and reloads nothing',async()=>{
+ let reads=0;
+ const tab=await signedInTab({getShippingAddress:async()=>{reads++;return {name:'Saved'}}});
+ const before=tab.render();
+ assert.equal(before.addressState,'ready');assert.equal(reads,1);
+ tab.returnToTab();
+ const checking=tab.render();tab.commit();
+ assert.match(checking.html,/a@example.com/);assert.doesNotMatch(checking.html,/data-state="loading"/);
+ await tab.respond(sessionResponse(userA));
+ const after=tab.render();tab.commit();await tick();
+ assert.equal(after.auth,before.auth,'an unchanged session must not reach any screen');
+ assert.equal(after.addressState,'ready');assert.equal(reads,1);
+});
+
+test('a failed check after returning to the tab keeps the page',async()=>{
+ const tab=await signedInTab();
+ tab.returnToTab();await tab.respond(new Response(null,{status:502}));
+ const result=tab.render();
+ assert.equal(result.auth.status,'authenticated');assert.match(result.html,/a@example.com/);
+});
+
+test('returning to the tab hides the account at once when another tab replaced the session',async()=>{
+ const tab=await signedInTab();
+ tab.replaceSession();tab.returnToTab();
+ const result=tab.render();
+ assert.equal(result.auth.session,null);
+ assert.doesNotMatch(result.html,/a@example.com/);assert.match(result.html,/data-state="loading"/);
+});
+
+test('returning to the tab shows a profile changed on the main site without a loading page',async()=>{
+ const tab=await signedInTab();
+ tab.returnToTab();
+ await tab.respond(sessionResponse({...userA,email:'new@example.com'}));
+ const confirmed=tab.render();tab.commit();
+ assert.doesNotMatch(confirmed.html,/data-state="loading"/);
+ assert.match(tab.render().html,/new@example.com/);
+});
+
+test('returning to the tab signs out when the server ended the session',async()=>{
+ const tab=await signedInTab();
+ tab.returnToTab();await tab.respond(new Response(null,{status:401}));
+ const result=tab.render();
+ assert.equal(result.auth.status,'expired');assert.doesNotMatch(result.html,/a@example.com/);
+});
+
+test('a refused private request still expires the session during and after a check behind the page',async()=>{
+ const during=await signedInTab();
+ during.returnToTab();during.render().auth.expire();
+ assert.equal(during.render().auth.status,'expired');
+ await during.respond(sessionResponse(userA));
+ assert.equal(during.render().auth.status,'expired','the replaced check must not sign the customer back in');
+
+ const after=await signedInTab();
+ after.returnToTab();await after.respond(sessionResponse(userA));
+ after.render().auth.expire();
+ assert.equal(after.render().auth.status,'expired');
 });
 
 test('Account hides old private data until its context owner matches the authenticated subject',()=>{

@@ -15,13 +15,18 @@ export function accountRouteState(location: AccountLocation): {accountTab: Accou
   return {accountTab: tab ?? 'orders', accountHubOpen: !tab};
 }
 
-export function syncAccountRoute(browser: AccountBrowser, locale: Locale, tab: AccountTab | null, replace = false): void {
-  const query = new URLSearchParams(browser.location.search ?? '');
+/** The URL of a tab, or of the hub for `null`, keeping what else `search` holds. */
+export function accountTabHref(locale: Locale, tab: AccountTab | null, search = ''): string {
+  const query = new URLSearchParams(search);
   if (tab) query.set('tab', tab);
   else query.delete('tab');
   if (tab !== 'address') query.delete('checkout');
-  const search = query.toString();
-  const href = `/account/${locale}${search ? `?${search}` : ''}`;
+  const rest = query.toString();
+  return `/account/${locale}${rest ? `?${rest}` : ''}`;
+}
+
+export function syncAccountRoute(browser: AccountBrowser, locale: Locale, tab: AccountTab | null, replace = false): void {
+  const href = accountTabHref(locale, tab, browser.location.search);
   const current = `${browser.location.pathname}${browser.location.search ?? ''}${browser.location.hash ?? ''}`;
   if (href === current) return;
   const method = replace ? 'replaceState' : 'pushState';

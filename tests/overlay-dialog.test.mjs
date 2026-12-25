@@ -178,6 +178,9 @@ test("GiftModal respects the current redemption lock when Escape is pressed", as
     {
       "@/state/NFVContext": { useNFV: () => context },
       "@/components/overlays/useOverlayDialog": { useOverlayDialog },
+      "@/components/overlays/LegacyOverlayPortal": load(
+        "components/overlays/LegacyOverlayPortal.tsx",
+      ),
       "@/components/overlays/OverlayPrimitives": { IconButton: () => null },
       "@/components/UI": { Button: () => null, Icon: () => null, localized: () => "Gift" },
       "@/data/account-copy": { copyText: (_, key) => key },

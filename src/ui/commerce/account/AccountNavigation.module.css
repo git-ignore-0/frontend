@@ -4,7 +4,7 @@
 }
 
 .root[data-state="sidebar"] {
-  width: 17.5rem;
+  width: var(--nfv-account-sidebar-width);
   max-width: 100%;
 }
 
@@ -39,6 +39,7 @@
   color: var(--nfv-ink);
   font-family: inherit;
   text-align: left;
+  text-decoration: none;
 }
 
 .root[data-state="hub"] .row {

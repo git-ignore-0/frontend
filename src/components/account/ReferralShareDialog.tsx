@@ -1,6 +1,7 @@
 "use client";
 
 import {useId,useMemo,useRef,useState,useSyncExternalStore,type MouseEvent} from "react";
+import {LegacyOverlayPortal} from "@/components/overlays/LegacyOverlayPortal";
 import {ResponsiveDialog} from "@/components/overlays/OverlayPrimitives";
 import {ActionLink,Button} from "@/components/UI";
 import {useNFV} from "@/state/NFVContext";
@@ -80,7 +81,7 @@ export function ReferralShareDialog({code,locale,active=true}:{code:string;local
 
   return <>
     <Button small onClick={openDialog}>{L("ref.share")}</Button>
-    {active&&open&&targets?<ResponsiveDialog title={L("ref.shareDialogTitle")} closeLabel={L("ref.closeShareDialog")} onClose={()=>setOpen(false)} returnRef={triggerRef} className="referral-share-dialog" descriptionId={descriptionId}>
+    {active&&open&&targets?<LegacyOverlayPortal><ResponsiveDialog title={L("ref.shareDialogTitle")} closeLabel={L("ref.closeShareDialog")} onClose={()=>setOpen(false)} returnRef={triggerRef} className="referral-share-dialog" descriptionId={descriptionId}>
       <p className="referral-share-description" id={descriptionId}>{L("ref.shareDialogDescription")}</p>
       <div className="referral-share-field">
         <label htmlFor="referralShareLink">{L("ref.referralLinkLabel")}</label>
@@ -105,6 +106,6 @@ export function ReferralShareDialog({code,locale,active=true}:{code:string;local
           <Button small variant="outline" onClick={()=>void copyToClipboard(normalizedMessage)}>{L("ref.copyMessage")}</Button>
         </div>
       </div>
-    </ResponsiveDialog>:null}
+    </ResponsiveDialog></LegacyOverlayPortal>:null}
   </>;
 }

@@ -159,6 +159,7 @@ test("layout and stacking variables are made from the tokens", () => {
 test("layout and control tokens are exactly the ones in use", () => {
   const { layout, control } = nfvTokens;
   assert.deepEqual(Object.keys(layout.wide).sort(), [
+    "accountSidebar",
     "content",
     "gutter",
     "header",

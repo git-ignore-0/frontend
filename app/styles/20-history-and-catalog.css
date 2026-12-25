@@ -35,11 +35,6 @@
 @media(max-width:340px){.acc-order-top{flex-wrap:wrap}.acc-order-top .acc-status{margin-left:auto}.acc-order-thumbs .acc-thumb{width:31px;height:31px}}
 
 
-/* v8 — single saved address: compact presentation with reliable mobile wrapping. */
-.acc-single-address .acc-heading{align-items:center}
-.acc-one-address-display{min-width:0;overflow-wrap:anywhere}
-.acc-one-address-display>.help-error{margin:12px 0 0}
-.acc-one-address-form{margin:0;padding:0;background:transparent;border:0}
 .acc-checkout-one{display:flex;justify-content:space-between;align-items:center;gap:12px;min-width:0}
 .acc-checkout-one-copy{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .acc-checkout-one-copy strong{display:flex;align-items:center;gap:5px;font-size:13px}

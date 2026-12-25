@@ -19,13 +19,10 @@ test("cart and checkout select complete Vietnamese or English copy from the acti
  assert.match(ui,/locale==="en"\?`Decrease quantity/);
 });
 
-test("account order and address screens select bilingual copy from the active locale",()=>{
+test("account order screens select bilingual copy from the active locale",()=>{
  const orders=source("src/screens/AccountOrders.tsx");
- const profile=source("src/screens/AccountProfile.tsx");
  assert.match(orders,/const C=/);
  assert.match(orders,/copy=C\[ui\.locale\]/);
- assert.match(profile,/const ADDRESS_COPY=/);
- assert.match(profile,/copy=ADDRESS_COPY\[ui\.locale\]/);
 });
 
 test("English order history keeps shared pagination localized",()=>{

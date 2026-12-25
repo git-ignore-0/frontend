@@ -1,10 +1,11 @@
 import {loadStoreModule} from "./helpers/load-store-module.mjs";
+import {loadUiModule,renderUi} from "./helpers/load-ui-module.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import vm from 'node:vm';
-const require=createRequire(import.meta.url),React=require('react'),jsx=require('react/jsx-runtime'),{renderToStaticMarkup}=require('react-dom/server'),ts=require('typescript');
+const require=createRequire(import.meta.url),React=require('react'),jsx=require('react/jsx-runtime'),ts=require('typescript');
 const root=new URL('../',import.meta.url);
 function loadModule(path, resolve, globals={}){
  const exports={};
@@ -13,7 +14,7 @@ function loadModule(path, resolve, globals={}){
  });
  return exports;
 }
-function renderAccount(auth,owner,{locale='vi',tab='profile',email=`${owner}@example.com`,shippingAddress,data,onRetry,accountHooks,accountUI,onAddressEdit,onAddressFields}={}){
+function renderAccount(auth,owner,{locale='vi',tab='profile',email=`${owner}@example.com`,shippingAddress,data,onRetry,accountHooks,accountUI}={}){
 const ui=accountUI??{locale,accountTab:tab,accountHubOpen:false,accountFetchState:{}};
 const context={accountSessionKey:owner,data:data??{profile:{name:`Name ${owner}`,phone:'+84901234567',email,dateOfBirth:null},shippingAddress},ui,patch(update){Object.assign(ui,update)},refreshResource:async()=>{}};
 const cache=new Map();
@@ -24,34 +25,27 @@ function load(path){
   if(name==='@/state/NFVContext')return {useNFV:()=>context};
   if(name==='@/auth/AuthProvider')return {useAuth:()=>auth};
   if(name==='@/data/account-navigation')return load('src/data/account-navigation.ts');
-  if(name==='@/data/checkout-continuation-copy')return load('src/data/checkout-continuation-copy.ts');
-  if(name==='@/screens/AccountProfile')return load('src/screens/AccountProfile.tsx');
+  if(name==='@/screens/account/ProfileTab')return load('src/screens/account/ProfileTab.tsx');
   if(name==='@/data/account-copy')return load('src/data/account-copy.ts');
   if(name==='@/auth/site-auth')return load('src/auth/site-auth.ts');
   if(name==='@/screens/profile-presentation')return {profileBirthDate:()=>''};
-  if(name==='@/account/shipping-address-model')return {reviewShippingAddress:()=>({complete:false,missing:[]})};
-  if(name==='@/hooks/useSupportedShippingAreas')return {useSupportedShippingAreas:()=>({areas:[],loading:false,error:false})};
-  if(name==='@/components/account/ShippingAddressFields')return {ShippingAddressFields:props=>{
-   onAddressFields?.(props);
-   return React.createElement('input',{name:'address',defaultValue:props.value.address});
-  }};
-  if(name==='@/components/UI')return {Icon:()=>null,Button:({children,onClick,disabled})=>{
-   if((Array.isArray(children)?children:[]).includes('Chỉnh sửa'))onAddressEdit?.(onClick);
-   return React.createElement('button',{disabled},children);
-  },ActionLink:({children,href})=>React.createElement('a',{href},children),DataState:({title,kind,action})=>{
-   if(action)onRetry?.(action.onClick);
-   return React.createElement('p',{'data-state':kind},title,action&&React.createElement('button',{onClick:action.onClick},action.label));
-  },Section:({title,actions,children})=>React.createElement('section',null,React.createElement('h2',null,title),actions,children)};
-  if(name==='@/components/store/StorePrimitives')return load('src/components/store/StorePrimitives.tsx');
-  if(name==='@/lib/format')return {formatAddress:address=>address.detail};
   if(name==='@/screens/AccountOrders')return {GuestOrderLookup:()=>null};
   if(name==='@/components/auth/GuestAuthActions')return {GuestAuthActions:()=>null};
-  if(name==='@/components/auth/LogoutButton')return {LogoutButton:()=>null};
+  if(name==='@/screens/account/AccountSignedIn')return load('src/screens/account/AccountSignedIn.tsx');
+  if(name==='@/screens/account/AccountGuest')return {AccountGuest:()=>null};
+  if(name==='@/lib/account-navigation')return {accountTabHref:()=>''};
+  if(name==='@/shell/legacy-screens')return {legacyAccountTabClass:()=>undefined};
+  if(name==='@mantine/core')return require(name);
+  if(name==='@/ui/shared/DataState')return {DataState:({title,state,onAction})=>{
+   if(onAction)onRetry?.(onAction);
+   return React.createElement('p',{'data-state':state},title);
+  }};
+  if(name.startsWith('@/ui/'))return loadUiModule(`src${name.slice(1)}.tsx`);
   return {};
  });cache.set(path,exports);return exports;
 }
 const {Account}=load('src/screens/Account.tsx');
-return renderToStaticMarkup(accountHooks?accountHooks.element(Account):React.createElement(Account));
+return renderUi(accountHooks?accountHooks.element(Account):React.createElement(Account));
 }
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -265,50 +259,8 @@ test('a phone-only profile localizes missing email and opens Core edit with the 
   assert.doesNotMatch(html,/\+84901234567/);
   const returnTo=`/account/${locale}?tab=profile`;
   assert.ok(html.includes(`href="/api/auth/account?returnTo=${encodeURIComponent(returnTo)}"`));
-  assert.ok(html.includes(` ${edit}</a>`));
+  assert.match(html,new RegExp(`${edit}(</span>)*</a>`));
  }
-});
-
-test('saved delivery details use the recipient in ShippingAddress independently of the profile phone',()=>{
- const auth={status:'authenticated',session:{subject:'user-B'}};
- const shippingAddress={name:'Delivery Recipient',phone:'+84987654321',detail:'Delivery address details'};
- const html=renderAccount(auth,'user-B',{tab:'address',email:null,shippingAddress});
- const addressCard=html.match(/<section><h2>Địa chỉ<\/h2>[\s\S]*?<\/section>/)?.[0];
- assert.ok(addressCard);
- assert.match(addressCard,/Delivery Recipient.*0987654321.*Delivery address details/);
- assert.doesNotMatch(addressCard,/0901234567|\+84901234567|\+84987654321/);
-});
-
-test('same-owner confirmation restores an address draft but never shows it while checking or to another owner',()=>{
- const accountHooks=providerHooks();
- const accountUI={locale:'vi',accountTab:'address',accountHubOpen:false,accountFetchState:{address:'ready'},busyKeys:[]};
- const auth={status:'authenticated',session:{subject:'A'},lastConfirmedSubject:'A'};
- let edit,fields;
- const render=(owner,recipient)=>renderAccount(auth,owner,{
-  accountHooks,accountUI,shippingAddress:{name:recipient,phone:'+84987654321',detail:'Saved address'},
-  onAddressEdit:action=>{edit=action},onAddressFields:props=>{fields=props},
- });
- render('A','Saved A');
- edit();
- render('A','Saved A');
- assert.equal(fields.value.phone,'0901234567');
- fields.onChange({...fields.value,address:'Unsaved A'});
- Object.assign(auth,{status:'checking',session:null});
- assert.doesNotMatch(render('A','Saved A'),/Unsaved A|Saved A|name="address"|0987654321|\+84987654321/);
- auth.status='error';
- assert.doesNotMatch(render('error','Saved A'),/Unsaved A|Saved A|name="address"|0987654321|\+84987654321/);
- Object.assign(auth,{status:'authenticated',session:{subject:'A'}});
- accountUI.accountFetchState.address='loading';
- const revalidating=render('A','Saved A');
- assert.match(revalidating,/data-state="loading"/);assert.match(revalidating,/name="address" value="Unsaved A"/);
- assert.match(revalidating,/<button disabled="">Lưu địa chỉ<\/button>/);
- accountUI.accountFetchState.address='ready';
- assert.match(render('A','Saved A'),/value="Unsaved A"/);
- Object.assign(auth,{session:{subject:'B'},lastConfirmedSubject:'B'});
- assert.doesNotMatch(render('A','Saved A'),/Unsaved A|Saved A|name="address"|0987654321|\+84987654321/);
- assert.match(render('B','Saved B'),/Saved B/);
- Object.assign(auth,{session:{subject:'A'},lastConfirmedSubject:'A'});
- assert.doesNotMatch(render('A','Saved A'),/Unsaved A|name="address"/);
 });
 
 test('address PUT retires an older GET and synchronizes the authoritative response and ready state',async()=>{

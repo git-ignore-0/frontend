@@ -15,6 +15,12 @@
   overflow-wrap: anywhere;
 }
 
+/* The account details and forms, Figma 149:4604: more room inside. */
+.large {
+  gap: var(--mantine-spacing-lg);
+  padding: var(--mantine-spacing-lg);
+}
+
 .divider {
   flex: none;
   height: 1px;

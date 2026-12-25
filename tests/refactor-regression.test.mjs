@@ -4,38 +4,13 @@ import {test} from "node:test";
 
 const source = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const context = source("src/state/NFVContext.tsx");
-const address = source("src/screens/AccountProfile.tsx");
 const checkout = source("src/screens/Checkout.tsx");
-const account = source("src/screens/Account.tsx");
-const nav = source("src/data/account-navigation.ts");
 const wardHook = source("src/hooks/useWardOptions.ts");
 
-test("Account tabs come from one definition for desktop and mobile", () => {
-  for (const id of ["orders", "profile", "address", "csa", "rewards", "redeem", "referrals"]) {
-    assert.match(nav, new RegExp(`id:"${id}"`));
-  }
-  assert.match(account, /ACCOUNT_NAV\.map\(/);
-  assert.match(account, /ACCOUNT_NAV\.filter\(/);
-  assert.match(account, /\.map\(renderHubLink\)/);
-  assert.doesNotMatch(account, /const ACCOUNT_TABS|const TABS_WITH_DESCRIPTION/);
-});
-
-test("Account moves keyboard focus to detail and back to the selected Hub link", () => {
-  assert.match(account, /headingRef\.current\?\.focus\(\)/);
-  assert.match(account, /hubLinkRefs\.current\[activeTab\]\?\.focus\(\)/);
-  assert.match(account, /tabIndex=\{-1\}/);
-  assert.match(account, /nextFocus\.current="hub"/);
-});
-
-test("Account delivery address uses the supported shipping-area API while Checkout keeps its existing ward lookup", () => {
+test("Checkout keeps its existing ward lookup", () => {
   assert.match(wardHook, /useEffect\(/);
   assert.match(wardHook, /loadWards\(city\)/);
   assert.match(wardHook, /retry:\(\)=>loadWards\(city,true\)/);
-  assert.match(address, /useSupportedShippingAreas\(ui\.locale\)/);
-  assert.match(address, /ShippingAddressFields/);
-  assert.match(address, /shipping\.error/);
-  assert.match(address, /onRetry=\{shipping\.retry\}/);
-  assert.doesNotMatch(address, /useWardOptions/);
 });
 
 test("Ward fetch has in-flight de-duplication and separate ready/error statuses", () => {
@@ -77,12 +52,4 @@ test("Checkout uses the Store quote contract and explicitly handles stale quotes
   assert.match(checkout, /checkoutPayload/);
   assert.match(checkout, /reason instanceof AccountApiError&&\(checkoutDefinitelyRejected\(reason\)\|\|firstAttempt&&reason\.status===429\)/);
   assert.match(checkout, /setRequote\(refreshReason\)/);
-});
-
-test("Account stylesheet no longer contains shared transaction history selectors", () => {
-  const css = source("app/styles/30-account-navigation.css");
-  const history = source("app/styles/20-history-and-catalog.css");
-  assert.doesNotMatch(css, /\.history-item\{|\.hist-status-filter\{|\.acc-status\[data-status-badge\]/);
-  assert.match(history, /\.history-item\{/);
-  assert.match(history, /\.hist-status-filter\{/);
 });

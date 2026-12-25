@@ -5,10 +5,12 @@ import {dirname,resolve} from "node:path";
 import test from "node:test";
 import {fileURLToPath} from "node:url";
 import vm from "node:vm";
+import {parseHtml} from "./helpers/dom.mjs";
+import {loadAppModule,React,renderUi} from "./helpers/load-ui-module.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const require=createRequire(import.meta.url);
-const React=require("react"),jsxRuntime=require("react/jsx-runtime"),{renderToStaticMarkup}=require("react-dom/server"),ts=require("typescript");
+const ts=require("typescript");
 const source=path=>readFileSync(resolve(root,path),"utf8");
 
 function loadModule(path){
@@ -21,34 +23,17 @@ function loadModule(path){
 }
 
 function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true,lookupHasResult=false}={}){
-  const code=ts.transpileModule(source("src/screens/Account.tsx"),{
-    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
-  }).outputText;
-  const exports={};
-  vm.runInNewContext(code,{exports,React,console,require:id=>{
-    if(id==="react")return React;
-    if(id==="react/jsx-runtime")return jsxRuntime;
-    if(id==="@/components/UI")return {
-      DataState:({kind,title,description,action})=>React.createElement("div",{"data-state":kind},React.createElement("strong",null,title),description&&React.createElement("p",null,description),action&&React.createElement("button",{onClick:action.onClick},action.label)),
-      Icon:()=>null,
-    };
-    if(id==="@/data/account-navigation")return loadModule("src/data/account-navigation.ts");
-    if(id==="@/lib/account-navigation")return {};
-    if(id==="@/lib/csa-navigation")return loadModule("src/lib/csa-navigation.ts");
-    if(id==="@/account/checkout-continuation")return {accountCheckoutReturnTo:()=>null};
-    if(id==="@/data/account-copy")return loadModule("src/data/account-copy.ts");
-    if(id==="@/state/NFVContext")return {useNFV:()=>({accountSessionKey:auth.status==="authenticated"?auth.session?.subject:"guest",ui:{locale,accountTab,accountHubOpen},patch:()=>{}})};
-    if(id==="@/auth/AuthProvider")return {useAuth:()=>auth};
-    if(id==="@/screens/AccountOrders")return {OrdersView:()=>null,GuestOrderLookup:({children})=>lookupHasResult
+  const {Account}=loadAppModule("src/screens/Account.tsx",{stubs:{
+    "@/state/NFVContext":{useNFV:()=>({accountSessionKey:auth.status==="authenticated"?auth.session?.subject:"guest",ui:{locale,accountTab,accountHubOpen,accountFetchState:{}},patch:()=>{}})},
+    "@/auth/AuthProvider":{useAuth:()=>auth},
+    "@/screens/AccountOrders":{OrdersView:()=>null,GuestOrderLookup:({children})=>lookupHasResult
       ?React.createElement("h1",null,"SO-1")
-      :React.createElement(React.Fragment,null,children,React.createElement("div",null,"guest-order-lookup"))};
-    if(id==="@/screens/AccountProfile")return {AddressView:()=>null,ProfileView:()=>null};
-    if(id==="@/screens/AccountBenefits")return {BenefitsView:()=>null};
-    if(id==="@/components/auth/LogoutButton")return {LogoutButton:({variant})=>React.createElement("button",{"data-logout":variant})};
-    if(id==="@/components/auth/GuestAuthActions")return {GuestAuthActions:({returnTo})=>React.createElement("div",{"data-return-to":returnTo},"guest-actions")};
-    throw new Error(`Unexpected import ${id}`);
+      :React.createElement(React.Fragment,null,children,React.createElement("div",null,"guest-order-lookup"))},
+    "@/screens/account/AddressTab":{AddressTab:()=>null},"@/screens/account/ProfileTab":{ProfileTab:()=>null},
+    "@/screens/AccountBenefits":{BenefitsView:()=>null},
+    "@/components/auth/GuestAuthActions":{GuestAuthActions:({returnTo})=>React.createElement("div",{"data-return-to":returnTo},"guest-actions")},
   }});
-  return renderToStaticMarkup(React.createElement(exports.Account));
+  return renderUi(React.createElement(Account));
 }
 
 test("signed-in Account navigation includes My CSA and the other member tabs",()=>{
@@ -68,15 +53,6 @@ test("Account keeps every visited session pane mounted after the user visits ano
   assert.deepEqual(mounted,tabs);
 });
 
-test("Account hides every visited pane instead of conditionally unmounting it",()=>{
-  const account=source("src/screens/Account.tsx");
-  assert.match(account,/accountPersistentTabs/);
-  assert.match(account,/const renderedTabs=accountPersistentTabs\(persistentTabs,activeTab\)/);
-  assert.match(account,/renderedTabs\.map\(tab=>/);
-  assert.match(account,/hidden=\{activeTab!==tab\}/);
-  assert.doesNotMatch(account,/activeTab!=="csa"&&activeTab!=="csa-tracker"/);
-});
-
 test("an unavailable auth service is not treated as a guest session",()=>{
   const html=renderAccount({status:"error",session:null,error:"Auth service unavailable",refresh:()=>{},expire:()=>{}});
   assert.match(html,/data-state="error"/);
@@ -94,8 +70,8 @@ test("the Account route is public but private order detail remains behind AuthGa
 
 test("signed-in Account keeps the hub and sidebar logout actions",()=>{
   const html=renderAccount({status:"authenticated",session:{subject:"member"}});
-  assert.match(html,/data-logout="hub"/);
-  assert.match(html,/data-logout="sidebar"/);
+  for(const state of ["hub","sidebar"])
+    assert.equal(parseHtml(html).querySelectorAll(`[data-state="${state}"] form[action="/api/auth/logout?locale=vi"]`).length,1);
   assert.doesNotMatch(html,/guest-actions|guest-order-lookup/);
 });
 
@@ -123,11 +99,11 @@ test("guest Account explains the CSA sign-in requirement and keeps order lookup 
     assert.match(html,signIn);
     assert.match(html,/guest-order-lookup/);
     assert.match(html,new RegExp(`data-return-to="/account/${locale}\\?tab=csa"`));
-    assert.doesNotMatch(html,/data-logout|account-mobile-hub/);
+    assert.doesNotMatch(html,/auth\/logout|<nav/);
   }
 });
 
 test("guest Account leaves the result as the only page presentation when lookup already has a result",()=>{
   const html=renderAccount({status:"guest",session:null},{lookupHasResult:true});
-  assert.equal(html,'<main class="main-content"><h1>SO-1</h1></main>');
+  assert.equal(parseHtml(html).textContent,"SO-1");
 });

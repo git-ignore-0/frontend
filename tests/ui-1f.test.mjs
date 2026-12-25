@@ -18,6 +18,8 @@ const byText = (document, text) =>
 const buttons = (html) =>
   [...html.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)].map(([tag]) => tag);
 const button = (html, label) => buttons(html).find((tag) => tag.includes(label));
+const links = (html) => [...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map(([tag]) => tag);
+const link = (html, label) => links(html).find((tag) => tag.includes(label));
 
 const ICONS = [
   ["orders", "Đơn hàng", "shopping-bag"],
@@ -28,15 +30,14 @@ const ICONS = [
   ["redeem", "Đổi quà", "gift"],
   ["referral", "Giới thiệu bạn bè", "users"],
 ];
-const ITEMS = ICONS.map(([id, label]) => ({ id, label, icon: id }));
+const ITEMS = ICONS.map(([id, label]) => ({ id, label, icon: id, href: `/account/vi?tab=${id}` }));
 const nav = (props) =>
   h(ui("AccountNavigation"), {
     title: "Tài khoản",
     items: ITEMS,
     activeId: "csa",
     variant: "sidebar",
-    onSelect() {},
-    logout: { label: "Đăng xuất", onLogout() {} },
+    logout: { label: "Đăng xuất", action: "/logout", fields: {} },
     ...props,
   });
 
@@ -46,11 +47,11 @@ test("AccountNavigation sidebar lists every item with its icon and marks the act
   const titleId = html.match(/aria-labelledby="([^"]+)"/)[1];
   assert.match(html, new RegExp(`id="${titleId}"[^>]*>Tài khoản<`));
   for (const [, label, icon] of ICONS) {
-    assert.ok(button(html, label).includes(`data-icon="${icon}"`), label);
+    assert.ok(link(html, label).includes(`data-icon="${icon}"`), label);
   }
   assert.ok(button(html, "Đăng xuất").includes('data-icon="logout"'));
   assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
-  assert.match(button(html, "CSA của tôi"), /aria-current="page"/);
+  assert.match(link(html, "CSA của tôi"), /aria-current="page"/);
   assert.doesNotMatch(html, /data-direction="right"/);
   assert.ok(html.indexOf("Giới thiệu bạn bè") < html.indexOf("divider"));
   assert.ok(html.indexOf("divider") < html.indexOf("Đăng xuất"));
@@ -67,23 +68,8 @@ test("AccountNavigation hub has a chevron on each item but logout, and no active
 test("AccountNavigation renders without an active item", () => {
   const html = renderUi(nav({ activeId: undefined }));
   assert.doesNotMatch(html, /aria-current/);
-  assert.equal(buttons(html).length, ITEMS.length + 1);
-});
-
-test("AccountNavigation reports the chosen id, and logout apart from it", async () => {
-  const calls = [];
-  await mountUi(
-    nav({
-      onSelect: (id) => calls.push(id),
-      logout: { label: "Đăng xuất", onLogout: () => calls.push("logout!") },
-    }),
-    async ({ document, act }) => {
-      await press(act, byText(document, "Địa chỉ"));
-      await press(act, byText(document, "CSA của tôi"));
-      await press(act, byText(document, "Đăng xuất"));
-    },
-  );
-  assert.deepEqual(calls, ["address", "csa", "logout!"]);
+  assert.equal(links(html).length, ITEMS.length);
+  assert.equal(buttons(html).length, 1);
 });
 
 const ADDRESS_LABELS = {
@@ -241,7 +227,10 @@ test("ReferralCard reports copy and share to the screen", async () => {
 
 test("AccountNavigation CSS: 280 wide sidebar, rows compact and large, subheading title", () => {
   const sheet = css("AccountNavigation");
-  assert.match(rule(sheet, '.root[data-state="sidebar"]'), /width: 17\.5rem;/);
+  assert.match(
+    rule(sheet, '.root[data-state="sidebar"]'),
+    /width: var\(--nfv-account-sidebar-width\);/,
+  );
   assert.match(rule(sheet, '.root[data-state="hub"]'), /width: 100%;/);
   assert.match(rule(sheet, ".row"), /height: var\(--nfv-control-compact\);/);
   assert.match(rule(sheet, ".row"), /padding: 0 var\(--nfv-space-10\);/);
@@ -252,6 +241,7 @@ test("AccountNavigation CSS: 280 wide sidebar, rows compact and large, subheadin
   assert.deepEqual({ ...nfvTokens.type.subheading }, { size: 16, lineHeight: 24, weight: 600 });
   const { nfvCssVariablesResolver } = loadUiModule("src/ui/theme/theme.ts");
   const { variables } = nfvCssVariablesResolver();
+  assert.equal(variables["--nfv-account-sidebar-width"], "calc(17.5rem * var(--mantine-scale))");
   assert.equal(
     variables["--nfv-font-subheading"],
     `600 calc(1rem * var(--mantine-scale))/${24 / 16} var(--mantine-font-family)`,

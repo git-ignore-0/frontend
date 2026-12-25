@@ -41,7 +41,6 @@ test('Store, CSA, Account and Checkout typography is adjusted in existing featur
   const account=get('app/styles/10-account-and-responsive.css');
   assert.match(foundation,/\.csa-hero h1\{[^}]*font-size:27px/s);
   assert.match(foundation,/\.checkout-top h1,\.account-title h1\{[^}]*font-size:23px/s);
-  assert.match(account,/\.account-link\{[^}]*font-size:13px/s);
   assert.match(account,/\.acc-metrics span\{[^}]*font-size:12px/s);
 });
 

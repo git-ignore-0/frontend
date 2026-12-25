@@ -40,7 +40,7 @@ Signed-in visitors can open the referrals tab from the banner to review the invi
   See the [Account BFF](../src/account/bff-path.ts) and [Store BFF](../src/store/order-bff.ts).
 - Account and Store bind requests to the session or guest context.
   The client discards responses for a session that has changed. The website reads profiles from `/api/v1/me`, and users edit them in Core.
-  See the [session context](../src/auth/public-session-context.ts) and [Account profile](../src/screens/AccountProfile.tsx).
+  See the [session context](../src/auth/public-session-context.ts) and [Account profile](../src/screens/account/ProfileTab.tsx).
 
 ## Content, caching, and static assets
 

@@ -91,9 +91,10 @@ function load(file, app) {
 
 // Mounts into jsdom under the NFV theme, so events and effects run. `run` gets the document, the
 // window and `act`. `prepare` gets the window before the first render, to add what jsdom lacks.
-export async function mountUi(element, run, { prepare } = {}) {
+// `url` is the page's address, for code that reads it or uses the history and the storage.
+export async function mountUi(element, run, { prepare, url } = {}) {
   const { JSDOM } = requireFromRoot("jsdom");
-  const dom = new JSDOM("<!doctype html><div id=root></div>");
+  const dom = new JSDOM("<!doctype html><div id=root></div>", { url });
   const globals = {
     window: dom.window,
     document: dom.window.document,

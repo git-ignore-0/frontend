@@ -12,7 +12,6 @@ const LEGACY_STYLES = [
   "00-foundation-and-store",
   "10-account-and-responsive",
   "20-history-and-catalog",
-  "30-account-navigation",
   "40-form-controls-and-chips",
   "50-date-range-and-actions",
   "60-data-states",

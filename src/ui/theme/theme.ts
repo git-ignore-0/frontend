@@ -112,6 +112,7 @@ export const nfvCssVariablesResolver: CSSVariablesResolver = () => ({
     ...cssVariables("control-", control, rem),
     "--nfv-content-max": rem(wide.content),
     "--nfv-sidebar-width": rem(wide.sidebar),
+    "--nfv-account-sidebar-width": rem(wide.accountSidebar),
     "--nfv-gutter-wide": rem(wide.gutter),
     "--nfv-gutter-medium": rem(medium.gutter),
     "--nfv-gutter-narrow": rem(narrow.gutter),

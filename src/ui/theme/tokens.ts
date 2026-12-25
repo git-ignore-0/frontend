@@ -81,8 +81,16 @@ export const nfvTokens = {
   space: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 20, 24, 32, 40],
   layout: {
     // `pageTop` is the space above a page's content, `pageBottom` the space below it.
-    // `sidebar`: the Store filter column and the cards in it.
-    wide: { gutter: 64, content: 1312, header: 56, pageTop: 24, pageBottom: 64, sidebar: 248 },
+    // `sidebar`: the Store filter column and the cards in it; `accountSidebar`: AccountNavigation.
+    wide: {
+      gutter: 64,
+      content: 1312,
+      header: 56,
+      pageTop: 24,
+      pageBottom: 64,
+      sidebar: 248,
+      accountSidebar: 280,
+    },
     medium: { gutter: 24 },
     narrow: { gutter: 12, header: 52, pageTop: 16, pageBottom: 40 },
     cardPadding: 12,

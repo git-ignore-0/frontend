@@ -301,33 +301,6 @@ test("an old failed action cannot place its error in the new account",async()=>{
 });
 
 
-test("AddressView ignores a save response after its account owner changes",async()=>{
- const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();let context=h.render();
- const addressA={name:"Private recipient A",phone:"+84901111111",detail:"Address A",isSupported:true,provinceCode:"66",wardCode:"22015"},addressB={name:"Recipient B",phone:"+84902222222",detail:"Address B"};
- context.setData(state=>({...state,shippingAddress:addressA}));context=h.render();
- const result=deferred(),exports={};
- const jsx=(type,props)=>({type,props});
- const phoneNumber={};vm.runInNewContext(compile("src/lib/phone-number.ts"),{exports:phoneNumber});
- vm.runInNewContext(compile("src/screens/AccountProfile.tsx"),{exports,require:name=>{
-  if(name==="react")return {useState:value=>[value,()=>{}],useEffect:()=>{}};
-  if(name==="@/data/checkout-continuation-copy")return {CHECKOUT_CONTINUATION_COPY:{vi:{},en:{}}};
-  if(name==="@/lib/phone-number")return phoneNumber;
-  if(name==="react/jsx-runtime")return {jsx,jsxs:jsx};
-  if(name==="@/state/NFVContext")return {useNFV:()=>({...context,call:()=>result.promise})};
-  if(name==="@/components/UI")return {Section:"Section",Button:"Button",Icon:"Icon"};
-  return {};
- }});
- const all=tree=>Array.isArray(tree)?tree.flatMap(all):!tree||typeof tree!=="object"?[]:[tree,...all(tree.props?.children)];
- const onDraftChange=()=>assert.fail("The previous owner's response cannot clear the active draft");
- const editor=all(exports.AddressView({draft:{name:addressA.name,phone:addressA.phone,provinceCode:"66",wardCode:"22015",address:addressA.detail},onDraftChange})).find(node=>typeof node.props?.save==="function"),save=editor.props.save(addressA);
- h.auth.session={subject:"new-owner"};h.render();h.startAccountLoad();await tick();context=h.render();
- context.setData(state=>({...state,shippingAddress:addressB}));
- result.resolve(addressA);await save;context=h.render();
- assert.equal(context.data.shippingAddress.name,"Recipient B");
- assert.notEqual(context.ui.toast,"Đã cập nhật địa chỉ giao hàng");
-});
-
-
 test("a captured address save cannot start for a different verified owner",async()=>{
  const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();
  const oldContext=h.render(),expectedOwner=oldContext.accountSessionKey;

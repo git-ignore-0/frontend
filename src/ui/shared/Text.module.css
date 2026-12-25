@@ -35,3 +35,7 @@
 .muted {
   color: var(--nfv-muted);
 }
+
+.error {
+  color: var(--nfv-error);
+}

@@ -72,12 +72,10 @@ test("the account can read an address saved by CMS before entering recipient det
 `));
 
 test("CSA uses canonical Account address continuation and Store keeps the shared guest fields",()=>{
-  const account=source("src/screens/AccountProfile.tsx");
   const csa=source("src/screens/account-csa/AccountCsaPackageSelection.tsx");
   const context=source("src/state/NFVContext.tsx");
   const types=source("src/types.ts");
   const accountCss=source("app/styles/10-account-and-responsive.css");
-  assert.match(account,/ShippingAddressFields/);
   assert.match(csa,/ShippingAddressRequiredDialog/);
   assert.doesNotMatch(csa,/GuestBuyerFields|useSupportedShippingAreas/);
   assert.match(source("src/screens/Checkout.tsx"),/GuestBuyerFields/);
@@ -89,11 +87,8 @@ test("CSA uses canonical Account address continuation and Store keeps the shared
   assert.match(context,/safe<Address\|null>\("getAddress"/);
   assert.doesNotMatch(context,/if\(method==="getAddress"\)return await shippingService/);
   assert.match(types,/shippingAddress: Address \| null/);
-  assert.match(account,/const address=data\.shippingAddress/);
   assert.match(csa,/const address=data\.shippingAddress\?\?undefined/);
   assert.match(csa,/AccountCsaAccountStep[^>]+address=\{address\}/);
-  assert.match(account,/accountFetchState\.address/);
-  assert.match(account,/isSupported===false/);
   assert.match(accountCss,/\.acc-form-grid \.acc-wide\{grid-column:1\/-1\}/);
 });
 

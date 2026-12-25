@@ -1,3 +1,4 @@
+import {assertLogoutForms} from "./helpers/account-page.mjs";
 import assert from "node:assert/strict";
 import {existsSync,readFileSync} from "node:fs";
 import {test} from "node:test";
@@ -6,9 +7,6 @@ const source=path=>readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
 const header=source("src/shell/SiteHeader.tsx");
 const data=source("src/data/main-navigation.ts");
 const context=source("src/state/NFVContext.tsx");
-const account=source("src/screens/Account.tsx");
-const profile=source("src/screens/AccountProfile.tsx");
-const logout=source("src/components/auth/LogoutButton.tsx");
 
 // The menu's markup (links, then menuItems, then the language row) is tested on CommerceHeader in ui-2c.
 test("menu shows only site links, Account and language selector",()=>{
@@ -22,15 +20,8 @@ test("menu shows only site links, Account and language selector",()=>{
   assert.ok(existsSync(new URL("../app/account/[locale]/page.tsx",import.meta.url)));
 });
 
-test("the single logout UI uses the local BFF POST route on the same origin",()=>{
-  assert.match(account,/<LogoutButton variant="hub"\/>/);
-  assert.match(account,/<LogoutButton variant="sidebar"\/>/);
-  assert.doesNotMatch(account,/AccountLogout/);
-  assert.match(logout,/export function LogoutButton/);
-  const button=source("src/components/auth/LogoutButton.tsx");
-  assert.match(button,/method="post" action=\{siteLogoutHref\(ui.locale\)\}/);
-  assert.doesNotMatch(button,/externalSiteAccountHref/);
-  assert.doesNotMatch(button,/await signOut|auth\.logout|window\.NFV_BACKEND/);
+test("both logout forms post the session to the local BFF route on the same origin",async t=>{
+  for(const locale of ["vi","en"])await assertLogoutForms(t,locale);
 });
 
 test("private state is invalidated on session loss, with stale responses blocked",()=>{
@@ -46,11 +37,4 @@ test("Store orders use the shared Store surface and spacing tokens",()=>{
   assert.match(source("src/screens/AccountOrders.tsx"),/<StoreSection title=\{copy.title\}/);
   const css=source("app/styles/81-store-commerce.css");
   assert.match(css,/\.store-order-list\{[^}]*gap:var\(--store-content-gap\)[^}]*margin-top:var\(--store-content-gap\)/);
-});
-
-test("profile is read-only and delegates editing to the Core account form",()=>{
-  assert.match(profile,/siteAccountHref\(ui\.locale,`\/account\/\$\{ui\.locale\}\?tab=profile`\)/);
-  assert.match(profile,/<ActionLink[^>]*href=\{editHref\}/);
-  assert.match(profile,/profileBirthDate\(p\.dateOfBirth,ui\.locale\)/);
-  assert.doesNotMatch(profile,/ProfileEditor|accountProfileForm|saveProfile|profileEditing/);
 });

@@ -63,7 +63,6 @@
 /app/styles/15-csa-public-flow.css
 /app/styles/17-bank-transfer.css
 /app/styles/20-history-and-catalog.css
-/app/styles/30-account-navigation.css
 /app/styles/40-form-controls-and-chips.css
 /app/styles/50-date-range-and-actions.css
 /app/styles/60-data-states.css
@@ -123,7 +122,6 @@
 /src/components/auth/AuthEntry.tsx
 /src/components/auth/AuthGate.tsx
 /src/components/auth/GuestAuthActions.tsx
-/src/components/auth/LogoutButton.tsx
 /src/components/auth/SignInRequiredDialog.tsx
 /src/components/brand/BrandLogo.tsx
 /src/components/editorial/ContactLinks.tsx
@@ -148,7 +146,6 @@
 /src/context/SiteSettingsContext.tsx
 /src/data/about-content.ts
 /src/data/account-copy.ts
-/src/data/account-navigation.ts
 /src/data/checkout-continuation-copy.ts
 /src/data/csa-content.ts
 /src/data/csa-rounds-copy.ts
@@ -192,10 +189,8 @@
 /src/lib/workshop-date.ts
 /src/lib/workshop-rich-text.ts
 /src/lib/workshop-server.ts
-/src/screens/Account.tsx
 /src/screens/AccountBenefits.tsx
 /src/screens/AccountOrders.tsx
-/src/screens/AccountProfile.tsx
 /src/screens/CSAProgram.tsx
 /src/screens/Checkout.tsx
 /src/screens/about/AboutPage.tsx
@@ -316,7 +311,6 @@
 /tests/account-pagination-race.test.mjs
 /tests/account-referral-share.test.mjs
 /tests/account-referrals-service.test.mjs
-/tests/account-responsive.test.mjs
 /tests/account-rewards-bff.test.mjs
 /tests/account-rewards-flow.test.mjs
 /tests/account-rewards-service.test.mjs

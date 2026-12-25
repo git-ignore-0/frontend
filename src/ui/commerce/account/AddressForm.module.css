@@ -1,0 +1,31 @@
+/* Closer to its field than the theme's label. */
+.root label {
+  margin-bottom: var(--mantine-spacing-xs);
+}
+
+.areas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+.areasError {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.actions {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+}
+
+@container nfv (max-width: 767px) {
+  .areas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions > * {
+    flex: 1;
+  }
+}

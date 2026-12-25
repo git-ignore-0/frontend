@@ -1,3 +1,4 @@
+import {assertLogoutForms} from "./helpers/account-page.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync,existsSync} from "node:fs";
@@ -181,15 +182,13 @@ test("silent auth refresh recognizes an unchanged session",()=>{
   `);
 });
 
-test("OAuth entry and logout are same-origin native navigation",()=>{
+test("OAuth entry and logout are same-origin native navigation",async t=>{
   const header=read("src/shell/SiteHeader.tsx");
-  const logout=read("src/components/auth/LogoutButton.tsx");
   assert.match(header,/onAccount=\{\(\) => navigate\("account"\)\}/);
   assert.match(header,/status === "authenticated" \? headerNavItems\(\[MAIN_NAV_ACCOUNT\], ui\.locale\)/);
   assert.match(header,/status === "guest" \|\| status === "expired" \?/);
   assert.match(header,/<GuestAuthActions locale=\{ui\.locale\} variant="drawer" \/>/);
-  assert.match(logout,/<form method="post" action=\{siteLogoutHref\(ui.locale\)\}>/);
-  assert.doesNotMatch(logout,/externalSiteAccountHref/);
+  await assertLogoutForms(t);
   assert.match(read("app/login/[locale]/page.tsx"),/redirect\(siteAuthHref\("login"/);
   assert.match(read("app/register/[locale]/page.tsx"),/redirect\(siteAuthHref\("register"/);
 });

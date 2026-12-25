@@ -22,6 +22,7 @@ import {CartDrawer} from "@/screens/store/CartDrawer";
 import {Account} from "@/screens/Account";
 import {OrderDetail} from "@/screens/AccountOrders";
 import {ReferralFloatingAction} from "@/components/account/ReferralFloatingAction";
+import {LEGACY_OVERLAY_HOST_ID} from "@/components/overlays/LegacyOverlayPortal";
 import {shouldShowReferralFloatingAction} from "@/components/account/referral-floating-action-model";
 import {SiteSettingsProvider} from "@/context/SiteSettingsContext";
 import {legacyShellProps,shellScreen} from "@/shell/legacy-screens";
@@ -49,13 +50,14 @@ function Body({children,initialPage,childScreen}:{children?:ReactNode;initialPag
    window.addEventListener("keydown",close);return ()=>window.removeEventListener("keydown",close);
  },[patch,ui.orderDateOpen]);
  // useOverlayDialog makes the rest of `.nfv-app` inert behind a dialog. The legacy overlays sit
- // outside the content, so their wrapper carries the old type for them.
+ // outside the content, so their wrapper carries the old type for them. Legacy dialogs opened from
+ // the content are portalled into it too.
  return <div className="nfv-app">
    <AppShell header={<SiteHeader/>} footer={<SiteFooter/>} {...legacyShellProps(shellScreen(screen,showChild,childScreen))}>
    {showChild?children:(SCREENS[screen]??SCREENS.store)(ui.locale)}
    </AppShell>
    <CartDrawer/>
-   <div className="nfv-legacy-type">
+   <div className="nfv-legacy-type" id={LEGACY_OVERLAY_HOST_ID}>
    {!children&&PUBLIC_STORY_PAGES.has(ui.page)&&<StoriesWidget key={ui.locale}/>}
    {showReferralAction&&<ReferralFloatingAction locale={ui.locale}/>}
    </div>

@@ -2,7 +2,6 @@
 @import "./00-foundation-and-store.css" layer(legacy);
 @import "./10-account-and-responsive.css" layer(legacy);
 @import "./20-history-and-catalog.css" layer(legacy);
-@import "./30-account-navigation.css" layer(legacy);
 @import "./40-form-controls-and-chips.css" layer(legacy);
 @import "./50-date-range-and-actions.css" layer(legacy);
 @import "./60-data-states.css" layer(legacy);

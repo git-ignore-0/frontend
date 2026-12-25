@@ -11,11 +11,11 @@ function moduleAt(file,imports,events={}){const exports={};vm.runInNewContext(ts
 const treeNodes=tree=>!tree||typeof tree!=='object'?[]:[tree,...[tree.props?.children,tree.props?.actions].flat(Infinity).flatMap(treeNodes)];
 const copy={title:'Rounds',rounds:'rounds',show:'Expand',hide:'Collapse',loading:'Loading',previous:'Previous',next:'Next',retry:'Retry'};
 const round={id:'r',name:'Round',serverTime:'2026-11-20T08:00:00Z'};
-function listHarness(total,hasMembership=true,selectionRequest=async()=>null,listRequest=null){const h=hooks(),calls={list:0,selection:0},owner='member',events={},auth={status:'authenticated',session:{subject:'member'},expire(){calls.expired=(calls.expired??0)+1}},ui={locale:'vi',page:'account',accountTab:'csa',accountHubOpen:false};
+function listHarness(total,hasMembership=true,selectionRequest=async()=>null,listRequest=null){const h=hooks(),calls={list:0,selection:0},owner='member',events={},auth={status:'authenticated',session:{subject:'member'},expire(){calls.expired=(calls.expired??0)+1}},ui={locale:'vi'},props={active:true};
  const imports={'@/account/account-api':{AccountApiError:class extends Error{},isPublicAccessDenied:e=>e?.status===403&&e?.code!=='invalid_origin'},react:h.react,'@/components/UI':{Button:'Button',DataState:'DataState',Icon:'Icon',Section:'Section'},'@/state/NFVContext':{useNFV:()=>({ui,data:{csa:{active:hasMembership?{status:'active'}:null}},accountSessionKey:owner})},'@/auth/AuthProvider':{useAuth:()=>auth},'@/account/csa-rounds-service':{async getRoundsPage(){calls.list++;if(listRequest)return listRequest();return {items:total?[round,...(total>1?[{...round,id:'s'}]:[])]:[],total,pageSize:20}},async getRoundSelection(id){calls.selection++;return selectionRequest(id)}},'@/data/csa-rounds-copy':{csaRoundsCopy:()=>copy,csaRoundError:()=> 'Failed'},'./csa-rounds-presentation':{roundsExpanded:(n,open)=>n===1||n>1&&open},'./CsaRoundItem':{CsaRoundItem:'RoundItem'}};
  h.react.useLayoutEffect=h.react.useEffect;
  imports['@/store/use-store-session']=moduleAt('src/store/use-store-session.ts',{react:h.react,'@/auth/AuthProvider':{useAuth:()=>auth},'@/auth/auth-service':{isUnauthorized:e=>e?.status===401}});
- const {AccountCsaRounds}=moduleAt('src/screens/account-csa/AccountCsaRounds.tsx',imports,events);let tree;async function settle(){for(let i=0;i<5;i++){tree=h.render(AccountCsaRounds);h.flush();await new Promise(r=>setImmediate(r))}return tree};return {h,calls,settle,events,ui,auth};}
+ const {AccountCsaRounds}=moduleAt('src/screens/account-csa/AccountCsaRounds.tsx',imports,events);let tree;async function settle(){for(let i=0;i<5;i++){tree=h.render(()=>AccountCsaRounds(props));h.flush();await new Promise(r=>setImmediate(r))}return tree};return {h,calls,settle,events,props,auth};}
 test('one round renders directly and fetches only its selection',async()=>{const v=listHarness(1);try{const tree=await v.settle();assert.equal(treeNodes(tree).filter(n=>n.type==='RoundItem').length,1);assert.equal(v.calls.selection,1);assert.equal(treeNodes(tree).filter(n=>n.type==='Button'&&n.props['aria-expanded']!==undefined).length,0)}finally{v.h.dispose()}});
 test('multiple rounds start collapsed, then expand without fetching catalog',async()=>{const v=listHarness(2);try{let tree=await v.settle();assert.equal(v.calls.selection,0);assert.equal(treeNodes(tree).filter(n=>n.type==='RoundItem').length,0);const expand=treeNodes(tree).find(n=>n.type==='button'&&n.props['aria-controls']);assert.equal(expand.props['aria-expanded'],false);assert.ok(JSON.stringify(expand).includes('Rounds'));assert.equal(treeNodes(tree).filter(n=>n.type==='Button').length,0);expand.props.onClick();tree=await v.settle();assert.equal(v.calls.selection,2);assert.equal(treeNodes(tree).filter(n=>n.type==='RoundItem').length,2);assert.equal(treeNodes(tree).find(n=>n.type==='button'&&n.props['aria-controls']).props['aria-expanded'],true)}finally{v.h.dispose()}});
 test('no membership and no rounds does not add an empty section',async()=>{const v=listHarness(0,false);try{const tree=await v.settle();assert.equal(tree,null);assert.equal(v.calls.selection,0)}finally{v.h.dispose()}});
@@ -59,8 +59,8 @@ test('round items keep dates and action while omitting repeated closing dates an
 
 test('a hidden CSA pane does not refresh when the browser regains focus',async()=>{
  const v=listHarness(1);try{
-  await v.settle();v.ui.accountTab='profile';await v.settle();const before={...v.calls};v.events.focus?.();await v.settle();assert.deepEqual(v.calls,before);
-  v.ui.accountTab='csa';await v.settle();assert.ok(v.calls.list>before.list);
+  await v.settle();v.props.active=false;await v.settle();const before={...v.calls};v.events.focus?.();await v.settle();assert.deepEqual(v.calls,before);
+  v.props.active=true;await v.settle();assert.ok(v.calls.list>before.list);
  }finally{v.h.dispose()}
 });
 
@@ -109,8 +109,8 @@ test('returning to CSA refetches selection when list revalidation fails',async()
  const v=listHarness(1,true,()=>new Promise(resolve=>responses.push(resolve)),async()=>{if(++listCalls>1)throw Error('offline');return {items:[round],total:1,pageSize:20}});
  try{
   let tree=await v.settle();assert.equal(treeNodes(tree).find(n=>n.type==='RoundItem').props.loading,true);
-  v.ui.accountTab='profile';await v.settle();
-  v.ui.accountTab='csa';tree=await v.settle();assert.equal(v.calls.selection,2);
+  v.props.active=false;await v.settle();
+  v.props.active=true;tree=await v.settle();assert.equal(v.calls.selection,2);
   responses[0]({revision:1,state:'selecting',lines:[{productId:'p',quantity:1}]});tree=await v.settle();
   assert.equal(treeNodes(tree).find(n=>n.type==='RoundItem').props.loading,true,'hidden-generation response stays ignored');
   responses[1]({revision:2,state:'selecting',lines:[{productId:'p',quantity:2}]});tree=await v.settle();

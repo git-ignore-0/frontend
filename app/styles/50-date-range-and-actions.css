@@ -105,7 +105,6 @@
 .nfv-button.is-loading:disabled{opacity:.85}
 .nfv-button.is-loading.btn-outline{background:#f3f7f1}
 .acc-form-grid input:disabled,.acc-form-grid select:disabled,.acc-form-grid textarea:disabled{background:#f3f5f0;color:#738176;cursor:wait}
-.acc-form-actions .btn{min-width:105px}
 
 
 /* v26: Unified responsive component sizing — breakpoints only change layout.
@@ -118,5 +117,5 @@
 }
 
 .nfv-locality-help{font-size:12px;line-height:1.45;color:var(--muted);margin:6px 0 0}
-#accountAddressForm .nfv-control,#receiverForm .nfv-control{width:100%;min-width:0}
-#accountAddressForm .acc-form-grid>label,#receiverForm .form-grid>div{min-width:0}
+#receiverForm .nfv-control{width:100%;min-width:0}
+#receiverForm .form-grid>div{min-width:0}

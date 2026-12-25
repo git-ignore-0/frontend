@@ -25,9 +25,7 @@ function moreProductsLabel(count:number,locale:string){
  return locale==="vi"?`+${count} sản phẩm khác`:`+${count} more product${count===1?"":"s"}`;
 }
 const STATUSES:StoreOrderStatus[]=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled","returned"];
-function ordersVisible(active:boolean,hubOpen:boolean){
- return active&&!(hubOpen&&typeof window!=="undefined"&&typeof window.matchMedia==="function"&&window.matchMedia("(max-width: 1023px)").matches);
-}
+/** `active`: the pane is on screen. Behind another tab or the hub it does not refresh. */
 export function OrdersView({active=true}:{active?:boolean}={}){
  const storeRequest=useStoreSession();
  const {ui,navigate}=useNFV(),copy=C[ui.locale],auth=useAuth();
@@ -71,7 +69,7 @@ export function OrdersView({active=true}:{active?:boolean}={}){
  };
  const refresh=async()=>{
   const saved=cache.current.get(cacheKey(status));
-  if(!ordersVisible(active,ui.accountHubOpen)||auth.status!=="authenticated"||request.current!==null||!saved||document.visibilityState==="hidden")return;
+  if(!active||auth.status!=="authenticated"||request.current!==null||!saved||document.visibilityState==="hidden")return;
   const current=++seq.current;request.current=current;
   try{
    const first=await storeRequest(()=>getStoreOrders({page:1,status}));
@@ -113,16 +111,15 @@ export function OrdersView({active=true}:{active?:boolean}={}){
   if(auth.status==="authenticated"&&resultOwner===owner&&state==="ready")saveOrdersView(owner,{status,page});
  },[auth.status,resultOwner,owner,state,status,page]);
  useEffect(()=>{
-  const visible=ordersVisible(active,ui.accountHubOpen);
-  const previous=previousActive.current;previousActive.current={owner,active:visible};
-  if(!visible||auth.status!=="authenticated"||typeof window==="undefined")return;
+  const previous=previousActive.current;previousActive.current={owner,active};
+  if(!active||auth.status!=="authenticated"||typeof window==="undefined")return;
   if(previous.owner===owner&&!previous.active)void refresh();
   const onFocus=()=>{void refresh()};
   window.addEventListener("focus",onFocus);
   return()=>window.removeEventListener("focus",onFocus);
   // The current filter/page owns the listener; snapshot updates must not restart requests.
   // eslint-disable-next-line react-hooks/exhaustive-deps
- },[active,owner,page,status,ui.accountHubOpen]);
+ },[active,owner,page,status]);
  const viewState=resultOwner===owner&&auth.status==="authenticated"?state:"loading";
  return <StoreSection title={copy.title} className="store-commerce store-orders"><Tabs label={copy.title} value={status??"all"} items={[{value:"all",label:copy.all},...STATUSES.map(value=>({value,label:storeOrderStatusTabLabel(value,ui.locale)}))]} onChange={value=>selectStatus(value==="all"?undefined:value as StoreOrderStatus)}/>{refreshError&&<DataState compact kind="error" title={copy.stale} action={{label:copy.retry,onClick:()=>void refresh()}}/>}{viewState==="loading"?<DataState kind="loading" title={copy.loading}/>:viewState==="upgrade"?<DataState kind="error" title={STORE_COPY[ui.locale].contractUpgrade} action={{label:STORE_COPY[ui.locale].reload,onClick:()=>window.location.reload()}}/>:viewState==="error"?<DataState kind="error" title={copy.failed} action={{label:copy.retry,onClick:()=>{setState("loading");void load()}}}/>:items.length?<><div className="store-order-list">{items.map(order=>{
  // A line removed while preparing is not part of what the customer gets.

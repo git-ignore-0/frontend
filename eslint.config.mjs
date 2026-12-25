@@ -23,5 +23,5 @@ export default defineConfig([...nextVitals, ...nextTypescript, globalIgnores([".
   // From a file directly in src/ui, one "../" already reaches the legacy src/account and src/store.
   {files: ["src/ui/*"], ...uiRule([...uiPatterns, {regex: "^\\.\\./(account|store)(/|$)", message: UI_IMPORTS}])},
   // `[[]` is a literal "[" in a file pattern, for the route folders.
-  {files: ["src/screens/Store.tsx", "src/screens/store/ProductDetail.tsx", "src/screens/store/CartDrawer.tsx", "app/store/[[]segment]/[[]locale]/error.tsx"], ...refactoredScreen},
+  {files: ["src/screens/Account.tsx", "src/screens/account/AccountSignedIn.tsx", "src/screens/account/ProfileTab.tsx", "src/screens/account/AddressTab.tsx", "src/screens/Store.tsx", "src/screens/store/ProductDetail.tsx", "src/screens/store/CartDrawer.tsx", "app/store/[[]segment]/[[]locale]/error.tsx"], ...refactoredScreen},
 ]);

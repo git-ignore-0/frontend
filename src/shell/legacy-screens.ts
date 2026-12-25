@@ -1,4 +1,4 @@
-import type { Screen } from "@/types";
+import type { AccountTab, Screen } from "@/types";
 
 /**
  * Screens not yet rebuilt from `src/ui` keep the old body type and render their own `main`.
@@ -13,7 +13,6 @@ export const LEGACY_TYPE_SCREENS: ReadonlySet<Screen> = new Set<Screen>([
   "tracker",
   "testimonials",
   "checkout",
-  "account",
   "csa",
   "csa-round-selection",
   "csa-request",
@@ -21,6 +20,22 @@ export const LEGACY_TYPE_SCREENS: ReadonlySet<Screen> = new Set<Screen>([
   "order-share",
   "success",
 ]);
+
+/**
+ * Account tabs not yet rebuilt from `src/ui`. A tab leaves this list when it is refactored.
+ */
+export const LEGACY_ACCOUNT_TABS: ReadonlySet<AccountTab> = new Set<AccountTab>([
+  "orders",
+  "rewards",
+  "redeem",
+  "referrals",
+  "csa",
+]);
+
+/** The classes of a legacy tab's pane. Old CSS also selects a tab by `account-tab-<tab>`. */
+export function legacyAccountTabClass(tab: AccountTab): string | undefined {
+  return LEGACY_ACCOUNT_TABS.has(tab) ? `nfv-legacy-type account-tab-${tab}` : undefined;
+}
 
 /**
  * The screen the shell is showing. A route's child is shown while the app is still on the route's

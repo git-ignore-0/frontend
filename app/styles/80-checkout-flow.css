@@ -42,8 +42,6 @@
 .checkout-recipient-saved p{margin:5px 0 0;font-size:13px;overflow-wrap:anywhere;color:var(--ink2);}
 @media(max-width:420px){.checkout-recipient-saved{padding:12px;}}
 
-@media(max-width:600px){}
-
 /* Checkout recipient buttons share the same size on desktop and mobile. */
 
 /* Recipient details and inline edit action on the confirmation screen. */

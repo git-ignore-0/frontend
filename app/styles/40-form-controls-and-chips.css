@@ -91,7 +91,6 @@ textarea.nfv-control {
   font-size:var(--nfv-control-font-size);
 }
 .form-grid .label {margin-bottom:0}
-.acc-form-grid .acc-readonly {font-size:calc(var(--nfv-control-label-size) - 1px);font-weight:400}
 .acc-form-grid .help-error,.form-grid .help-error {font-size:var(--nfv-control-label-size)}
 /* Dropdown trong Store / Lịch sử: đúng font/height select chung phía trên. */
 .hist-period,.hist-test {
@@ -154,7 +153,6 @@ textarea.nfv-control {
  .categories{min-width:0;gap:9px}
  .categories>.selection-chips{width:100%}
 }
-
 
 /* Guest purchase fields share the CSA form layout in Store and CSA. */
 .guest-buyer-fields{align-items:start;gap:var(--nfv-control-grid-gap)}

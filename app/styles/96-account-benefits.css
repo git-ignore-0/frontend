@@ -30,7 +30,7 @@
 .benefit-invite-count>span{font-size:12px;color:#738274}.benefit-invite-count>strong{font-size:17px;color:#385f42}
 .benefit-ref-form p{font-size:12px;color:#7a897c;margin:0 0 9px}.benefit-ref-form .nfv-control{width:100%;max-width:430px}.benefit-ref-form>.btn{margin-top:8px}.benefit-ref-form .help-error{min-height:0}
 .benefit-how{margin:0;padding-left:19px}.benefit-how li{padding:4px 0;font-size:13px;color:var(--ink2)}
-.benefit-modal-backdrop{position:fixed;inset:0;z-index:105;background:#1f3327a8;display:flex;align-items:center;justify-content:center;padding:16px}
+.benefit-modal-backdrop{position:fixed;inset:0;z-index:105;font-size:14px;background:#1f3327a8;display:flex;align-items:center;justify-content:center;padding:16px}
 .benefit-modal{background:#fffefb;border:1px solid #dce5da;border-radius:5px;width:min(420px,100%);max-height:85vh;overflow-y:auto;padding:17px;box-shadow:0 12px 34px #1c2c1c16}
 .benefit-modal-head{display:flex;align-items:center;justify-content:space-between;gap:9px}.benefit-modal-head h2{font-size:17px;margin:0}.benefit-modal-head .icon-btn{min-width:30px;min-height:30px}
 .benefit-modal-copy{font-size:13px;color:#708173;margin:10px 0}.benefit-modal-gift{display:flex;align-items:center;gap:11px;padding:10px 0}.benefit-modal-gift .benefit-gift-thumb{width:55px;height:55px}.benefit-modal-gift>div:last-child{min-width:0}.benefit-modal-gift strong{font-size:13px;display:block}.benefit-modal-gift small{font-size:12px;color:#7e8d81;display:block;margin-top:2px}
@@ -94,7 +94,7 @@
 .referral-part-body .benefit-ref-code-line{display:flex;gap:9px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .referral-part-body .benefit-ref-code-line code{font-size:15px;min-width:0}
 .referral-part-body .benefit-code-actions{display:flex;gap:6px;width:auto;min-width:0;max-width:100%;flex:0 1 auto;justify-content:flex-end}
-.referral-part-body .benefit-code-actions .btn{flex:0 1 auto;min-width:0;max-width:100%;height:auto;white-space:normal;text-align:center;overflow-wrap:anywhere}
+.referral-share-dialog .nfv-dialog-body .btn,.referral-part-body .benefit-code-actions .btn{flex:0 1 auto;min-width:0;max-width:100%;height:auto;white-space:normal;text-align:center;overflow-wrap:anywhere}
 .referral-muted-note{font-size:12px;color:var(--ink2);line-height:1.5;margin:3px 0 0}
 .referral-earnings-row{border-top:1px solid var(--line);padding:14px 17px;min-width:0}.referral-earnings-row>.referral-part-title{margin-bottom:9px}.referral-earnings-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;background:#f7f9f5;border:1px solid #e8ede6;border-radius:4px;overflow:hidden}.referral-earnings-list>div{padding:11px 13px;min-width:0}.referral-earnings-list>div+div{border-left:1px solid var(--line)}.referral-earnings-list dt{color:var(--green);font-size:20px;font-weight:750;line-height:1.2}.referral-earnings-list dd{margin:3px 0 0;color:var(--ink2);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .referral-program-list{display:grid;gap:1px;color:var(--ink2);font-size:13px;line-height:1.55}
@@ -119,6 +119,9 @@
 }
 
 /* Referral sharing composes the existing responsive dialog and button primitives. */
+/* It opens outside the account content, so it sets the text size and wrapping the content gave it. */
+.referral-share-dialog{font-size:14px}
+@media(max-width:1023px){.referral-share-dialog{overflow-wrap:anywhere}}
 .referral-share-dialog .filter-sheet-inner{width:min(560px,100%)}
 .referral-share-dialog .nfv-dialog-body{display:grid;gap:16px}
 .referral-share-description{margin:0;color:var(--ink2);font-size:13px;line-height:1.6}
@@ -276,8 +279,15 @@
  .account-tab-csa .csa-selection-review .discount-code-controls>.btn{padding-inline:10px}
 }
 
-/* The mobile Account header already shows the CSA title and description. */
+/* Every legacy section, on the CSA pages too. */
 @media(max-width:1023px){
- .account-tab-csa .csa-account-heading>div{display:none}
- .account-tab-csa .csa-account-heading{justify-content:flex-end}
+ .acc-section,.acc-order{overflow-wrap:anywhere}
+}
+
+/* Panes of the account tabs that still use the old UI (LEGACY_ACCOUNT_TABS). */
+.nfv-legacy-type[class*="account-tab-"]{font-size:14px}
+/* The name of a tab whose own content has no title; from 1280px the sidebar shows it. */
+.account-tab-title{display:none;margin:0 0 12px;color:var(--ink);font:var(--nfv-font-title)}
+@container nfv (max-width: 1279px){
+ .account-tab-title{display:block}
 }

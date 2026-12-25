@@ -1,18 +1,4 @@
-/* The account dialogs (Figma GiftModal 379:20431). Modals are portalled outside every container, so
-   the width switch is a media query. */
-
-/* The title and the close button set the height; 12 to the body. */
-.header {
-  min-height: 0;
-  padding-bottom: var(--mantine-spacing-md);
-}
-
-.title {
-  color: var(--nfv-ink);
-  font: var(--nfv-font-heading);
-  letter-spacing: normal;
-  overflow-wrap: anywhere;
-}
+/* The parts inside the account dialogs (Figma GiftModal 379:20431, ReferralShareDialog 379:21508). */
 
 /* It takes the focus only while its buttons are disabled. */
 .body:focus {
@@ -24,8 +10,13 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 767px) {
-  .title {
-    font: var(--nfv-font-subheading);
-  }
+.note {
+  margin: 0;
+}
+
+/* Figma 379:21508 sets every label as far from its field as the fields from each other. */
+.fields label,
+.label {
+  margin: 0 0 var(--mantine-spacing-md);
+  color: var(--nfv-ink);
 }

@@ -62,6 +62,7 @@ test("referral sharing builds encoded desktop platform targets", () => {
   assert.equal(whatsapp.searchParams.get('text'),'Join Natural Farming Vietnam\n'+referralUrl);
   const email=new URL(targets.email);
   assert.equal(email.protocol,'mailto:');
+  assert.ok(!targets.email.includes('+'),'mail apps show a plus as it is');
   assert.equal(email.searchParams.get('subject'),'Discover Natural Farming Vietnam');
   assert.equal(email.searchParams.get('body'),'Join Natural Farming Vietnam\n'+referralUrl);
 });

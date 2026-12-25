@@ -71,13 +71,12 @@ function mapRedemption(value: unknown, locale: Locale): RewardEntry {
   const item = record(value);
   const status = string(item.status);
   if (!redemptionStatuses.has(status)) throw new AccountApiError("invalid_response", 502);
-  const vi = string(item.reward_name_vi_snapshot);
-  const en = string(item.reward_name_en_snapshot);
   return {
     id: string(item.id),
     date: string(item.created_at),
-    giftName: locale === "en" ? en : vi,
-    giftNameEn: en,
+    giftName: string(
+      locale === "en" ? item.reward_name_en_snapshot : item.reward_name_vi_snapshot,
+    ),
     points: integer(item.point_cost_snapshot),
     status,
   };
@@ -89,7 +88,6 @@ function pageItems<T>(payload: JsonRecord, mapper: (value: unknown) => T): Paged
   return {
     items: payload.data.map(mapper),
     nextCursor: nextCursor(meta),
-    total: meta.total,
   };
 }
 
@@ -103,7 +101,6 @@ export async function getRewardGiftsPage({
 }: {
   locale: Locale;
   cursor?: string | null;
-  limit?: number;
 }): Promise<Paged<Gift>> {
   const page = pageFromCursor(cursor);
   const payload = await accountApi(`rewards?locale=${locale}&page=${page}`);
@@ -118,7 +115,6 @@ export async function getRewardHistoryPage({
   locale: Locale;
   type: "points" | "redemptions";
   cursor?: string | null;
-  limit?: number;
 }): Promise<Paged<RewardEntry>> {
   const page = pageFromCursor(cursor);
   const path = type === "points"
@@ -142,9 +138,9 @@ export async function getRewards(locale: Locale): Promise<Rewards> {
     history: points.items,
     redemptions: redemptions.items,
     pagination: {
-      gifts: { nextCursor: gifts.nextCursor, total: gifts.total },
-      points: { nextCursor: points.nextCursor, total: points.total },
-      redemptions: { nextCursor: redemptions.nextCursor, total: redemptions.total },
+      gifts: { nextCursor: gifts.nextCursor },
+      points: { nextCursor: points.nextCursor },
+      redemptions: { nextCursor: redemptions.nextCursor },
     },
   };
 }
@@ -157,14 +153,13 @@ export async function redeemGift({
   giftId: string;
   idempotencyKey: string;
   locale: Locale;
-}): Promise<{ accepted: true; balance: number; redemption: RewardEntry }> {
+}): Promise<{ balance: number; redemption: RewardEntry }> {
   const payload = await accountApi("redemptions", {
     method: "POST",
     body: JSON.stringify({ reward_id: giftId, idempotency_key: idempotencyKey }),
   });
   const data = record(payload.data);
   return {
-    accepted: true,
     balance: integer(data.balance, Number.MIN_SAFE_INTEGER),
     redemption: mapRedemption(data.redemption, locale),
   };

@@ -13,12 +13,14 @@ import {
   Select,
   Skeleton,
   Switch,
+  Textarea,
   TextInput,
   Tooltip,
 } from "@mantine/core";
 import badge from "./Badge.module.css";
 import button from "./Button.module.css";
 import checkbox from "./Checkbox.module.css";
+import modal from "./Modal.module.css";
 import radio from "./Radio.module.css";
 import select from "./Select.module.css";
 import skeleton from "./Skeleton.module.css";
@@ -68,17 +70,29 @@ const isKey = <T extends object>(
   key: string | undefined,
 ): key is Extract<keyof T, string> => key !== undefined && Object.hasOwn(map, key);
 
+/** The wash over the page behind a drawer or a dialog. */
+const overlayProps = {
+  color: nfvTokens.color.ink,
+  backgroundOpacity: nfvTokens.opacity.overlay,
+};
+
 export const nfvComponents = {
   // Mantine's own grey would not match the Figma border.
   Divider: Divider.extend({ vars: () => ({ root: { "--divider-color": nfv("border") } }) }),
   // Mantine's own 200 would tie with the toast.
   Drawer: Drawer.extend({
+    defaultProps: { zIndex: nfv("z-overlay"), overlayProps },
+  }),
+  Modal: Modal.extend({
     defaultProps: {
       zIndex: nfv("z-overlay"),
-      overlayProps: { color: nfvTokens.color.ink, backgroundOpacity: nfvTokens.opacity.overlay },
+      overlayProps,
+      centered: true,
+      padding: "lg",
+      radius: "md",
     },
+    classNames: modal,
   }),
-  Modal: Modal.extend({ defaultProps: { zIndex: nfv("z-overlay") } }),
   Button: Button.extend({
     defaultProps: {
       variant: "filled",
@@ -109,6 +123,7 @@ export const nfvComponents = {
     },
   }),
   TextInput: TextInput.extend({ classNames: textInput }),
+  Textarea: Textarea.extend({ classNames: textInput }),
   NumberInput: NumberInput.extend({ classNames: textInput }),
   Select: Select.extend({
     defaultProps: { withCheckIcon: false },

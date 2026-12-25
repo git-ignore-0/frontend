@@ -21,6 +21,13 @@
   padding: var(--mantine-spacing-lg);
 }
 
+/* Figma draws some cards with the product card's shadow in place of the border. The second selector
+   keeps this independent of the rule order. */
+.card.raised {
+  border: 0;
+  box-shadow: var(--nfv-shadow-card);
+}
+
 .divider {
   flex: none;
   height: 1px;

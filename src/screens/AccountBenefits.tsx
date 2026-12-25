@@ -1,29 +1,19 @@
 "use client";
 import {PagedList} from "@/components/account/PagedList";
-import {ReferralShareDialog} from "@/components/account/ReferralShareDialog";
-import {useEffect,useLayoutEffect,useRef,useState, type FormEvent, type ReactNode} from "react";
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {ActionLink,Button,DataState,Icon,Section,localized} from "@/components/UI";
 import {downloadMembershipContract,saveContractPdf} from "@/account/csa-contract-pdf";
 import {AccountApiError,isPublicAccessDenied} from "@/account/account-api";
 import {capturePageSession,isPageSessionCurrent} from "@/auth/public-session-context";
 import {useNFV} from "@/state/NFVContext";
-import {useBenefitPages,type BenefitPageKind} from "@/hooks/useBenefitPages";
 import {copyText} from "@/data/account-copy";
 import {AccountCsaRounds} from "@/screens/account-csa/AccountCsaRounds";
 import {AccountCsaPlanSummary,AccountCsaUpcoming} from "@/screens/account-csa/AccountCsaUpcoming";
 import {AccountCsaPurchaseHistory} from "@/screens/account-csa/AccountCsaPurchaseHistory";
 import {csaLandingHref} from "@/lib/csa-navigation";
 import {dateLabel} from "@/lib/format";
-import {isReferralCode,normalizeReferralCode,referralErrorCopyKey,referralInvitePresentation} from "@/account/referral-presentation";
-import {mergeReferralSummary} from "@/account/referral-state";
-import type {AccountTab,CSAQuota,CSAUsage,Invitee,Resource,Paged,Referrals} from "@/types";
+import type {CSAQuota,CSAUsage,Paged} from "@/types";
 
-function MetricBadge({children,tone="neutral"}:{children:ReactNode;tone?:string}){
- return <span className={`acc-status ${({active:"completed",done:"completed",pending:"processing",error:"cancelled",neutral:"neutral"} as Record<string,string>)[tone]||"neutral"}`}>{children}</span>;
-}
-function BenefitInfoRow({title,value}:{title:string;value?:string|number|null}){
- return <div className="benefit-info-row"><span>{title}</span><strong>{value===null||value===undefined||value===""?"—":value}</strong></div>;
-}
 export function BenefitTransactionRow({title,meta="",action,badge,amount}:{title:string;meta?:string;action?:ReactNode;badge?:ReactNode;amount?:string}){
  return <article className="benefit-transaction"><div className="benefit-tx-main"><strong>{title||"—"}</strong><small>{meta}</small>{action}</div><div className="benefit-tx-end">{amount&&<strong>{amount}</strong>}{badge}</div></article>;
 }
@@ -32,22 +22,6 @@ function BenefitSection({title,description,children,className=""}:{title:string;
 }
 function Empty({title,description,icon="leaf"}:{title:string;description?:string;icon?:string}){
  return <DataState title={title} description={description} icon={icon}/>;
-}
-export function BenefitsView({kind,active=true}:{active?:boolean;kind:Exclude<AccountTab,"orders"|"address"|"profile"|"rewards"|"redeem">}){
- const {ui,refreshResource}=useNFV();
- const resource:Resource=kind;
- const status=ui.accountFetchState[resource];
- const L=(key:string,vars?:Record<string,string|number>)=>copyText(ui.locale,key,vars);
- if(kind==="csa")return <CSABenefits status={status} active={active}/>;
- if(status==="loading")return <section className="acc-section"><DataState kind="loading" title={L("state.loadingTitle")} description={L("state.loadingDesc")}/></section>;
- if(status==="error")return <section className="acc-section"><DataState kind="error" title={L("state.failedTitle")} description={L("state.failedDesc")} action={{label:L("common.retry"),onClick:()=>void refreshResource(resource)}}/></section>;
- return <ReferralBenefits active={active}/>;
-}
-// The old referral list: after a page arrives, `ui.visible` reveals its first rows.
-function useLegacyPages(kind:BenefitPageKind){
- const {setUI}=useNFV();const {loading,failed,loadMore}=useBenefitPages(kind);
- const next=()=>loadMore(()=>setUI(s=>({...s,visible:{...s.visible,[kind]:(s.visible[kind]||7)+7}})));
- return {next,pending:loading,failed};
 }
 export function QuotaRow({quota:q}:{quota:CSAQuota}){
  const {ui}=useNFV();
@@ -83,8 +57,9 @@ function MembershipContractButton({url,reference,locale,active}:{
  return <div><Button small variant="outline" className="csa-contract-action" loading={busy} onClick={()=>void download()}><Icon name="file" size={14}/>{copyText(locale,"csa.viewContract")}</Button>{failed&&<p className="help-error" role="alert">{copyText(locale,"csa.trackerPdfUnavailable")}</p>}</div>;
 }
 
-function CSABenefits({status,active}:{status?:"loading"|"ready"|"error";active:boolean}){
- const {data,ui,setData,setUI,call,act,refreshResource}=useNFV();const overview=data.csa,c=overview?.active??overview?.frozen,upcoming=overview?.upcoming||[],scheduled=upcoming.filter(item=>item.kind==="membership");
+/** My CSA. */
+export function BenefitsView({active=true}:{active?:boolean}){
+ const {data,ui,setData,setUI,call,act,refreshResource}=useNFV();const status=ui.accountFetchState.csa,overview=data.csa,c=overview?.active??overview?.frozen,upcoming=overview?.upcoming||[],scheduled=upcoming.filter(item=>item.kind==="membership");
  const [pageError,setPageError]=useState(false),historyEpoch=useRef(0);
  useEffect(()=>{historyEpoch.current+=1;if(window.location.hash==="#csa-points-history")document.getElementById("csa-points-history")?.scrollIntoView({block:"start"});return()=>{historyEpoch.current+=1}},[c?.id]);
  const L=(key:string,vars?:Record<string,string|number>)=>copyText(ui.locale,key,vars);
@@ -116,51 +91,5 @@ function CSABenefits({status,active}:{status?:"loading"|"ready"|"error";active:b
 function CsaPointHistoryRow({usage:u}:{usage:CSAUsage}){
  const {ui,navigate}=useNFV(),reversed=u.status==="reversed";
  const unit=ui.locale==="en"?(u.unitEn||u.unit||""):(u.unit||"");
- return <BenefitTransactionRow title={localized(u as unknown as Record<string,unknown>,"productName",ui.locale)||u.productName||"—"} meta={dateLabel(u.date)} action={u.orderId?<button type="button" className="acc-text-link" onClick={()=>navigate("order-detail",{productId:u.orderId,tab:"csa"})}>{copyText(ui.locale,"csa.viewOrder")}<Icon name="chev" size={13}/></button>:undefined} amount={`${reversed?"":"−"}${u.quantity} ${unit}`} badge={reversed?<MetricBadge>{ui.locale==="vi"?"Đã hoàn điểm":"Points restored"}</MetricBadge>:undefined}/>;
-}
-function ReferralBenefits({active=true}:{active?:boolean}){
- const {data,ui,patch,call,act,setData,toast,copyToClipboard}=useNFV();const {next,failed,pending}=useLegacyPages("referrals");
- const ref=data.referrals||{},invites=ref.invitees||ref.history||[],person=ref.referrer;
- const L=(key:string,vars?:Record<string,string|number>)=>copyText(ui.locale,key,vars);
- const code=String(ref.code||"");const eligible=!!ref.canEnterReferrer&&!person;
- const inputValid=isReferralCode(ui.referrerDraft);
- const attach=async(e:FormEvent)=>{e.preventDefault();if(!inputValid||!eligible)return;
-   let failureCode="";
-   await act("referral:apply",async()=>{
-     try{return await call<Referrals>("applyReferralCode",{code:normalizeReferralCode(ui.referrerDraft)});}
-     catch(error){failureCode=error instanceof Error?error.message:"";throw error;}
-   },undefined,result=>{
-     if(result?.referrer){setData(s=>({...s,referrals:mergeReferralSummary(s.referrals,result)}));patch({referrerDraft:"",referrerError:""});toast(L("ref.attachSuccess"));}
-     else patch({referrerError:L(referralErrorCopyKey(failureCode))});
-   });
- };
- const copy=async()=>{
-   if(!code)return;
-   await copyToClipboard(code);
- };
- const page=ref.pagination?.invitees||ref.pagination?.referrals||{};
- const count=Number.isFinite(Number(ref.invitedCount))?Number(ref.invitedCount):invites.length;
- return <div className="benefits-page referral-benefits-page">
-   <section className="acc-section benefit-section referral-program-card" aria-label={L("ref.title")}>
-     <div className="referral-personal-row"><h2 className="referral-part-title">{L("ref.personalCode")}</h2><div className="referral-part-body">{code?<div className="benefit-ref-code-line"><code id="referralPersonalCode">{code}</code><div className="benefit-code-actions"><Button small variant="outline" onClick={()=>void copy()}>{L("ref.copy")}</Button><ReferralShareDialog code={code} locale={ui.locale} active={active}/></div></div>:<p className="referral-muted-note">{L("ref.noCode")}</p>}</div></div>
-     <section className="referral-earnings-row" aria-labelledby="referralEarningsTitle"><h2 id="referralEarningsTitle" className="referral-part-title">{L("ref.earningsTitle")}</h2><dl className="referral-earnings-list"><div><dt>{L("ref.successfulPoints")}</dt><dd>{L("ref.successfulLabel")}</dd></div><div><dt>{L("ref.secondOrderBonus")}</dt><dd>{L("ref.secondOrderLabel")}</dd></div></dl></section>
-     <div className="referral-referrer-row"><h2 className="referral-part-title">{person?L("ref.attached"):L("ref.enterTitle")}</h2>
-       <div className="referral-part-body">{person?<div className="referral-linked-details">{person.code&&<BenefitInfoRow title={L("ref.codeLabel")} value={person.code}/>} {person.name&&<BenefitInfoRow title={L("ref.attached")} value={person.name}/>} {person.linkedAt&&<BenefitInfoRow title={L("ref.dateLinked")} value={dateLabel(person.linkedAt)}/>}</div>:
-       !eligible?<p className="referral-muted-note">{L("ref.notEligible")}</p>:
-       <form className="benefit-ref-form" onSubmit={attach} id="referrerAttachForm"><div className="referral-code-entry"><input className="nfv-control" name="referrerCode" maxLength={10} autoComplete="off" placeholder={L("ref.enterPlaceholder")} aria-label={L("ref.enterPlaceholder")} value={ui.referrerDraft} onChange={e=>patch({referrerDraft:normalizeReferralCode(e.target.value).slice(0,10),referrerError:""})}/>
-         <Button small type="submit" disabled={!inputValid} loading={ui.busyKeys.includes("referral:apply")}>{L("ref.attach")}</Button></div><div className="help-error" role="alert">{ui.referrerError}</div></form>}</div></div>
-   </section>
-   <BenefitSection title={L("ref.howTitle")} description={L("ref.howSubtitle")}><ol className="benefit-how referral-program-list referral-how-compact"><li><strong>{L("ref.howOneTitle")}</strong><span>{L("ref.howOneBody")}</span></li><li><strong>{L("ref.howTwoTitle")}</strong><span>{L("ref.howTwoBody")}</span></li><li><strong>{L("ref.howThreeTitle")}</strong><span>{L("ref.howThreeBody")}</span></li></ol></BenefitSection>
-   <BenefitSection title={L("ref.terms")}><ul className="benefit-how referral-program-list referral-condition-list"><li>{L("ref.conditionOne")}</li><li>{L("ref.conditionTwo")}</li><li>{L("ref.conditionThree")}</li><li>{L("ref.conditionFour")}</li><li>{L("ref.conditionFive")}</li></ul></BenefitSection>
-   <BenefitSection title={L("ref.listTitle")}><div className="referral-history-summary"><span>{L("ref.invitedCount")}</span><strong>{count.toLocaleString(ui.locale==="en"?"en-US":"vi-VN")}</strong></div>
-     <div className="benefit-history-host"><PagedList kind="referrals" items={invites} emptyTitle={L("ref.noInvites")} nextCursor={page.nextCursor} total={page.total??count} pending={pending} failed={failed} onMore={()=>void next()} render={invite=><InviteRow key={invite.id} invite={invite}/>}/></div>
-   </BenefitSection>
- </div>;
-}
-function InviteRow({invite}:{invite:Invitee}){
- const {ui}=useNFV();const L=(key:string)=>copyText(ui.locale,key);
- const statuses:Record<string,[string,string]>={pending:["statusPending","pending"],recorded:["statusRecorded","done"],invalid:["statusInvalid","error"]};
- const [key,tone]=statuses[invite.status]||["statusPending","neutral"];
- const row=referralInvitePresentation(invite,dateLabel(invite.date));
- return <BenefitTransactionRow title={row.title} meta={row.meta} badge={<MetricBadge tone={tone}>{L("ref."+key)}</MetricBadge>}/>;
+ return <BenefitTransactionRow title={localized(u as unknown as Record<string,unknown>,"productName",ui.locale)||u.productName||"—"} meta={dateLabel(u.date)} action={u.orderId?<button type="button" className="acc-text-link" onClick={()=>navigate("order-detail",{productId:u.orderId,tab:"csa"})}>{copyText(ui.locale,"csa.viewOrder")}<Icon name="chev" size={13}/></button>:undefined} amount={`${reversed?"":"−"}${u.quantity} ${unit}`} badge={reversed?<span className="acc-status neutral">{ui.locale==="vi"?"Đã hoàn điểm":"Points restored"}</span>:undefined}/>;
 }

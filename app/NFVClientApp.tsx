@@ -22,7 +22,6 @@ import {CartDrawer} from "@/screens/store/CartDrawer";
 import {Account} from "@/screens/Account";
 import {OrderDetail} from "@/screens/AccountOrders";
 import {ReferralFloatingAction} from "@/components/account/ReferralFloatingAction";
-import {LEGACY_OVERLAY_HOST_ID} from "@/components/overlays/LegacyOverlayPortal";
 import {shouldShowReferralFloatingAction} from "@/components/account/referral-floating-action-model";
 import {SiteSettingsProvider} from "@/context/SiteSettingsContext";
 import {legacyShellProps,shellScreen} from "@/shell/legacy-screens";
@@ -57,7 +56,7 @@ function Body({children,initialPage,childScreen}:{children?:ReactNode;initialPag
    {showChild?children:(SCREENS[screen]??SCREENS.store)(ui.locale)}
    </AppShell>
    <CartDrawer/>
-   <div className="nfv-legacy-type" id={LEGACY_OVERLAY_HOST_ID}>
+   <div className="nfv-legacy-type">
    {!children&&PUBLIC_STORY_PAGES.has(ui.page)&&<StoriesWidget key={ui.locale}/>}
    {showReferralAction&&<ReferralFloatingAction locale={ui.locale}/>}
    </div>

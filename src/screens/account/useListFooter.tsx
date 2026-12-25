@@ -1,3 +1,4 @@
+import { ACCOUNT_STATE_COPY } from "@/data/account-state-copy";
 import { BENEFITS_COPY } from "@/data/benefits-copy";
 import { useBenefitPages, type BenefitPageKind } from "@/hooks/useBenefitPages";
 import { useLoadMoreTarget } from "@/hooks/useLoadMoreTarget";
@@ -24,7 +25,11 @@ export function useListFooter(
   return (
     <BenefitListFooter
       state={pages.failed ? "error" : pages.loading ? "loading" : "idle"}
-      labels={{ loading: copy.loadingMore, error: copy.moreError, retry: copy.retry }}
+      labels={{
+        loading: copy.loadingMore,
+        error: copy.moreError,
+        retry: ACCOUNT_STATE_COPY[ui.locale].retry,
+      }}
       onRetry={pages.loadMore}
       targetRef={target}
     />

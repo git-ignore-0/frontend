@@ -147,11 +147,12 @@ test("an unread address offers retry, not an empty address", async (t) => {
     return savedAddress;
   };
   await withAddressTab(t, { service: { getShippingAddress } }, async (page) => {
-    assert.match(page.alerts()[0], /Không tải được địa chỉ/);
+    assert.match(page.alerts()[0], /Không thể tải thông tin/);
     assert.equal(page.button("Thêm địa chỉ"), undefined);
     fail = false;
     await page.press(page.pane().querySelector('button[aria-label="Thử lại"]'));
     assert.match(page.pane().textContent, /24 Nguyễn Trãi/);
+    assert.ok(page.document.activeElement === page.pane().querySelector("h2"));
   });
 });
 

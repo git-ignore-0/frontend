@@ -10,6 +10,8 @@ export type BottomSheetProps = {
   title: string;
   closeLabel: string;
   onClose: () => void;
+  /** Called once the closed sheet is gone. */
+  onClosed?: () => void;
   children: ReactNode;
   footer?: ReactNode;
 };
@@ -19,6 +21,7 @@ export function BottomSheet({
   title,
   closeLabel,
   onClose,
+  onClosed,
   children,
   footer,
 }: BottomSheetProps) {
@@ -26,6 +29,7 @@ export function BottomSheet({
     <Drawer
       opened={opened}
       onClose={onClose}
+      onExitTransitionEnd={onClosed}
       position="bottom"
       padding="lg"
       title={title}

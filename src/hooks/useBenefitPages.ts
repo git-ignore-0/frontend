@@ -77,9 +77,9 @@ export function useBenefitPages(kind: BenefitPageKind) {
   // The failure belongs to the list it happened on: a refreshed list or a new session has another.
   const [failedMeta, setFailedMeta] = useState<PageMeta | null>(null);
 
-  /** Does nothing while a page is pending. `onLoaded` runs after a page is merged. */
+  /** Does nothing while a page is pending. */
   const loadMore = useCallback(
-    async (onLoaded?: () => void) => {
+    async () => {
       const cursor = meta?.nextCursor;
       if (!cursor) return;
       setFailedMeta(null);
@@ -105,16 +105,10 @@ export function useBenefitPages(kind: BenefitPageKind) {
             // A refresh replaced the list while this page was pending.
             if (now?.nextCursor !== cursor) return current;
             const rows = source.rows(current) ?? [];
-            // A total changed meanwhile is newer than this page; otherwise the server is right,
-            // also when it is lower.
-            const total =
-              now.total === meta.total ? (page.total ?? now.total) : (now.total ?? page.total);
             return source.write(current, [...rows, ...newRows(page.items, rows)], {
               nextCursor: page.nextCursor,
-              total,
             });
           });
-          onLoaded?.();
         },
       );
     },

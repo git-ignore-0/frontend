@@ -44,7 +44,7 @@ const privateResource:Partial<Record<keyof Backend,Resource>>={
 };
 const actionResource:Readonly<Record<string,Resource>>={
   "save:address":"address","gift:redeem":"rewards","referral:apply":"referrals",
-  "page:csa":"csa","page:referrals":"referrals","page:rewards":"rewards","page:redemptions":"rewards",
+  "page:csa":"csa","page:referrals":"referrals","page:rewards":"rewards","page:redemptions":"rewards","page:gifts":"rewards","points:latest":"rewards",
 };
 const Context=createContext<Ctx|null>(null);
 const CATALOG_RECHECK_INTERVAL_MS=30_000;
@@ -186,11 +186,11 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     const resource=privateResource[method],sequence=resource&&resourceSequences.current.get(resource);
     try {
       if(method==="getRewards")return await rewardsService.getRewards(ui.locale) as T;
-      if(method==="getRewardGiftsPage")return await rewardsService.getRewardGiftsPage({...(arg as {cursor?:string|null;limit?:number}),locale:ui.locale}) as T;
-      if(method==="getRewardHistoryPage")return await rewardsService.getRewardHistoryPage({...(arg as {type:"points"|"redemptions";cursor?:string|null;limit?:number}),locale:ui.locale}) as T;
+      if(method==="getRewardGiftsPage")return await rewardsService.getRewardGiftsPage({...(arg as {cursor?:string|null}),locale:ui.locale}) as T;
+      if(method==="getRewardHistoryPage")return await rewardsService.getRewardHistoryPage({...(arg as {type:"points"|"redemptions";cursor?:string|null}),locale:ui.locale}) as T;
       if(method==="redeemGift")return await rewardsService.redeemGift({...(arg as {giftId:string;idempotencyKey:string}),locale:ui.locale}) as T;
       if(method==="getReferrals")return await referralsService.getReferrals() as T;
-      if(method==="getReferralsPage")return await referralsService.getReferralsPage(arg as {cursor?:string|null;limit?:number}) as T;
+      if(method==="getReferralsPage")return await referralsService.getReferralsPage(arg as {cursor?:string|null}) as T;
       if(method==="applyReferralCode")return await referralsService.applyReferralCode(arg as {code:string}) as T;
       if(method==="getCSA")return await csaService.getCSA(ui.locale,{overviewOnly:initialPage==="csa"}) as T;
       if(method==="getCsaUsagePage")return await csaService.getCsaUsagePage({...(arg as {cursor?:string|null;limit?:number}),locale:ui.locale}) as T;

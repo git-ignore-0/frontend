@@ -24,9 +24,9 @@ test("shared clipboard notification is emitted after success and consistently re
 });
 
 test("all copy entry points delegate to the shared method without inline feedback",()=>{
- for(const path of ["src/components/BankTransferPanel.tsx","src/screens/AccountBenefits.tsx","src/components/account/ReferralShareDialog.tsx"]){
+ for(const path of ["src/components/BankTransferPanel.tsx","src/screens/account/ReferralsTab.tsx","src/screens/account/ReferralShare.tsx"]){
   assert.match(read(path),/copyToClipboard/);
-  assert.doesNotMatch(read(path),/copyTextToClipboard|clipboard\.writeText|CopyFeedback|referral-share-feedback|bank-transfer-copy-feedback/);
+  assert.doesNotMatch(read(path),/copyTextToClipboard|clipboard\.writeText|CopyFeedback|bank-transfer-copy-feedback/);
  }
  const context=read("src/state/NFVContext.tsx");
  assert.match(context,/copyWithFeedback\(value,ui.locale,toast,isCurrent\)/);

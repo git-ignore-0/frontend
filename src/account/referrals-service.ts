@@ -54,7 +54,6 @@ function mapInvitee(value: unknown): Invitee {
   return {
     id: requiredString(item.id),
     name: requiredString(item.name),
-    status: "recorded",
     date: requiredString(item.referred_at),
   };
 }
@@ -63,7 +62,6 @@ export async function getReferralsPage({
   cursor,
 }: {
   cursor?: string | null;
-  limit?: number;
 }): Promise<Paged<Invitee>> {
   const page = pageFromCursor(cursor);
   const payload = await accountApi(`invited-users?page=${page}`);
@@ -75,7 +73,6 @@ export async function getReferralsPage({
   return {
     items: payload.data.map(mapInvitee),
     nextCursor: currentPage * pageSize < total ? String(currentPage + 1) : null,
-    total,
   };
 }
 
@@ -89,7 +86,7 @@ export async function getReferrals(): Promise<Referrals> {
     ...summary,
     invitees: invited.items,
     pagination: {
-      invitees: { nextCursor: invited.nextCursor, total: invited.total },
+      invitees: { nextCursor: invited.nextCursor },
     },
   };
 }

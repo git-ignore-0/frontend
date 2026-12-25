@@ -29,8 +29,8 @@ test("reward service maps Core account, catalog, points and redemptions into the
     assert.equal(result.balance,250);
     assert.deepEqual(result.gifts,[{id:'reward-1',name:'Seasonal gift',image:'https://auth.example/media/gift.jpg',points:100}]);
     assert.deepEqual(result.history,[{id:'point-1',date:'2026-10-20T00:00:00Z',description:'Welcome',points:250}]);
-    assert.deepEqual(result.redemptions,[{id:'redeem-1',date:'2026-10-21T00:00:00Z',giftName:'Old gift',giftNameEn:'Old gift',points:50,status:'contacted'}]);
-    assert.deepEqual(result.pagination.gifts,{nextCursor:'2',total:31});
+    assert.deepEqual(result.redemptions,[{id:'redeem-1',date:'2026-10-21T00:00:00Z',giftName:'Old gift',points:50,status:'contacted'}]);
+    assert.deepEqual(result.pagination.gifts,{nextCursor:'2'});
     assert.equal(requests.every(item=>item.options.credentials==='same-origin'&&item.options.cache==='no-store'),true);
   `);
 });
@@ -44,12 +44,12 @@ test("reward service preserves backend error codes and submits the caller idempo
       submitted={headers:options.headers,body:JSON.parse(options.body)};
       return new Response(JSON.stringify({data:{redemption:{id:'redeem-2',reward_name:'Gift',reward_name_vi_snapshot:'Quà',reward_name_en_snapshot:'Gift',point_cost_snapshot:100,status:'pending',created_at:'2026-10-23T00:00:00Z'},balance:150,idempotent_replay:false}}),{status:201,headers:{'Content-Type':'application/json'}});
     };
-    const result=await service.redeemGift({giftId:'reward-1',idempotencyKey:'11111111-1111-4111-8111-111111111111',locale:'en'});
+    const result=await service.redeemGift({giftId:'reward-1',idempotencyKey:'11111111-1111-4111-8111-111111111111',locale:'vi'});
     assert.deepEqual(submitted.body,{reward_id:'reward-1',idempotency_key:'11111111-1111-4111-8111-111111111111'});
     assert.equal(new Headers(submitted.headers).get('X-NFV-Public-Request'),'1');
-    assert.equal(result.accepted,true);
     assert.equal(result.balance,150);
     assert.equal(result.redemption.status,'pending');
+    assert.equal(result.redemption.giftName,'Quà');
 
     globalThis.fetch=async()=>new Response(JSON.stringify({errors:[{code:'insufficient_points'}]}),{status:409,headers:{'Content-Type':'application/json'}});
     await assert.rejects(()=>service.redeemGift({giftId:'reward-1',idempotencyKey:'11111111-1111-4111-8111-111111111111',locale:'en'}),error=>error instanceof service.AccountApiError&&error.status===409&&error.code==='insufficient_points');

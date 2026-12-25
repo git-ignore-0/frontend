@@ -1,0 +1,19 @@
+// The titles inside an account page section (Figma "Lịch sử điểm" in 386:281, "Danh sách quà" in
+// 379:17441, and the Referral blocks 379:18035, 402:22731, 404:22070).
+import type { ReactNode, Ref } from "react";
+import classes from "./BlockHeading.module.css";
+
+export type BlockHeadingProps = {
+  children: ReactNode;
+  /** Lets a screen move the focus here when what had it goes away. */
+  titleRef?: Ref<HTMLHeadingElement>;
+};
+
+/** The title of a block below a `SectionHeading`. */
+export function BlockHeading({ children, titleRef }: BlockHeadingProps) {
+  return (
+    <h3 className={classes.root} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+      {children}
+    </h3>
+  );
+}

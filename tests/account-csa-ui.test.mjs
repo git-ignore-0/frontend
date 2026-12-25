@@ -370,7 +370,7 @@ test("points history opens the linked Store order and omits details for unlinked
   return {};
  });
  const all=tree=>Array.isArray(tree)?tree.flatMap(all):!tree||typeof tree!=="object"?[]:[tree,...all(tree.props?.children)];
- const tree=component.BenefitsView({kind:"csa"}),buttons=all(tree).filter(node=>node.type==="button");
+ const tree=component.BenefitsView({}),buttons=all(tree).filter(node=>node.type==="button");
  assert.equal(buttons.length,1);
  assert.equal(buttons[0].props.children[0],"Chi tiết");
  buttons[0].props.onClick();

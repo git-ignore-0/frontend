@@ -1,11 +1,14 @@
-export function redemptionStatus(status?: string): { copyKey: string; tone: string } {
-  const statuses: Record<string, { copyKey: string; tone: string }> = {
-    pending: { copyKey: "rewards.statusPending", tone: "pending" },
-    contacted: { copyKey: "rewards.statusContacted", tone: "pending" },
-    completed: { copyKey: "rewards.statusDone", tone: "done" },
-    rejected: { copyKey: "rewards.statusRejected", tone: "error" },
-  };
-  return statuses[status || ""] || statuses.pending;
+type StatusView = { copyKey: string; tone: "success" | "warning" | "error" };
+
+const STATUSES: Record<string, StatusView> = {
+  pending: { copyKey: "rewards.statusPending", tone: "warning" },
+  contacted: { copyKey: "rewards.statusContacted", tone: "warning" },
+  completed: { copyKey: "rewards.statusDone", tone: "success" },
+  rejected: { copyKey: "rewards.statusRejected", tone: "error" },
+};
+
+export function redemptionStatus(status = ""): StatusView {
+  return STATUSES[status] ?? STATUSES.pending;
 }
 
 export function redemptionErrorCopyKey(code: string): string {

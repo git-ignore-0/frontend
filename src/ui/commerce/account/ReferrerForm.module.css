@@ -1,0 +1,25 @@
+/* Figma Referrer 402:22731: one line at every width, the input 216 wide. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  overflow-wrap: anywhere;
+}
+
+.row {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+}
+
+.input {
+  flex: 0 1 13.5rem;
+  min-width: 0;
+}
+
+.row > button {
+  flex: none;
+}
+
+.error {
+  margin-top: var(--mantine-spacing-sm);
+}

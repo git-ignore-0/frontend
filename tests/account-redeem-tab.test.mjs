@@ -12,7 +12,6 @@ const GIFTS = [
 const redemption = (id, status = "pending", extra) => ({
   id,
   giftName: `Quà ${id}`,
-  giftNameEn: `Gift ${id}`,
   points: 200,
   status,
   date: "2026-12-01T03:00:00Z",
@@ -31,7 +30,6 @@ const rewards = ({ balance = 1350, gifts = GIFTS, redemptions = [], next = {} } 
 });
 /** What the Backend answers to a redemption of the seeds. */
 const accepted = () => ({
-  accepted: true,
   balance: 1250,
   redemption: redemption("new", "pending", { giftName: "Hạt giống", points: 100 }),
 });
@@ -194,7 +192,7 @@ for (const [locale, copy] of Object.entries(COPY)) {
         .map((id) => page.document.getElementById(id).textContent);
       assert.deepEqual(described, ["Giỏ rau", copy.short]);
       await page.press(short);
-      assert.equal(page.dialog(), null);
+      assert.ok(!page.dialog());
     });
   });
 
@@ -220,12 +218,7 @@ for (const [locale, copy] of Object.entries(COPY)) {
       assert.deepEqual(page.titles(), [copy.history]);
       assert.deepEqual(
         page.rows(),
-        copy.statuses.map((status, index) => [
-          `${locale === "en" ? "Gift" : "Quà"} ${index}`,
-          "01/12/2026",
-          status,
-          copy.spent,
-        ]),
+        copy.statuses.map((status, index) => [`Quà ${index}`, "01/12/2026", status, copy.spent]),
       );
       assert.deepEqual(
         [...page.pane().querySelectorAll("li .mantine-Badge-root")].map((badge) =>
@@ -246,11 +239,11 @@ test("loading and a failure show only the title, and retry keeps the focus", asy
       const title = search.includes("view") ? "Lịch sử đổi quà" : "Đổi quà";
       assert.deepEqual(page.titles(), [title]);
       assert.equal(page.state().dataset.state, "loading");
-      assert.equal(page.button("Lịch sử đổi quà"), undefined);
+      assert.ok(!page.button("Lịch sử đổi quà"));
       await page.act(async () => gate.reject(Error("offline")));
       await page.settle();
       assert.equal(page.state().dataset.state, "error");
-      assert.equal(page.button("Lịch sử đổi quà"), undefined);
+      assert.ok(!page.button("Lịch sử đổi quà"));
       fail = false;
       await page.press(page.button("Thử lại"));
       assert.ok(page.hasFocus(page.title()));
@@ -272,9 +265,9 @@ test("a broken picture falls back to the gift icon", async (t) => {
     const item = page.pane().querySelectorAll("li")[1];
     const picture = item.querySelector("img");
     assert.equal(picture.getAttribute("src"), "/basket.jpg");
-    assert.equal(item.querySelector("svg"), null);
+    assert.ok(!item.querySelector("svg"));
     await page.act(async () => picture.dispatchEvent(new page.window.Event("error")));
-    assert.equal(item.querySelector("img"), null);
+    assert.ok(!item.querySelector("img"));
     assert.ok(item.querySelector("svg"));
   });
 });
@@ -290,7 +283,7 @@ for (const narrow of [false, true]) {
         assert.equal(page.window.location.search, "?tab=redeem");
         assert.equal(page.title().textContent, "Đổi quà");
         assert.ok(page.hasFocus(page.button("Lịch sử đổi quà")));
-        assert.equal(backToGifts(page), undefined);
+        assert.ok(!backToGifts(page));
       };
       const onHistory = () => {
         assert.equal(page.window.location.search, "?tab=redeem&view=history");
@@ -298,7 +291,7 @@ for (const narrow of [false, true]) {
         assert.ok(page.hasFocus(page.title()));
         assert.equal(backToGifts(page).getAttribute("href"), "/account/vi?tab=redeem");
         // The way back to the gifts replaces the one to the account.
-        assert.equal(page.backLink(), undefined);
+        assert.ok(!page.backLink());
       };
       const scrolls = page.scrolls.length;
       await open();
@@ -371,7 +364,7 @@ test("the dialog shows what will be spent", async (t) => {
     assert.ok(page.hasFocus(page.inDialog("Hủy")));
     await page.press(page.inDialog("Hủy"));
     await page.closed();
-    assert.equal(page.dialog(), null);
+    assert.ok(!page.dialog());
     assert.ok(page.hasFocus(page.redeem()));
     assert.equal(page.requests.length, 0);
   });
@@ -424,6 +417,86 @@ test("the balance and history update after success", async (t) => {
       page.rows().map(([title]) => title),
       ["Hạt giống", "Quà old"],
     );
+  });
+});
+
+test("the points history gets the new transaction, and keeps the old one if that fails", async (t) => {
+  const point = (id, points) => ({ id, description: id, points, date: "2026-12-01T03:00:00Z" });
+  for (const fails of [false, true]) {
+    const data = { ...rewards(), history: [point("old", 500)] };
+    const getRewardHistoryPage = async ({ type }) => {
+      assert.equal(type, "points");
+      if (fails) throw Error("network");
+      return { items: [point("spent", -100), point("old", 500)], nextCursor: null };
+    };
+    await withGifts(t, { data, service: { getRewardHistoryPage } }, async (page) => {
+      await page.redeemNow();
+      assert.equal(page.dialogTitle(), "Đã gửi yêu cầu đổi quà");
+      await page.press(page.inDialog("Đóng"));
+      await page.closed();
+      await page.press(page.document.querySelector('nav [data-item="rewards"]'));
+      assert.deepEqual(
+        page.rows().map(([title]) => title),
+        fails ? ["old"] : ["spent", "old"],
+      );
+    });
+  }
+});
+
+test("two redemptions in a row both reach the points history", async (t) => {
+  const point = (id) => ({ id, description: id, points: -100, date: "2026-12-01T03:00:00Z" });
+  const first = deferred();
+  let reads = 0;
+  const getRewardHistoryPage = async () => {
+    reads += 1;
+    if (reads === 1) return first.promise;
+    return { items: [point("second"), point("first")], nextCursor: null };
+  };
+  const answer = (attempt) => ({ balance: 1250, redemption: redemption(`new-${attempt}`) });
+  await withGifts(t, { answer, service: { getRewardHistoryPage } }, async (page) => {
+    for (let time = 0; time < 2; time += 1) {
+      await page.redeemNow();
+      await page.press(page.inDialog("Đóng"));
+      await page.closed();
+    }
+    assert.equal(page.requests.length, 2);
+    assert.equal(reads, 1);
+    await page.act(async () => first.resolve({ items: [point("first")], nextCursor: null }));
+    await page.settle();
+    await page.press(page.document.querySelector('nav [data-item="rewards"]'));
+    assert.deepEqual(
+      page.rows().map(([title]) => title),
+      ["second", "first"],
+    );
+  });
+});
+
+test("a dialog whose gift left the list does not open again with a later page", async (t) => {
+  const later = deferred();
+  let pages = 0;
+  const more = {
+    items: [{ id: "more", name: "Thêm", points: 1 }],
+    nextCursor: null,
+  };
+  const service = {
+    getRewards: async () => rewards({ next: { gifts: "2" } }),
+    getRewardGiftsPage: async () => {
+      pages += 1;
+      return pages === 1 ? more : later.promise;
+    },
+  };
+  await withGifts(t, { service }, async (page) => {
+    await page.press(page.redeem(2));
+    assert.ok(page.dialog());
+    await page.setAuth(signedIn());
+    await page.closed();
+    assert.equal(pages, 2);
+    assert.ok(!page.dialog());
+    await page.act(async () => later.resolve(more));
+    await page.closed();
+    assert.ok(page.redeem(2));
+    assert.ok(!page.dialog());
+    assert.equal(page.requests.length, 0);
   });
 });
 
@@ -480,18 +553,18 @@ test("leaving the tab drops an unsent or finished request, and keeps a failed on
     const leaveAndReturn = async () => {
       await page.browserBack();
       await page.closed();
-      assert.equal(page.dialog(), null);
+      assert.ok(!page.dialog());
       await page.browserForward();
       await page.closed();
     };
     await page.press(page.row("redeem"));
     await page.press(page.redeem());
     await leaveAndReturn();
-    assert.equal(page.dialog(), null);
+    assert.ok(!page.dialog());
 
     await page.redeemNow();
     await leaveAndReturn();
-    assert.equal(page.dialog(), null);
+    assert.ok(!page.dialog());
 
     fail = true;
     await page.redeemNow();
@@ -510,7 +583,7 @@ test("a request sent before leaving the tab is still shown on return", async (t)
     await page.redeemNow();
     await page.browserBack();
     await page.closed();
-    assert.equal(page.dialog(), null);
+    assert.ok(!page.dialog());
     await page.browserForward();
     await page.closed();
     assert.equal(page.dialogTitle(), "Xác nhận đổi quà");
@@ -547,7 +620,7 @@ for (const outcome of ["success", "failure"]) {
       await page.redeemNow();
       await page.setAuth(signedIn("member-b"));
       await page.closed();
-      assert.equal(page.dialog(), null);
+      assert.ok(!page.dialog());
       await page.redeemNow();
       await page.act(async () => {
         if (outcome === "success") gates[0].resolve({ ...accepted(), balance: 1 });
@@ -567,7 +640,7 @@ test("Escape closes the dialog before it is confirmed and spends nothing", async
     await page.press(page.redeem());
     await page.key("Escape");
     await page.closed();
-    assert.equal(page.dialog(), null);
+    assert.ok(!page.dialog());
     assert.ok(page.hasFocus(page.redeem()));
     assert.equal(page.requests.length, 0);
   });
@@ -582,7 +655,7 @@ test("focus is never lost after closing", async (t) => {
     // A new session of the same owner drops the data, and the gift's button with it.
     await page.setAuth(signedIn());
     await page.closed();
-    assert.equal(page.dialog(), null);
+    assert.ok(!page.dialog());
     assert.ok(page.hasFocus(page.title()));
   });
 });

@@ -26,15 +26,15 @@ function benefits(overview){const state={data:{csa:overview},ui:{locale:'en',acc
 }).BenefitsView;}
 const frozen={id:'old',planName:'Old plan',status:'frozen',endDate:'2026-11-01',extensionEndDate:'2026-11-20',quotas:[],usage:[{productName:'Old usage'}],contract:{number:'OLD'}};
 test('frozen-only My CSA keeps history and places rounds before upcoming and summary',()=>{
- const View=benefits({active:null,frozen,upcoming:[]}),html=renderToStaticMarkup(React.createElement(View,{kind:'csa'}));
+ const View=benefits({active:null,frozen,upcoming:[]}),html=renderToStaticMarkup(React.createElement(View));
  assert.match(html,/Old plan/);assert.match(html,/Old usage/);assert.match(html,/OLD/);assert.doesNotMatch(html,/csa.noPackage|csa.noQuota/);assert.ok(html.indexOf('Round block')<html.indexOf('Old plan'));
 });
 test('active and frozen memberships each keep their own summary',()=>{
  const View=benefits({active:{...frozen,id:'new',planName:'New plan',status:'active',contract:{number:'NEW'}},frozen,upcoming:[]});
- const html=renderToStaticMarkup(React.createElement(View,{kind:'csa'}));assert.match(html,/Old plan/);assert.match(html,/New plan/);assert.match(html,/OLD/);assert.match(html,/NEW/);
+ const html=renderToStaticMarkup(React.createElement(View));assert.match(html,/Old plan/);assert.match(html,/New plan/);assert.match(html,/OLD/);assert.match(html,/NEW/);
 });
 test('purchase requests are listed in the purchase history, not among upcoming plans',()=>{
- const View=benefits({active:null,frozen:null,upcoming:[]}),html=renderToStaticMarkup(React.createElement(View,{kind:'csa'}));
+ const View=benefits({active:null,frozen:null,upcoming:[]}),html=renderToStaticMarkup(React.createElement(View));
  assert.match(html,/History block/);
  const status=load('src/screens/account-csa/csa-request-status.ts',()=>({}));
  const upcoming=load('src/screens/account-csa/AccountCsaUpcoming.tsx',name=>name==='@/components/UI'?UI:name==='@/data/account-copy'?{copyText:(_,k)=>k}:name==='@/lib/format'?{dateLabel:v=>v}:name==='./csa-request-status'?status:{csaMoney:v=>v});

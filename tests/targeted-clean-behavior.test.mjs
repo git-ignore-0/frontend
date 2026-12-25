@@ -23,12 +23,11 @@ test('Testimonials hides prior filter/page results even during error, loading, a
  assert.equal(visibleTestimonials({...state,status:'loading'},state.key),null);
  assert.equal(visibleTestimonials({...state,status:'error'},state.key),null);
 });
-test('Overlay and gift dialogs have a single scroll-lock owner',()=>{
+test('Overlays have a single scroll-lock owner',()=>{
  const context=read('src/state/NFVContext.tsx');
  const hook=read('src/components/overlays/useOverlayDialog.ts');
  assert.doesNotMatch(context,/classList\.toggle\("noscroll"/);
  assert.match(hook,/activePanels\.push/);
- assert.match(read('src/screens/AccountBenefits.tsx'),/useOverlayDialog\(\{panelRef,onClose:close\}\)/);
 });
 test('Business pagination is not duplicated inside UI primitives',()=>{
  assert.doesNotMatch(read('src/components/UI.tsx'),/export function PagedList/);

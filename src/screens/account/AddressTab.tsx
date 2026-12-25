@@ -14,6 +14,7 @@ import {
   sortShippingAreas,
   type ShippingAddressDraft,
 } from "@/account/shipping-address-model";
+import { ACCOUNT_STATE_COPY } from "@/data/account-state-copy";
 import { ADDRESS_COPY } from "@/data/address-copy";
 import { CHECKOUT_CONTINUATION_COPY } from "@/data/checkout-continuation-copy";
 import { useSupportedShippingAreas } from "@/hooks/useSupportedShippingAreas";
@@ -113,6 +114,7 @@ type AddressTabProps = {
 export function AddressTab({ draft, onDraftChange, active = true }: AddressTabProps) {
   const { data, ui, patch, refreshResource } = useNFV();
   const copy = ADDRESS_COPY[ui.locale];
+  const stateCopy = ACCOUNT_STATE_COPY[ui.locale];
   const checkout = useCheckoutReturn(active);
   const address = data.shippingAddress;
   const status = ui.accountFetchState.address;
@@ -149,15 +151,19 @@ export function AddressTab({ draft, onDraftChange, active = true }: AddressTabPr
 
   let notice = null;
   if (status === "loading") {
-    notice = <DataState state={editing ? "loadingInline" : "loading"} title={copy.loading} />;
+    notice = <DataState state={editing ? "loadingInline" : "loading"} title={stateCopy.loading} />;
   } else if (status === "error") {
     notice = (
       <DataState
         state={editing ? "errorInline" : "error"}
-        title={copy.loadError}
-        description={copy.retryHint}
-        actionLabel={copy.retry}
-        onAction={() => void refreshResource("address")}
+        title={stateCopy.errorTitle}
+        description={stateCopy.errorBody}
+        actionLabel={stateCopy.retry}
+        onAction={() => {
+          // The button goes away with the error, so the focus moves to the title.
+          titleRef.current?.focus({ preventScroll: true });
+          void refreshResource("address");
+        }}
       />
     );
   }

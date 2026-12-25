@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ReactNode, type RefObject } from "react";
-import { BENEFITS_COPY } from "@/data/benefits-copy";
+import { ACCOUNT_STATE_COPY } from "@/data/account-state-copy";
 import { useNFV } from "@/state/NFVContext";
 import type { CatalogData } from "@/types";
 import { DataState } from "@/ui/shared/DataState";
@@ -25,7 +25,7 @@ export function BenefitSection<Resource extends "rewards" | "referrals">({
   children,
 }: BenefitSectionProps<Resource>) {
   const { data, ui, refreshResource } = useNFV();
-  const copy = BENEFITS_COPY[ui.locale];
+  const copy = ACCOUNT_STATE_COPY[ui.locale];
   const status = ui.accountFetchState[resource];
   const value = data[resource];
   const ownRef = useRef<HTMLHeadingElement>(null);

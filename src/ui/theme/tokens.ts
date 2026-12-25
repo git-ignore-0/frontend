@@ -106,7 +106,7 @@ export const nfvTokens = {
   // clears the legacy floating layers and stays under the toast.
   zIndex: { header: 30, overlay: 150, toast: 200 },
   // `busy`: products shown while their replacement loads (sorting, filtering).
-  // `overlay`: the ink over the page behind a drawer (Figma 33:1939, 102:5093).
+  // `overlay`: the ink over the page behind a drawer or a dialog (Figma 33:1939, 379:20524).
   opacity: { busy: 0.5, overlay: 0.34 },
   // Widest frame of each smaller layout. Container queries repeat these as literals.
   breakpoint: { narrow: 767, medium: 1279 },

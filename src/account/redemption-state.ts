@@ -1,23 +1,19 @@
 import type { RewardEntry, Rewards } from "@/types";
 
+/** `entries` in front of `list`, without those it already has. */
+function prepend(entries: RewardEntry[], list: RewardEntry[] = []): RewardEntry[] {
+  const known = new Set(list.map(({ id }) => id));
+  return [...entries.filter(({ id }) => !known.has(id)), ...list];
+}
+
 export function applyRedemptionResult(
   rewards: Rewards | null,
-  result: { balance: number; redemption: RewardEntry },
+  { balance, redemption }: { balance: number; redemption: RewardEntry },
 ): Rewards {
-  const current = rewards ?? {};
-  const redemptions = current.redemptions ?? [];
-  const alreadyPresent = redemptions.some((item) => item.id === result.redemption.id);
-  const total = current.pagination?.redemptions?.total;
-  return {
-    ...current,
-    balance: result.balance,
-    redemptions: alreadyPresent ? redemptions : [result.redemption, ...redemptions],
-    pagination: {
-      ...current.pagination,
-      redemptions: {
-        ...current.pagination?.redemptions,
-        total: typeof total === "number" && !alreadyPresent ? total + 1 : total,
-      },
-    },
-  };
+  return { ...rewards, balance, redemptions: prepend([redemption], rewards?.redemptions) };
+}
+
+/** Adds the newest points transactions, for example the one a redemption has just made. */
+export function addLatestPoints(rewards: Rewards | null, latest: RewardEntry[]): Rewards | null {
+  return rewards && { ...rewards, history: prepend(latest, rewards.history) };
 }

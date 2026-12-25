@@ -4,13 +4,13 @@ import { Button, Divider, Group, Modal, Stack } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
 import { redemptionRequest, type RedemptionIntent } from "@/account/redemption-intent";
 import { redemptionErrorCopyKey } from "@/account/redemption-presentation";
-import { applyRedemptionResult } from "@/account/redemption-state";
+import { addLatestPoints, applyRedemptionResult } from "@/account/redemption-state";
 import { copyText } from "@/data/account-copy";
 import { BENEFITS_COPY } from "@/data/benefits-copy";
 import { formatPoints } from "@/lib/format";
 import { knownBalance } from "@/screens/account/AccountBalance";
 import { useNFV } from "@/state/NFVContext";
-import type { Gift, RewardEntry, Rewards } from "@/types";
+import type { Gift, Paged, RewardEntry } from "@/types";
 import { BenefitInfoRow } from "@/ui/commerce/account/BenefitInfoRow";
 import { GiftSummary } from "@/ui/commerce/account/GiftItem";
 import dialog from "@/ui/shared/Dialog.module.css";
@@ -18,12 +18,7 @@ import { drawerCloseButton } from "@/ui/shared/drawer-close";
 import { LiveMessage } from "@/ui/shared/LiveMessage";
 import text from "@/ui/shared/Text.module.css";
 
-type Redeemed = {
-  accepted: boolean;
-  rewards?: Rewards;
-  balance?: number;
-  redemption?: RewardEntry;
-};
+type Redeemed = { balance: number; redemption: RewardEntry };
 /** What the dialog draws. It is kept while the dialog fades out, when its intent is gone. */
 type Shown = { intent: RedemptionIntent; gift: Gift; busy: boolean; balance: number | null };
 
@@ -67,11 +62,13 @@ export function GiftDialog({ active, onClosed }: GiftDialogProps) {
       ? phase
       : "confirm";
 
+  // The list was read again without this gift: a later page that brings it must not open the dialog.
+  const gone = data.rewards !== null && !gift;
   useEffect(() => {
     // A failed or submitted request stays, to be retried with its key.
-    if (!active && !busy && (intent?.phase === "confirm" || intent?.phase === "success"))
+    if ((!active || gone) && !busy && (intent?.phase === "confirm" || intent?.phase === "success"))
       patch({ giftIntent: null });
-  }, [active, busy, intent?.phase, patch]);
+  }, [active, gone, busy, intent?.phase, patch]);
 
   const wasOpened = useRef(opened);
   useEffect(() => {
@@ -92,6 +89,29 @@ export function GiftDialog({ active, onClosed }: GiftDialogProps) {
     `${formatPoints(value, locale)} ${BENEFITS_COPY[locale].pointsUnit}`;
   const close = () => {
     if (!busy) patch({ giftIntent: null });
+  };
+
+  // Only the server has the points transaction of a redemption. Without it the Points tab would show
+  // the new balance over the old history; if this fails, the next load brings it.
+  // One read after another: `act` would drop a second one while the first is pending.
+  const pointsRead = useRef<Promise<unknown>>(Promise.resolve());
+  const readPoints = () =>
+    act(
+      "points:latest",
+      () =>
+        call<Paged<RewardEntry>>("getRewardHistoryPage", { type: "points" }).catch(() => undefined),
+      undefined,
+      (page) => {
+        if (!page) return;
+        setData((current) => ({
+          ...current,
+          rewards: addLatestPoints(current.rewards, page.items),
+        }));
+      },
+    );
+
+  const refreshPoints = () => {
+    pointsRead.current = pointsRead.current.then(readPoints);
   };
 
   const confirm = () => {
@@ -117,21 +137,17 @@ export function GiftDialog({ active, onClosed }: GiftDialogProps) {
       },
       undefined,
       (result) => {
-        if (result?.accepted !== true) {
+        if (!result) {
           setFailure(code);
           setPhase("error");
           return;
         }
-        const { rewards, redemption, balance } = result;
         setData((current) => ({
           ...current,
-          rewards:
-            rewards ||
-            (redemption && typeof balance === "number"
-              ? applyRedemptionResult(current.rewards, { balance, redemption })
-              : current.rewards),
+          rewards: applyRedemptionResult(current.rewards, result),
         }));
         setPhase("success");
+        refreshPoints();
       },
     );
   };
@@ -142,22 +158,19 @@ export function GiftDialog({ active, onClosed }: GiftDialogProps) {
       : view === "error"
         ? "rewards.errorTitle"
         : "rewards.modalTitle";
-  const price = Number(shown?.gift.points) || 0;
+  const price = shown?.gift.points ?? 0;
 
   return (
     <Modal
       opened={opened}
       onClose={close}
       title={translate(title)}
-      centered
       size={420}
-      padding="lg"
       xOffset="var(--nfv-gutter-narrow)"
       returnFocus={false}
       closeOnEscape={!busy}
       closeOnClickOutside={!busy}
       closeButtonProps={{ ...drawerCloseButton(translate("common.close")), disabled: busy }}
-      classNames={{ header: dialog.header, title: dialog.title }}
     >
       {shown ? (
         <div ref={bodyRef} className={dialog.body} tabIndex={-1}>
@@ -173,7 +186,7 @@ export function GiftDialog({ active, onClosed }: GiftDialogProps) {
           {view === "confirm" || view === "pending" ? (
             <Stack gap="md" mb="md">
               <GiftSummary
-                title={(locale === "en" && shown.gift.nameEn) || shown.gift.name}
+                title={shown.gift.name}
                 points={points(price)}
                 imageSrc={shown.gift.image}
               />

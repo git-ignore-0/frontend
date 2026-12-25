@@ -5,8 +5,6 @@
 .hist-period select,.hist-test select{background:#fff;border:1px solid var(--line);border-radius:3px;font:inherit;font-size:13px;color:#365042;max-width:100%;height:36px;padding:0 25px 0 8px}
 .hist-test{white-space:normal;flex:none}
 .acc-order-tabs .acc-order-tab span{color:#7b9380;font-size:11px;margin-left:3px}
-.hist-subhead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;margin:13px 0 4px}
-.hist-subhead h3{font-size:14px;font-weight:650;margin:0}
 .hist-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 0 4px;color:#829188;font-size:12px;border-top:1px solid #e9ede8;margin-top:10px}
 .hist-footer strong{color:#345740}.hist-footer button{min-height:36px}
 .hist-shrink{min-width:0;flex:1 1 auto;overflow-wrap:anywhere;word-break:normal}.acc-order-top>.hist-shrink{min-width:0}
@@ -15,8 +13,6 @@
 .acc-detail-line .grow strong,.acc-detail-line .grow small{overflow-wrap:anywhere}
 .acc-detail-line>strong{white-space:normal;text-align:right;flex:0 0 auto;max-width:35%}
 
-.hist-state{border:1px solid #e4eae1;padding:18px;margin:9px 0;text-align:center}.hist-state p{color:#78897b;font-size:12px}.hist-state .btn{margin-top:5px}
-.hist-skeleton{height:43px;margin:7px 0;border-radius:3px;background:#edf1eb}
 @media(max-width:560px){
  .hist-control-head{align-items:stretch;flex-direction:column;gap:9px}.hist-control-head .acc-search-row{flex:none;width:100%;display:grid;grid-template-columns:1fr;gap:7px}
  .hist-period{justify-content:space-between}.hist-period select{width:60%;height:38px}
@@ -30,7 +26,6 @@
  .acc-order-bottom{align-items:center}.acc-order-bottom small{max-width:55%;font-size:11px;line-height:1.4}
  .hist-footer{flex-direction:column;align-items:stretch;text-align:center}.hist-footer .btn{width:100%}
 
- .acc-referral-code code{overflow-wrap:anywhere}
 }
 @media(max-width:340px){.acc-order-top{flex-wrap:wrap}.acc-order-top .acc-status{margin-left:auto}.acc-order-thumbs .acc-thumb{width:31px;height:31px}}
 
@@ -61,37 +56,6 @@
 .acc-status[data-status-badge]{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:1.4;text-align:center;max-width:100%;white-space:normal;overflow-wrap:break-word;}
 .hist-status-filter{scrollbar-width:thin;scrollbar-color:#cbd8cd transparent;}
 .hist-status-filter .acc-order-tab{flex:0 0 auto;}
-@media(max-width:560px){
- .hist-status-filter[data-status-kind="referrals"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;overflow:visible;padding-bottom:8px;}
- .hist-status-filter[data-status-kind="referrals"] .acc-order-tab{grid-column:auto;min-width:0;min-height:39px;padding:6px 5px;white-space:normal;text-align:center;font-size:12px;}
-}
-
-
-/* v14: One compact HistoryListItem layout for CSA, rewards and referrals.
-   Business-specific values (quota, points, status) are supplied as data, not duplicated markup. */
-.history-item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:start;gap:9px;padding:13px 0;border-bottom:1px solid var(--line);min-width:0}
-.history-item:last-child{border-bottom:0}
-.history-item-icon{width:28px;height:28px;display:grid;place-items:center;color:#64836d;background:#f3f7f2;border:1px solid #e3ece1;border-radius:4px;flex:0 0 auto}
-.history-item-main{min-width:0;padding-top:1px}
-.history-item-title,.history-item-title-link{display:block;margin:0;color:#2e4033;font-size:13px;font-weight:650;line-height:1.48;overflow-wrap:anywhere;word-break:normal;text-align:left}
-.history-item-title-link{padding:0;border:0;background:none;cursor:pointer;color:#365f45}
-.history-item-title-link:hover,.history-item-title-link:focus-visible{text-decoration:underline;text-underline-offset:3px}
-.history-item-meta{display:flex;flex-wrap:wrap;gap:3px 6px;align-items:baseline;color:#859287;font-size:11px;line-height:1.5;margin-top:4px;min-width:0}
-.history-item-meta>span{overflow-wrap:anywhere}
-.history-item-meta>span+span:before{content:'·';margin-right:6px;color:#bac5ba}
-.history-item-trailing{display:flex;justify-content:flex-end;align-items:flex-start;min-width:0;max-width:150px;padding-top:2px}
-.history-item-trailing .history-value{font-size:13px;line-height:1.5;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right;color:#4b7354}
-.history-item-trailing .history-value.negative{color:#826c4f}
-.history-item-trailing .history-value.positive{color:#3b7550}
-.history-item-trailing .acc-status{white-space:normal;text-align:center;line-height:1.4;overflow-wrap:break-word;max-width:100%}
-@media(max-width:420px){
- .history-item{grid-template-columns:26px minmax(0,1fr) auto;gap:8px;padding:12px 0}
- .history-item-icon{width:26px;height:26px}
- .history-item-trailing{max-width:110px}
- .history-item-title{font-size:13px}
- .history-item[data-kind="referrals"]{grid-template-columns:26px minmax(0,1fr)}
- .history-item[data-kind="referrals"] .history-item-trailing{grid-column:2;justify-content:flex-start;max-width:100%;padding-top:0}
-}
 
 
 /* Orders list: breathing room below the status chips (also when the list is empty). */

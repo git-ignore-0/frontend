@@ -33,11 +33,11 @@ const order = {
  * @param t The test.
  * @param options `url` is the first address and `narrow` the first width: below 1280 px, where the
  *   frame's sidebar is `display: none`. `stored` is what the session storage holds. `stubs` adds
- *   to the stand-in modules, or replaces them.
+ *   to the stand-in modules, or replaces them. `prepare` gets the window before the first render.
  */
 export async function withAccount(
   t,
-  { url = "/account/vi", narrow = false, auth, stored = {}, stubs = {} },
+  { url = "/account/vi", narrow = false, auth, stored = {}, stubs = {}, prepare },
   run,
 ) {
   const requests = { orders: 0, csa: 0, rounds: 0 };
@@ -116,6 +116,7 @@ export async function withAccount(
           window.scrollTo = (options) => scrolls.push(options);
           style = window.document.head.appendChild(window.document.createElement("style"));
           setStyle(narrow);
+          prepare?.(window);
         },
       },
     },

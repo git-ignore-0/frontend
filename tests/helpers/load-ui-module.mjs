@@ -115,6 +115,8 @@ export async function mountUi(element, run, { prepare, url } = {}) {
     addEventListener() {},
     removeEventListener() {},
   });
+  // Mantine measures a growing textarea again once the fonts are there; jsdom has no font set.
+  dom.window.document.fonts = new dom.window.EventTarget();
   const previous = Object.keys(globals).map((key) => [
     key,
     Object.getOwnPropertyDescriptor(globalThis, key),

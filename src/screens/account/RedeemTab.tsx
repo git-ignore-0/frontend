@@ -17,13 +17,6 @@ import { BenefitList, BenefitRow } from "@/ui/commerce/account/BenefitList";
 import { GiftItem } from "@/ui/commerce/account/GiftItem";
 import { DataState } from "@/ui/shared/DataState";
 import { StatusBadge } from "@/ui/shared/StatusBadge";
-import type { NfvBadgeTone } from "@/ui/theme/components";
-
-const BADGE_TONES: Record<string, NfvBadgeTone> = {
-  done: "success",
-  pending: "warning",
-  error: "error",
-};
 
 type RedeemTabProps = {
   /** False behind another tab and behind the narrow hub. */
@@ -72,13 +65,11 @@ export function RedeemTab({ active, historyOpen, onOpenHistory }: RedeemTabProps
                   return (
                     <BenefitRow
                       key={item.id}
-                      title={(locale === "en" && item.giftNameEn) || item.giftName || "—"}
+                      title={item.giftName || "—"}
                       meta={dateLabel(item.date)}
-                      amount={points(-(item.points ?? 0))}
+                      amount={points(-item.points)}
                       badge={
-                        <StatusBadge tone={BADGE_TONES[status.tone]}>
-                          {translate(status.copyKey)}
-                        </StatusBadge>
+                        <StatusBadge tone={status.tone}>{translate(status.copyKey)}</StatusBadge>
                       }
                     />
                   );
@@ -107,13 +98,12 @@ export function RedeemTab({ active, historyOpen, onOpenHistory }: RedeemTabProps
                 title={translate("rewards.gifts")}
                 empty={giftsFooter ? undefined : empty(translate("rewards.noGifts"))}
                 items={gifts.map((gift) => {
-                  const price = Number(gift.points) || 0;
-                  const short = balance === null ? 0 : price - balance;
+                  const short = balance === null ? 0 : gift.points - balance;
                   return (
                     <GiftItem
                       key={gift.id}
-                      title={(locale === "en" && gift.nameEn) || gift.name}
-                      points={points(price)}
+                      title={gift.name}
+                      points={points(gift.points)}
                       shortText={
                         short > 0
                           ? translate("rewards.notEnough", { points: formatPoints(short, locale) })

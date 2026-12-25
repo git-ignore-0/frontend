@@ -207,7 +207,7 @@ test("eslint allows local src/ui imports", async () => {
     "../../theme/components",
     "../../theme/components/Card",
     "../store/ProductCard",
-    "../account/AddressCard",
+    "../account/AddressDetails",
     "@/ui/theme/tokens",
     "@/lib/format",
   ]) {

@@ -5,12 +5,3 @@
   gap: var(--mantine-spacing-lg);
   padding: var(--mantine-spacing-md);
 }
-
-/* Two cards of 356 to 360, as in Figma. */
-.pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--mantine-spacing-lg);
-  padding: var(--mantine-spacing-md);
-}

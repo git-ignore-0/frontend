@@ -85,7 +85,7 @@ const COPY = {
     empty: ["No points activity yet", "Information will appear here when available."],
     balance: "Available points|1,250points",
     rows: [
-      ["Welcome", "01/12/2026", "+1,100 points", "gain"],
+      ["Giao dịch a", "01/12/2026", "+1,100 points", "gain"],
       ["Giao dịch b", "01/12/2026", "−2,000 points", "spend"],
       ["—", "01/12/2026", "0 points", "spend"],
     ],
@@ -134,21 +134,17 @@ for (const [locale, copy] of Object.entries(COPY)) {
         [...page.state().querySelectorAll("p")].map((item) => item.textContent),
         copy.empty,
       );
-      assert.equal(page.pane().querySelector("ul"), null);
+      assert.ok(!page.pane().querySelector("ul"));
     });
   });
 
   test(`${locale}: rows show signed amounts in the locale's format`, async (t) => {
-    const history = [
-      entry("a", 1100, { descriptionEn: "Welcome" }),
-      entry("b", -2000),
-      entry("c", 0, { description: "" }),
-    ];
+    const history = [entry("a", 1100), entry("b", -2000), entry("c", 0, { description: "" })];
     await withPoints(t, { locale, getRewards: async () => rewards(history) }, async (page) => {
       assert.deepEqual(page.titles(), [copy.title, copy.history]);
       assert.equal(page.balance(), copy.balance);
       assert.deepEqual(page.rows(), copy.rows);
-      assert.equal(page.state(), null);
+      assert.ok(!page.state());
       assert.equal(page.footer().dataset.state, "idle");
     });
   });
@@ -183,7 +179,7 @@ test("before the first request starts, the tab is loading, not empty", () => {
   const body = parseHtml(renderUi(React.createElement(RewardsTab)));
   assert.equal(body.querySelector("[data-state]").dataset.state, "loading");
   assert.ok(!body.textContent.includes("—"));
-  assert.equal(body.querySelector("h3"), null);
+  assert.ok(!body.querySelector("h3"));
 });
 
 test("the next page loads by itself, and after a failure only on retry", async (t) => {
@@ -224,7 +220,7 @@ test("an empty first page with more to come is not the empty state", async (t) =
     getRewardHistoryPage: () => gate.promise,
   };
   await withPoints(t, service, async (page) => {
-    assert.equal(page.state(), null);
+    assert.ok(!page.state());
     assert.equal(page.footer().dataset.state, "loading");
     assert.ok(page.footer().textContent.includes("Đang tải thêm…"));
   });

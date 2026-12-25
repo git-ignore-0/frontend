@@ -34,7 +34,7 @@ export function RewardsTab({ active }: { active: boolean }) {
             items={history.map((item) => (
               <BenefitRow
                 key={item.id}
-                title={(locale === "en" && item.descriptionEn) || item.description || "—"}
+                title={item.description || "—"}
                 meta={dateLabel(item.date)}
                 amount={`${item.points > 0 ? "+" : ""}${formatPoints(item.points, locale)} ${copy.pointsUnit}`}
                 amountTone={item.points > 0 ? "gain" : "spend"}

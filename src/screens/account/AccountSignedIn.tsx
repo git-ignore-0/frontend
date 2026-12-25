@@ -19,14 +19,12 @@ import { OrdersView } from "@/screens/AccountOrders";
 import { AddressTab } from "@/screens/account/AddressTab";
 import { ProfileTab } from "@/screens/account/ProfileTab";
 import { RedeemTab } from "@/screens/account/RedeemTab";
+import { ReferralsTab } from "@/screens/account/ReferralsTab";
 import { RewardsTab } from "@/screens/account/RewardsTab";
 import { legacyAccountTabClass } from "@/shell/legacy-screens";
 import { useNFV } from "@/state/NFVContext";
 import type { AccountTab } from "@/types";
 import { AccountFrame } from "@/ui/commerce/account/AccountFrame";
-
-/** Legacy tabs with no title in their content. Each leaves this list when it is refactored. */
-const UNTITLED_TABS: ReadonlySet<AccountTab> = new Set(["referrals"]);
 
 const isDisplayed = (element: HTMLElement | null) =>
   element !== null && getComputedStyle(element).display !== "none";
@@ -65,7 +63,7 @@ export function AccountSignedIn({
   onAddressDraftChange,
 }: AccountSignedInProps) {
   const { ui, patch, refreshResource } = useNFV();
-  const { locale, accountHubOpen: hubOpen } = ui;
+  const { locale, accountHubOpen: hubOpen, accountHistoryOpen: historyOpen } = ui;
   const translate = (key: string) => copyText(locale, key);
   const title = translate("account.title");
 
@@ -92,9 +90,6 @@ export function AccountSignedIn({
         ?.focus();
     } else content.focus({ preventScroll: true });
   }, [view]);
-
-  // Referral gets its history view when it is rebuilt.
-  const historyOpen = ui.accountHistoryOpen && activeTab === "redeem";
 
   const csaShown = activeTab === "csa" && paneShown;
   // Read on entry only: a refresh changes the status and must not start another one.
@@ -137,6 +132,7 @@ export function AccountSignedIn({
 
   function renderTab(tab: AccountTab) {
     const active = tab === activeTab && paneShown;
+    const ownHistory = tab === activeTab && historyOpen;
     if (tab === "orders") return <OrdersView active={active} />;
     if (tab === "profile") return <ProfileTab />;
     if (tab === "address")
@@ -145,8 +141,10 @@ export function AccountSignedIn({
       );
     if (tab === "rewards") return <RewardsTab active={active} />;
     if (tab === "redeem")
-      return <RedeemTab active={active} historyOpen={historyOpen} onOpenHistory={openHistory} />;
-    return <BenefitsView kind={tab} active={active} />;
+      return <RedeemTab active={active} historyOpen={ownHistory} onOpenHistory={openHistory} />;
+    if (tab === "referrals")
+      return <ReferralsTab active={active} historyOpen={ownHistory} onOpenHistory={openHistory} />;
+    return <BenefitsView active={active} />;
   }
 
   return (
@@ -194,9 +192,6 @@ export function AccountSignedIn({
     >
       {visitedTabs.map((tab) => (
         <div key={tab} className={legacyAccountTabClass(tab)} hidden={tab !== activeTab}>
-          {UNTITLED_TABS.has(tab) && (
-            <h2 className="account-tab-title">{translate(`nav.${tab}`)}</h2>
-          )}
           {renderTab(tab)}
         </div>
       ))}

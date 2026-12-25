@@ -341,59 +341,6 @@ test("duplicate account actions are still blocked within the same session",async
  assert.equal(calls,1);result.resolve({name:"Saved address"});assert.equal((await first).name,"Saved address");
 });
 
-function referralHarness(h){
- let context=h.render();
- const requests=[],exports={},jsx=(type,props)=>typeof type==="function"?type(props):({type,props});
- const modules={};
- for(const name of ["referral-presentation","referral-state"]){const value={};vm.runInNewContext(compile(`src/account/${name}.ts`),{exports:value});modules[`@/account/${name}`]=value}
- const seed=()=>{context=h.render();context.setData(state=>({...state,referrals:{code:"OWNER23456",canEnterReferrer:true}}));context.patch({referrerDraft:"ABCDEFGHJK",referrerError:"",accountFetchState:{referrals:"ready"}});context=h.render()};
- seed();
- vm.runInNewContext(compile("src/screens/AccountBenefits.tsx"),{exports,Error,require:name=>{
-  if(name==="react")return {useState:initial=>[initial,()=>{}]};
-  if(name==="react/jsx-runtime")return {jsx,jsxs:jsx};
-  if(name==="@/hooks/useBenefitPages")return {useBenefitPages:()=>({loading:false,failed:false,loadMore(){}})};
-  if(name==="@/state/NFVContext")return {useNFV:()=>({...context,call:(method,arg)=>{const response=deferred();requests.push({...response,method,arg});return response.promise}})};
-  if(name==="@/components/UI")return {Section:"section",Button:"button",Icon:"i"};
-  if(name==="@/components/account/PagedList")return {PagedList:()=>null};
-  if(name==="@/components/account/ReferralShareDialog")return {ReferralShareDialog:()=>null};
-  if(name==="@/data/account-copy")return {copyText:(_locale,key)=>key};
-  return modules[name]??{};
- }});
- const all=tree=>Array.isArray(tree)?tree.flatMap(all):!tree||typeof tree!=="object"?[]:[tree,...all(tree.props?.children)];
- const read=()=>context=h.render();
- const submit=()=>{read();const form=all(exports.BenefitsView({kind:"referrals"})).find(node=>node.type==="form");return form.props.onSubmit({preventDefault(){}})};
- return {requests,read,submit,async switchOwner(){h.auth.session={subject:"new-owner"};h.render();h.startAccountLoad();await tick();seed();return read()}};
-}
-
-test("late referral success or failure cannot publish errors into a new account",async()=>{
- for(const fail of [false,true]){
-  const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();const referral=referralHarness(h);
-  const pending=referral.submit();await referral.switchOwner();
-  if(fail)referral.requests[0].reject(Error("self_referral"));else referral.requests[0].resolve({referrer:{code:"ABCDEFGHJK"}});
-  await pending;const context=referral.read();
-  assert.equal(context.ui.referrerError,"");assert.equal(context.ui.referrerDraft,"ABCDEFGHJK");assert.equal(context.data.referrals.referrer,undefined);assert.notEqual(context.ui.toast,"ref.attachSuccess");
- }
-});
-
-test("old referral completion cannot overwrite or unlock the new owner's submission",async()=>{
- const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();const referral=referralHarness(h);
- const old=referral.submit();await referral.switchOwner();const fresh=referral.submit();
- referral.requests[0].resolve({referrer:{code:"OLD2345678"}});await old;let context=referral.read();
- assert.equal(context.ui.referrerError,"");assert.ok(context.ui.busyKeys.includes("referral:apply"));assert.equal(context.data.referrals.referrer,undefined);
- referral.requests[1].resolve({referrer:{code:"ABCDEFGHJK"}});await fresh;context=referral.read();
- assert.equal(context.data.referrals.referrer.code,"ABCDEFGHJK");assert.equal(context.ui.referrerDraft,"");assert.equal(context.ui.referrerError,"");assert.equal(context.ui.toast,"ref.attachSuccess");
-});
-
-test("duplicate referral submits do not create an error and real failures allow retry",async()=>{
- const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();const referral=referralHarness(h);
- const pending=referral.submit();await referral.submit();
- assert.equal(referral.requests.length,1);assert.equal(referral.read().ui.referrerError,"");
- referral.requests[0].reject(Error("invalid_referral_code"));await pending;
- assert.equal(referral.read().ui.referrerError,"ref.invalidCode");assert.equal(referral.read().ui.referrerDraft,"ABCDEFGHJK");
- const retry=referral.submit();referral.requests[1].resolve({referrer:{code:"ABCDEFGHJK"}});await retry;
- assert.equal(referral.read().ui.referrerError,"");assert.equal(referral.read().data.referrals.referrer.code,"ABCDEFGHJK");
-});
-
 function cartStorageModule(){
  return loadStoreModule(new URL("../src/state/cart-persistence.ts",import.meta.url));
 }

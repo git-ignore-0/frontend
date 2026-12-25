@@ -72,50 +72,6 @@ test("AccountNavigation renders without an active item", () => {
   assert.equal(buttons(html).length, 1);
 });
 
-const ADDRESS_LABELS = {
-  title: "Địa chỉ giao hàng",
-  emptyText: "Chưa có địa chỉ giao hàng.",
-  editLabel: "Chỉnh sửa",
-  addLabel: "Thêm địa chỉ",
-};
-const ADDRESS = {
-  recipient: "Nguyễn Văn An",
-  phone: "090 ••• ••••",
-  lines: ["Số nhà, tên đường", "phường, Hà Nội"],
-};
-const addressCard = (props) =>
-  h(ui("AddressCard"), { labels: ADDRESS_LABELS, onEdit() {}, onAdd() {}, ...props });
-
-test("AddressCard ready shows the address as given with an outline edit button", () => {
-  const html = renderUi(addressCard({ address: ADDRESS }));
-  assert.match(html, /data-state="ready"/);
-  for (const text of ["Địa chỉ giao hàng", "Nguyễn Văn An", "090 ••• ••••", ...ADDRESS.lines]) {
-    assert.ok(html.includes(text), text);
-  }
-  assert.match(button(html, "Chỉnh sửa"), /data-variant="outline"/);
-  assert.doesNotMatch(html, /Thêm địa chỉ|Chưa có/);
-});
-
-test("AddressCard without an address is empty with a filled add button", () => {
-  const html = renderUi(addressCard());
-  assert.match(html, /data-state="empty"/);
-  assert.ok(html.includes("Chưa có địa chỉ giao hàng."));
-  assert.match(button(html, "Thêm địa chỉ"), /data-variant="filled"/);
-  assert.doesNotMatch(html, /Chỉnh sửa/);
-});
-
-test("AddressCard calls onEdit when ready and onAdd when empty", async () => {
-  const calls = [];
-  const props = { onEdit: () => calls.push("edit"), onAdd: () => calls.push("add") };
-  await mountUi(addressCard({ ...props, address: ADDRESS }), async ({ document, act }) => {
-    await press(act, byText(document, "Chỉnh sửa"));
-  });
-  await mountUi(addressCard(props), async ({ document, act }) => {
-    await press(act, byText(document, "Thêm địa chỉ"));
-  });
-  assert.deepEqual(calls, ["edit", "add"]);
-});
-
 const gift = (props) =>
   h(
     "ul",
@@ -178,52 +134,6 @@ test("GiftItem short of points stays focusable, says why and cannot redeem", asy
   assert.deepEqual(pressed, ["Đổi quà"]);
 });
 
-const referral = (props) =>
-  h(ui("ReferralCard"), {
-    code: "NFV-ABC123",
-    title: "Giới thiệu bạn bè",
-    codeLabel: "Mã giới thiệu",
-    noCodeText: "Chưa có mã giới thiệu để chia sẻ.",
-    copyLabel: "Sao chép",
-    shareLabel: "Chia sẻ",
-    pointsLabel: "Điểm thưởng",
-    pointsValue: "150",
-    onCopy() {},
-    onShare() {},
-    ...props,
-  });
-
-test("ReferralCard ready shows the code, both buttons and the points", () => {
-  const html = renderUi(referral());
-  assert.match(html, /data-state="ready"/);
-  for (const text of ["Giới thiệu bạn bè", "Mã giới thiệu", "NFV-ABC123", "Điểm thưởng", "150"]) {
-    assert.ok(html.includes(text), text);
-  }
-  assert.match(button(html, "Sao chép"), /data-variant="outline"/);
-  assert.match(button(html, "Chia sẻ"), /data-variant="filled"/);
-});
-
-test("ReferralCard without a code keeps the points and drops the actions", () => {
-  const html = renderUi(referral({ code: undefined }));
-  assert.match(html, /data-state="noCode"/);
-  assert.ok(html.includes("Chưa có mã giới thiệu để chia sẻ."));
-  assert.ok(html.includes("Điểm thưởng") && html.includes("150"));
-  assert.equal(buttons(html).length, 0);
-  assert.doesNotMatch(html, /Mã giới thiệu</);
-});
-
-test("ReferralCard reports copy and share to the screen", async () => {
-  const calls = [];
-  await mountUi(
-    referral({ onCopy: () => calls.push("copy"), onShare: () => calls.push("share") }),
-    async ({ document, act }) => {
-      await press(act, byText(document, "Sao chép"));
-      await press(act, byText(document, "Chia sẻ"));
-    },
-  );
-  assert.deepEqual(calls, ["copy", "share"]);
-});
-
 test("AccountNavigation CSS: 280 wide sidebar, rows compact and large, subheading title", () => {
   const sheet = css("AccountNavigation");
   assert.match(
@@ -269,9 +179,8 @@ test("UiPreview shows every 1f state", () => {
   const html = renderUi(h(UiPreview));
   const section = html.slice(html.indexOf('<section id="1f"'));
   assert.match(section, /<h2[^>]*>1f · Account<\/h2>/);
-  for (const node of ["8:505", "7:255", "396:318", "8:861"])
-    assert.ok(section.includes(node), node);
-  for (const state of ["sidebar", "hub", "ready", "empty", "noCode"]) {
+  for (const node of ["8:505", "396:318", "379:18035"]) assert.ok(section.includes(node), node);
+  for (const state of ["sidebar", "hub"]) {
     assert.ok(section.includes(`data-state="${state}"`), state);
   }
 });

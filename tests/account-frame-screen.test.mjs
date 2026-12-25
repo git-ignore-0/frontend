@@ -279,28 +279,6 @@ test("every row links to its tab", async (t) => {
   });
 });
 
-test("Referral gets its name as a heading below 1280 px only", async (t) => {
-  await withAccount(t, { url: "/account/en" }, async (page) => {
-    const titles = {};
-    for (const tab of TABS) {
-      await page.press(page.row(tab));
-      titles[tab] = page.pane().querySelector(".account-tab-title")?.textContent;
-    }
-    assert.deepEqual(titles, {
-      ...Object.fromEntries(TABS.map((tab) => [tab, undefined])),
-      referrals: "Refer friends",
-    });
-  });
-  const sheet = cssRules("app/styles/96-account-benefits.css");
-  declares(sheet, ".account-tab-title", { display: "none" });
-  declares(
-    sheet,
-    ".account-tab-title",
-    { display: "block" },
-    { container: "nfv (max-width: 1279px)" },
-  );
-});
-
 test("legacy panes keep 14px text and show their own headings at every width", () => {
   const sheet = cssRules("app/styles/96-account-benefits.css");
   declares(sheet, '.nfv-legacy-type[class*="account-tab-"]', { "font-size": "14px" });

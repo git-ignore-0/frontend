@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { signedIn, withAccount } from "./helpers/account-page.mjs";
+import { signedIn } from "./helpers/account-page.mjs";
 import { deferred } from "./helpers/address-tab.mjs";
 import { cssRules, declares, rule } from "./helpers/css-rules.mjs";
 import { click, parseHtml } from "./helpers/dom.mjs";
@@ -292,35 +292,19 @@ test("the list stays a list, and an idle footer takes no space", () => {
   });
 });
 
-test("the old list shows the rows of the page it loaded", async (t) => {
-  const invites = (from, length) =>
-    Array.from({ length }, (_, index) => ({
-      id: `${from + index}`,
-      name: "An",
-      status: "recorded",
-      date: "2026-12-01",
-    }));
-  const referralsService = {
-    getReferrals: async () => ({
-      code: "ABCDEF2345",
-      invitees: invites(0, 7),
-      pagination: { invitees: { nextCursor: "2", total: 10 } },
-    }),
-    getReferralsPage: async () => ({ items: invites(7, 3), nextCursor: null, total: 10 }),
-  };
-  await withAccount(
-    t,
-    {
-      url: "/account/vi?tab=referrals",
-      stubs: { "@/account/referrals-service": referralsService },
-    },
-    async ({ pane, press }) => {
-      const shown = () => pane().querySelectorAll(".benefit-transaction").length;
-      assert.equal(shown(), 7);
-      await press(
-        [...pane().querySelectorAll("button")].find((b) => b.textContent === "Xem thêm 3 mục"),
-      );
-      assert.equal(shown(), 10);
-    },
-  );
+test("an empty list, the conditions and the share fields keep the Figma gaps", () => {
+  const { BenefitList } = loadUiModule("src/ui/commerce/account/BenefitList.tsx");
+  const empty = renderUi(h(BenefitList, { title: "Lịch sử", items: null, empty: "Chưa có" }));
+  assert.ok(empty.includes("data-empty"));
+  const account = "src/ui/commerce/account";
+  const md = "var(--mantine-spacing-md)";
+  const list = cssRules(`${account}/BenefitList.module.css`);
+  declares(list, '.root:is([data-layout="cards"], [data-empty]) > h3', { "margin-bottom": md });
+  declares(cssRules(`${account}/ReferralProgram.module.css`), ".numbered", {
+    display: "flex",
+    gap: "var(--mantine-spacing-sm)",
+  });
+  declares(cssRules("src/ui/shared/Dialog.module.css"), ".fields label", {
+    margin: `0 0 ${md}`,
+  });
 });

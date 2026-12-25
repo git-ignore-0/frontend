@@ -45,6 +45,12 @@
   font-weight: var(--mantine-font-weight-medium);
 }
 
+/* Several lines read as text, with the same room on all sides. */
+textarea.input {
+  padding-block: var(--mantine-spacing-md);
+  font: var(--nfv-font-body);
+}
+
 .input:disabled {
   opacity: 1;
 }

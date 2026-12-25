@@ -14,7 +14,7 @@ export type LinkItem = {
 };
 
 /** Anchor attributes of a link to another site, which opens in a new tab. */
-function newTabProps(external?: boolean) {
+export function newTabProps(external?: boolean) {
   return external ? ({ target: "_blank", rel: "noopener noreferrer" } as const) : {};
 }
 

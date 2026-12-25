@@ -4,7 +4,6 @@ import { Button } from "@mantine/core";
 import { useState, type FormEvent, type MouseEvent } from "react";
 import { AccountFrame } from "../../commerce/account/AccountFrame";
 import { AccountNavigation, type AccountNavIcon } from "../../commerce/account/AccountNavigation";
-import { AddressCard } from "../../commerce/account/AddressCard";
 import { AddressDetails } from "../../commerce/account/AddressDetails";
 import { AddressForm } from "../../commerce/account/AddressForm";
 import { BenefitInfoRow } from "../../commerce/account/BenefitInfoRow";
@@ -12,7 +11,12 @@ import { BenefitList, BenefitListFooter, BenefitRow } from "../../commerce/accou
 import { GiftItem, GiftSummary } from "../../commerce/account/GiftItem";
 import { PointsBalance } from "../../commerce/account/PointsBalance";
 import { ProfileDetails } from "../../commerce/account/ProfileDetails";
-import { ReferralCard } from "../../commerce/account/ReferralCard";
+import {
+  ReferralConditions,
+  ReferralProgram,
+  ReferralSteps,
+} from "../../commerce/account/ReferralProgram";
+import { ReferrerForm, ReferrerSection } from "../../commerce/account/ReferrerForm";
 import { DataState } from "../../shared/DataState";
 import { SectionHeading } from "../../shared/SectionHeading";
 import { StatusBadge } from "../../shared/StatusBadge";
@@ -169,30 +173,6 @@ function EditAddress({ state }: { state?: "areasError" | "saveError" | "busy" })
   );
 }
 
-function Addresses() {
-  const labels = {
-    title: "Địa chỉ giao hàng",
-    emptyText: "Chưa có địa chỉ giao hàng.",
-    editLabel: "Chỉnh sửa",
-    addLabel: "Thêm địa chỉ",
-  };
-  return (
-    <>
-      <AddressCard
-        address={{
-          recipient: "Nguyễn Văn An",
-          phone: "090 ••• ••••",
-          lines: ["Số nhà, tên đường, phường, Hà Nội"],
-        }}
-        labels={labels}
-        onEdit={() => {}}
-        onAdd={() => {}}
-      />
-      <AddressCard labels={labels} onEdit={() => {}} onAdd={() => {}} />
-    </>
-  );
-}
-
 function Gifts() {
   const gift = { redeemLabel: "Đổi quà", available: true, onRedeem: () => {} };
   const short = { ...gift, available: false, shortText: "Thiếu 150 điểm" };
@@ -221,21 +201,62 @@ function Gifts() {
 }
 
 function Referrals() {
-  const referral = {
-    title: "Giới thiệu bạn bè",
-    codeLabel: "Mã giới thiệu",
-    noCodeText: "Chưa có mã giới thiệu để chia sẻ.",
+  const [code, setCode] = useState("nfvabc2345");
+  const program = {
+    title: "Mời bạn bè, nhận điểm thưởng",
+    rewards: [
+      { points: "100 điểm", description: "cho mỗi lượt giới thiệu thành công" },
+      {
+        points: "+50 điểm",
+        description: "khi người bạn giới thiệu đặt đơn thứ hai trong vòng 60 ngày",
+      },
+    ],
+    codeLabel: "Mã giới thiệu của bạn",
+    noCodeText: "Chưa có mã giới thiệu",
     copyLabel: "Sao chép",
     shareLabel: "Chia sẻ",
-    pointsLabel: "Điểm thưởng",
-    pointsValue: "150",
     onCopy: () => {},
     onShare: () => {},
   };
+  const form = {
+    value: code,
+    format: (value: string) => value.trim().toUpperCase(),
+    labels: { code: "Nhập mã giới thiệu", submit: "Xác nhận mã" },
+    onChange: setCode,
+    onSubmit: () => {},
+  };
   return (
     <>
-      <ReferralCard {...referral} code="NFV-ABC123" />
-      <ReferralCard {...referral} />
+      <ReferralProgram {...program} code="NFVABC2345" />
+      <ReferralProgram {...program} />
+      <ReferrerSection title="Nhập mã người giới thiệu">
+        <ReferrerForm {...form} valid />
+      </ReferrerSection>
+      <ReferrerSection title="Nhập mã người giới thiệu">
+        <ReferrerForm {...form} valid error="Bạn không thể dùng mã giới thiệu của chính mình." />
+      </ReferrerSection>
+      <ReferralSteps
+        title="Chương trình hoạt động thế nào?"
+        description="Ba bước đơn giản từ chia sẻ đến nhận điểm."
+        steps={[
+          {
+            title: "Chia sẻ mã mời",
+            description: "Gửi mã mời cá nhân cho người bạn tin tưởng.",
+          },
+          {
+            title: "Bạn của bạn đặt đơn đầu tiên",
+            description:
+              "Bạn của bạn tạo tài khoản bằng mã mời và hoàn tất đơn hàng đầu tiên đủ điều kiện.",
+          },
+        ]}
+      />
+      <ReferralConditions
+        title="Điều kiện nhận điểm"
+        conditions={[
+          "Người được giới thiệu phải là khách hàng mới, chưa có trong hệ thống.",
+          "Mỗi người được nhận thưởng tối đa 10 lượt giới thiệu thành công mỗi tháng.",
+        ]}
+      />
     </>
   );
 }
@@ -338,18 +359,6 @@ export function AccountPreview() {
         </div>
       </PreviewFrame>
 
-      <PreviewFrame title="AddressCard" figmaNode="7:255" width={768}>
-        <div className={classes.pair}>
-          <Addresses />
-        </div>
-      </PreviewFrame>
-
-      <PreviewFrame title="AddressCard · Narrow" figmaNode="7:255" width="narrow">
-        <div className={classes.stack}>
-          <Addresses />
-        </div>
-      </PreviewFrame>
-
       <PreviewFrame
         title="Points history · Wide"
         figmaNode="378:262 · 386:281 · 386:279"
@@ -370,13 +379,13 @@ export function AccountPreview() {
         <Gifts />
       </PreviewFrame>
 
-      <PreviewFrame title="ReferralCard" figmaNode="8:861" width={768}>
-        <div className={classes.pair}>
+      <PreviewFrame title="Referral · Wide" figmaNode="379:18035 · 402:22731" width={1032}>
+        <div className={classes.stack}>
           <Referrals />
         </div>
       </PreviewFrame>
 
-      <PreviewFrame title="ReferralCard · Narrow" figmaNode="8:861" width="narrow">
+      <PreviewFrame title="Referral · Narrow" figmaNode="379:18035 · 402:22731" width="narrow">
         <div className={classes.stack}>
           <Referrals />
         </div>

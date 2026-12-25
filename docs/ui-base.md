@@ -29,12 +29,12 @@ Do not add `nfv-legacy-type` anywhere new. Account uses it inside its frame unti
 
 Account is on the shell, inside [`AccountFrame`](../src/ui/commerce/account/AccountFrame.tsx), but some tabs still show the old UI. `LEGACY_ACCOUNT_TABS` in [`src/shell/legacy-screens.ts`](../src/shell/legacy-screens.ts) lists them, and `legacyAccountTabClass` gives their panes the old type and the `account-tab-<tab>` class. To move a tab:
 
-1. Remove it from `LEGACY_ACCOUNT_TABS`, and from `UNTITLED_TABS` in [`AccountSignedIn.tsx`](../src/screens/account/AccountSignedIn.tsx) if it is there. The tab then draws its own title.
+1. Remove it from `LEGACY_ACCOUNT_TABS`. The tab then draws its own title.
 2. Build it from `src/ui`. The frame already gives the page container, the `main` and the only `h1`, so titles start at `h2`.
 3. Keep its `active` prop. It is false behind another tab and behind the narrow hub, where a tab must not refresh or show a dialog. Only `AccountSignedIn` decides it, from whether the sidebar is displayed; do not test the viewport width.
 4. Delete the legacy CSS only this tab used, and add its files to `refactoredScreen`.
 
-When the list is empty, delete it with `legacyAccountTabClass`, `UNTITLED_TABS` and the pane rules at the end of `app/styles/96-account-benefits.css`. `AccountGuest` keeps the old UI on its own and is not in the list.
+When the list is empty, delete it with `legacyAccountTabClass` and the pane rules at the end of `app/styles/96-account-benefits.css`. `AccountGuest` keeps the old UI on its own and is not in the list.
 
 ## Conventions
 
@@ -48,8 +48,6 @@ When the list is empty, delete it with `legacyAccountTabClass`, `UNTITLED_TABS` 
 
 ## Drawers and modals
 
-Mantine's `Drawer` and `Modal` take `zIndex.overlay` from the theme, below the toast. They are portalled outside every container, so their own CSS switches width with `@media` and says so. A drawer that holds `src/ui` content makes the scrolling part of its body an `nfv` query container (`BottomSheet`, `CartDrawer`). They share the title style in `src/ui/shared/Drawer.module.css`; side drawers also take its header row. The cart and the bottom sheet take the Figma close button from `drawerCloseButton`.
-
-A legacy dialog opened from inside a `PageContainer` must be wrapped in [`LegacyOverlayPortal`](../src/components/overlays/LegacyOverlayPortal.tsx), because a query container can trap `position: fixed`. It renders into the `#nfv-legacy-overlays` wrapper beside the shell, in the old type. A pane that stays mounted while hidden must close such a dialog through its `active` prop. New dialogs use Mantine and do not need it.
+Mantine's `Drawer` and `Modal` take `zIndex.overlay` from the theme, below the toast. They are portalled outside every container, so their own CSS switches width with `@media` and says so. A drawer that holds `src/ui` content makes the scrolling part of its body an `nfv` query container (`BottomSheet`, `CartDrawer`). Drawers share the title style in `src/ui/shared/Drawer.module.css`, and side drawers also take its header row; modals get theirs from the theme. A pane that stays mounted while hidden closes its dialog when it is hidden. The cart and the bottom sheet take the Figma close button from `drawerCloseButton`.
 
 The legacy overlays still use `useOverlayDialog`, which inerts exactly two levels below `.nfv-app`. Before adding any wrapper element inside `AppShell`, make it inert every ancestor level, or the header and footer stay focusable behind those dialogs.

@@ -2,6 +2,7 @@
 // (386:279). The gift list (379:17441) is the same list with its items in columns.
 import { Button } from "@mantine/core";
 import type { ReactNode, Ref } from "react";
+import { BlockHeading } from "../../shared/BlockHeading";
 import { ErrorText } from "../../shared/ErrorText";
 import { LiveMessage } from "../../shared/LiveMessage";
 import text from "../../shared/Text.module.css";
@@ -9,9 +10,7 @@ import classes from "./BenefitList.module.css";
 
 export type BenefitListProps = {
   title?: string;
-  /** A line under the title. */
-  summary?: ReactNode;
-  /** `BenefitRow` elements. */
+  /** `li` elements: `BenefitRow`, or cards such as `GiftItem`. */
   items: ReactNode;
   /** Shown in place of the rows when there are none. */
   empty?: ReactNode;
@@ -20,20 +19,10 @@ export type BenefitListProps = {
   layout?: "rows" | "cards";
 };
 
-export function BenefitList({
-  title,
-  summary,
-  items,
-  empty,
-  footer,
-  layout = "rows",
-}: BenefitListProps) {
+export function BenefitList({ title, items, empty, footer, layout = "rows" }: BenefitListProps) {
   return (
-    <div className={classes.root} data-layout={layout}>
-      {title ? <h3 className={`${classes.title} ${text.compactHeading}`}>{title}</h3> : null}
-      {summary ? (
-        <div className={`${classes.summary} ${text.caption} ${text.muted}`}>{summary}</div>
-      ) : null}
+    <div className={classes.root} data-layout={layout} data-empty={empty ? true : undefined}>
+      {title ? <BlockHeading>{title}</BlockHeading> : null}
       {empty ?? (
         // Safari drops the list role of a `ul` without markers.
         <ul className={`${classes.list} ${layout === "cards" ? classes.cards : ""}`} role="list">

@@ -5,14 +5,7 @@
 }
 
 /* No gap on the column: an idle footer must take no space. */
-.title {
-  margin: 0 0 var(--mantine-spacing-sm);
-  color: var(--nfv-ink);
-  letter-spacing: normal;
-  overflow-wrap: anywhere;
-}
-
-.summary {
+.root > h3 {
   margin-bottom: var(--mantine-spacing-sm);
 }
 
@@ -22,7 +15,7 @@
   list-style: none;
 }
 
-.root[data-layout="cards"] .title {
+.root:is([data-layout="cards"], [data-empty]) > h3 {
   margin-bottom: var(--mantine-spacing-md);
 }
 

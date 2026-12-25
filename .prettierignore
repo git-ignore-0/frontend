@@ -115,7 +115,6 @@
 /src/components/account/ListPaginationFooter.tsx
 /src/components/account/PagedList.tsx
 /src/components/account/ReferralFloatingAction.tsx
-/src/components/account/ReferralShareDialog.tsx
 /src/components/account/ShippingAddressFields.tsx
 /src/components/account/ShippingAddressRequiredDialog.tsx
 /src/components/account/referral-floating-action-model.ts

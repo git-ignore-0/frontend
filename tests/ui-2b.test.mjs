@@ -173,7 +173,7 @@ test("layout and control tokens are exactly the ones in use", () => {
     "pageBottom",
     "pageTop",
   ]);
-  assert.deepEqual(Object.keys(layout.drawer).sort(), ["gutter", "header", "wide"]);
+  assert.deepEqual(Object.keys(layout.drawer).sort(), ["gutter", "header", "menu", "wide"]);
   assert.deepEqual(Object.keys(control).sort(), ["compact", "default", "large"]);
   // `drawer.wide` sizes the Cart preview frame until the Cart drawer uses it.
   assert.match(

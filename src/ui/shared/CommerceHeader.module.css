@@ -146,6 +146,11 @@
   display: none;
 }
 
+/* Narrow at every width, so the page stays in view and a press on it closes the menu. */
+.menuDrawer {
+  --drawer-size: var(--nfv-menu-width);
+}
+
 .menu {
   display: grid;
   gap: var(--mantine-spacing-xs);

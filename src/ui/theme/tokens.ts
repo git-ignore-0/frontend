@@ -99,7 +99,8 @@ export const nfvTokens = {
     stateCard: 356,
     // From the edge of a row to its text in a sort list (Figma 102:5407, 102:5221).
     optionInset: 36,
-    drawer: { wide: 420, gutter: 16, header: 52 },
+    // `menu`: the site menu. Unlike the cart it holds short links, so it stays narrow.
+    drawer: { wide: 420, menu: 280, gutter: 16, header: 52 },
   },
   // Stacking of the shell layers against the rest of the page. `overlay` (Drawer, Modal) also
   // clears the legacy floating layers and stays under the toast.

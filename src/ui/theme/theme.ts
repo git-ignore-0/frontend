@@ -125,6 +125,7 @@ export const nfvCssVariablesResolver: CSSVariablesResolver = () => ({
     "--nfv-page-bottom-narrow": rem(narrow.pageBottom),
     "--nfv-drawer-gutter": rem(drawer.gutter),
     "--nfv-drawer-width": rem(drawer.wide),
+    "--nfv-menu-width": rem(drawer.menu),
     "--nfv-card-padding": rem(cardPadding),
     "--nfv-toast-width": rem(toast),
     "--nfv-state-card-width": rem(stateCard),

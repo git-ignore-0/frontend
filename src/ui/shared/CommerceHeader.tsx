@@ -196,10 +196,14 @@ export function CommerceHeader({
         opened={menuOpened}
         onClose={closeMenu}
         position="right"
-        size="100%"
         title={labels.menu}
         closeButtonProps={{ "aria-label": labels.close }}
-        classNames={{ header: drawer.header, title: drawer.title, body: drawer.body }}
+        classNames={{
+          root: classes.menuDrawer,
+          header: drawer.header,
+          title: drawer.title,
+          body: drawer.body,
+        }}
       >
         <nav aria-label={labels.navigation}>
           <PublicLinks

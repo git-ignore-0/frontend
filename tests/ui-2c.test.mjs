@@ -157,6 +157,20 @@ test("the drawer adds menuItems, menuExtra and the language row", async () => {
   });
 });
 
+test("the menu is a narrow drawer that leaves the page in view", async () => {
+  await mountUi(header(), async ({ document, act }) => {
+    await act(async () => document.querySelector(MENU_BUTTON).click());
+    const root = document.querySelector(".menuDrawer");
+    assert.ok(root?.querySelector('[role="dialog"]'), "the class is on the menu's root");
+    // An inline size would win over the class.
+    assert.equal(root.style.getPropertyValue("--drawer-size"), "");
+  });
+  const sheet = cssRules("src/ui/shared/CommerceHeader.module.css");
+  declares(sheet, ".menuDrawer", { "--drawer-size": "var(--nfv-menu-width)" });
+  const { nfvCssVariablesResolver, nfvTheme } = loadUiModule("src/ui/theme/theme.ts");
+  assert.match(nfvCssVariablesResolver(nfvTheme).variables["--nfv-menu-width"], /17\.5rem/);
+});
+
 test("the drawer has no language row without onLocaleChange", async () => {
   await mountUi(header(), async ({ document, act }) => {
     await act(async () => document.querySelector(MENU_BUTTON).click());

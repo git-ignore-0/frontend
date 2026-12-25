@@ -1,0 +1,91 @@
+/* Figma List 386:281, BenefitTransactionRow 378:267, ListFooter 386:279. */
+.root {
+  display: flex;
+  flex-direction: column;
+}
+
+/* No gap on the column: an idle footer must take no space. */
+.title {
+  margin: 0 0 var(--mantine-spacing-sm);
+  color: var(--nfv-ink);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  margin-bottom: var(--mantine-spacing-sm);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  padding-block: var(--nfv-space-6);
+}
+
+/* A divider only between rows, with the list gap on both sides of it. */
+.row + .row {
+  margin-top: var(--mantine-spacing-sm);
+  padding-top: calc(var(--mantine-spacing-sm) + var(--nfv-space-6));
+  border-top: 1px solid var(--nfv-border);
+}
+
+.main,
+.end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-2);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.end {
+  flex: none;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+
+.amount[data-tone="gain"] {
+  color: var(--nfv-primary);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Not a column gap: the empty live region above the text would take one too. */
+.retry {
+  margin-top: var(--mantine-spacing-xs);
+}
+
+.footer:not([data-state="idle"]) {
+  margin-top: var(--mantine-spacing-sm);
+}
+
+.footer:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 9rem;
+  min-height: var(--nfv-control-compact);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-surface);
+  color: var(--nfv-primary);
+}

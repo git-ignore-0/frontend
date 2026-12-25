@@ -11,6 +11,7 @@ import {downloadMembershipContract,saveContractPdf} from "@/account/csa-contract
 import {AccountApiError,isPublicAccessDenied} from "@/account/account-api";
 import {capturePageSession,isPageSessionCurrent} from "@/auth/public-session-context";
 import {useNFV} from "@/state/NFVContext";
+import {useBenefitPages,type BenefitPageKind} from "@/hooks/useBenefitPages";
 import {copyText} from "@/data/account-copy";
 import {AccountCsaRounds} from "@/screens/account-csa/AccountCsaRounds";
 import {AccountCsaPlanSummary,AccountCsaUpcoming} from "@/screens/account-csa/AccountCsaUpcoming";
@@ -39,7 +40,7 @@ function BenefitSection({title,description,children,className=""}:{title:string;
 function Empty({title,description,icon="leaf"}:{title:string;description?:string;icon?:string}){
  return <DataState title={title} description={description} icon={icon}/>;
 }
-export function BenefitsView({kind,active=true}:{active?:boolean;kind:Exclude<AccountTab,"orders"|"address"|"profile">}){
+export function BenefitsView({kind,active=true}:{active?:boolean;kind:Exclude<AccountTab,"orders"|"address"|"profile"|"rewards">}){
  const {ui,refreshResource}=useNFV();
  const resource:Resource=kind==="csa"?"csa":kind==="referrals"?"referrals":"rewards";
  const status=ui.accountFetchState[resource];
@@ -48,7 +49,6 @@ export function BenefitsView({kind,active=true}:{active?:boolean;kind:Exclude<Ac
  if(status==="loading")return <section className="acc-section"><DataState kind="loading" title={L("state.loadingTitle")} description={L("state.loadingDesc")}/></section>;
  if(status==="error")return <section className="acc-section"><DataState kind="error" title={L("state.failedTitle")} description={L("state.failedDesc")} action={{label:L("common.retry"),onClick:()=>void refreshResource(resource)}}/></section>;
  if(kind==="referrals")return <ReferralBenefits active={active}/>;
- if(kind==="rewards")return <RewardsPoints/>;
  return <RewardsGifts active={active}/>;
 }
 function Balance(){
@@ -56,71 +56,25 @@ function Balance(){
  const L=(key:string)=>copyText(ui.locale,key);
  return <section className="acc-section benefit-section benefit-points-overview" aria-label={L("rewards.available")}><div className="benefit-balance"><span>{L("rewards.available")}</span><strong>{balance===null||balance===undefined||!Number.isFinite(Number(balance))?"—":Number(balance).toLocaleString(ui.locale==="en"?"en-US":"vi-VN")}<small> {L("common.points")}</small></strong></div></section>;
 }
-function useCursor(){
- const {ui,patch,setUI,setData,act,call,data}=useNFV();
- const [error,setError]=useState<Record<string,boolean>>({});
- const next=async(kind:"rewards"|"redemptions"|"gifts"|"referrals",cursor?:string|null)=>{
-   const count=kind==="gifts"?8:7;
-   const available=kind==="referrals"?(data.referrals?.invitees||data.referrals?.history||[]).length:
-     kind==="gifts"?(data.rewards?.gifts||[]).length:
-     kind==="rewards"?(data.rewards?.history||[]).length:(data.rewards?.redemptions||[]).length;
-   const visible=ui.visible[kind]||count;
-   if(visible<available){patch({visible:{...ui.visible,[kind]:visible+count}});return;}
-   if(!cursor)return;
-   const method=kind==="referrals"?"getReferralsPage":kind==="gifts"?"getRewardGiftsPage":"getRewardHistoryPage";
-   const arg=kind==="referrals"||kind==="gifts"?{cursor,limit:count}:{type:kind==="rewards"?"points":"redemptions",cursor,limit:count};
-   const initialMeta=kind==="referrals"?(data.referrals?.pagination?.invitees??data.referrals?.pagination?.referrals):data.rewards?.pagination?.[kind==="rewards"?"points":kind];
-   const res=await act("page:"+kind,()=>call<Paged<unknown>>(method,arg));
-   if(!res||!Array.isArray(res.items)){setError(s=>({...s,[kind]:true}));return;}
-   if(!res.items.length&&res.nextCursor===cursor){setError(s=>({...s,[kind]:true}));return;}
-   // Preserve metadata updated while this request was pending; otherwise trust the server, including decreases.
-   const pageTotal=(previous?:number|null)=>previous!==initialMeta?.total?previous??res.total:res.total??previous;
-   setData(s=>{
-     if(kind==="referrals"){
-       const current=s.referrals;if(!current)return s;
-       const meta=current.pagination?.invitees??current.pagination?.referrals;
-       if(meta?.nextCursor!==undefined&&meta.nextCursor!==cursor)return s;
-       const items=current.invitees||[],known=new Set(items.map(x=>String(x.id)));
-       const added=(res.items as Invitee[]).filter(x=>{if(!x?.id||known.has(String(x.id)))return false;known.add(String(x.id));return true});
-       return {...s,referrals:{...current,invitees:[...items,...added],pagination:{...current.pagination,invitees:{nextCursor:res.nextCursor,total:pageTotal(meta?.total)}}}};
-     }
-     if(!s.rewards)return s;
-     const name=kind==="gifts"?"gifts":kind==="rewards"?"history":"redemptions";
-     const metaName=kind==="rewards"?"points":kind;
-     const meta=s.rewards.pagination?.[metaName];
-     if(meta?.nextCursor!==undefined&&meta.nextCursor!==cursor)return s;
-     const entries=s.rewards[name]||[],known=new Set(entries.map(x=>String(x.id)));
-     const items=res.items.filter((x):x is Gift | RewardEntry=>{
-       if(!x||typeof x!=="object"||!("id" in x)||!x.id||known.has(String(x.id)))return false;
-       known.add(String(x.id));return true;
-     });
-     return {...s,rewards:{...s.rewards,[name]:[...entries,...items],pagination:{...s.rewards.pagination,[metaName]:{nextCursor:res.nextCursor,total:pageTotal(meta?.total)}}}};
-   });
-   setUI(s=>({...s,visible:{...s.visible,[kind]:(s.visible[kind]||count)+count}}));setError(s=>({...s,[kind]:false}));
- };
- return {next,error,pending:ui.busyKeys};
+// The old lists of these tabs: after a page arrives, `ui.visible` reveals its first rows.
+function useLegacyPages(kind:BenefitPageKind){
+ const {setUI}=useNFV();const {loading,failed,loadMore}=useBenefitPages(kind);
+ const count=kind==="gifts"?8:7;
+ const next=()=>loadMore(()=>setUI(s=>({...s,visible:{...s.visible,[kind]:(s.visible[kind]||count)+count}})));
+ return {next,pending:loading,failed};
 }
-function RewardsHistory({kind}:{kind:"rewards"|"redemptions"}){
- const {data,ui}=useNFV();const {next,error,pending}=useCursor();
- const r=data.rewards,points=kind==="rewards",records=(points?r?.history:r?.redemptions)||[];
- const page=(points?r?.pagination?.points:r?.pagination?.redemptions)||{};
- const L=(key:string)=>copyText(ui.locale,key);
- return <PagedList kind={kind} items={records} nextCursor={page.nextCursor} total={page.total} pending={pending.includes("page:"+kind)} failed={!!error[kind]}
-   emptyTitle={L(points?"rewards.noPoints":"rewards.noRedemptions")} onMore={()=>void next(kind,page.nextCursor)}
-   render={item=>points?<PointRow item={item} key={item.id}/>:<RedemptionRow item={item} key={item.id}/>}/>;
-}
-function PointRow({item}:{item:RewardEntry}){
- const {ui}=useNFV();return <div className="benefit-history-item"><BenefitTransactionRow title={ui.locale==="en"&&item.descriptionEn?item.descriptionEn:item.description||"—"} meta={dateLabel(item.date)} amount={`${item.points>0?"+":""}${item.points} ${copyText(ui.locale,"common.points")}`}/></div>;
+function RedemptionHistory(){
+ const {data,ui}=useNFV();const {next,failed,pending}=useLegacyPages("redemptions");
+ const page=data.rewards?.pagination?.redemptions||{};
+ return <PagedList kind="redemptions" items={data.rewards?.redemptions||[]} nextCursor={page.nextCursor} total={page.total} pending={pending} failed={failed}
+   emptyTitle={copyText(ui.locale,"rewards.noRedemptions")} onMore={()=>void next()}
+   render={item=><RedemptionRow item={item} key={item.id}/>}/>;
 }
 function RedemptionRow({item}:{item:RewardEntry}){
  const {ui}=useNFV();const L=(key:string)=>copyText(ui.locale,key);
  const {copyKey,tone}=redemptionStatus(item.status);
  return <BenefitTransactionRow title={localized(item as unknown as Record<string,unknown>,"giftName",ui.locale)||item.giftName||"—"}
    meta={dateLabel(item.date)} badge={<><MetricBadge tone={tone}>{L(copyKey)}</MetricBadge><small>−{item.points??0} {L("common.points")}</small></>}/>;
-}
-function RewardsPoints(){
- const {ui}=useNFV();const L=(key:string)=>copyText(ui.locale,key);
- return <div className="benefits-page rewards-page points-page"><Balance/><BenefitSection title={L("rewards.pointsHistory")}><div className="benefit-history-host"><RewardsHistory kind="rewards"/></div></BenefitSection></div>;
 }
 function GiftThumb({gift}:{gift:Gift}){
  const {ui}=useNFV();const [broken,setBroken]=useState(false);
@@ -164,7 +118,7 @@ function GiftModal(){
  </section></div></LegacyOverlayPortal>;
 }
 function RewardsGifts({active=true}:{active?:boolean}){
- const {data,ui,patch}=useNFV();const {next,error,pending}=useCursor();const L=(key:string)=>copyText(ui.locale,key);
+ const {data,ui,patch}=useNFV();const {next,failed,pending}=useLegacyPages("gifts");const L=(key:string)=>copyText(ui.locale,key);
  useEffect(()=>{
    if(!active&&(ui.giftIntent?.phase==="confirm"||ui.giftIntent?.phase==="success")&&!ui.busyKeys.includes("gift:redeem"))patch({giftIntent:null});
  },[active,ui.giftIntent?.phase,ui.busyKeys,patch]);
@@ -172,8 +126,8 @@ function RewardsGifts({active=true}:{active?:boolean}){
  return <div className="benefits-page redeem-page"><Balance/>
    <BenefitSection title={L("rewards.gifts")} description={L("rewards.giftsDesc")}>
      <div data-benefit-gifts="true"><PagedList kind="gifts" items={gifts} pageSize={8} className="benefit-gift-list" emptyTitle={L("rewards.noGifts")}
-       nextCursor={meta.nextCursor} total={meta.total} pending={pending.includes("page:gifts")} failed={!!error.gifts} onMore={()=>void next("gifts",meta.nextCursor)} render={g=><GiftRow gift={g} key={g.id}/>} /></div>
-   </BenefitSection><BenefitSection title={L("rewards.history")}><div className="benefit-history-host"><RewardsHistory kind="redemptions"/></div></BenefitSection>
+       nextCursor={meta.nextCursor} total={meta.total} pending={pending} failed={failed} onMore={()=>void next()} render={g=><GiftRow gift={g} key={g.id}/>} /></div>
+   </BenefitSection><BenefitSection title={L("rewards.history")}><div className="benefit-history-host"><RedemptionHistory/></div></BenefitSection>
    {active&&ui.giftIntent&&<GiftModal/>}</div>;
 }
 export function QuotaRow({quota:q}:{quota:CSAQuota}){
@@ -246,7 +200,7 @@ function CsaPointHistoryRow({usage:u}:{usage:CSAUsage}){
  return <BenefitTransactionRow title={localized(u as unknown as Record<string,unknown>,"productName",ui.locale)||u.productName||"—"} meta={dateLabel(u.date)} action={u.orderId?<button type="button" className="acc-text-link" onClick={()=>navigate("order-detail",{productId:u.orderId,tab:"csa"})}>{copyText(ui.locale,"csa.viewOrder")}<Icon name="chev" size={13}/></button>:undefined} amount={`${reversed?"":"−"}${u.quantity} ${unit}`} badge={reversed?<MetricBadge>{ui.locale==="vi"?"Đã hoàn điểm":"Points restored"}</MetricBadge>:undefined}/>;
 }
 function ReferralBenefits({active=true}:{active?:boolean}){
- const {data,ui,patch,call,act,setData,toast,copyToClipboard}=useNFV();const {next,error,pending}=useCursor();
+ const {data,ui,patch,call,act,setData,toast,copyToClipboard}=useNFV();const {next,failed,pending}=useLegacyPages("referrals");
  const ref=data.referrals||{},invites=ref.invitees||ref.history||[],person=ref.referrer;
  const L=(key:string,vars?:Record<string,string|number>)=>copyText(ui.locale,key,vars);
  const code=String(ref.code||"");const eligible=!!ref.canEnterReferrer&&!person;
@@ -280,7 +234,7 @@ function ReferralBenefits({active=true}:{active?:boolean}){
    <BenefitSection title={L("ref.howTitle")} description={L("ref.howSubtitle")}><ol className="benefit-how referral-program-list referral-how-compact"><li><strong>{L("ref.howOneTitle")}</strong><span>{L("ref.howOneBody")}</span></li><li><strong>{L("ref.howTwoTitle")}</strong><span>{L("ref.howTwoBody")}</span></li><li><strong>{L("ref.howThreeTitle")}</strong><span>{L("ref.howThreeBody")}</span></li></ol></BenefitSection>
    <BenefitSection title={L("ref.terms")}><ul className="benefit-how referral-program-list referral-condition-list"><li>{L("ref.conditionOne")}</li><li>{L("ref.conditionTwo")}</li><li>{L("ref.conditionThree")}</li><li>{L("ref.conditionFour")}</li><li>{L("ref.conditionFive")}</li></ul></BenefitSection>
    <BenefitSection title={L("ref.listTitle")}><div className="referral-history-summary"><span>{L("ref.invitedCount")}</span><strong>{count.toLocaleString(ui.locale==="en"?"en-US":"vi-VN")}</strong></div>
-     <div className="benefit-history-host"><PagedList kind="referrals" items={invites} emptyTitle={L("ref.noInvites")} nextCursor={page.nextCursor} total={page.total??count} pending={pending.includes("page:referrals")} failed={!!error.referrals} onMore={()=>void next("referrals",page.nextCursor)} render={invite=><InviteRow key={invite.id} invite={invite}/>}/></div>
+     <div className="benefit-history-host"><PagedList kind="referrals" items={invites} emptyTitle={L("ref.noInvites")} nextCursor={page.nextCursor} total={page.total??count} pending={pending} failed={failed} onMore={()=>void next()} render={invite=><InviteRow key={invite.id} invite={invite}/>}/></div>
    </BenefitSection>
  </div>;
 }

@@ -5,11 +5,14 @@ import vm from 'node:vm';
 import test from 'node:test';
 const root=new URL('..',import.meta.url).pathname.replace(/\/$/,'');
 const ts=createRequire(root+'/package.json')('typescript');
-function harness(kind,prepare=()=>{}){let resolve;const ctx={data:{referrals:{referrer:null,invitees:[{id:'old'}]},rewards:{balance:100,history:[{id:'old'}],redemptions:[{id:'old'}],pagination:{redemptions:{nextCursor:'cursor',total:2}}}},ui:{visible:{},busyKeys:[]},patch(change){ctx.ui={...ctx.ui,...change}},setUI(fn){ctx.ui=fn(ctx.ui)},setData(fn){ctx.data=fn(ctx.data)},act:async(_,fn)=>fn(),call:()=>new Promise(r=>resolve=r)};
+const metaNames={rewards:'points',redemptions:'redemptions',gifts:'gifts',referrals:'invitees'};
+// The merge rules of `useBenefitPages`, with a stand-in app context and a page answered by the test.
+function harness(kind,prepare=()=>{}){let resolve;const cursor=()=>({nextCursor:'cursor',total:2});
+ const ctx={data:{referrals:{referrer:null,invitees:[{id:'old'}],pagination:{invitees:cursor()}},rewards:{balance:100,history:[{id:'old'}],redemptions:[{id:'old'}],pagination:{points:cursor(),redemptions:cursor(),gifts:cursor()}}},ui:{busyKeys:[]},setData(fn){ctx.data=fn(ctx.data)},act:async(_,fn,__,done)=>done(await fn()),call:()=>new Promise(r=>resolve=r)};
  prepare(ctx);
- const exports={};const source=readFileSync(root+'/src/screens/AccountBenefits.tsx','utf8')+'\nexport {useCursor};';
- vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require(name){if(name==='react')return {useState:()=>[{},()=>{}]};if(name==='@/state/NFVContext')return {useNFV:()=>ctx};return {}}});
- const pending=exports.useCursor().next(kind,'cursor');return {ctx,pending,resolve:value=>resolve(value)};
+ const exports={};const source=readFileSync(root+'/src/hooks/useBenefitPages.ts','utf8');
+ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require(name){if(name==='react')return {useState:value=>[value,()=>{}],useCallback:fn=>fn};if(name==='@/state/NFVContext')return {useNFV:()=>ctx};return {}}});
+ const pending=exports.useBenefitPages(kind).loadMore();return {ctx,pending,resolve:value=>resolve(value)};
 }
 test('ACC-02 referral pagination overwrites referrer attached while page is pending',async()=>{
  const h=harness('referrals');h.ctx.data={...h.ctx.data,referrals:{...h.ctx.data.referrals,referrer:{id:'new-referrer'}}};
@@ -23,7 +26,7 @@ test('ACC-02 redemption pagination drops concurrently created redemption but pre
 });
 
 for(const kind of ['gifts','rewards','redemptions','referrals'])test(`${kind} accepts a lower server total without a concurrent update`,async()=>{
- const metaName=kind==='rewards'?'points':kind==='referrals'?'invitees':kind;
+ const metaName=metaNames[kind];
  const h=harness(kind,ctx=>{
   if(kind==='referrals')ctx.data.referrals.pagination={invitees:{nextCursor:'cursor',total:40}};
   else ctx.data.rewards.pagination[metaName]={nextCursor:'cursor',total:40};

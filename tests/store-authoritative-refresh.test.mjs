@@ -351,6 +351,7 @@ function giftHarness(h){
  vm.runInNewContext(compile("src/screens/AccountBenefits.tsx"),{exports,require:name=>{
   if(name==="react")return {useRef:initial=>({current:initial}),useState:initial=>[initial,()=>{}],useEffect(){}};
   if(name==="react/jsx-runtime")return {jsx,jsxs:jsx};
+  if(name==="@/hooks/useBenefitPages")return {useBenefitPages:()=>({loading:false,failed:false,loadMore(){}})};
   if(name==="@/state/NFVContext")return {useNFV:()=>({...context,call:(method,arg)=>{const response=deferred();requests.push({...response,method,arg});return response.promise}})};
   if(name==="@/components/UI")return {Button:"Button",Section:"Section",localized:(value,key)=>value[key]};
   if(name==="@/components/account/PagedList")return {PagedList:()=>null};
@@ -419,6 +420,7 @@ function referralHarness(h){
  vm.runInNewContext(compile("src/screens/AccountBenefits.tsx"),{exports,Error,require:name=>{
   if(name==="react")return {useState:initial=>[initial,()=>{}]};
   if(name==="react/jsx-runtime")return {jsx,jsxs:jsx};
+  if(name==="@/hooks/useBenefitPages")return {useBenefitPages:()=>({loading:false,failed:false,loadMore(){}})};
   if(name==="@/state/NFVContext")return {useNFV:()=>({...context,call:(method,arg)=>{const response=deferred();requests.push({...response,method,arg});return response.promise}})};
   if(name==="@/components/UI")return {Section:"section",Button:"button",Icon:"i"};
   if(name==="@/components/account/PagedList")return {PagedList:()=>null};
@@ -966,6 +968,7 @@ function giftComponent(ctx,name,props={}){
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require(module){
   if(module==='react')return {useRef:current=>({current}),useState:v=>[v,()=>{}],useEffect:fn=>fn()};
   if(module==='react/jsx-runtime')return {jsx,jsxs:jsx};
+  if(module==='@/hooks/useBenefitPages')return {useBenefitPages:()=>({loading:false,failed:false,loadMore(){}})};
   if(module==='@/state/NFVContext')return {useNFV:()=>ctx};
   if(module==='@/components/UI')return {Button:'Button',localized:x=>x.name};
   if(module==='@/components/overlays/useOverlayDialog')return {useOverlayDialog(){}};

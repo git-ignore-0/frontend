@@ -7,11 +7,14 @@ import { AccountNavigation, type AccountNavIcon } from "../../commerce/account/A
 import { AddressCard } from "../../commerce/account/AddressCard";
 import { AddressDetails } from "../../commerce/account/AddressDetails";
 import { AddressForm } from "../../commerce/account/AddressForm";
+import { BenefitList, BenefitListFooter, BenefitRow } from "../../commerce/account/BenefitList";
+import { PointsBalance } from "../../commerce/account/PointsBalance";
 import { ProfileDetails } from "../../commerce/account/ProfileDetails";
 import { ReferralCard } from "../../commerce/account/ReferralCard";
 import { RewardCard } from "../../commerce/account/RewardCard";
 import { DataState } from "../../shared/DataState";
 import { SectionHeading } from "../../shared/SectionHeading";
+import { StatusBadge } from "../../shared/StatusBadge";
 import { PreviewFrame } from "../PreviewFrame";
 import classes from "./AccountPreview.module.css";
 
@@ -241,6 +244,45 @@ function Referrals() {
   );
 }
 
+function PointsHistory() {
+  const labels = {
+    loading: "Đang tải thêm…",
+    error: "Không tải được thêm dữ liệu.",
+    retry: "Thử lại",
+  };
+  return (
+    <div className={classes.stack}>
+      <PointsBalance label="Điểm hiện có" value="1.250" unit="điểm" />
+      <BenefitList
+        title="Lịch sử điểm"
+        items={
+          <>
+            <BenefitRow
+              title="Đơn hàng NFV-1024"
+              meta="12/12/2026"
+              amount="+120 điểm"
+              amountTone="gain"
+            />
+            <BenefitRow title="Đổi quà: Trà thảo mộc" meta="01/12/2026" amount="−100 điểm" />
+            <BenefitRow
+              title="Đổi quà: Giỏ rau củ hữu cơ theo mùa kèm trứng gà thả vườn của nông trại"
+              meta="20/11/2026"
+              amount="−300 điểm"
+              badge={
+                <StatusBadge tone="success" compact>
+                  Hoàn thành
+                </StatusBadge>
+              }
+            />
+          </>
+        }
+        footer={<BenefitListFooter state="loading" labels={labels} onRetry={() => {}} />}
+      />
+      <BenefitListFooter state="error" labels={labels} onRetry={() => {}} />
+    </div>
+  );
+}
+
 export function AccountPreview() {
   return (
     <>
@@ -310,6 +352,18 @@ export function AccountPreview() {
         <div className={classes.stack}>
           <Addresses />
         </div>
+      </PreviewFrame>
+
+      <PreviewFrame
+        title="Points history · Wide"
+        figmaNode="378:262 · 386:281 · 386:279"
+        width={1032}
+      >
+        <PointsHistory />
+      </PreviewFrame>
+
+      <PreviewFrame title="Points history · Narrow" figmaNode="378:262 · 386:281" width="narrow">
+        <PointsHistory />
       </PreviewFrame>
 
       <PreviewFrame title="RewardCard" figmaNode="8:812" width={384}>

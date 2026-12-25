@@ -279,7 +279,7 @@ test("every row links to its tab", async (t) => {
   });
 });
 
-test("Points, Gifts and Referral get their name as a heading below 1280 px only", async (t) => {
+test("Gifts and Referral get their name as a heading below 1280 px only", async (t) => {
   await withAccount(t, { url: "/account/en" }, async (page) => {
     const titles = {};
     for (const tab of TABS) {
@@ -288,7 +288,6 @@ test("Points, Gifts and Referral get their name as a heading below 1280 px only"
     }
     assert.deepEqual(titles, {
       ...Object.fromEntries(TABS.map((tab) => [tab, undefined])),
-      rewards: "Reward points",
       redeem: "Redeem gifts",
       referrals: "Refer friends",
     });

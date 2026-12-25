@@ -5,6 +5,7 @@
 import { Button, Group, Select, Stack, TextInput } from "@mantine/core";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { STORE_COPY } from "@/data/store-copy";
+import { useLoadMoreTarget } from "@/hooks/useLoadMoreTarget";
 import { useNFV } from "@/state/NFVContext";
 import type { StoreCartLine } from "@/store/cart-checkout";
 import {
@@ -145,19 +146,10 @@ export function Store() {
   );
 
   // Infinite loading: the target under the grid asks for the next page a screen ahead.
-  const loadMoreTarget = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const target = loadMoreTarget.current;
-    if (!target || !hasMore || loadingMore || moreError) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void loadMore();
-      },
-      { rootMargin: `0px 0px ${window.innerHeight}px 0px` },
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [hasMore, loadingMore, moreError, loadMore]);
+  const loadMoreTarget = useLoadMoreTarget({
+    enabled: hasMore && !loadingMore && !moreError,
+    onLoad: loadMore,
+  });
 
   // Each new batch refreshes the cart's product snapshots once.
   const cachedBatch = useRef<StoreProductCard[] | null>(null);

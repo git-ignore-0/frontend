@@ -18,13 +18,14 @@ import { BenefitsView } from "@/screens/AccountBenefits";
 import { OrdersView } from "@/screens/AccountOrders";
 import { AddressTab } from "@/screens/account/AddressTab";
 import { ProfileTab } from "@/screens/account/ProfileTab";
+import { RewardsTab } from "@/screens/account/RewardsTab";
 import { legacyAccountTabClass } from "@/shell/legacy-screens";
 import { useNFV } from "@/state/NFVContext";
 import type { AccountTab } from "@/types";
 import { AccountFrame } from "@/ui/commerce/account/AccountFrame";
 
 /** Legacy tabs with no title in their content. Each leaves this list when it is refactored. */
-const UNTITLED_TABS: ReadonlySet<AccountTab> = new Set(["rewards", "redeem", "referrals"]);
+const UNTITLED_TABS: ReadonlySet<AccountTab> = new Set(["redeem", "referrals"]);
 
 const isDisplayed = (element: HTMLElement | null) =>
   element !== null && getComputedStyle(element).display !== "none";
@@ -133,6 +134,7 @@ export function AccountSignedIn({
       return (
         <AddressTab active={active} draft={addressDraft} onDraftChange={onAddressDraftChange} />
       );
+    if (tab === "rewards") return <RewardsTab />;
     return <BenefitsView kind={tab} active={active} />;
   }
 

@@ -15,7 +15,7 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
  const react={createContext:()=>({Provider:"Provider"}),useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==="function"?initial():initial;return [states[i],value=>{states[i]=typeof value==="function"?value(states[i]):value}]},useRef(initial){const i=cursor++;return states[i]??={current:initial}},useEffect(fn){cursor++;effects.push(fn)},useMemo(fn,next){const i=cursor++;if(!deps[i]||next.some((value,j)=>value!==deps[i][j])){deps[i]=next;memos[i]=fn()}return memos[i]},useCallback(fn,next){return react.useMemo(()=>fn,next)}};
  react.useLayoutEffect=(fn,next)=>{const i=cursor++;if(!deps[i]||next.some((value,j)=>value!==deps[i][j])){deps[i]=next;layoutEffects.push(()=>{memos[i]?.();memos[i]=fn()})}};
  const original={id:"p",slug:"rau",retail_price_vnd:40000,available_quantity:10};
- const responses=[],resourceRequests=[],redemptions=[];
+ const responses=[],resourceRequests=[];
  const auth={status:authenticated?"authenticated":"guest",session:authenticated?{subject:"owner"}:null};
  const sessionStorage=storage?{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}:{};
  const load=(path,stub)=>{const exports={};vm.runInNewContext(compile(path),{exports,AbortController,window:{NFV_BACKEND:{},sessionStorage},fetch:(url,options)=>{const response=deferred();responses.push({...response,url,signal:options.signal});return response.promise},require:stub});return exports};
@@ -29,7 +29,6 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
   if(name==="@/lib/copy-feedback")return load("src/lib/copy-feedback.ts",()=>({copyTextToClipboard:writeClipboard}));
   if(name==="react")return react;
   if(name==="react/jsx-runtime")return jsx;
-  if(name==="@/account/rewards-service")return {redeemGift:input=>{const response=deferred();redemptions.push({...response,input});return response.promise}};
   if(name==="@/account/csa-service")return {getCSA:()=>{const response=deferred();resourceRequests.push(response);return response.promise}};
   if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
   if(name==="@/auth/auth-service")return {isUnauthorized:error=>error?.status===401};
@@ -49,7 +48,7 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
   context.setData(state=>({...state,storeProducts:{...state.storeProducts,[id]:product}}));
   if(context.ui.cart[id])context.patch({cartProductState:{...context.ui.cartProductState,[id]:"ready"}});
  };
- return {auth,render,responses,original,resourceRequests,redemptions,seedVerified,hydrateCart:()=>effects[0](),persistCart:()=>effects[1](),validateCart:()=>effects[3](),persistAvailability:()=>effects[5](),startAccountLoad:()=>effects.at(-1)()};
+ return {auth,render,responses,original,resourceRequests,seedVerified,hydrateCart:()=>effects[0](),persistCart:()=>effects[1](),validateCart:()=>effects[3](),persistAvailability:()=>effects[5](),startAccountLoad:()=>effects.at(-1)()};
 }
 
 test("the shared clipboard delegates feedback to the caller's guard without reading a Share URL",async()=>{
@@ -340,74 +339,6 @@ test("duplicate account actions are still blocked within the same session",async
  const first=context.act("save:address",()=>{calls++;return result.promise});
  assert.equal(await context.act("save:address",()=>{calls++;return result.promise}),undefined);
  assert.equal(calls,1);result.resolve({name:"Saved address"});assert.equal((await first).name,"Saved address");
-});
-
-function giftHarness(h){
- let context=h.render();
- const requests=[],intent={giftId:"gift-1",idempotencyKey:"11111111-1111-4111-8111-111111111111",phase:"confirm"};
- const rewards=balance=>({balance,gifts:[{id:"gift-1",name:"Gift",points:10}],redemptions:[]});
- context.setData(state=>({...state,rewards:rewards(100)}));context.patch({giftIntent:intent,accountFetchState:{rewards:"ready"}});context=h.render();
- const exports={},jsx=(type,props)=>typeof type==="function"?type(props):({type,props});
- vm.runInNewContext(compile("src/screens/AccountBenefits.tsx"),{exports,require:name=>{
-  if(name==="react")return {useRef:initial=>({current:initial}),useState:initial=>[initial,()=>{}],useEffect(){}};
-  if(name==="react/jsx-runtime")return {jsx,jsxs:jsx};
-  if(name==="@/hooks/useBenefitPages")return {useBenefitPages:()=>({loading:false,failed:false,loadMore(){}})};
-  if(name==="@/state/NFVContext")return {useNFV:()=>({...context,call:(method,arg)=>{const response=deferred();requests.push({...response,method,arg});return response.promise}})};
-  if(name==="@/components/UI")return {Button:"Button",Section:"Section",localized:(value,key)=>value[key]};
-  if(name==="@/components/account/PagedList")return {PagedList:()=>null};
-  if(name==="@/components/overlays/useOverlayDialog")return {useOverlayDialog(){}};
-  if(name==="@/account/redemption-intent")return {redemptionRequest:value=>({giftId:value.giftId,idempotencyKey:value.idempotencyKey})};
-  if(name==="@/account/redemption-presentation")return {redemptionErrorCopyKey:()=>"rewards.error"};
-  if(name==="@/data/account-copy")return {copyText:(_locale,key)=>key};
-  return {};
- }});
- const all=tree=>Array.isArray(tree)?tree.flatMap(all):!tree||typeof tree!=="object"?[]:[tree,...all(tree.props?.children)];
- const read=()=>context=h.render();
- const render=()=>{read();return exports.BenefitsView({kind:"redeem"})};
- const confirm=()=>all(render()).find(node=>node.type==="Button"&&["common.confirm","rewards.retry"].includes(node.props.children));
- return {requests,intent,rewards,read,render,confirm,async switchOwner(){h.auth.session={subject:"new-owner"};h.render();h.startAccountLoad();await tick();context=h.render();context.setData(state=>({...state,rewards:rewards(200)}));context.patch({accountFetchState:{rewards:"ready"}});return read()}};
-}
-
-test("late gift success or failure cannot restore an old intent in a new account",async()=>{
- for(const fail of [false,true]){
-  const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();const gift=giftHarness(h);
-  gift.confirm().props.onClick();await gift.switchOwner();
-  assert.equal(gift.read().ui.giftIntent,null);
-  if(fail)gift.requests[0].reject(Error("old failure"));else gift.requests[0].resolve({accepted:true,rewards:gift.rewards(90)});
-  await tick();const context=gift.read();
-  assert.equal(context.ui.giftIntent,null);assert.equal(context.data.rewards.balance,200);assert.equal(context.ui.error,"");
- }
-});
-
-test("an old gift callback cannot replace a new owner's in-flight intent",async()=>{
- const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();const gift=giftHarness(h);
- gift.confirm().props.onClick();await gift.switchOwner();
- const nextIntent={...gift.intent,idempotencyKey:"22222222-2222-4222-8222-222222222222"};
- gift.read().patch({giftIntent:nextIntent});gift.confirm().props.onClick();
- gift.requests[0].resolve({accepted:true,rewards:gift.rewards(90)});await tick();let context=gift.read();
- assert.equal(context.ui.giftIntent.idempotencyKey,nextIntent.idempotencyKey);assert.equal(context.ui.giftIntent.phase,"pending");assert.equal(context.data.rewards.balance,200);assert.ok(context.ui.busyKeys.includes("gift:redeem"));
- gift.requests[1].resolve({accepted:true,rewards:gift.rewards(190)});await tick();context=gift.read();
- assert.equal(context.ui.giftIntent.phase,"success");assert.equal(context.data.rewards.balance,190);
-});
-
-test("duplicate gift clicks do not create an error and a real failure retries the same key",async()=>{
- const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();const gift=giftHarness(h),button=gift.confirm();
- button.props.onClick();button.props.onClick();await tick();
- assert.equal(gift.requests.length,1);assert.equal(gift.read().ui.giftIntent.phase,"pending");
- gift.requests[0].reject(Error("offline"));await tick();assert.equal(gift.read().ui.giftIntent.phase,"error");
- gift.confirm().props.onClick();assert.equal(gift.requests[1].arg.idempotencyKey,gift.requests[0].arg.idempotencyKey);
- gift.requests[1].resolve({accepted:true,rewards:gift.rewards(90)});await tick();assert.equal(gift.read().ui.giftIntent.phase,"success");
-});
-
-test("gift completion does not reopen a closed modal or replace a newer intent in the same account",async()=>{
- for(const replace of [false,true]){
-  const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();const gift=giftHarness(h);
-  gift.confirm().props.onClick();
-  const nextIntent=replace?{...gift.intent,idempotencyKey:"33333333-3333-4333-8333-333333333333"}:null;
-  gift.read().patch({giftIntent:nextIntent});gift.requests[0].resolve({accepted:true,rewards:gift.rewards(90)});await tick();
-  const context=gift.read();assert.equal(context.data.rewards.balance,90);
-  if(replace){assert.equal(context.ui.giftIntent.idempotencyKey,nextIntent.idempotencyKey);assert.equal(context.ui.giftIntent.phase,"confirm")}else assert.equal(context.ui.giftIntent,null);
- }
 });
 
 function referralHarness(h){
@@ -960,40 +891,6 @@ test('account owner changes clear private UI drafts but same-owner revalidation 
  assert.equal(ctx.ui.referrerDraft,'');assert.equal(ctx.ui.referrerError,'');assert.equal(ctx.ui.addressEditing,false);assert.equal(Object.keys(ctx.ui.visible).length,0);
 });
 
-
-// Exercise the real confirmation task and real provider epoch changes together.
-function giftComponent(ctx,name,props={}){
- const exports={},source=readFileSync(new URL('../src/screens/AccountBenefits.tsx',import.meta.url),'utf8')+'\nexport {GiftModal,RewardsGifts};';
- const jsx=(type,props)=>({type,props});
- vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require(module){
-  if(module==='react')return {useRef:current=>({current}),useState:v=>[v,()=>{}],useEffect:fn=>fn()};
-  if(module==='react/jsx-runtime')return {jsx,jsxs:jsx};
-  if(module==='@/hooks/useBenefitPages')return {useBenefitPages:()=>({loading:false,failed:false,loadMore(){}})};
-  if(module==='@/state/NFVContext')return {useNFV:()=>ctx};
-  if(module==='@/components/UI')return {Button:'Button',localized:x=>x.name};
-  if(module==='@/components/overlays/useOverlayDialog')return {useOverlayDialog(){}};
-  if(module==='@/account/redemption-intent')return {redemptionRequest:intent=>({giftId:intent.giftId,idempotencyKey:intent.idempotencyKey})};
-  if(module==='@/data/account-copy')return {copyText:(_,key)=>key};
-  return {};
- }});
- return exports[name](props);
-}
-const giftNodes=tree=>!tree||typeof tree!=='object'?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(giftNodes)];
-test('submitted redemption retains its key through same-owner auth reload and retries idempotently',async()=>{
- const h=providerHarness({authenticated:true});h.render();h.startAccountLoad();await tick();let ctx=h.render();
- const rewards={balance:1000,gifts:[{id:'gift',name:'Gift',points:100}],redemptions:[]};
- ctx.setData(s=>({...s,rewards}));ctx.patch({giftIntent:{giftId:'gift',idempotencyKey:'original-key',phase:'confirm'}});ctx=h.render();
- const confirm=()=>giftNodes(giftComponent(ctx,'GiftModal')).find(n=>n.type==='Button'&&n.props.loading!==undefined).props.onClick();
- confirm();ctx=h.render();assert.equal(ctx.ui.giftIntent.phase,'pending');assert.equal(h.redemptions.length,1);
- h.auth.session={subject:'owner',profile:{name:'Updated elsewhere'}};h.render();h.startAccountLoad();await tick();ctx=h.render();
- assert.equal(ctx.ui.busyKeys.includes('gift:redeem'),false);
- giftComponent(ctx,'RewardsGifts',{active:false});ctx=h.render();assert.equal(ctx.ui.giftIntent.idempotencyKey,'original-key');
- ctx.setData(s=>({...s,rewards}));ctx=h.render();confirm();ctx=h.render();assert.equal(h.redemptions.length,2);
- assert.equal(h.redemptions[0].input.idempotencyKey,h.redemptions[1].input.idempotencyKey);
- h.redemptions[0].resolve({accepted:true,balance:900});await tick();ctx=h.render();assert.equal(ctx.ui.giftIntent.phase,'pending','obsolete epoch must not publish success');
- h.redemptions[1].resolve({accepted:true,balance:900});await tick();ctx=h.render();assert.equal(ctx.ui.giftIntent.phase,'success');
- giftComponent(ctx,'RewardsGifts',{active:false});assert.equal(h.render().ui.giftIntent,null);
-});
 
 test("a changed sale mode blocks the old cart line without taking the current SKU off sale",async()=>{
  const h=providerHarness(),weighted={...h.original,sale_mode:"weight",min_order_quantity:100,available_quantity:1500};

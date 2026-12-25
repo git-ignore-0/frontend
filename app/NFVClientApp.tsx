@@ -70,6 +70,7 @@ type NFVClientAppProps={
   initialLocale?:Locale;
   initialAccountTab?:AccountTab;
   initialAccountHubOpen?:boolean;
+  initialAccountHistoryOpen?:boolean;
   initialReferrerCode?:string;
   initialSiteSettings?:PublicSiteSettings|null;
   children?:ReactNode;
@@ -77,6 +78,6 @@ type NFVClientAppProps={
   childScreen?:Screen;
 };
 
-export function NFVClientApp({initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialReferrerCode="",initialSiteSettings=null,children,childScreen}:NFVClientAppProps){
-  return <SiteSettingsProvider locale={initialLocale} settings={initialSiteSettings}><AuthProvider><NFVProvider initialPage={initialPage} initialLocale={initialLocale} initialAccountTab={initialAccountTab} initialAccountHubOpen={initialAccountHubOpen} initialReferrerCode={initialReferrerCode}><Body initialPage={initialPage} childScreen={childScreen}>{children}</Body></NFVProvider></AuthProvider></SiteSettingsProvider>;
+export function NFVClientApp({initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialAccountHistoryOpen=false,initialReferrerCode="",initialSiteSettings=null,children,childScreen}:NFVClientAppProps){
+  return <SiteSettingsProvider locale={initialLocale} settings={initialSiteSettings}><AuthProvider><NFVProvider initialPage={initialPage} initialLocale={initialLocale} initialAccountTab={initialAccountTab} initialAccountHubOpen={initialAccountHubOpen} initialAccountHistoryOpen={initialAccountHistoryOpen} initialReferrerCode={initialReferrerCode}><Body initialPage={initialPage} childScreen={childScreen}>{children}</Body></NFVProvider></AuthProvider></SiteSettingsProvider>;
 }

@@ -156,10 +156,12 @@ const MANTINE_STYLES = {
   Checkbox: ["Checkbox", "InlineInput"],
   Drawer: ["Drawer", "ModalBase", "Overlay"],
   MantineProvider: [],
+  Modal: ["Modal", "ModalBase", "Overlay"],
   NumberInput: ["NumberInput", "Input"],
   RangeSlider: ["Slider"],
   Select: ["Combobox", "Popover", "Input"],
   Switch: ["Switch", "InlineInput"],
+  Textarea: ["Input"],
   TextInput: ["Input"],
 };
 

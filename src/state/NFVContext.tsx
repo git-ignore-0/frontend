@@ -55,11 +55,11 @@ function openCartForValidation(state:UIState):UIState {
 export function useNFV():Ctx {
   const ctx=useContext(Context);if(!ctx)throw Error("NFVProvider is required");return ctx;
 }
-export function NFVProvider({children,initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialReferrerCode=""}:{children:ReactNode;initialPage?:Screen;initialLocale?:Locale;initialAccountTab?:AccountTab;initialAccountHubOpen?:boolean;initialReferrerCode?:string}){
+export function NFVProvider({children,initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialAccountHistoryOpen=false,initialReferrerCode=""}:{children:ReactNode;initialPage?:Screen;initialLocale?:Locale;initialAccountTab?:AccountTab;initialAccountHubOpen?:boolean;initialAccountHistoryOpen?:boolean;initialReferrerCode?:string}){
   const auth=useAuth();
   const {expire}=auth;
   const [data,setData]=useState(initialData);
-  const [ui,setUI]=useState<UIState>(()=>({...initialUI,page:initialPage,locale:initialLocale,accountTab:initialAccountTab,accountHubOpen:initialPage==="account"&&initialAccountHubOpen,referrerDraft:initialReferrerCode}));
+  const [ui,setUI]=useState<UIState>(()=>({...initialUI,page:initialPage,locale:initialLocale,accountTab:initialAccountTab,accountHubOpen:initialPage==="account"&&initialAccountHubOpen,accountHistoryOpen:initialPage==="account"&&initialAccountHistoryOpen,referrerDraft:initialReferrerCode}));
   const currentCart=useRef(ui.cart);
   useLayoutEffect(()=>{currentCart.current=ui.cart},[ui.cart]);
   const [cartReady,setCartReady]=useState(false);
@@ -289,7 +289,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     }
     setUI(s=>({...s,page,cartOpen:false,
       accountTab:opts?.tab??(page==="account"?"orders":s.accountTab),
-      accountHubOpen:opts?.hub??(page==="account"&&!opts?.tab),
+      accountHubOpen:opts?.hub??(page==="account"&&!opts?.tab),accountHistoryOpen:false,
       productId:opts?.productId??s.productId,error:""}));
     if(typeof window!=="undefined")window.scrollTo({top:0,behavior:"instant"});
   },[ui.locale]);

@@ -26,7 +26,6 @@ export const LEGACY_TYPE_SCREENS: ReadonlySet<Screen> = new Set<Screen>([
  */
 export const LEGACY_ACCOUNT_TABS: ReadonlySet<AccountTab> = new Set<AccountTab>([
   "orders",
-  "redeem",
   "referrals",
   "csa",
 ]);

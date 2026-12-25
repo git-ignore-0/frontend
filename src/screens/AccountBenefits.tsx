@@ -1,11 +1,7 @@
 "use client";
 import {PagedList} from "@/components/account/PagedList";
 import {ReferralShareDialog} from "@/components/account/ReferralShareDialog";
-/* eslint-disable @next/next/no-img-element -- exact v61 gift-image DOM and unknown backend image URLs. */
 import {useEffect,useLayoutEffect,useRef,useState, type FormEvent, type ReactNode} from "react";
-import {IconButton} from "@/components/overlays/OverlayPrimitives";
-import {LegacyOverlayPortal} from "@/components/overlays/LegacyOverlayPortal";
-import {useOverlayDialog} from "@/components/overlays/useOverlayDialog";
 import {ActionLink,Button,DataState,Icon,Section,localized} from "@/components/UI";
 import {downloadMembershipContract,saveContractPdf} from "@/account/csa-contract-pdf";
 import {AccountApiError,isPublicAccessDenied} from "@/account/account-api";
@@ -18,12 +14,9 @@ import {AccountCsaPlanSummary,AccountCsaUpcoming} from "@/screens/account-csa/Ac
 import {AccountCsaPurchaseHistory} from "@/screens/account-csa/AccountCsaPurchaseHistory";
 import {csaLandingHref} from "@/lib/csa-navigation";
 import {dateLabel} from "@/lib/format";
-import {beginRedemptionIntent,redemptionRequest} from "@/account/redemption-intent";
-import {redemptionErrorCopyKey,redemptionStatus} from "@/account/redemption-presentation";
-import {applyRedemptionResult} from "@/account/redemption-state";
 import {isReferralCode,normalizeReferralCode,referralErrorCopyKey,referralInvitePresentation} from "@/account/referral-presentation";
 import {mergeReferralSummary} from "@/account/referral-state";
-import type {AccountTab,CSAQuota,CSAUsage,Gift,Invitee,RewardEntry,Resource,Paged,Referrals} from "@/types";
+import type {AccountTab,CSAQuota,CSAUsage,Invitee,Resource,Paged,Referrals} from "@/types";
 
 function MetricBadge({children,tone="neutral"}:{children:ReactNode;tone?:string}){
  return <span className={`acc-status ${({active:"completed",done:"completed",pending:"processing",error:"cancelled",neutral:"neutral"} as Record<string,string>)[tone]||"neutral"}`}>{children}</span>;
@@ -40,95 +33,21 @@ function BenefitSection({title,description,children,className=""}:{title:string;
 function Empty({title,description,icon="leaf"}:{title:string;description?:string;icon?:string}){
  return <DataState title={title} description={description} icon={icon}/>;
 }
-export function BenefitsView({kind,active=true}:{active?:boolean;kind:Exclude<AccountTab,"orders"|"address"|"profile"|"rewards">}){
+export function BenefitsView({kind,active=true}:{active?:boolean;kind:Exclude<AccountTab,"orders"|"address"|"profile"|"rewards"|"redeem">}){
  const {ui,refreshResource}=useNFV();
- const resource:Resource=kind==="csa"?"csa":kind==="referrals"?"referrals":"rewards";
+ const resource:Resource=kind;
  const status=ui.accountFetchState[resource];
  const L=(key:string,vars?:Record<string,string|number>)=>copyText(ui.locale,key,vars);
  if(kind==="csa")return <CSABenefits status={status} active={active}/>;
  if(status==="loading")return <section className="acc-section"><DataState kind="loading" title={L("state.loadingTitle")} description={L("state.loadingDesc")}/></section>;
  if(status==="error")return <section className="acc-section"><DataState kind="error" title={L("state.failedTitle")} description={L("state.failedDesc")} action={{label:L("common.retry"),onClick:()=>void refreshResource(resource)}}/></section>;
- if(kind==="referrals")return <ReferralBenefits active={active}/>;
- return <RewardsGifts active={active}/>;
+ return <ReferralBenefits active={active}/>;
 }
-function Balance(){
- const {data,ui}=useNFV();const balance=data.rewards?.balance;
- const L=(key:string)=>copyText(ui.locale,key);
- return <section className="acc-section benefit-section benefit-points-overview" aria-label={L("rewards.available")}><div className="benefit-balance"><span>{L("rewards.available")}</span><strong>{balance===null||balance===undefined||!Number.isFinite(Number(balance))?"—":Number(balance).toLocaleString(ui.locale==="en"?"en-US":"vi-VN")}<small> {L("common.points")}</small></strong></div></section>;
-}
-// The old lists of these tabs: after a page arrives, `ui.visible` reveals its first rows.
+// The old referral list: after a page arrives, `ui.visible` reveals its first rows.
 function useLegacyPages(kind:BenefitPageKind){
  const {setUI}=useNFV();const {loading,failed,loadMore}=useBenefitPages(kind);
- const count=kind==="gifts"?8:7;
- const next=()=>loadMore(()=>setUI(s=>({...s,visible:{...s.visible,[kind]:(s.visible[kind]||count)+count}})));
+ const next=()=>loadMore(()=>setUI(s=>({...s,visible:{...s.visible,[kind]:(s.visible[kind]||7)+7}})));
  return {next,pending:loading,failed};
-}
-function RedemptionHistory(){
- const {data,ui}=useNFV();const {next,failed,pending}=useLegacyPages("redemptions");
- const page=data.rewards?.pagination?.redemptions||{};
- return <PagedList kind="redemptions" items={data.rewards?.redemptions||[]} nextCursor={page.nextCursor} total={page.total} pending={pending} failed={failed}
-   emptyTitle={copyText(ui.locale,"rewards.noRedemptions")} onMore={()=>void next()}
-   render={item=><RedemptionRow item={item} key={item.id}/>}/>;
-}
-function RedemptionRow({item}:{item:RewardEntry}){
- const {ui}=useNFV();const L=(key:string)=>copyText(ui.locale,key);
- const {copyKey,tone}=redemptionStatus(item.status);
- return <BenefitTransactionRow title={localized(item as unknown as Record<string,unknown>,"giftName",ui.locale)||item.giftName||"—"}
-   meta={dateLabel(item.date)} badge={<><MetricBadge tone={tone}>{L(copyKey)}</MetricBadge><small>−{item.points??0} {L("common.points")}</small></>}/>;
-}
-function GiftThumb({gift}:{gift:Gift}){
- const {ui}=useNFV();const [broken,setBroken]=useState(false);
- return <div className={`benefit-gift-thumb ${broken?"is-missing":""}`}>{gift.image&&!broken&&<img src={gift.image} alt={localized(gift as unknown as Record<string,unknown>,"name",ui.locale)} loading="lazy" onError={()=>setBroken(true)}/>}<span className="benefit-gift-fallback" aria-hidden="true"><Icon name="gift" size={24}/></span></div>;
-}
-function GiftRow({gift}:{gift:Gift}){
- const {data,ui,patch}=useNFV();const L=(key:string,v?:Record<string,number>)=>copyText(ui.locale,key,v);
- const needed=Math.max(0,Number(gift.points)||0),balance=data.rewards?.balance;
- const enough=balance!=null&&Number.isFinite(+balance)&&+balance>=needed;
- return <article className="benefit-gift" data-gift-id={gift.id}><GiftThumb gift={gift}/><div className="benefit-gift-body"><strong>{localized(gift as unknown as Record<string,unknown>,"name",ui.locale)}</strong><div className="benefit-gift-cost">{L("rewards.need",{points:needed})}</div>
-   <div className="benefit-gift-availability"><MetricBadge tone={enough?"active":"neutral"}>{enough?L("rewards.enough"):L("rewards.notEnough",{points:Math.max(0,needed-Number(balance||0))})}</MetricBadge></div></div>
-   <Button small variant={enough?"primary":"outline"} disabled={!enough} onClick={()=>patch({giftIntent:beginRedemptionIntent(gift.id)})}>{enough?L("rewards.redeem"):L("rewards.unavailable")}</Button></article>;
-}
-function GiftModal(){
- const {data,ui,patch,setUI,setData,call,act}=useNFV();const intent=ui.giftIntent;const gift=data.rewards?.gifts?.find(g=>g.id===intent?.giftId);
- const panelRef=useRef<HTMLElement>(null);
- const close=()=>{if(!ui.busyKeys.includes("gift:redeem"))patch({giftIntent:null});};
- useOverlayDialog({panelRef,onClose:close});
- if(!gift||!intent)return null;
- const L=(key:string)=>copyText(ui.locale,key),done=intent.phase==="success",error=intent.phase==="error";
- const balance=Number(data.rewards?.balance||0),points=Number(gift.points||0);
- const setPhase=(phase:"pending"|"error"|"success")=>setUI(state=>state.giftIntent?.idempotencyKey===intent.idempotencyKey?{...state,giftIntent:{...state.giftIntent,phase}}:state);
- const confirm=()=>{
-   const request=redemptionRequest(intent);
-   return act("gift:redeem",()=>{
-     // This marker belongs to the intent, not the session-scoped busyKeys or component lifetime.
-     setPhase("pending");
-     return call<{accepted:boolean;rewards?:typeof data.rewards;balance?:number;redemption?:RewardEntry}>("redeemGift",request);
-   },undefined,res=>{
-     if(res?.accepted!==true){setPhase("error");return;}
-     setData(s=>({...s,rewards:res.rewards||(res.redemption&&typeof res.balance==="number"?applyRedemptionResult(s.rewards,{balance:res.balance,redemption:res.redemption}):s.rewards)}));
-     setPhase("success");
-   });
- };
-
- return <LegacyOverlayPortal><div className="benefit-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)close();}}><section ref={panelRef} className="benefit-modal" role="dialog" aria-modal="true" aria-labelledby="giftModalTitle" tabIndex={-1}>
-   <div className="benefit-modal-head"><h2 id="giftModalTitle">{L(done?"rewards.successTitle":error?"rewards.errorTitle":"rewards.modalTitle")}</h2><IconButton onClick={close} label={L("common.close")}/></div>
-   {done?<p className="benefit-modal-copy">{L("rewards.successDesc")}</p>:error?<p className="benefit-modal-copy" role="alert">{L(redemptionErrorCopyKey(ui.error))}</p>:
-   <><p className="benefit-modal-copy">{L("rewards.modalHint")}</p><div className="benefit-modal-gift"><GiftThumb gift={gift}/><div><strong>{localized(gift as unknown as Record<string,unknown>,"name",ui.locale)}</strong><small>{L("rewards.modalCost")}: {points} {L("common.points")}</small></div></div><BenefitInfoRow title={L("rewards.modalRemain")} value={`${Math.max(0,balance-points)} ${L("common.points")}`}/></>}
-   <div className="benefit-modal-actions"><Button small variant="outline" disabled={ui.busyKeys.includes("gift:redeem")} onClick={close}>{done?L("common.close"):L("common.cancel")}</Button>{!done&&<Button small loading={ui.busyKeys.includes("gift:redeem")} onClick={()=>void confirm()}>{error?L("rewards.retry"):L("common.confirm")}</Button>}</div>
- </section></div></LegacyOverlayPortal>;
-}
-function RewardsGifts({active=true}:{active?:boolean}){
- const {data,ui,patch}=useNFV();const {next,failed,pending}=useLegacyPages("gifts");const L=(key:string)=>copyText(ui.locale,key);
- useEffect(()=>{
-   if(!active&&(ui.giftIntent?.phase==="confirm"||ui.giftIntent?.phase==="success")&&!ui.busyKeys.includes("gift:redeem"))patch({giftIntent:null});
- },[active,ui.giftIntent?.phase,ui.busyKeys,patch]);
- const gifts=data.rewards?.gifts||[],meta=data.rewards?.pagination?.gifts||{};
- return <div className="benefits-page redeem-page"><Balance/>
-   <BenefitSection title={L("rewards.gifts")} description={L("rewards.giftsDesc")}>
-     <div data-benefit-gifts="true"><PagedList kind="gifts" items={gifts} pageSize={8} className="benefit-gift-list" emptyTitle={L("rewards.noGifts")}
-       nextCursor={meta.nextCursor} total={meta.total} pending={pending} failed={failed} onMore={()=>void next()} render={g=><GiftRow gift={g} key={g.id}/>} /></div>
-   </BenefitSection><BenefitSection title={L("rewards.history")}><div className="benefit-history-host"><RedemptionHistory/></div></BenefitSection>
-   {active&&ui.giftIntent&&<GiftModal/>}</div>;
 }
 export function QuotaRow({quota:q}:{quota:CSAQuota}){
  const {ui}=useNFV();

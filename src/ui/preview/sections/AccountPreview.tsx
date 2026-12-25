@@ -7,11 +7,12 @@ import { AccountNavigation, type AccountNavIcon } from "../../commerce/account/A
 import { AddressCard } from "../../commerce/account/AddressCard";
 import { AddressDetails } from "../../commerce/account/AddressDetails";
 import { AddressForm } from "../../commerce/account/AddressForm";
+import { BenefitInfoRow } from "../../commerce/account/BenefitInfoRow";
 import { BenefitList, BenefitListFooter, BenefitRow } from "../../commerce/account/BenefitList";
+import { GiftItem, GiftSummary } from "../../commerce/account/GiftItem";
 import { PointsBalance } from "../../commerce/account/PointsBalance";
 import { ProfileDetails } from "../../commerce/account/ProfileDetails";
 import { ReferralCard } from "../../commerce/account/ReferralCard";
-import { RewardCard } from "../../commerce/account/RewardCard";
 import { DataState } from "../../shared/DataState";
 import { SectionHeading } from "../../shared/SectionHeading";
 import { StatusBadge } from "../../shared/StatusBadge";
@@ -192,35 +193,30 @@ function Addresses() {
   );
 }
 
-function Rewards() {
-  const reward = {
-    title: "Quà tặng NFV",
-    pointsValue: "100",
-    pointsUnit: "điểm",
-    imageFallbackLabel: "Ảnh quà tặng",
-    redeemLabel: "Đổi quà",
-    insufficientLabel: "Chưa đủ điểm",
-    onRedeem: () => {},
-  };
+function Gifts() {
+  const gift = { redeemLabel: "Đổi quà", available: true, onRedeem: () => {} };
+  const short = { ...gift, available: false, shortText: "Thiếu 150 điểm" };
   return (
-    <div className={classes.grid}>
-      <RewardCard {...reward} available eligibilityText="Đủ điểm để đổi" />
-      <RewardCard {...reward} available={false} eligibilityText="Còn thiếu 50 điểm" />
-      <RewardCard
-        {...reward}
-        title="Giỏ rau củ hữu cơ theo mùa kèm trứng gà thả vườn của nông trại"
-        imageSrc="/ui-preview/gallery-1.jpg"
-        available
-        eligibilityText="Đủ điểm để đổi"
+    <>
+      <BenefitList
+        layout="cards"
+        title="Danh sách quà"
+        items={
+          <>
+            <GiftItem {...gift} title="Quà tặng nông trại" points="100 điểm" />
+            <GiftItem {...short} title="Combo nông sản" points="500 điểm" />
+            <GiftItem
+              {...gift}
+              title="Giỏ rau củ hữu cơ theo mùa kèm trứng gà thả vườn của nông trại"
+              points="300 điểm"
+              imageSrc="/ui-preview/gallery-1.jpg"
+            />
+          </>
+        }
       />
-      <RewardCard
-        {...reward}
-        title="Rau thơm"
-        imageSrc="/ui-preview/gallery-2.jpg"
-        available={false}
-        eligibilityText="Còn thiếu 50 điểm"
-      />
-    </div>
+      <GiftSummary title="Quà tặng nông trại" points="100 điểm" />
+      <BenefitInfoRow label="Điểm còn lại sau khi đổi" value="250 điểm" />
+    </>
   );
 }
 
@@ -366,12 +362,12 @@ export function AccountPreview() {
         <PointsHistory />
       </PreviewFrame>
 
-      <PreviewFrame title="RewardCard" figmaNode="8:812" width={384}>
-        <Rewards />
+      <PreviewFrame title="Gifts · Wide" figmaNode="396:318 · 378:307" width={1032}>
+        <Gifts />
       </PreviewFrame>
 
-      <PreviewFrame title="RewardCard · Narrow" figmaNode="8:812" width="narrow">
-        <Rewards />
+      <PreviewFrame title="Gifts · Narrow" figmaNode="396:318 · 378:307" width="narrow">
+        <Gifts />
       </PreviewFrame>
 
       <PreviewFrame title="ReferralCard" figmaNode="8:861" width={768}>

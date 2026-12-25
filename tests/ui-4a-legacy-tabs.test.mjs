@@ -10,17 +10,16 @@ test("a listed tab gets the old type, a refactored one does not", () => {
   const { LEGACY_ACCOUNT_TABS, legacyAccountTabClass } = loadAppModule(
     "src/shell/legacy-screens.ts",
   );
-  const tabs = ["orders", "redeem", "referrals", "csa"];
+  const tabs = ["orders", "referrals", "csa"];
   assert.deepEqual([...LEGACY_ACCOUNT_TABS].sort(), [...tabs].sort());
   for (const tab of tabs)
     assert.equal(legacyAccountTabClass(tab), `nfv-legacy-type account-tab-${tab}`);
-  for (const tab of ["profile", "address", "rewards"])
+  for (const tab of ["profile", "address", "rewards", "redeem"])
     assert.equal(legacyAccountTabClass(tab), undefined);
 });
 
-/** The real gift and referral tabs, inside the account content, over a stand-in app state. */
+/** The real referral tab, inside the account content, over a stand-in app state. */
 function accountBenefits() {
-  const gift = { id: "gift", name: "Seeds", points: 5 };
   let state;
   const { BenefitsView } = loadAppModule("src/screens/AccountBenefits.tsx", {
     stubs: {
@@ -40,33 +39,26 @@ function accountBenefits() {
     },
   });
   function Account({ kind, active = true }) {
-    const [giftIntent, setGiftIntent] = React.useState(null);
     state = {
       data: {
-        rewards: { balance: 10, gifts: [gift], history: [], redemptions: [] },
         referrals: { code: "ABCDEF2345", invitees: [] },
       },
       ui: {
         locale: "en",
-        giftIntent,
         busyKeys: [],
         visible: {},
         pagePending: [],
         pageErrors: {},
-        accountFetchState: { rewards: "ready", referrals: "ready" },
+        accountFetchState: { referrals: "ready" },
         referrerDraft: "",
       },
-      patch: (change) => "giftIntent" in change && setGiftIntent(change.giftIntent),
     };
     return h("main", { id: "account-content" }, h(BenefitsView, { kind, active }));
   }
   return Account;
 }
 
-const dialogs = [
-  { name: "gift", kind: "redeem", opener: "Redeem" },
-  { name: "share", kind: "referrals", opener: "Share" },
-];
+const dialogs = [{ name: "share", kind: "referrals", opener: "Share" }];
 const findButton = (document, text) =>
   [...document.querySelectorAll("button")].find((button) => button.textContent === text);
 const press = (window, key) =>

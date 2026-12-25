@@ -18,6 +18,7 @@ import { BenefitsView } from "@/screens/AccountBenefits";
 import { OrdersView } from "@/screens/AccountOrders";
 import { AddressTab } from "@/screens/account/AddressTab";
 import { ProfileTab } from "@/screens/account/ProfileTab";
+import { RedeemTab } from "@/screens/account/RedeemTab";
 import { RewardsTab } from "@/screens/account/RewardsTab";
 import { legacyAccountTabClass } from "@/shell/legacy-screens";
 import { useNFV } from "@/state/NFVContext";
@@ -25,7 +26,7 @@ import type { AccountTab } from "@/types";
 import { AccountFrame } from "@/ui/commerce/account/AccountFrame";
 
 /** Legacy tabs with no title in their content. Each leaves this list when it is refactored. */
-const UNTITLED_TABS: ReadonlySet<AccountTab> = new Set(["redeem", "referrals"]);
+const UNTITLED_TABS: ReadonlySet<AccountTab> = new Set(["referrals"]);
 
 const isDisplayed = (element: HTMLElement | null) =>
   element !== null && getComputedStyle(element).display !== "none";
@@ -92,6 +93,9 @@ export function AccountSignedIn({
     } else content.focus({ preventScroll: true });
   }, [view]);
 
+  // Referral gets its history view when it is rebuilt.
+  const historyOpen = ui.accountHistoryOpen && activeTab === "redeem";
+
   const csaShown = activeTab === "csa" && paneShown;
   // Read on entry only: a refresh changes the status and must not start another one.
   const csaLoaded = useEffectEvent(() => ui.accountFetchState.csa === "ready");
@@ -114,7 +118,7 @@ export function AccountSignedIn({
 
   function selectTab(tab: AccountTab) {
     syncAccountRoute(window, locale, tab);
-    patch({ accountTab: tab, accountHubOpen: false, error: "" });
+    patch({ accountTab: tab, accountHubOpen: false, accountHistoryOpen: false, error: "" });
     // After the history entry, which keeps the hub's own scroll position.
     if (!isDisplayed(sidebarRef.current)) window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -123,7 +127,12 @@ export function AccountSignedIn({
     event.preventDefault();
     syncAccountRoute(window, locale, null);
     // The hub's URL names no tab, which means Orders, as on load and after browser Back.
-    patch({ accountTab: "orders", accountHubOpen: true });
+    patch({ accountTab: "orders", accountHubOpen: true, accountHistoryOpen: false });
+  }
+
+  function openHistory() {
+    syncAccountRoute(window, locale, activeTab, false, true);
+    patch({ accountHistoryOpen: true, error: "" });
   }
 
   function renderTab(tab: AccountTab) {
@@ -134,7 +143,9 @@ export function AccountSignedIn({
       return (
         <AddressTab active={active} draft={addressDraft} onDraftChange={onAddressDraftChange} />
       );
-    if (tab === "rewards") return <RewardsTab />;
+    if (tab === "rewards") return <RewardsTab active={active} />;
+    if (tab === "redeem")
+      return <RedeemTab active={active} historyOpen={historyOpen} onOpenHistory={openHistory} />;
     return <BenefitsView kind={tab} active={active} />;
   }
 
@@ -165,6 +176,18 @@ export function AccountSignedIn({
       }}
       hubOpen={hubOpen}
       back={{ label: title, href: accountTabHref(locale, null), onClick: openHub }}
+      subView={
+        historyOpen
+          ? {
+              label: translate(`nav.${activeTab}`),
+              href: accountTabHref(locale, activeTab),
+              onClick: (event) => {
+                event.preventDefault();
+                selectTab(activeTab);
+              },
+            }
+          : undefined
+      }
       contentLabel={translate(`nav.${activeTab}`)}
       contentRef={contentRef}
       sidebarRef={sidebarRef}

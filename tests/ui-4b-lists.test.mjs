@@ -293,19 +293,27 @@ test("the list stays a list, and an idle footer takes no space", () => {
 });
 
 test("the old list shows the rows of the page it loaded", async (t) => {
-  const history = (from, length) =>
-    Array.from({ length }, (_, index) => ({ ...entry(`row-${from + index}`), status: "pending" }));
-  const rewardsService = {
-    getRewards: async () => ({
-      ...rewards([], "2"),
-      redemptions: history(0, 7),
-      pagination: { redemptions: { nextCursor: "2", total: 10 } },
+  const invites = (from, length) =>
+    Array.from({ length }, (_, index) => ({
+      id: `${from + index}`,
+      name: "An",
+      status: "recorded",
+      date: "2026-12-01",
+    }));
+  const referralsService = {
+    getReferrals: async () => ({
+      code: "ABCDEF2345",
+      invitees: invites(0, 7),
+      pagination: { invitees: { nextCursor: "2", total: 10 } },
     }),
-    getRewardHistoryPage: async () => ({ items: history(7, 3), nextCursor: null, total: 10 }),
+    getReferralsPage: async () => ({ items: invites(7, 3), nextCursor: null, total: 10 }),
   };
   await withAccount(
     t,
-    { url: "/account/vi?tab=redeem", stubs: { "@/account/rewards-service": rewardsService } },
+    {
+      url: "/account/vi?tab=referrals",
+      stubs: { "@/account/referrals-service": referralsService },
+    },
     async ({ pane, press }) => {
       const shown = () => pane().querySelectorAll(".benefit-transaction").length;
       assert.equal(shown(), 7);

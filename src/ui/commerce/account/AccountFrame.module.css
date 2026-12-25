@@ -18,6 +18,10 @@
   min-width: 0;
 }
 
+.subViewBack {
+  margin-bottom: var(--mantine-spacing-lg);
+}
+
 .content:focus-visible {
   outline: var(--nfv-focus-ring);
   outline-offset: 2px;

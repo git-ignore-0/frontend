@@ -116,67 +116,66 @@ test("AddressCard calls onEdit when ready and onAdd when empty", async () => {
   assert.deepEqual(calls, ["edit", "add"]);
 });
 
-const reward = (props) =>
-  h(ui("RewardCard"), {
-    title: "Quà tặng NFV",
-    pointsValue: "100",
-    pointsUnit: "điểm",
-    imageFallbackLabel: "Ảnh quà tặng",
-    available: true,
-    eligibilityText: "Đủ điểm để đổi",
-    redeemLabel: "Đổi quà",
-    insufficientLabel: "Chưa đủ điểm",
-    onRedeem() {},
-    ...props,
-  });
-const insufficient = { available: false, eligibilityText: "Còn thiếu 50 điểm" };
+const gift = (props) =>
+  h(
+    "ul",
+    null,
+    h(ui("GiftItem"), {
+      title: "Quà tặng NFV",
+      points: "100 điểm",
+      redeemLabel: "Đổi quà",
+      available: true,
+      onRedeem() {},
+      ...props,
+    }),
+  );
+const SHORT = { available: false, shortText: "Thiếu 50 điểm" };
 
-test("RewardCard available shows its texts and an enabled filled button", () => {
-  const html = renderUi(reward());
-  assert.match(html, /data-state="available"/);
-  for (const text of ["Quà tặng NFV", "100", "điểm", "Đủ điểm để đổi"]) {
-    assert.ok(html.includes(text), text);
-  }
+test("GiftItem available shows its texts and an enabled filled button", () => {
+  const html = renderUi(gift());
+  for (const text of ["Quà tặng NFV", "100 điểm"]) assert.ok(html.includes(text), text);
   const redeem = button(html, "Đổi quà");
   assert.match(redeem, /data-variant="filled"/);
   assert.doesNotMatch(redeem, /disabled/);
-  // Several cards share the button text; the gift name tells them apart.
+  // Several items share the button text; the gift name tells them apart.
   const titleId = redeem.match(/aria-describedby="([^"]+)"/)[1];
   assert.match(html, new RegExp(`id="${titleId}"[^>]*>Quà tặng NFV<`));
 });
 
-test("RewardCard without an image shows the gift icon and caption; with one, the picture", () => {
-  const bare = renderUi(reward());
+test("GiftItem shows the gift icon, or the picture, which the name describes", async () => {
+  const bare = renderUi(gift());
   assert.match(bare, /data-icon="gift"[^>]*width="36"/);
-  assert.ok(bare.includes("Ảnh quà tặng"));
   assert.doesNotMatch(bare, /<img/);
-  const html = renderUi(reward({ imageSrc: "/g.jpg", imageAlt: "Giỏ quà" }));
-  assert.match(html, /<img[^>]*src="\/g\.jpg"/);
-  assert.match(html, /<img[^>]*alt="Giỏ quà"/);
-  assert.doesNotMatch(html, /Ảnh quà tặng|data-icon="gift"/);
-  assert.match(renderUi(reward({ imageSrc: "/g.jpg" })), /<img[^>]*alt=""/);
+  await mountUi(gift({ imageSrc: "/g.jpg" }), async ({ document, act }) => {
+    const picture = document.querySelector("img");
+    assert.equal(picture.getAttribute("src"), "/g.jpg");
+    assert.equal(picture.getAttribute("alt"), "");
+    assert.equal(document.querySelector('[data-icon="gift"]'), null);
+    await act(async () => picture.dispatchEvent(new document.defaultView.Event("error")));
+    assert.equal(document.querySelector("img"), null);
+    assert.ok(document.querySelector('[data-icon="gift"]'));
+  });
 });
 
-test("RewardCard insufficient stays focusable but cannot redeem", async () => {
-  const html = renderUi(reward(insufficient));
-  assert.match(html, /data-state="insufficient"/);
-  assert.ok(html.includes("Còn thiếu 50 điểm"));
-  assert.doesNotMatch(html, />Đổi quà</);
+test("GiftItem short of points stays focusable, says why and cannot redeem", async () => {
+  const html = renderUi(gift(SHORT));
+  const redeem = button(html, "Đổi quà");
   // Not natively disabled, so a keyboard reaches it and hears why.
-  const insufficientButton = button(html, "Chưa đủ điểm");
-  assert.doesNotMatch(insufficientButton, /\sdisabled=""/);
-  assert.match(insufficientButton, /aria-disabled="true"/);
-  assert.match(insufficientButton, /data-disabled="true"/);
-  let redeems = 0;
-  const onRedeem = () => redeems++;
-  await mountUi(reward({ ...insufficient, onRedeem }), async ({ document, act }) => {
-    await press(act, byText(document, "Chưa đủ điểm"));
-  });
-  assert.equal(redeems, 0);
-  await mountUi(reward({ onRedeem }), async ({ document, act }) => {
+  assert.doesNotMatch(redeem, /\sdisabled=""/);
+  assert.match(redeem, /aria-disabled="true"/);
+  assert.match(redeem, /data-disabled="true"/);
+  const shortId = redeem.match(/aria-describedby="\S+ ([^"]+)"/)[1];
+  assert.match(html, new RegExp(`id="${shortId}"[^>]*>Thiếu 50 điểm<`));
+  const pressed = [];
+  const onRedeem = (element) => pressed.push(element.textContent);
+  await mountUi(gift({ ...SHORT, onRedeem }), async ({ document, act }) => {
     await press(act, byText(document, "Đổi quà"));
   });
-  assert.equal(redeems, 1);
+  assert.deepEqual(pressed, []);
+  await mountUi(gift({ onRedeem }), async ({ document, act }) => {
+    await press(act, byText(document, "Đổi quà"));
+  });
+  assert.deepEqual(pressed, ["Đổi quà"]);
 });
 
 const referral = (props) =>
@@ -248,21 +247,21 @@ test("AccountNavigation CSS: 280 wide sidebar, rows compact and large, subheadin
   );
 });
 
-test("account cards CSS: 8 radius, 12 padding, 4:3 image, 34 high pinned CTA", () => {
+test("account cards CSS: 8 radius, 12 padding, square gift pictures, 34 high button", () => {
   const card = rule(read("src/ui/shared/Card.module.css"), ".card");
   assert.match(card, /padding: var\(--nfv-card-padding\);/);
   assert.match(card, /border-radius: var\(--mantine-radius-md\);/);
   assert.match(card, /border: 1px solid var\(--nfv-border\);/);
   assert.match(card, /gap: var\(--mantine-spacing-sm\);/);
-  const sheet = css("RewardCard");
-  assert.match(rule(sheet, ".root"), /height: 100%;/);
-  assert.match(rule(sheet, ".media"), /aspect-ratio: 4 \/ 3;/);
+  const sheet = css("GiftItem");
+  assert.match(rule(sheet, ".item"), /min-height: 6rem;/);
+  assert.match(rule(sheet, ".media"), /width: 4\.5rem;\s*height: 4\.5rem;/);
+  assert.match(rule(sheet, ".summary .media"), /width: 3\.5rem;\s*height: 3\.5rem;/);
   assert.match(rule(sheet, ".picture"), /object-fit: cover;/);
-  assert.match(rule(sheet, ".name"), /height: 2\.125rem;/);
-  assert.match(rule(sheet, ".action"), /margin-top: auto;/);
-  assert.match(rule(sheet, ".root .action[data-disabled]"), /border-color: var\(--nfv-border\);/);
-  // The CTA takes the theme's default control height.
-  assert.match(renderUi(reward()), /--button-height:calc\(2\.125rem/);
+  assert.match(rule(sheet, ".main"), /overflow-wrap: anywhere;/);
+  assert.match(rule(sheet, ".item .action[data-disabled]"), /border-color: var\(--nfv-border\);/);
+  // The button takes the theme's default control height.
+  assert.match(renderUi(gift()), /--button-height:calc\(2\.125rem/);
 });
 
 test("UiPreview shows every 1f state", () => {
@@ -270,8 +269,9 @@ test("UiPreview shows every 1f state", () => {
   const html = renderUi(h(UiPreview));
   const section = html.slice(html.indexOf('<section id="1f"'));
   assert.match(section, /<h2[^>]*>1f · Account<\/h2>/);
-  for (const node of ["8:505", "7:255", "8:812", "8:861"]) assert.ok(section.includes(node), node);
-  for (const state of ["sidebar", "hub", "ready", "empty", "available", "insufficient", "noCode"]) {
+  for (const node of ["8:505", "7:255", "396:318", "8:861"])
+    assert.ok(section.includes(node), node);
+  for (const state of ["sidebar", "hub", "ready", "empty", "noCode"]) {
     assert.ok(section.includes(`data-state="${state}"`), state);
   }
 });

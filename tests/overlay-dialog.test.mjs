@@ -164,37 +164,3 @@ test("a dialog in the shell content makes the header, footer and overlays inert,
   await render(null);
   assert.deepEqual(Object.values(inert()), [false, false, false, false, false]);
 });
-
-test("GiftModal respects the current redemption lock when Escape is pressed", async (t) => {
-  const { press, render, useOverlayDialog } = setup(t);
-  const changes = [];
-  const context = {
-    data: { rewards: { gifts: [{ id: "gift" }] } },
-    ui: { locale: "vi", giftIntent: { giftId: "gift", phase: "confirm" }, busyKeys: [] },
-    patch: (change) => changes.push(change),
-  };
-  const { GiftModal } = load(
-    "screens/AccountBenefits.tsx",
-    {
-      "@/state/NFVContext": { useNFV: () => context },
-      "@/components/overlays/useOverlayDialog": { useOverlayDialog },
-      "@/components/overlays/LegacyOverlayPortal": load(
-        "components/overlays/LegacyOverlayPortal.tsx",
-      ),
-      "@/components/overlays/OverlayPrimitives": { IconButton: () => null },
-      "@/components/UI": { Button: () => null, Icon: () => null, localized: () => "Gift" },
-      "@/data/account-copy": { copyText: (_, key) => key },
-    },
-    "\nexport { GiftModal };",
-  );
-  await render(h(GiftModal));
-  context.ui = { ...context.ui, busyKeys: ["gift:redeem"] };
-  await render(h(GiftModal));
-  assert.ok(press("Escape"));
-  assert.deepEqual(changes, []);
-  context.ui = { ...context.ui, busyKeys: [] };
-  await render(h(GiftModal));
-  assert.ok(press("Escape"));
-  assert.equal(changes.length, 1);
-  assert.equal(changes[0].giftIntent, null);
-});

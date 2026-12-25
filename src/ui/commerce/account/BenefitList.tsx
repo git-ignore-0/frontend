@@ -1,4 +1,5 @@
-// Figma "Commerce / List" (386:281), "BenefitTransactionRow" (378:267) and "ListFooter" (386:279).
+// Figma "Commerce / List" (386:281), "BenefitTransactionRow" (378:267, 378:273) and "ListFooter"
+// (386:279). The gift list (379:17441) is the same list with its items in columns.
 import { Button } from "@mantine/core";
 import type { ReactNode, Ref } from "react";
 import { ErrorText } from "../../shared/ErrorText";
@@ -15,18 +16,27 @@ export type BenefitListProps = {
   /** Shown in place of the rows when there are none. */
   empty?: ReactNode;
   footer?: ReactNode;
+  /** `cards` sets items with their own surface in two columns, one below 768 px. */
+  layout?: "rows" | "cards";
 };
 
-export function BenefitList({ title, summary, items, empty, footer }: BenefitListProps) {
+export function BenefitList({
+  title,
+  summary,
+  items,
+  empty,
+  footer,
+  layout = "rows",
+}: BenefitListProps) {
   return (
-    <div className={classes.root}>
+    <div className={classes.root} data-layout={layout}>
       {title ? <h3 className={`${classes.title} ${text.compactHeading}`}>{title}</h3> : null}
       {summary ? (
         <div className={`${classes.summary} ${text.caption} ${text.muted}`}>{summary}</div>
       ) : null}
       {empty ?? (
         // Safari drops the list role of a `ul` without markers.
-        <ul className={classes.list} role="list">
+        <ul className={`${classes.list} ${layout === "cards" ? classes.cards : ""}`} role="list">
           {items}
         </ul>
       )}
@@ -53,12 +63,16 @@ export function BenefitRow({ title, meta, amount, amountTone = "spend", badge }:
       </div>
       {amount || badge ? (
         <div className={classes.end}>
+          {badge}
           {amount ? (
-            <span className={`${classes.amount} ${text.label}`} data-tone={amountTone}>
+            // Under a badge the amount steps back.
+            <span
+              className={`${classes.amount} ${badge ? `${text.caption} ${text.muted}` : text.label}`}
+              data-tone={amountTone}
+            >
               {amount}
             </span>
           ) : null}
-          {badge}
         </div>
       ) : null}
     </li>

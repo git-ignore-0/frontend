@@ -58,7 +58,7 @@ export async function withAccount(
   const resized = stubResizeObserver(t);
   const address = new URL(url, "https://example.test");
   const { accountRouteState } = loadAppModule("src/lib/account-navigation.ts");
-  const { accountTab, accountHubOpen } = accountRouteState(address);
+  const { accountTab, accountHubOpen, accountHistoryOpen } = accountRouteState(address);
   let style;
   await withApp(
     {
@@ -67,6 +67,7 @@ export async function withAccount(
         initialLocale: address.pathname.endsWith("/en") ? "en" : "vi",
         initialAccountTab: accountTab,
         initialAccountHubOpen: accountHubOpen,
+        initialAccountHistoryOpen: accountHistoryOpen,
       },
       real: ["@/state/NFVContext", "@/screens/Account", "@/screens/AccountOrders"],
       stubs: {
@@ -151,7 +152,8 @@ export async function withAccount(
             `[data-state="${style.dataset.narrow ? "hub" : "sidebar"}"] [data-item="${tab}"]`,
           ),
         /** The panes the customer can see; `hidden` ones stay mounted. */
-        pane: () => document.querySelector("section[tabindex='-1'] > :not([hidden])"),
+        pane: () =>
+          document.querySelector("section[tabindex='-1'] > :not([hidden], [data-sub-view-back])"),
         content: () => document.querySelector("section[tabindex='-1']"),
         /** Compared here: an assertion that fails on two elements would print the whole document. */
         hasFocus: (element) => document.activeElement === element,

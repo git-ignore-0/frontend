@@ -155,7 +155,7 @@ export const CloseIcon = ({ size = 16, strokeWidth = 2.5 }) => (
   <TablerIcon name="x" paths={X} size={size} strokeWidth={strokeWidth} />
 );
 
-// Tabler outline icons of the account menu, Figma 8:505; also the gift of RewardCard 8:812.
+// Tabler outline icons of the account menu, Figma 8:505; also the gift of GiftItem 396:318.
 const ACCOUNT = {
   orders: { name: "shopping-bag", paths: SHOPPING_BAG },
   profile: { name: "user", paths: USER },

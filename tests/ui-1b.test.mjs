@@ -596,23 +596,6 @@ for (const [name, path, props, fallback] of [
     "Chưa có ảnh",
   ],
   [
-    "RewardCard",
-    "src/ui/commerce/account/RewardCard.tsx",
-    {
-      title: "Túi vải",
-      pointsValue: "100",
-      pointsUnit: "điểm",
-      imageSrc: "/missing.jpg",
-      imageFallbackLabel: "Quà tặng",
-      available: true,
-      eligibilityText: "Đủ điểm",
-      redeemLabel: "Đổi quà",
-      insufficientLabel: "Chưa đủ điểm",
-      onRedeem() {},
-    },
-    "Quà tặng",
-  ],
-  [
     "ProductGallery",
     "src/ui/commerce/store/ProductGallery.tsx",
     {

@@ -102,6 +102,8 @@ export async function mountUi(element, run, { prepare, url } = {}) {
     Node: dom.window.Node,
     Element: dom.window.Element,
     HTMLElement: dom.window.HTMLElement,
+    // Mantine's focus trap, when no control in a dialog is enabled.
+    HTMLAnchorElement: dom.window.HTMLAnchorElement,
     // Mantine transitions; jsdom has no frames without `pretendToBeVisual`.
     requestAnimationFrame: (callback) => setTimeout(callback, 0),
     cancelAnimationFrame: clearTimeout,

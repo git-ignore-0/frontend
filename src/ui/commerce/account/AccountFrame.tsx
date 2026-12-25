@@ -16,6 +16,8 @@ export type AccountFrameProps = {
   hubOpen: boolean;
   /** Below 1280 px, over the pane. */
   back: BackLinkProps;
+  /** The open tab shows a view below its main one: the way up, at every width, in place of `back`. */
+  subView?: BackLinkProps;
   /** Names the pane. */
   contentLabel: string;
   /** The pane; it takes focus from code only. */
@@ -30,6 +32,7 @@ export function AccountFrame({
   navigation,
   hubOpen,
   back,
+  subView,
   contentLabel,
   contentRef,
   sidebarRef,
@@ -42,9 +45,11 @@ export function AccountFrame({
         <div ref={sidebarRef} className={classes.sidebar}>
           <AccountNavigation {...navigation} variant="sidebar" />
         </div>
-        <div className={classes.narrow}>
-          {hubOpen ? <AccountNavigation {...navigation} variant="hub" /> : <BackLink {...back} />}
-        </div>
+        {hubOpen || !subView ? (
+          <div className={classes.narrow}>
+            {hubOpen ? <AccountNavigation {...navigation} variant="hub" /> : <BackLink {...back} />}
+          </div>
+        ) : null}
         <section
           ref={contentRef}
           className={classes.content}
@@ -52,6 +57,11 @@ export function AccountFrame({
           aria-label={contentLabel}
           tabIndex={-1}
         >
+          {subView && !hubOpen ? (
+            <div className={classes.subViewBack} data-sub-view-back>
+              <BackLink {...subView} />
+            </div>
+          ) : null}
           {children}
         </section>
       </div>

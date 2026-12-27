@@ -1,6 +1,7 @@
 import type {AccountTab,Locale,Screen} from "@/types";
 import type {PublicSiteSettings} from "@/types/site-settings";
 import {SITE_ORIGIN} from "@/config/site-brand";
+import {accountOrderHref} from "@/lib/account-navigation";
 
 export type MainNavId = "home" | "about" | "workshops" | "csa" | "tracker" | "testimonials" | "store" | "forum" | "account" | "plants" | "animals";
 
@@ -62,7 +63,7 @@ export function navigationHrefForPage(page:Screen,locale:Locale,accountTab?:Acco
   if(page==="csa-round-selection"&&resourceId)return `/account/csa-rounds/${resourceId}/${locale}`;
   if(page==="csa-request"&&resourceId)return `/account/csa-requests/${resourceId}/${locale}`;
   if(page==="checkout")return `/store/checkout/${locale}`;
-  if(page==="order-detail"&&resourceId)return `/store/orders/${resourceId}/${locale}${accountTab==="csa"?"?from=csa":""}`;
+  if(page==="order-detail"&&resourceId)return accountOrderHref(locale,resourceId,accountTab);
   const item=navigationItemForPage(page);
   if(!item)return null;
   const href=mainNavHref(item,locale);
@@ -94,7 +95,8 @@ export function localScreenFromPath(pathname:string):Screen|null {
   if(/^\/store\/(vi|en)\/?$/.test(pathname))return "store";
   if(/^\/store\/checkout\/(vi|en)\/?$/.test(pathname))return "checkout";
   if(/^\/store\/orders\/share\/(vi|en)\/?$/.test(pathname))return "order-share";
-  if(/^\/store\/orders\/[0-9a-f-]+\/(vi|en)\/?$/i.test(pathname))return "order-detail";
+  // An order is a view of the account page.
+  if(/^\/store\/orders\/[0-9a-f-]+\/(vi|en)\/?$/i.test(pathname))return "account";
   if(/^\/csa\/(vi|en)\/?$/.test(pathname))return "csa";
   if(/^\/account\/(vi|en)\/?$/.test(pathname))return "account";
   return null;

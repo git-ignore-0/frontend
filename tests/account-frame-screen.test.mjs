@@ -4,12 +4,13 @@ import { signedIn, withAccount } from "./helpers/account-page.mjs";
 import { cssRules, declares, rule } from "./helpers/css-rules.mjs";
 
 const TABS = ["orders", "profile", "address", "csa", "rewards", "redeem", "referrals"];
+const ORDER_LINK = 'a[href="/store/orders/order-1/vi"]';
 const checking = { status: "checking", session: null, error: "", lastConfirmedSubject: null };
 const texts = (document, selector) =>
   [...document.querySelectorAll(selector)].map((node) => node.textContent);
 
 function showsOrders(page) {
-  assert.ok(page.pane().querySelector(".store-order-card"));
+  assert.ok(page.pane().querySelector(ORDER_LINK));
   assert.equal(page.row("orders").getAttribute("aria-current"), "page");
   assert.equal(page.document.querySelectorAll("[data-item][aria-current]").length, 1);
 }
@@ -89,7 +90,7 @@ test("going back to the narrow hub loads Orders once behind it and keeps the oth
     assert.ok(panes.every((pane) => pane.isConnected));
     const before = { ...page.requests };
     assert.equal(before.orders, 1);
-    await page.focusWindow();
+    await page.comeBack();
     assert.deepEqual(page.requests, before);
   });
 });
@@ -161,7 +162,7 @@ test("Orders and My CSA are inactive behind the narrow hub and active beside the
   await withAccount(t, { narrow: true }, async (page) => {
     const refreshed = async () => {
       const before = { ...page.requests };
-      await page.focusWindow();
+      await page.comeBack();
       return Object.keys(before).filter((name) => page.requests[name] > before[name]);
     };
     assert.deepEqual(await refreshed(), []);
@@ -209,7 +210,7 @@ test("an address draft survives another tab and browser Back", async (t) => {
     await page.press(page.backLink());
     await page.press(page.row("orders"));
     assert.ok(input.closest("[hidden]"));
-    const card = page.document.querySelector(".store-order-card");
+    const card = page.document.querySelector(ORDER_LINK);
     const scrolls = page.scrolls.length;
     await page.browserBack();
     await page.browserBack();

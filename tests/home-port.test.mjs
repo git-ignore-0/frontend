@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {loadAppModule} from './helpers/load-ui-module.mjs';
 import {readFileSync,existsSync} from 'node:fs';
-import {stripTypeScriptTypes} from 'node:module';
+
 const source=(path)=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 
 test('Home has real local routes and remains inside existing shared Header/Footer',()=>{
@@ -48,9 +49,7 @@ test('Home loads workshops separately and reuses the shared site-settings loader
 });
 
 test('canonical navigation resolves Home, About and Workshops locally',async()=>{
-  const raw=source('src/data/main-navigation.ts');
-  const js=stripTypeScriptTypes(raw.replace('import {SITE_ORIGIN} from "@/config/site-brand";','const SITE_ORIGIN="https://site.example";'));
-  const nav=await import(`data:text/javascript,${encodeURIComponent(js)}`);
+  const nav=loadAppModule("src/data/main-navigation.ts",{stubs:{"@/config/site-brand":{SITE_ORIGIN:"https://site.example"}}});
   const find=id=>nav.MAIN_NAV_ITEMS.find(x=>x.id===id);
   assert.equal(nav.resolveMainNavHref(find('home'),'vi'),'/vi');
   assert.equal(nav.resolveMainNavHref(find('about'),'vi'),'/about/vi');

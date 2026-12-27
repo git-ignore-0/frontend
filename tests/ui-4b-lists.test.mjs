@@ -69,9 +69,8 @@ async function withList({ answer, first = () => rewards(["a"], "2"), mounted = t
   const hookStubs = { stubs: { "@/state/NFVContext": NFV } };
   const { useBenefitPages } = loadAppModule("src/hooks/useBenefitPages.ts", hookStubs);
   const { useLoadMoreTarget } = loadAppModule("src/hooks/useLoadMoreTarget.ts");
-  const { BenefitList, BenefitRow, BenefitListFooter } = loadUiModule(
-    "src/ui/commerce/account/BenefitList.tsx",
-  );
+  const { BenefitList, BenefitRow } = loadUiModule("src/ui/commerce/account/BenefitList.tsx");
+  const { ListFooter } = loadUiModule("src/ui/shared/ListFooter.tsx");
 
   function List() {
     const context = NFV.useNFV();
@@ -87,7 +86,7 @@ async function withList({ answer, first = () => rewards(["a"], "2"), mounted = t
       items: (context.data.rewards?.history ?? []).map((item) =>
         h(BenefitRow, { key: item.id, title: item.id, meta: item.date }),
       ),
-      footer: h(BenefitListFooter, {
+      footer: h(ListFooter, {
         state: pages.failed ? "error" : pages.loading ? "loading" : "idle",
         labels: LABELS,
         onRetry: pages.loadMore,
@@ -287,8 +286,8 @@ test("the list stays a list, and an idle footer takes no space", () => {
   assert.equal(list.getAttribute("role"), "list");
   const sheet = cssRules("src/ui/commerce/account/BenefitList.module.css");
   assert.equal(rule(sheet, ".root").gap, undefined);
-  declares(sheet, '.footer:not([data-state="idle"])', {
-    "margin-top": "var(--mantine-spacing-sm)",
+  declares(cssRules("src/ui/shared/ListFooter.module.css"), '.root:not([data-state="idle"])', {
+    "margin-top": "var(--nfv-list-footer-gap, var(--mantine-spacing-sm))",
   });
 });
 

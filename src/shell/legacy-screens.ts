@@ -16,15 +16,13 @@ export const LEGACY_TYPE_SCREENS: ReadonlySet<Screen> = new Set<Screen>([
   "csa",
   "csa-round-selection",
   "csa-request",
-  "order-detail",
-  "order-share",
   "success",
 ]);
 
 /**
  * Account tabs not yet rebuilt from `src/ui`. A tab leaves this list when it is refactored.
  */
-export const LEGACY_ACCOUNT_TABS: ReadonlySet<AccountTab> = new Set<AccountTab>(["orders", "csa"]);
+export const LEGACY_ACCOUNT_TABS: ReadonlySet<AccountTab> = new Set<AccountTab>(["csa"]);
 
 /** The classes of a legacy tab's pane. Old CSS also selects a tab by `account-tab-<tab>`. */
 export function legacyAccountTabClass(tab: AccountTab): string | undefined {

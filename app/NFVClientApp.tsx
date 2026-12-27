@@ -2,8 +2,7 @@
 import {useEffect,type ReactNode} from "react";
 import {NFVProvider,useNFV} from "@/state/NFVContext";
 import {AuthProvider,useAuth} from "@/auth/AuthProvider";
-import {AuthGate} from "@/components/auth/AuthGate";
-import type {AccountTab,Locale,Screen} from "@/types";
+import type {AccountSubView,AccountTab,Locale,Screen} from "@/types";
 import type {PublicSiteSettings} from "@/types/site-settings";
 import {SiteHeader} from "@/shell/SiteHeader";
 import {SiteFooter} from "@/shell/SiteFooter";
@@ -20,7 +19,6 @@ import {CSAProgram} from "@/screens/CSAProgram";
 import {Checkout} from "@/screens/Checkout";
 import {CartDrawer} from "@/screens/store/CartDrawer";
 import {Account} from "@/screens/Account";
-import {OrderDetail} from "@/screens/AccountOrders";
 import {ReferralFloatingAction} from "@/components/account/ReferralFloatingAction";
 import {shouldShowReferralFloatingAction} from "@/components/account/referral-floating-action-model";
 import {SiteSettingsProvider} from "@/context/SiteSettingsContext";
@@ -35,7 +33,6 @@ const PUBLIC_STORY_PAGES = new Set<Screen>(["home","about","plants","animals","t
 const SCREENS:{store:(locale:Locale)=>ReactNode}&Partial<Record<Screen,(locale:Locale)=>ReactNode>>={
  home:()=><HomePage/>,about:()=><AboutPage/>,workshops:()=><WorkshopsPage/>,plants:()=><PlantsPage/>,animals:()=><AnimalsPage/>,tracker:()=><TrackerPage/>,
  testimonials:locale=><TestimonialsPage key={locale}/>,store:()=><Store/>,checkout:()=><Checkout/>,account:()=><Account/>,csa:()=><CSAProgram/>,
- "order-detail":()=><AuthGate><OrderDetail/></AuthGate>,
 };
 function Body({children,initialPage,childScreen}:{children?:ReactNode;initialPage:Screen;childScreen?:Screen}){
  const {ui,patch}=useNFV();
@@ -69,7 +66,7 @@ type NFVClientAppProps={
   initialLocale?:Locale;
   initialAccountTab?:AccountTab;
   initialAccountHubOpen?:boolean;
-  initialAccountHistoryOpen?:boolean;
+  initialAccountSubView?:AccountSubView|null;
   initialReferrerCode?:string;
   initialSiteSettings?:PublicSiteSettings|null;
   children?:ReactNode;
@@ -77,6 +74,6 @@ type NFVClientAppProps={
   childScreen?:Screen;
 };
 
-export function NFVClientApp({initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialAccountHistoryOpen=false,initialReferrerCode="",initialSiteSettings=null,children,childScreen}:NFVClientAppProps){
-  return <SiteSettingsProvider locale={initialLocale} settings={initialSiteSettings}><AuthProvider><NFVProvider initialPage={initialPage} initialLocale={initialLocale} initialAccountTab={initialAccountTab} initialAccountHubOpen={initialAccountHubOpen} initialAccountHistoryOpen={initialAccountHistoryOpen} initialReferrerCode={initialReferrerCode}><Body initialPage={initialPage} childScreen={childScreen}>{children}</Body></NFVProvider></AuthProvider></SiteSettingsProvider>;
+export function NFVClientApp({initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialAccountSubView=null,initialReferrerCode="",initialSiteSettings=null,children,childScreen}:NFVClientAppProps){
+  return <SiteSettingsProvider locale={initialLocale} settings={initialSiteSettings}><AuthProvider><NFVProvider initialPage={initialPage} initialLocale={initialLocale} initialAccountTab={initialAccountTab} initialAccountHubOpen={initialAccountHubOpen} initialAccountSubView={initialAccountSubView} initialReferrerCode={initialReferrerCode}><Body initialPage={initialPage} childScreen={childScreen}>{children}</Body></NFVProvider></AuthProvider></SiteSettingsProvider>;
 }

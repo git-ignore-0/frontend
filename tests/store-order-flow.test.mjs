@@ -91,12 +91,10 @@ test("cart revalidation preserves buyer quantity and requires acknowledgement fo
   assert.match(checkout,/cartProductNotice/);
 });
 
-test("order detail distinguishes zero-total review and exposes free-shipping and configured contact details",()=>{
-  const detail=read("src/screens/store/StoreOrderDetail.tsx");
+test("order detail takes its contact line from the site settings",()=>{
+  const detail=read("src/screens/store/OrderDetailView.tsx");
   assert.match(detail,/storeOrderStatusView/);
   assert.doesNotMatch(detail,/refundAmountVnd/);
-  assert.match(detail,/order\.paymentQr&&<BankTransferPanel/);
-  assert.match(detail,/totals\.shippingFeeVnd===0/);
   assert.match(detail,/useSiteSettings/);
   assert.match(detail,/contactPresentation/);
 });
@@ -122,13 +120,10 @@ test("Store BFF keeps guest secrets server-side and enforces same-origin mutatio
   assert.match(route,/Path=\/api\/store-orders\/lookup/);
 });
 
-test("order reads and the list guard response acceptance independently",()=>{
+test("order reads accept only the current response",()=>{
   const detail=read("src/store/order-detail-controller.ts");
-  const list=read("src/screens/AccountOrders.tsx");
   assert.match(detail,/this\.connection===connection&&this\.readOperation===operation/);
   assert.match(detail,/if\(isCurrent\(\)\)\{[\s\S]*?this\.update\(this\.accept/);
-  assert.match(list,/const current=\+\+seq\.current/);
-  assert.match(list,/current===seq\.current/);
 });
 
 

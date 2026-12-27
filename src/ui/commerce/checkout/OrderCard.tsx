@@ -1,58 +1,65 @@
 // Figma OrderCard 7:242. The whole card opens the order; the parent formats every text.
 import { UnstyledButton } from "@mantine/core";
+import type { MouseEvent } from "react";
+import type { NfvBadgeTone } from "../../theme/components";
 import card from "../../shared/Card.module.css";
+import { isPlainPrimaryClick } from "../../shared/link-click";
 import { StatusBadge } from "../../shared/StatusBadge";
 import text from "../../shared/Text.module.css";
 import { Thumbnail } from "../../shared/Thumbnail";
 import stretched from "../../shared/StretchedTarget.module.css";
 import classes from "./OrderCard.module.css";
 
-export type OrderCardStatus = "pending" | "delivered" | "cancelled";
-
 export type OrderCardProps = {
   code: string;
-  status: OrderCardStatus;
+  statusTone: NfvBadgeTone;
   statusLabel: string;
   placedText: string;
   deliveryText: string;
-  /** Order lines; only the first two are drawn. */
-  items: { name: string; imageSrc?: string; imageAlt?: string; quantityText: string }[];
-  /** How many lines are not drawn; pass it only when there are more than two. */
+  /** Something the customer should know about the order, such as where its return stands. */
+  note?: string;
+  /** The order lines to draw; Figma shows two at most. */
+  items: { name: string; imageSrc?: string; quantityText: string }[];
+  /** How many lines are not drawn. */
   moreText?: string;
   totalLabel: string;
   totalText: string;
-  /** Accessible name of the card; code and status by default. */
-  openLabel?: string;
-  onOpen: () => void;
+  /** The order's page; pressing anywhere on the card follows it. */
+  href: string;
+  /** Unmodified primary clicks only: call `preventDefault()` to open the order in the app. */
+  onOpen: (event: MouseEvent) => void;
 };
-
-const TONES = { pending: "warning", delivered: "success", cancelled: "neutral" } as const;
 
 export function OrderCard({
   code,
-  status,
+  statusTone,
   statusLabel,
   placedText,
   deliveryText,
+  note,
   items,
   moreText,
   totalLabel,
   totalText,
-  openLabel,
+  href,
   onOpen,
 }: OrderCardProps) {
   return (
-    <div className={`${card.card} ${classes.root}`} data-state={status}>
+    <div className={`${card.card} ${card.raised} ${classes.root}`} data-state={statusTone}>
       <div className={classes.header}>
         {/* Its ::after covers the card, so the whole card is one click target. */}
         <UnstyledButton
           className={`${stretched.target} ${classes.open} ${text.label}`}
-          aria-label={openLabel ?? `${code} ${statusLabel}`}
-          onClick={onOpen}
+          component="a"
+          href={href}
+          aria-label={`${code} ${statusLabel}`}
+          onClick={(event: MouseEvent) => {
+            if (isPlainPrimaryClick(event)) onOpen(event);
+          }}
         >
           {code}
         </UnstyledButton>
-        <StatusBadge compact tone={TONES[status]}>
+        <StatusBadge compact tone={statusTone}>
           {statusLabel}
         </StatusBadge>
       </div>
@@ -60,10 +67,11 @@ export function OrderCard({
         <span>{placedText}</span>
         <span>{deliveryText}</span>
       </div>
+      {note && <span className={`${text.caption} ${text.muted}`}>{note}</span>}
       <div className={classes.items}>
-        {items.slice(0, 2).map((item, index) => (
+        {items.map((item, index) => (
           <div key={index} className={classes.item}>
-            <Thumbnail className={classes.image} src={item.imageSrc} alt={item.imageAlt} />
+            <Thumbnail className={classes.image} src={item.imageSrc} />
             <div className={classes.details}>
               <span className={text.label}>{item.name}</span>
               <span className={`${text.caption} ${text.muted}`}>{item.quantityText}</span>

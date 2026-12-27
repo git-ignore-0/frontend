@@ -13,18 +13,25 @@ import type { ShippingAddressDraft } from "@/account/shipping-address-model";
 import { siteLogoutHref } from "@/auth/site-auth";
 import { copyText } from "@/data/account-copy";
 import { ACCOUNT_NAV } from "@/data/account-navigation";
+import { BENEFITS_COPY } from "@/data/benefits-copy";
 import { accountTabHref, syncAccountRoute } from "@/lib/account-navigation";
+import { csaAccountHref } from "@/lib/csa-navigation";
+import type { SeenOrder } from "@/hooks/useOrdersList";
 import { BenefitsView } from "@/screens/AccountBenefits";
-import { OrdersView } from "@/screens/AccountOrders";
+import { AccountLevels } from "@/screens/account/AccountLevels";
 import { AddressTab } from "@/screens/account/AddressTab";
+import { OrdersTab } from "@/screens/account/OrdersTab";
 import { ProfileTab } from "@/screens/account/ProfileTab";
-import { RedeemTab } from "@/screens/account/RedeemTab";
-import { ReferralsTab } from "@/screens/account/ReferralsTab";
+import { RedeemTab, RedemptionHistory } from "@/screens/account/RedeemTab";
+import { ReferralHistory, ReferralsTab } from "@/screens/account/ReferralsTab";
 import { RewardsTab } from "@/screens/account/RewardsTab";
+import { StoreOrderDetail } from "@/screens/store/StoreOrderDetail";
 import { legacyAccountTabClass } from "@/shell/legacy-screens";
 import { useNFV } from "@/state/NFVContext";
-import type { AccountTab } from "@/types";
+import type { OrderDetailMemory } from "@/store/use-order-detail";
+import type { AccountSubView, AccountTab } from "@/types";
 import { AccountFrame } from "@/ui/commerce/account/AccountFrame";
+import type { BackLinkProps } from "@/ui/shared/BackLink";
 
 const isDisplayed = (element: HTMLElement | null) =>
   element !== null && getComputedStyle(element).display !== "none";
@@ -50,6 +57,8 @@ type AccountSignedInProps = {
   activeTab: AccountTab;
   /** Every tab opened so far. Their panes stay mounted, so work in them is kept. */
   visitedTabs: ReadonlyArray<AccountTab>;
+  /** What must outlive a session check of the open order. */
+  orderMemory: OrderDetailMemory;
   addressDraft: ShippingAddressDraft | null;
   onAddressDraftChange: (draft: ShippingAddressDraft | null) => void;
 };
@@ -59,13 +68,19 @@ export function AccountSignedIn({
   sessionBinding,
   activeTab,
   visitedTabs,
+  orderMemory,
   addressDraft,
   onAddressDraftChange,
 }: AccountSignedInProps) {
   const { ui, patch, refreshResource } = useNFV();
-  const { locale, accountHubOpen: hubOpen, accountHistoryOpen: historyOpen } = ui;
+  const { locale, accountHubOpen: hubOpen, accountSubView: subView } = ui;
   const translate = (key: string) => copyText(locale, key);
   const title = translate("account.title");
+
+  /** The order last shown in full: the list shows it too when it is newer. */
+  const [seenOrder, setSeenOrder] = useState<SeenOrder | null>(null);
+  /** When an action on an order was last answered, also after its page was left. */
+  const [actedAt, setActedAt] = useState(0);
 
   // The sidebar is displayed exactly when the frame is wide, so it decides wide or narrow.
   const sidebarRef = useRef<HTMLDivElement>(null);
@@ -91,7 +106,7 @@ export function AccountSignedIn({
     } else content.focus({ preventScroll: true });
   }, [view]);
 
-  const csaShown = activeTab === "csa" && paneShown;
+  const csaShown = activeTab === "csa" && paneShown && !subView;
   // Read on entry only: a refresh changes the status and must not start another one.
   const csaLoaded = useEffectEvent(() => ui.accountFetchState.csa === "ready");
   useEffect(() => {
@@ -113,7 +128,7 @@ export function AccountSignedIn({
 
   function selectTab(tab: AccountTab) {
     syncAccountRoute(window, locale, tab);
-    patch({ accountTab: tab, accountHubOpen: false, accountHistoryOpen: false, error: "" });
+    patch({ accountTab: tab, accountHubOpen: false, accountSubView: null, error: "" });
     // After the history entry, which keeps the hub's own scroll position.
     if (!isDisplayed(sidebarRef.current)) window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -122,30 +137,70 @@ export function AccountSignedIn({
     event.preventDefault();
     syncAccountRoute(window, locale, null);
     // The hub's URL names no tab, which means Orders, as on load and after browser Back.
-    patch({ accountTab: "orders", accountHubOpen: true, accountHistoryOpen: false });
+    patch({ accountTab: "orders", accountHubOpen: true, accountSubView: null });
   }
 
-  function openHistory() {
-    syncAccountRoute(window, locale, activeTab, false, true);
-    patch({ accountHistoryOpen: true, error: "" });
+  function openSubView(next: AccountSubView) {
+    syncAccountRoute(window, locale, activeTab, next);
+    patch({ accountSubView: next, error: "" });
+  }
+  const openHistory = () => openSubView({ kind: "history" });
+
+  function renderSubView(view: AccountSubView) {
+    if (view.kind === "order")
+      return (
+        <StoreOrderDetail
+          key={view.orderId}
+          access={{ mode: "owner", orderId: view.orderId }}
+          locale={locale}
+          memory={orderMemory}
+          onSeen={setSeenOrder}
+          onActed={() => setActedAt(Date.now())}
+        />
+      );
+    return activeTab === "redeem" ? (
+      <RedemptionHistory active={paneShown} />
+    ) : (
+      <ReferralHistory active={paneShown} />
+    );
   }
 
-  function renderTab(tab: AccountTab) {
-    const active = tab === activeTab && paneShown;
-    const ownHistory = tab === activeTab && historyOpen;
-    if (tab === "orders") return <OrdersView active={active} />;
+  function renderTab(tab: AccountTab, active: boolean) {
+    if (tab === "orders")
+      return (
+        <OrdersTab
+          active={active}
+          seen={seenOrder}
+          actedAt={actedAt}
+          onOpenOrder={(orderId) => openSubView({ kind: "order", orderId })}
+        />
+      );
     if (tab === "profile") return <ProfileTab />;
     if (tab === "address")
       return (
         <AddressTab active={active} draft={addressDraft} onDraftChange={onAddressDraftChange} />
       );
     if (tab === "rewards") return <RewardsTab active={active} />;
-    if (tab === "redeem")
-      return <RedeemTab active={active} historyOpen={ownHistory} onOpenHistory={openHistory} />;
-    if (tab === "referrals")
-      return <ReferralsTab active={active} historyOpen={ownHistory} onOpenHistory={openHistory} />;
+    if (tab === "redeem") return <RedeemTab active={active} onOpenHistory={openHistory} />;
+    if (tab === "referrals") return <ReferralsTab active={active} onOpenHistory={openHistory} />;
     return <BenefitsView active={active} />;
   }
+
+  // My CSA is still in the old UI: its points history is reached by an anchor in a loaded page.
+  const up: BackLinkProps =
+    activeTab === "csa"
+      ? {
+          label: BENEFITS_COPY[locale].historyTitle,
+          href: `${csaAccountHref(locale)}#csa-points-history`,
+        }
+      : {
+          label: translate(`nav.${activeTab}`),
+          href: accountTabHref(locale, activeTab),
+          onClick: (event) => {
+            event.preventDefault();
+            selectTab(activeTab);
+          },
+        };
 
   return (
     <AccountFrame
@@ -174,26 +229,21 @@ export function AccountSignedIn({
       }}
       hubOpen={hubOpen}
       back={{ label: title, href: accountTabHref(locale, null), onClick: openHub }}
-      subView={
-        historyOpen
-          ? {
-              label: translate(`nav.${activeTab}`),
-              href: accountTabHref(locale, activeTab),
-              onClick: (event) => {
-                event.preventDefault();
-                selectTab(activeTab);
-              },
-            }
-          : undefined
-      }
+      subView={subView ? up : undefined}
       contentLabel={translate(`nav.${activeTab}`)}
       contentRef={contentRef}
       sidebarRef={sidebarRef}
     >
       {visitedTabs.map((tab) => (
-        <div key={tab} className={legacyAccountTabClass(tab)} hidden={tab !== activeTab}>
-          {renderTab(tab)}
-        </div>
+        <AccountLevels
+          key={tab}
+          current={tab === activeTab}
+          paneShown={paneShown}
+          subView={tab === activeTab && subView ? renderSubView(subView) : null}
+          className={legacyAccountTabClass(tab)}
+        >
+          {(active) => renderTab(tab, active)}
+        </AccountLevels>
       ))}
     </AccountFrame>
   );

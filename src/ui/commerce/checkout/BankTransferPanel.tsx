@@ -17,6 +17,10 @@ export type BankTransferPanelProps = {
   transferNote: string;
   amountText: string;
   qrSrc?: string;
+  /** The mark in the middle of the QR. */
+  logoSrc?: string;
+  /** With a shadow in place of the border, as on the page of an order. */
+  raised?: boolean;
   labels: {
     title: string;
     unavailable: string;
@@ -42,6 +46,8 @@ export function BankTransferPanel({
   transferNote,
   amountText,
   qrSrc,
+  logoSrc,
+  raised,
   labels,
   onCopied,
   onCopyError,
@@ -63,7 +69,7 @@ export function BankTransferPanel({
 
   return (
     <section
-      className={`${card.card} ${classes.root}`}
+      className={`${card.card} ${raised ? card.raised : ""} ${classes.root}`}
       data-state={available ? "ready" : "unavailable"}
       aria-labelledby={titleId}
     >
@@ -82,6 +88,14 @@ export function BankTransferPanel({
               className={classes.picture}
               src={qrSrc}
               alt={labels.qrAlt}
+              draggable={false}
+              referrerPolicy="no-referrer"
+              overlay={
+                logoSrc && (
+                  // eslint-disable-next-line @next/next/no-img-element -- A small local mark.
+                  <img className={classes.logo} src={logoSrc} alt="" draggable={false} />
+                )
+              }
               fallback={
                 <span className={`${text.caption} ${text.muted}`}>{labels.qrPlaceholder}</span>
               }

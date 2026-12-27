@@ -5,14 +5,16 @@ import classes from "./BlockHeading.module.css";
 
 export type BlockHeadingProps = {
   children: ReactNode;
+  /** Names the section it heads. */
+  id?: string;
   /** Lets a screen move the focus here when what had it goes away. */
   titleRef?: Ref<HTMLHeadingElement>;
 };
 
 /** The title of a block below a `SectionHeading`. */
-export function BlockHeading({ children, titleRef }: BlockHeadingProps) {
+export function BlockHeading({ children, id, titleRef }: BlockHeadingProps) {
   return (
-    <h3 className={classes.root} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+    <h3 id={id} className={classes.root} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
       {children}
     </h3>
   );

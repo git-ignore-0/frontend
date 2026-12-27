@@ -118,17 +118,17 @@ test("only Gifts and Referral have a history view, on the server and in the brow
       params: Promise.resolve({ locale: "vi" }),
       searchParams: Promise.resolve(query),
     });
-    assert.equal(result.props.initialAccountHistoryOpen, open, JSON.stringify(query));
+    assert.equal(result.props.initialAccountSubView?.kind === "history", open, JSON.stringify(query));
     const search = new URLSearchParams(
       Object.entries(query).flatMap(([key, value]) => [value].flat().map((item) => [key, item])),
     );
     assert.equal(
-      accountRouteState({ pathname: "/account/vi", search: `?${search}` }).accountHistoryOpen,
+      accountRouteState({ pathname: "/account/vi", search: `?${search}` }).accountSubView?.kind === "history",
       open,
       `${search}`,
     );
   }
-  assert.equal(accountTabHref("vi", "redeem", "", true), "/account/vi?tab=redeem&view=history");
+  assert.equal(accountTabHref("vi", "redeem", "", { kind: "history" }), "/account/vi?tab=redeem&view=history");
   assert.equal(accountTabHref("vi", "redeem", "?tab=redeem&view=history"), "/account/vi?tab=redeem");
 });
 

@@ -6,9 +6,12 @@ import type { ShippingAddressDraft } from "@/account/shipping-address-model";
 import { useAuth } from "@/auth/AuthProvider";
 import { copyText } from "@/data/account-copy";
 import { accountPersistentTabs } from "@/data/account-navigation";
+import { accountTabHref } from "@/lib/account-navigation";
 import { AccountGuest } from "@/screens/account/AccountGuest";
 import { AccountSignedIn } from "@/screens/account/AccountSignedIn";
+import { StoreOrderDetail } from "@/screens/store/StoreOrderDetail";
 import { useNFV } from "@/state/NFVContext";
+import { newOrderDetailMemory } from "@/store/use-order-detail";
 import type { AccountTab } from "@/types";
 import { DataState } from "@/ui/shared/DataState";
 import { PageContainer } from "@/ui/shared/PageContainer";
@@ -43,6 +46,13 @@ export function Account() {
     return () => patch({ addressEditing: false });
   }, [addressEditing, patch]);
 
+  const orderId = ui.accountSubView?.kind === "order" ? ui.accountSubView.orderId : null;
+  const [openOrder, setOpenOrder] = useState(() => ({ orderId, memory: newOrderDetailMemory() }));
+  if (openOrder.orderId !== orderId) setOpenOrder({ orderId, memory: newOrderDetailMemory() });
+
+  /** The order Core would not show to this guest: it may be the one of an account. */
+  const [deniedOrder, setDeniedOrder] = useState<string | null>(null);
+
   const translate = (key: string) => copyText(ui.locale, key);
   const notice = (state: ReactNode) => (
     <PageContainer spacing="page">
@@ -63,11 +73,23 @@ export function Account() {
         onAction={() => void auth.refresh()}
       />,
     );
+  // An order placed without an account opens for the browser that placed it.
+  if (auth.status === "guest" && orderId && orderId !== deniedOrder)
+    return (
+      <StoreOrderDetail
+        key={orderId}
+        access={{ mode: "owner", orderId }}
+        locale={ui.locale}
+        back={{ label: translate("nav.orders"), href: accountTabHref(ui.locale, "orders") }}
+        onRetired={() => setDeniedOrder(orderId)}
+      />
+    );
   if (!ownerReady)
     return (
       <AccountGuest
         locale={ui.locale}
         csa={ui.accountTab === "csa"}
+        orderId={orderId}
         expired={auth.status === "expired"}
       />
     );
@@ -77,6 +99,7 @@ export function Account() {
       sessionBinding={auth.session?.binding ?? ""}
       activeTab={activeTab}
       visitedTabs={visitedTabs}
+      orderMemory={openOrder.memory}
       addressDraft={ownDraft?.value ?? null}
       onAddressDraftChange={(value) => setAddressDraft(value && { owner: subject, value })}
     />

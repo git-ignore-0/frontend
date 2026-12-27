@@ -23,7 +23,7 @@ One change does all five parts:
 4. Delete the legacy CSS only this screen used, including its sticky offsets.
 5. Add the screen's files, its route error page included, to the `refactoredScreen` entry in [`eslint.config.mjs`](../eslint.config.mjs), so they cannot import legacy components again.
 
-Do not add `nfv-legacy-type` anywhere new. Account uses it inside its frame until its tabs and its guest view are refactored (below). When the list is empty, delete `legacyShellProps`, the `contentAs` and `contentClassName` props of `AppShell`, and the legacy layers.
+Do not add `nfv-legacy-type` anywhere new. Account uses it inside its frame until its tabs and its guest form are refactored (below). When the list is empty, delete `legacyShellProps`, the `contentAs` and `contentClassName` props of `AppShell`, and the legacy layers.
 
 ## Moving an account tab onto the base
 
@@ -33,6 +33,10 @@ Account is on the shell, inside [`AccountFrame`](../src/ui/commerce/account/Acco
 2. Build it from `src/ui`. The frame already gives the page container, the `main` and the only `h1`, so titles start at `h2`.
 3. Keep its `active` prop. It is false behind another tab and behind the narrow hub, where a tab must not refresh or show a dialog. Only `AccountSignedIn` decides it, from whether the sidebar is displayed; do not test the viewport width.
 4. Delete the legacy CSS only this tab used, and add its files to `refactoredScreen`.
+
+A tab's list loads on by itself: end it with [`LoadMoreFooter`](../src/screens/account/LoadMoreFooter.tsx), and pass `visible={active}` so that a list off screen does not load.
+
+A view below a tab (the history of gifts and referrals, one order) is an `AccountSubView`: add its kind in `src/types.ts` and its URL in [`src/lib/account-navigation.ts`](../src/lib/account-navigation.ts), render it in `renderSubView` of `AccountSignedIn`, and open it with `openSubView`. [`AccountLevels`](../src/screens/account/AccountLevels.tsx) keeps the tab mounted behind it and restores its scroll position and focus; give the control that opens the view `data-opens-sub-view` when a customer can reach the view by its address. The view draws an `h2` with `tabIndex={-1}`, which gets the focus.
 
 When the list is empty, delete it with `legacyAccountTabClass` and the pane rules at the end of `app/styles/96-account-benefits.css`. `AccountGuest` keeps the old UI on its own and is not in the list.
 

@@ -78,7 +78,6 @@ test("v1 delegates identity to the Core OAuth BFF and never renders local login/
   assert.match(app,/<AuthProvider><NFVProvider/);
   assert.match(app,/account:\(\)=><Account\/>/);
   assert.doesNotMatch(app,/<AuthGate><Account\/><\/AuthGate>/);
-  assert.match(app,/<AuthGate><OrderDetail\/><\/AuthGate>/);
   assert.doesNotMatch(app,/AuthForm|mode="login"|mode="register"/);
   assert.ok(!existsSync(new URL("../src/components/auth/AuthForm.tsx",import.meta.url)));
   assert.match(provider,/"checking"/);

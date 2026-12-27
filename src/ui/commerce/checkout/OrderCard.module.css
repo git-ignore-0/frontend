@@ -1,15 +1,9 @@
-/* Figma OrderCard 7:242: the shared card, borderless with the ProductCard shadow. */
+/* Figma OrderCard 7:242, on the shared raised card. OrderCardSkeleton uses the same rows. */
 .root {
   position: relative;
-  box-shadow: var(--nfv-shadow-card);
 }
 
-/* Overrides of `.card` take a second selector, so they never depend on stylesheet order. */
-.root[data-state] {
-  border: 0;
-}
-
-.root:hover {
+.root[data-state]:hover {
   box-shadow: var(--nfv-shadow-card-hover);
 }
 
@@ -26,16 +20,20 @@
   min-height: 1.5rem;
 }
 
+.dates,
+.total {
+  min-height: 1.25rem;
+}
+
+.dates {
+  flex-wrap: wrap;
+}
+
 .open {
   min-width: 0;
   color: inherit;
   font-family: inherit;
   text-align: left;
-}
-
-.dates {
-  flex-wrap: wrap;
-  min-height: 1.25rem;
 }
 
 .items {
@@ -59,9 +57,6 @@
 .details {
   display: flex;
   flex-direction: column;
+  gap: var(--nfv-space-2);
   min-width: 0;
-}
-
-.total {
-  min-height: 1.25rem;
 }

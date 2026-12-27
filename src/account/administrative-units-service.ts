@@ -32,13 +32,22 @@ export function getAdministrativeWards(provinceCode:string,locale:Locale):Promis
   return getUnits(`administrative-wards?province=${encodeURIComponent(provinceCode)}`,locale);
 }
 
-export async function resolveAdministrativeAddressNames(provinceCode:string,wardCode:string,locale:Locale):Promise<{provinceName:string;wardName:string}>{
+type AddressNames={provinceName:string;wardName:string};
+const resolvedNames=new Map<string,AddressNames>();
+
+/** The names of an address. Known ones are kept, so opening another order does not read the lists again. */
+export async function resolveAdministrativeAddressNames(provinceCode:string,wardCode:string,locale:Locale):Promise<AddressNames>{
+  const key=JSON.stringify([locale,provinceCode,wardCode]);
+  const known=resolvedNames.get(key);
+  if(known)return known;
   const [provinces,wards]=await Promise.all([
     getAdministrativeProvinces(locale),
     getAdministrativeWards(provinceCode,locale),
   ]);
-  return {
+  const names={
     provinceName:provinces.find(item=>item.code===provinceCode)?.name??provinceCode,
     wardName:wards.find(item=>item.code===wardCode)?.name??wardCode,
   };
+  resolvedNames.set(key,names);
+  return names;
 }

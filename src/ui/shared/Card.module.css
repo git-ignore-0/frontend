@@ -28,8 +28,9 @@
   box-shadow: var(--nfv-shadow-card);
 }
 
+/* A border, not a 1px box: browsers draw every border equally thick, but round the height of a box by
+   where it lies when the screen is scaled. */
 .divider {
   flex: none;
-  height: 1px;
-  background: var(--nfv-border);
+  border-top: 1px solid var(--nfv-border);
 }

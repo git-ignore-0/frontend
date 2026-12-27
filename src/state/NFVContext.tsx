@@ -1,6 +1,6 @@
 "use client";
 import {createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction} from "react";
-import type {AccountTab, Address, Backend, CatalogData, Locale, Resource, Screen, Order} from "@/types";
+import type {AccountSubView, AccountTab, Address, Backend, CatalogData, Locale, Resource, Screen} from "@/types";
 import {useAuth} from "@/auth/AuthProvider";
 import {isUnauthorized} from "@/auth/auth-service";
 import {isPublicAccessDenied} from "@/account/account-api";
@@ -55,11 +55,14 @@ function openCartForValidation(state:UIState):UIState {
 export function useNFV():Ctx {
   const ctx=useContext(Context);if(!ctx)throw Error("NFVProvider is required");return ctx;
 }
-export function NFVProvider({children,initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialAccountHistoryOpen=false,initialReferrerCode=""}:{children:ReactNode;initialPage?:Screen;initialLocale?:Locale;initialAccountTab?:AccountTab;initialAccountHubOpen?:boolean;initialAccountHistoryOpen?:boolean;initialReferrerCode?:string}){
+export function NFVProvider({children,initialPage="home",initialLocale="vi",initialAccountTab="orders",initialAccountHubOpen=true,initialAccountSubView=null,initialReferrerCode=""}:{children:ReactNode;initialPage?:Screen;initialLocale?:Locale;initialAccountTab?:AccountTab;initialAccountHubOpen?:boolean;initialAccountSubView?:AccountSubView|null;initialReferrerCode?:string}){
   const auth=useAuth();
   const {expire}=auth;
   const [data,setData]=useState(initialData);
-  const [ui,setUI]=useState<UIState>(()=>({...initialUI,page:initialPage,locale:initialLocale,accountTab:initialAccountTab,accountHubOpen:initialPage==="account"&&initialAccountHubOpen,accountHistoryOpen:initialPage==="account"&&initialAccountHistoryOpen,referrerDraft:initialReferrerCode}));
+  const [ui,setUI]=useState<UIState>(()=>({...initialUI,page:initialPage,locale:initialLocale,accountTab:initialAccountTab,accountHubOpen:initialPage==="account"&&initialAccountHubOpen,accountSubView:initialPage==="account"?initialAccountSubView:null,referrerDraft:initialReferrerCode,
+    // Back from checkout, Next draws the page again as it was first loaded, before the views opened since.
+    // On a first load the address and the props agree.
+    ...(initialPage==="account"&&typeof window!=="undefined"?accountRouteState(window.location):null)}));
   const currentCart=useRef(ui.cart);
   useLayoutEffect(()=>{currentCart.current=ui.cart},[ui.cart]);
   const [cartReady,setCartReady]=useState(false);
@@ -289,7 +292,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     }
     setUI(s=>({...s,page,cartOpen:false,
       accountTab:opts?.tab??(page==="account"?"orders":s.accountTab),
-      accountHubOpen:opts?.hub??(page==="account"&&!opts?.tab),accountHistoryOpen:false,
+      accountHubOpen:opts?.hub??(page==="account"&&!opts?.tab),accountSubView:null,
       productId:opts?.productId??s.productId,error:""}));
     if(typeof window!=="undefined")window.scrollTo({top:0,behavior:"instant"});
   },[ui.locale]);
@@ -542,7 +545,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       if(auth.status!=="checking"){
         setAccountSessionKey(auth.status);
         setData(s=>({...s,authenticated:false,hasCSA:false,profile:{name:"",phone:"",email:"",dateOfBirth:null},
-          addresses:[],shippingAddress:null,orders:[],csa:null,rewards:null,referrals:null}));
+          addresses:[],shippingAddress:null,csa:null,rewards:null,referrals:null}));
         setUI(s=>({...s,recipient:{...recipientEmpty},accountFetchState:{},applyCSA:{},
           couponCode:"",couponAmount:0,couponDraft:"",addressEditing:false,
           giftIntent:null,referrerDraft:"",referrerError:"",visible:{}}));
@@ -553,7 +556,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     setAddressSession(auth.session);
     setData(s=>({...s,authenticated:true,hasCSA:!!auth.session?.hasCSA,
       profile:{name:"",phone:"",email:"",dateOfBirth:null,...auth.session?.profile},
-      addresses:[],shippingAddress:verifiedAddress.current&&verifiedAddress.current.owner===auth.session?.subject?verifiedAddress.current.value:null,orders:[],csa:null,rewards:null,referrals:null}));
+      addresses:[],shippingAddress:verifiedAddress.current&&verifiedAddress.current.owner===auth.session?.subject?verifiedAddress.current.value:null,csa:null,rewards:null,referrals:null}));
     setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"loading"}}));
     const backend=window.NFV_BACKEND;
     const safe=async<T,>(method:keyof Backend,apply:(value:T)=>void)=>{
@@ -564,7 +567,6 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     void Promise.all([
       fetchAddress(),
       safe<Address|null>("getAddress",v=>setData(s=>({...s,addresses:v?[v]:[]}))),
-      safe<Order[]>("getOrders",v=>setData(s=>({...s,orders:Array.isArray(v)?v:[]}))),
       ...ACCOUNT_SERVICE_RESOURCES.map(kind=>{
         const method=({csa:"getCSA",rewards:"getRewards",referrals:"getReferrals"} as const)[kind];
         const current=beginResourceRequest(kind);

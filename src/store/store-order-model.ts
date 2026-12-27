@@ -6,7 +6,7 @@ import {isStoreSaleConfigurationFingerprint,type StoreCommerceVersion,type Store
 import {storeQuantityCap,STORE_MAX_ORDER_LINES} from "./store-limits";
 import {isStoreSaleMode,storeLineSubtotalVnd,storePriceBasis,type StoreSaleMode} from "./store-quantity";
 
-const STORE_ORDER_STATUSES=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled","returned"] as const;
+export const STORE_ORDER_STATUSES=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled","returned"] as const;
 export type StoreOrderStatus=(typeof STORE_ORDER_STATUSES)[number];
 export type StorePaymentStatus="not_required"|"unconfirmed"|"received"|"refunded";
 /** Where to pay while money is due; Core sends it for every viewer and omits it once paid. */

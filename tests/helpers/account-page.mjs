@@ -33,11 +33,21 @@ const order = {
  * @param t The test.
  * @param options `url` is the first address and `narrow` the first width: below 1280 px, where the
  *   frame's sidebar is `display: none`. `stored` is what the session storage holds. `stubs` adds
- *   to the stand-in modules, or replaces them. `prepare` gets the window before the first render.
+ *   to the stand-in modules, or replaces them; `real` names those to use for real. `loadedAs` is the address the
+ *   server drew the page for, when `url` has moved on since. `prepare` gets the window before the first render.
  */
 export async function withAccount(
   t,
-  { url = "/account/vi", narrow = false, auth, stored = {}, stubs = {}, prepare },
+  {
+    url = "/account/vi",
+    loadedAs = url,
+    narrow = false,
+    auth,
+    stored = {},
+    stubs = {},
+    real = [],
+    prepare,
+  },
   run,
 ) {
   const requests = { orders: 0, csa: 0, rounds: 0 };
@@ -58,7 +68,9 @@ export async function withAccount(
   const resized = stubResizeObserver(t);
   const address = new URL(url, "https://example.test");
   const { accountRouteState } = loadAppModule("src/lib/account-navigation.ts");
-  const { accountTab, accountHubOpen, accountHistoryOpen } = accountRouteState(address);
+  const { accountTab, accountHubOpen, accountSubView } = accountRouteState(
+    new URL(loadedAs, address),
+  );
   let style;
   await withApp(
     {
@@ -67,16 +79,19 @@ export async function withAccount(
         initialLocale: address.pathname.endsWith("/en") ? "en" : "vi",
         initialAccountTab: accountTab,
         initialAccountHubOpen: accountHubOpen,
-        initialAccountHistoryOpen: accountHistoryOpen,
+        initialAccountSubView: accountSubView,
       },
-      real: ["@/state/NFVContext", "@/screens/Account", "@/screens/AccountOrders"],
+      real: ["@/state/NFVContext", "@/screens/Account", "@/screens/AccountOrders", ...real],
       stubs: {
         "@/auth/AuthProvider": { AuthProvider: ({ children }) => children, useAuth },
-        "@/screens/store/StoreOrderDetail": {},
+        "@/screens/store/StoreOrderDetail": {
+          StoreOrderDetail: ({ access }) =>
+            React.createElement("h2", { tabIndex: -1 }, `Order ${access.orderId}`),
+        },
         "@/store/store-order-service": {
           getStoreOrders: async () => {
             requests.orders += 1;
-            return { items: [order], meta: { total: 1 } };
+            return { items: [order], meta: { page: 1, pageSize: 20, total: 1 } };
           },
           currentLookupStoreOrder: async () => null,
         },
@@ -122,6 +137,13 @@ export async function withAccount(
     },
     async ({ document, window, act }) => {
       const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+      const { now } = Date;
+      let passed = 0;
+      /** Moves the clock on; timers do not follow. */
+      const pass = (ms) => {
+        passed += ms;
+        Date.now = () => now() + passed;
+      };
       await settle();
       const travel = async (steps) => {
         await act(async () => {
@@ -140,45 +162,52 @@ export async function withAccount(
         });
         await settle();
       };
-      await run({
-        document,
-        window,
-        act,
-        requests,
-        scrolls,
-        press,
-        /** The row of `tab` in the navigation on screen. */
-        row: (tab) =>
-          document.querySelector(
-            `[data-state="${style.dataset.narrow ? "hub" : "sidebar"}"] [data-item="${tab}"]`,
-          ),
-        /** The panes the customer can see; `hidden` ones stay mounted. */
-        pane: () =>
-          document.querySelector("section[tabindex='-1'] > :not([hidden], [data-sub-view-back])"),
-        content: () => document.querySelector("section[tabindex='-1']"),
-        /** Compared here: an assertion that fails on two elements would print the whole document. */
-        hasFocus: (element) => document.activeElement === element,
-        backLink: () =>
-          [...document.querySelectorAll('main a[href="/account/vi"]')].find(
-            (link) => link.textContent === "Tài khoản",
-          ),
-        browserBack: () => travel(-1),
-        browserForward: () => travel(1),
-        async focusWindow() {
-          await act(async () => window.dispatchEvent(new window.Event("focus")));
-          await settle();
-        },
-        async setNarrow(value) {
-          setStyle(value);
-          await act(async () => resized());
-          await settle();
-        },
-        async setAuth(value) {
-          session = value;
-          await act(async () => listeners.forEach((listener) => listener()));
-          await settle();
-        },
-      });
+      try {
+        await run({
+          document,
+          window,
+          act,
+          requests,
+          scrolls,
+          press,
+          /** The row of `tab` in the navigation on screen. */
+          row: (tab) =>
+            document.querySelector(
+              `[data-state="${style.dataset.narrow ? "hub" : "sidebar"}"] [data-item="${tab}"]`,
+            ),
+          /** The panes the customer can see; `hidden` ones stay mounted. */
+          pane: () =>
+            document.querySelector("section[tabindex='-1'] > :not([hidden], [data-sub-view-back])"),
+          content: () => document.querySelector("section[tabindex='-1']"),
+          /** Compared here: an assertion that fails on two elements would print the whole document. */
+          hasFocus: (element) => document.activeElement === element,
+          backLink: () =>
+            [...document.querySelectorAll('main a[href="/account/vi"]')].find(
+              (link) => link.textContent === "Tài khoản",
+            ),
+          browserBack: () => travel(-1),
+          browserForward: () => travel(1),
+          pass,
+          /** Returns to the window, by default late enough for the order list to refresh. */
+          async comeBack(after = 31_000) {
+            pass(after);
+            await act(async () => window.dispatchEvent(new window.Event("focus")));
+            await settle();
+          },
+          async setNarrow(value) {
+            setStyle(value);
+            await act(async () => resized());
+            await settle();
+          },
+          async setAuth(value) {
+            session = value;
+            await act(async () => listeners.forEach((listener) => listener()));
+            await settle();
+          },
+        });
+      } finally {
+        Date.now = now;
+      }
     },
   );
 

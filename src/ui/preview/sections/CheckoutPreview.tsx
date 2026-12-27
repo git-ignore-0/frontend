@@ -86,7 +86,7 @@ function DateSelector({ invalid }: { invalid?: boolean }) {
   );
 }
 
-const ORDER: Omit<OrderCardProps, "status" | "statusLabel" | "totalLabel"> = {
+const ORDER: Omit<OrderCardProps, "statusTone" | "statusLabel" | "totalLabel"> = {
   code: "NFV-261210",
   placedText: "Đặt ngày 10/12/2026",
   deliveryText: "Ngày giao hàng: 12/12/2026",
@@ -95,7 +95,8 @@ const ORDER: Omit<OrderCardProps, "status" | "statusLabel" | "totalLabel"> = {
     { name: "Cà chua", imageSrc: TOMATOES, quantityText: "1 kg × 35.000 ₫/kg" },
   ],
   totalText: "95.000 ₫",
-  onOpen: () => {},
+  href: "#order",
+  onOpen: (event) => event.preventDefault(),
 };
 
 function Orders() {
@@ -103,21 +104,21 @@ function Orders() {
     <>
       <OrderCard
         {...ORDER}
-        status="pending"
+        statusTone="warning"
         statusLabel="Chờ xác nhận"
         totalLabel="Tạm tính tổng"
       />
       <OrderCard
         {...ORDER}
-        status="delivered"
+        statusTone="success"
         statusLabel="Hoàn thành"
+        note="Chờ xác nhận trả hàng"
         totalLabel="Tổng đơn hàng"
-        items={[...ORDER.items, ...ORDER.items]}
-        moreText="+2 sản phẩm khác"
+        moreText="+3 sản phẩm khác"
       />
       <OrderCard
         {...ORDER}
-        status="cancelled"
+        statusTone="neutral"
         statusLabel="Đã hủy"
         totalLabel="Giá trị đơn đã hủy"
         items={ORDER.items.slice(0, 1)}

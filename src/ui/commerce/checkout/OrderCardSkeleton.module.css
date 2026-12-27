@@ -4,38 +4,7 @@
   padding: calc(var(--nfv-card-padding) - 1px);
 }
 
-.header,
-.dates,
-.total {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mantine-spacing-sm);
-}
-
-.header {
-  min-height: 1.5rem;
-}
-
-.dates,
-.total {
-  min-height: 1.25rem;
-}
-
-.items {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mantine-spacing-sm);
-}
-
-.item {
-  display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-sm);
-  height: 2.75rem;
-}
-
-.details {
+.lines {
   display: flex;
   flex-direction: column;
   gap: var(--nfv-space-6);

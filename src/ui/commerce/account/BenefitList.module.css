@@ -1,4 +1,4 @@
-/* Figma List 386:281, BenefitTransactionRow 378:267, ListFooter 386:279. */
+/* Figma List 386:281, BenefitTransactionRow 378:267. */
 .root {
   display: flex;
   flex-direction: column;
@@ -66,36 +66,5 @@
 }
 
 .amount[data-tone="gain"] {
-  color: var(--nfv-primary);
-}
-
-.footer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-/* Not a column gap: the empty live region above the text would take one too. */
-.retry {
-  margin-top: var(--mantine-spacing-xs);
-}
-
-.footer:not([data-state="idle"]) {
-  margin-top: var(--mantine-spacing-sm);
-}
-
-.footer:focus-visible {
-  outline: var(--nfv-focus-ring);
-  outline-offset: 2px;
-}
-
-.loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 9rem;
-  min-height: var(--nfv-control-compact);
-  border-radius: var(--mantine-radius-sm);
-  background: var(--nfv-surface);
   color: var(--nfv-primary);
 }

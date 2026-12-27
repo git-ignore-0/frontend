@@ -8,15 +8,26 @@ import type {OrderAccessAdapter,OrderMutation} from "./store-order-access";
 import type {StoreOrder} from "./store-order-model";
 import type {StoreOrderAddressNames} from "./store-order-presentation";
 
+/** Keeps what is known of an open order, such as an unanswered cancel, while its page is off screen. */
+export type OrderDetailMemory={open:(create:()=>OrderDetailController)=>OrderDetailController};
+export function newOrderDetailMemory():OrderDetailMemory{
+ let controller:OrderDetailController|null=null;
+ return {open:create=>controller??=create()};
+}
+
 export function useOrderDetail(
  access:OrderAccessAdapter,
  locale:Locale,
  initialOrder?:StoreOrder,
  onInitialOrderConsumed?:()=>void,
  onRetired?:()=>void,
+ memory?:OrderDetailMemory,
 ){
  const {identity,revision,verification,orderId,mode,read,mutate,capabilities,isCurrent:accessIsCurrent}=access;
- const [controller]=useState(()=>new OrderDetailController(access,initialOrder));
+ const [controller]=useState(()=>{
+  const create=()=>new OrderDetailController(access,initialOrder);
+  return memory?memory.open(create):create();
+ });
  const detail=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
  const current=verification==="ready"&&detail.scope.identity===identity&&detail.scope.revision===revision&&accessIsCurrent?.()!==false;
  const resource=current?detail.resource:null;

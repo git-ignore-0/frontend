@@ -42,7 +42,7 @@ h1,h2,h3,h4,p,button,input,textarea,select{font-family:inherit}
 .csa-side{margin-top:13px;padding:11px 12px;background:#f5f8f2;border-color:var(--line)}
 .csa-side strong{font-size:14px;font-weight:650;line-height:1.45;margin:5px 0}
 .csa-side p{font-size:11px}
-.store-panel,.store-order-card{border-radius:var(--radius);box-shadow:none}
+.store-panel{border-radius:var(--radius);box-shadow:none}
 .price{font-size:15px;font-weight:700;letter-spacing:-.35px}
 
 

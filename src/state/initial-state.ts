@@ -1,4 +1,4 @@
-import type {AccountTab,CatalogData,FetchStatus,Locale,Recipient,Resource,Screen} from "@/types";
+import type {AccountSubView,AccountTab,CatalogData,FetchStatus,Locale,Recipient,Resource,Screen} from "@/types";
 import type {RedemptionIntent} from "@/account/redemption-intent";
 
 import type {CartProductNotice,StoreCart,StoreCartWeightDrafts} from "@/store/cart-checkout";
@@ -6,7 +6,7 @@ import type {CartProductNotice,StoreCart,StoreCartWeightDrafts} from "@/store/ca
 export const ACCOUNT_SERVICE_RESOURCES=["csa","rewards","referrals"] as const;
 
 export interface UIState {
-  page: Screen; productId: string; accountTab: AccountTab; accountHubOpen: boolean; accountHistoryOpen: boolean; locale: Locale;
+  page: Screen; productId: string; accountTab: AccountTab; accountHubOpen: boolean; accountSubView: AccountSubView | null; locale: Locale;
   cart: StoreCart; cartWeightDrafts: StoreCartWeightDrafts; cartOpen: boolean; checkoutLocked:boolean;
   checkoutStep: 0|1; checkoutEditRecipient: boolean; checkoutEditFromReview: boolean;
   recipient: Recipient; couponDraft: string; couponCode: string; couponAmount: number; couponError: string; applyCSA: Record<string,boolean>;
@@ -19,7 +19,7 @@ export interface UIState {
 }
 export const recipientEmpty: Recipient = {name:"",phone:"",city:"",ward:"",detail:"",address:"",note:""};
 export const initialData: CatalogData = {
-  storeProducts:{},provinces:[],wards:{},orders:[],addresses:[],shippingAddress:null,
+  storeProducts:{},provinces:[],wards:{},addresses:[],shippingAddress:null,
   profile:{name:"",phone:"",email:"",dateOfBirth:null},authenticated:false,hasCSA:false,csa:null,rewards:null,referrals:null
 };
 function defaultDate(days:number) {
@@ -27,7 +27,7 @@ function defaultDate(days:number) {
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 }
 export const initialUI: UIState = {
-  page:"home",productId:"",accountTab:"orders",accountHubOpen:false,accountHistoryOpen:false,locale:"vi",
+  page:"home",productId:"",accountTab:"orders",accountHubOpen:false,accountSubView:null,locale:"vi",
   cart:{},cartWeightDrafts:{},cartOpen:false,checkoutLocked:false,checkoutStep:0,
   checkoutEditRecipient:false,checkoutEditFromReview:false,recipient:recipientEmpty,
   couponDraft:"",couponCode:"",couponAmount:0,couponError:"",applyCSA:{},

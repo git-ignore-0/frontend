@@ -1,0 +1,44 @@
+/* Figma "Orders · List" 160:4909. */
+.root {
+  /* Between the last card and what ListFooter says. */
+  --nfv-list-footer-gap: var(--mantine-spacing-lg);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter {
+  width: 13.75rem;
+}
+
+/* The status list, Figma 164:6752: unlike the sort list, its texts start under the field's own. The
+   second class outranks the theme's rules whatever the stylesheet order. */
+.dropdown.dropdown {
+  padding: var(--mantine-spacing-xs);
+  box-shadow: var(--nfv-shadow-dropdown);
+}
+
+.dropdown .option {
+  min-height: 2.125rem;
+  padding: 0 var(--mantine-spacing-sm);
+}
+
+.dropdown .option[data-checked] {
+  color: var(--nfv-primary);
+}
+
+@container nfv (max-width: 767px) {
+  .filter {
+    width: 10.375rem;
+  }
+
+  .placeholder:nth-of-type(n + 3) {
+    display: none;
+  }
+}

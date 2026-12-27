@@ -10,7 +10,6 @@ import {
 import { mergeReferralSummary } from "@/account/referral-state";
 import { copyText } from "@/data/account-copy";
 import { BENEFITS_COPY } from "@/data/benefits-copy";
-import { useSubViewFocus } from "@/hooks/useSubViewFocus";
 import { dateLabel, formatPoints } from "@/lib/format";
 import { BenefitSection } from "@/screens/account/BenefitSection";
 import { ReferralShare } from "@/screens/account/ReferralShare";
@@ -30,72 +29,26 @@ import { StatusBadge } from "@/ui/shared/StatusBadge";
 import text from "@/ui/shared/Text.module.css";
 
 type ReferralsTabProps = {
-  /** False behind another tab and behind the narrow hub. */
+  /** False behind another view. */
   active: boolean;
-  /** The people invited in place of the program. */
-  historyOpen: boolean;
   onOpenHistory: () => void;
 };
 
-/** The referral program with the customer's code and referrer, and below it the people invited. */
-export function ReferralsTab({ active, historyOpen, onOpenHistory }: ReferralsTabProps) {
+/** The referral program with the customer's code and referrer, and the way to the people invited. */
+export function ReferralsTab({ active, onOpenHistory }: ReferralsTabProps) {
   const { data, ui, copyToClipboard } = useNFV();
   const { locale } = ui;
   const translate = (key: string) => copyText(locale, key);
-  const invitees = data.referrals?.invitees ?? [];
-  const footer = useListFooter("referrals", {
-    count: invitees.length,
-    visible: active && historyOpen,
-  });
-  const { titleRef, openerRef } = useSubViewFocus(historyOpen, active);
   const [sharing, setSharing] = useState(false);
-  const shown = active && !historyOpen;
   // A dialog left open would come back with its tab, or with the data of a new session.
-  if (sharing && !(shown && data.referrals)) setSharing(false);
-
-  if (historyOpen)
-    return (
-      <BenefitSection resource="referrals" title={translate("ref.history")} titleRef={titleRef}>
-        {({ invitedCount }) => (
-          <Stack gap={footer ? "sm" : "md"}>
-            <BenefitInfoRow
-              label={translate("ref.invitedCount")}
-              value={formatPoints(invitedCount ?? invitees.length, locale)}
-            />
-            <BenefitList
-              empty={
-                footer ? undefined : (
-                  <DataState
-                    state="empty"
-                    title={translate("ref.noInvites")}
-                    description={BENEFITS_COPY[locale].emptyBody}
-                  />
-                )
-              }
-              items={invitees.map((invitee) => (
-                <BenefitRow
-                  key={invitee.id}
-                  title={invitee.name}
-                  meta={dateLabel(invitee.date)}
-                  badge={
-                    <StatusBadge tone="success">{translate("ref.statusRecorded")}</StatusBadge>
-                  }
-                />
-              ))}
-              footer={footer}
-            />
-          </Stack>
-        )}
-      </BenefitSection>
-    );
+  if (sharing && !(active && data.referrals)) setSharing(false);
 
   return (
     <BenefitSection
       resource="referrals"
       title={translate("nav.referrals")}
-      titleRef={titleRef}
       action={
-        <Button ref={openerRef} variant="outline" miw={136} onClick={onOpenHistory}>
+        <Button data-opens-sub-view variant="outline" miw={136} onClick={onOpenHistory}>
           {translate("ref.history")}
         </Button>
       }
@@ -122,7 +75,7 @@ export function ReferralsTab({ active, historyOpen, onOpenHistory }: ReferralsTa
             onCopy={() => void copyToClipboard(code)}
             onShare={() => setSharing(true)}
           />
-          <Referrer active={shown} />
+          <Referrer active={active} />
           <ReferralSteps
             title={translate("ref.howTitle")}
             description={translate("ref.howSubtitle")}
@@ -138,6 +91,48 @@ export function ReferralsTab({ active, historyOpen, onOpenHistory }: ReferralsTa
             )}
           />
           <ReferralShare opened={sharing} code={code} onClose={() => setSharing(false)} />
+        </Stack>
+      )}
+    </BenefitSection>
+  );
+}
+
+/** The people invited, below the program. */
+export function ReferralHistory({ active }: { active: boolean }) {
+  const { data, ui } = useNFV();
+  const { locale } = ui;
+  const translate = (key: string) => copyText(locale, key);
+  const invitees = data.referrals?.invitees ?? [];
+  const footer = useListFooter("referrals", { count: invitees.length, visible: active });
+
+  return (
+    <BenefitSection resource="referrals" title={translate("ref.history")}>
+      {({ invitedCount }) => (
+        <Stack gap={footer ? "sm" : "md"}>
+          <BenefitInfoRow
+            label={translate("ref.invitedCount")}
+            value={formatPoints(invitedCount ?? invitees.length, locale)}
+          />
+          <BenefitList
+            empty={
+              footer ? undefined : (
+                <DataState
+                  state="empty"
+                  title={translate("ref.noInvites")}
+                  description={BENEFITS_COPY[locale].emptyBody}
+                />
+              )
+            }
+            items={invitees.map((invitee) => (
+              <BenefitRow
+                key={invitee.id}
+                title={invitee.name}
+                meta={dateLabel(invitee.date)}
+                badge={<StatusBadge tone="success">{translate("ref.statusRecorded")}</StatusBadge>}
+              />
+            ))}
+            footer={footer}
+          />
         </Stack>
       )}
     </BenefitSection>

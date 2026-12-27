@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
-import vm from 'node:vm';
 import test from 'node:test';
-const require=createRequire(import.meta.url),ts=require('typescript'),view={};
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/account/orders-view-state.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:view});
+import {loadStoreModule} from './helpers/load-store-module.mjs';
+const view=loadStoreModule(new URL('../src/account/orders-view-state.ts',import.meta.url));
 function storage(){const values=new Map();return {values,getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)}}
 test('order view preferences are scoped to the authenticated owner and contain no order snapshots',()=>{
  const s=storage();view.saveOrdersView('A',{status:'delivered',page:3},s);

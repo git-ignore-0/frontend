@@ -22,15 +22,16 @@ function loadModule(path){
   return exports;
 }
 
-function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true,lookupHasResult=false}={}){
+function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true,lookupHasResult=false,accountSubView=null}={}){
   const {Account}=loadAppModule("src/screens/Account.tsx",{stubs:{
-    "@/state/NFVContext":{useNFV:()=>({accountSessionKey:auth.status==="authenticated"?auth.session?.subject:"guest",ui:{locale,accountTab,accountHubOpen,accountFetchState:{}},patch:()=>{}})},
+    "@/state/NFVContext":{useNFV:()=>({accountSessionKey:auth.status==="authenticated"?auth.session?.subject:"guest",ui:{locale,accountTab,accountHubOpen,accountSubView,accountFetchState:{}},patch:()=>{}})},
     "@/auth/AuthProvider":{useAuth:()=>auth},
-    "@/screens/AccountOrders":{OrdersView:()=>null,GuestOrderLookup:({children})=>lookupHasResult
+    "@/screens/AccountOrders":{GuestOrderLookup:({children})=>lookupHasResult
       ?React.createElement("h1",null,"SO-1")
       :React.createElement(React.Fragment,null,children,React.createElement("div",null,"guest-order-lookup"))},
-    "@/screens/account/AddressTab":{AddressTab:()=>null},"@/screens/account/ProfileTab":{ProfileTab:()=>null},
+    "@/screens/account/OrdersTab":{OrdersTab:()=>null},"@/screens/account/AddressTab":{AddressTab:()=>null},"@/screens/account/ProfileTab":{ProfileTab:()=>null},
     "@/screens/AccountBenefits":{BenefitsView:()=>null},
+    "@/screens/store/StoreOrderDetail":{StoreOrderDetail:({access,back})=>React.createElement("a",{href:back?.href},`order ${access.orderId}`)},
     "@/components/auth/GuestAuthActions":{GuestAuthActions:({returnTo})=>React.createElement("div",{"data-return-to":returnTo},"guest-actions")},
   }});
   return renderUi(React.createElement(Account));
@@ -61,11 +62,14 @@ test("an unavailable auth service is not treated as a guest session",()=>{
   assert.doesNotMatch(html,/guest-order-lookup|guest-actions/);
 });
 
-test("the Account route is public but private order detail remains behind AuthGate",()=>{
-  const app=source("app/NFVClientApp.tsx");
-  assert.match(app,/account:\(\)=><Account\/>/);
-  assert.match(app,/"order-detail":\(\)=><AuthGate><OrderDetail\/><\/AuthGate>/);
-  assert.doesNotMatch(app,/account:\(\)=><AuthGate>/);
+test("an order's own address shows it to the guest who placed it, and asks to sign in again once a session expired",()=>{
+  const accountSubView={kind:"order",orderId:"order-1"};
+  const guest=parseHtml(renderAccount({status:"guest",session:null},{accountTab:"orders",accountSubView}));
+  assert.equal(guest.textContent,"order order-1");
+  assert.equal(guest.querySelector("a").getAttribute("href"),"/account/vi?tab=orders");
+  const expired=renderAccount({status:"expired",session:null},{accountTab:"orders",accountSubView});
+  assert.doesNotMatch(expired,/order order-1/);
+  assert.match(expired,/guest-actions/);
 });
 
 test("signed-in Account keeps the hub and sidebar logout actions",()=>{

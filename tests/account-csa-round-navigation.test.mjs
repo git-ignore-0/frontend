@@ -14,6 +14,6 @@ test('round route validates locale/UUID and owns a private account screen',async
  await assert.rejects(()=>route.default({params:Promise.resolve({id,locale:'fr'})}),/404/);
 });
 test('round selection route belongs to Account navigation, not Store',()=>{
- const navigation=load('src/data/main-navigation.ts',{'@/config/site-brand':{SITE_ORIGIN:'https://example.com'}});
+ const navigation=load('src/data/main-navigation.ts',{'@/config/site-brand':{SITE_ORIGIN:'https://example.com'},'@/lib/account-navigation':{}});
  assert.equal(navigation.activeMainNavId('csa-round-selection'),'account');assert.equal(navigation.localScreenFromPath(`/account/csa-rounds/${id}/vi`),'csa-round-selection');assert.equal(navigation.navigationHrefForPage('csa-round-selection','en','csa',id),`/account/csa-rounds/${id}/en`);
 });

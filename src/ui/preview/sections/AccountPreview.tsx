@@ -7,7 +7,7 @@ import { AccountNavigation, type AccountNavIcon } from "../../commerce/account/A
 import { AddressDetails } from "../../commerce/account/AddressDetails";
 import { AddressForm } from "../../commerce/account/AddressForm";
 import { BenefitInfoRow } from "../../commerce/account/BenefitInfoRow";
-import { BenefitList, BenefitListFooter, BenefitRow } from "../../commerce/account/BenefitList";
+import { BenefitList, BenefitRow } from "../../commerce/account/BenefitList";
 import { GiftItem, GiftSummary } from "../../commerce/account/GiftItem";
 import { PointsBalance } from "../../commerce/account/PointsBalance";
 import { ProfileDetails } from "../../commerce/account/ProfileDetails";
@@ -18,6 +18,7 @@ import {
 } from "../../commerce/account/ReferralProgram";
 import { ReferrerForm, ReferrerSection } from "../../commerce/account/ReferrerForm";
 import { DataState } from "../../shared/DataState";
+import { ListFooter } from "../../shared/ListFooter";
 import { SectionHeading } from "../../shared/SectionHeading";
 import { StatusBadge } from "../../shared/StatusBadge";
 import { PreviewFrame } from "../PreviewFrame";
@@ -293,9 +294,9 @@ function PointsHistory() {
             />
           </>
         }
-        footer={<BenefitListFooter state="loading" labels={labels} onRetry={() => {}} />}
+        footer={<ListFooter state="loading" labels={labels} onRetry={() => {}} />}
       />
-      <BenefitListFooter state="error" labels={labels} onRetry={() => {}} />
+      <ListFooter state="error" labels={labels} onRetry={() => {}} />
     </div>
   );
 }

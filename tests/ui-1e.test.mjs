@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { click } from "./helpers/dom.mjs";
 import { loadUiModule, mountUi, React, renderUi } from "./helpers/load-ui-module.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -138,31 +139,33 @@ test("DeliveryDateSelector reports the chosen value", async () => {
   assert.deepEqual(calls, ["17"]);
 });
 
-const item = (name) => ({ name, imageSrc: "/a.jpg", imageAlt: "", quantityText: "2 × 500 g" });
+const item = (name) => ({ name, imageSrc: "/a.jpg", quantityText: "2 × 500 g" });
 const orderCard = (props) =>
   h(ui("OrderCard"), {
     code: "NFV-261210",
-    status: "pending",
+    statusTone: "warning",
     statusLabel: "Chờ xác nhận",
     placedText: "Đặt ngày 10/12/2026",
     deliveryText: "Ngày giao hàng: 12/12/2026",
     items: [item("Cải xanh"), item("Cà chua")],
     totalLabel: "Tạm tính tổng",
     totalText: "95.000 ₫",
+    href: "/orders/1",
     onOpen() {},
     ...props,
   });
 
-test("OrderCard shows every text for each status", () => {
-  for (const [status, statusLabel] of [
-    ["pending", "Chờ xác nhận"],
-    ["delivered", "Hoàn thành"],
-    ["cancelled", "Đã hủy"],
+test("OrderCard shows every text in each tone", () => {
+  for (const [statusTone, statusLabel] of [
+    ["warning", "Chờ xác nhận"],
+    ["success", "Hoàn thành"],
+    ["neutral", "Đã hủy"],
   ]) {
-    const html = renderUi(orderCard({ status, statusLabel }));
-    assert.match(html, new RegExp(`data-state="${status}"`));
+    const html = renderUi(orderCard({ statusTone, statusLabel, note: "Từ chối trả hàng" }));
+    assert.match(html, new RegExp(`data-state="${statusTone}"`));
     includesAll(html, [
       statusLabel,
+      "Từ chối trả hàng",
       "NFV-261210",
       "Đặt ngày 10/12/2026",
       "Ngày giao hàng: 12/12/2026",
@@ -171,32 +174,26 @@ test("OrderCard shows every text for each status", () => {
       "Tạm tính tổng",
       "95.000 ₫",
     ]);
-    assert.match(html, new RegExp(`<button[^>]*aria-label="NFV-261210 ${statusLabel}"`));
-    assert.equal((html.match(/<button/g) ?? []).length, 1);
+    assert.match(html, new RegExp(`<a[^>]*aria-label="NFV-261210 ${statusLabel}"`));
+    assert.equal((html.match(/<a\s/g) ?? []).length, 1);
+    assert.doesNotMatch(html, /<button/);
   }
 });
 
-test("OrderCard caps previews at two and shows moreText only when given", () => {
-  const items = [item("Cải xanh"), item("Cà chua"), item("Bí đỏ")];
-  const html = renderUi(orderCard({ items, moreText: "+1 sản phẩm khác" }));
-  assert.equal((html.match(/<img/g) ?? []).length, 2);
-  assert.doesNotMatch(html, /Bí đỏ/);
-  includesAll(html, ["+1 sản phẩm khác"]);
-  const one = renderUi(orderCard({ items: [item("Cải xanh")] }));
-  assert.equal((one.match(/<img/g) ?? []).length, 1);
-  assert.doesNotMatch(one, /sản phẩm khác/);
+test("OrderCard shows moreText only when given", () => {
+  assert.ok(renderUi(orderCard({ moreText: "+1 sản phẩm khác" })).includes("+1 sản phẩm khác"));
+  assert.doesNotMatch(renderUi(orderCard()), /sản phẩm khác/);
 });
 
-test("OrderCard opens from its one button, named by openLabel when given", async () => {
+test("OrderCard is one link, and only a plain click reaches the app", async () => {
   let opens = 0;
-  await mountUi(
-    orderCard({ openLabel: "Xem đơn NFV-261210", onOpen: () => opens++ }),
-    async ({ document, act }) => {
-      const open = document.querySelector("button");
-      assert.equal(open.getAttribute("aria-label"), "Xem đơn NFV-261210");
-      await act(async () => open.click());
-    },
-  );
+  await mountUi(orderCard({ onOpen: () => opens++ }), async ({ document, window }) => {
+    const open = document.querySelector("a");
+    assert.equal(open.getAttribute("href"), "/orders/1");
+    click(window, open, { ctrlKey: true });
+    assert.equal(opens, 0);
+    click(window, open);
+  });
   assert.equal(opens, 1);
 });
 
@@ -322,8 +319,20 @@ test("1e key sizes follow Figma", () => {
   const order = css("OrderCard");
   assert.match(rule(order, ".header"), /min-height: 1\.5rem;/);
   assert.match(rule(order, ".image"), /width: 2\.75rem;\s*height: 2\.75rem;/);
-  assert.match(rule(order, ".root"), /box-shadow: var\(--nfv-shadow-card\);/);
-  assert.match(rule(order, ".root[data-state]"), /border: 0;/);
+  assert.match(rule(order, ".details"), /gap: var\(--nfv-space-2\);/);
+  assert.match(renderUi(orderCard()), /class="card raised root"/);
+  // Drawn as a border: a 1px box looks thicker or thinner by where it lies on a scaled screen.
+  const shared = read("src/ui/shared/Card.module.css");
+  assert.match(rule(shared, ".divider"), /border-top: 1px solid var\(--nfv-border\);/);
+  assert.doesNotMatch(rule(shared, ".divider"), /height|background/);
+  const list = css("OrderList");
+  assert.match(rule(list, ".list"), /gap: var\(--mantine-spacing-md\);/);
+  assert.match(rule(list, ".root"), /--nfv-list-footer-gap: var\(--mantine-spacing-lg\);/);
+  assert.match(rule(list, ".dropdown.dropdown"), /padding: var\(--mantine-spacing-xs\);/);
+  assert.match(
+    rule(list, ".dropdown .option"),
+    /min-height: 2\.125rem;\s*padding: 0 var\(--mantine-spacing-sm\);/,
+  );
   assert.match(
     rule(css("OrderCardSkeleton"), ".root[data-state]"),
     /padding: calc\(var\(--nfv-card-padding\) - 1px\);/,
@@ -350,8 +359,9 @@ test("UiPreview shows every 1e state in Draft frames", () => {
     "final",
     "ready",
     "invalid",
-    "pending",
-    "delivered",
+    "warning",
+    "success",
+    "neutral",
     "cancelled",
     "loading",
     "done",

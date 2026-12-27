@@ -95,6 +95,7 @@ function loadMainNavigation() {
     exports,
     require: (id) => {
       if (id === "@/config/site-brand") return {SITE_ORIGIN:"https://site.example"};
+      if (id === "@/lib/account-navigation") return {};
       throw new Error(`Unexpected import ${id}`);
     },
   });

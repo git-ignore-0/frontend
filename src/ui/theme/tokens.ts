@@ -66,6 +66,8 @@ export const nfvTokens = {
     card: "0 1px 3px rgba(26, 43, 31, 0.055), 0 3px 8px rgba(26, 43, 31, 0.067)",
     // Figma value not read yet: a slightly stronger step of `card`.
     cardHover: "0 2px 6px rgba(26, 43, 31, 0.08), 0 8px 20px rgba(26, 43, 31, 0.12)",
+    // Measured on the picture of the order status list (Figma 164:6752).
+    dropdown: "0 1px 3px rgba(26, 43, 31, 0.055), 0 4px 10px rgba(26, 43, 31, 0.14)",
     notification: "0 4px 6px rgba(26, 46, 31, 0.12)",
   },
   // Warm cream washes over the banner photo, behind its copy (Figma 110:5440).

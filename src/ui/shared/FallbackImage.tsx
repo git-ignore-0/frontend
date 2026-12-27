@@ -11,11 +11,27 @@ export type FallbackImageProps = {
   className?: string;
   fit?: "cover" | "contain";
   loading?: "lazy" | "eager";
+  /** Set to `false` for a picture that must not be pulled off the page. */
+  draggable?: boolean;
+  referrerPolicy?: "no-referrer";
   fallback?: ReactNode;
+  /** Drawn with the picture, not with the fallback. */
+  overlay?: ReactNode;
 };
 
-export function FallbackImage({ src, alt, fallback = null, ...image }: FallbackImageProps) {
+export function FallbackImage({
+  src,
+  alt,
+  fallback = null,
+  overlay,
+  ...image
+}: FallbackImageProps) {
   const [failedSrc, setFailedSrc] = useState<string>();
   if (!src || failedSrc === src) return fallback;
-  return <Image {...image} src={src} alt={alt} onError={() => setFailedSrc(src)} />;
+  return (
+    <>
+      <Image {...image} src={src} alt={alt} onError={() => setFailedSrc(src)} />
+      {overlay}
+    </>
+  );
 }

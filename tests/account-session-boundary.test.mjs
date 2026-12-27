@@ -34,6 +34,9 @@ function load(path){
   if(name==='@/screens/account/AccountSignedIn')return load('src/screens/account/AccountSignedIn.tsx');
   if(name==='@/screens/account/AccountGuest')return {AccountGuest:()=>null};
   if(name==='@/lib/account-navigation')return {accountTabHref:()=>''};
+  if(name==='@/screens/account/AccountLevels')return load('src/screens/account/AccountLevels.tsx');
+  if(name==='@/hooks/useKeptScroll')return {useKeptScroll:()=>{}};
+  if(name==='@/store/use-order-detail')return {newOrderDetailMemory:()=>({})};
   if(name==='@/shell/legacy-screens')return {legacyAccountTabClass:()=>undefined};
   if(name==='@mantine/core')return require(name);
   if(name==='@/ui/shared/DataState')return {DataState:({title,state,onAction})=>{

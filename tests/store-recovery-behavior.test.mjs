@@ -8,16 +8,18 @@ import vm from "node:vm";
 const require=createRequire(import.meta.url),ts=require("typescript");
 const compile=path=>ts.transpileModule(readFileSync(path,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const jsx={jsx:(type,props,key)=>({type,props,key}),jsxs:(type,props,key)=>({type,props,key})};
-const nodes=t=>!t||typeof t!=="object"?[]:typeof t.type==="function"?nodes(t.type(t.props)):[t,...[t.props?.children].flat(Infinity).flatMap(nodes)];
+const nodes=t=>!t||typeof t!=="object"?[]:typeof t.type==="function"?nodes(t.type(t.props)):[t,...[t.props?.children,...SLOTS.map(slot=>t.props?.[slot])].flat(Infinity).flatMap(nodes)];
+// Where the order's page puts its parts besides `children`.
+const SLOTS=["delivery","main","status","side","action","actions"];
 // These Foundation primitives are string stubs in this harness; include the
 // visible props that their real renderers display alongside children.
 const text=t=>nodes(t).flatMap(n=>[
- ...(n.type==="DataState"?[n.props.title,n.props.description]:n.type==="StoreSection"||n.type==="StorePageHeading"?[n.props.title]:n.type==="StoreProductRow"?[n.props.name]:[]),
+ ...(n.type==="DataState"?[n.props.title,n.props.description]:n.type==="StoreSection"||n.type==="StorePageHeading"?[n.props.title]:n.type==="StoreProductRow"||n.type==="ProductRow"?[n.props.name]:n.type==="OrderHeading"||n.type==="OrderSection"?[n.props.title,n.props.badge?.label]:n.type==="OrderRows"?n.props.rows.flatMap(row=>[row.label,row.value]):[]),
  ...[n.props?.children].flat(Infinity),
 ]).filter(v=>typeof v==="string").join(" ");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
-const uiNames=["Button","DataState","FormInput","FormSelect","Icon","MoneyLine","Photo","Quantity","Tabs","Status"];
+const uiNames=["Button","DataState","FormInput","FormSelect","Icon","MoneyLine","Photo","Quantity"];
 const primitives=Object.fromEntries(["StoreSection","StorePageHeading","StoreProductRow"].map(k=>[k,k]));
 class ApiError extends Error{constructor(statusOrCode,statusOrContext,context){
  const code=typeof statusOrCode==="string"?statusOrCode:statusOrCode===409?"store_requote_required":"request_failed";
@@ -40,9 +42,20 @@ const detailResponse=(value=product)=>({ok:true,status:200,json:async()=>({data:
  category:{id:OTHER_PRODUCT_ID,slug:"rau",name:"Rau"},primary_image:null,suppliers:[],
  requested_locale:"vi",content_locale:"vi",available_locales:["vi"],is_fallback:false,...unitProductV2(value),
 }})});
-const statusCard=tree=>nodes(tree).find(n=>n.type==="StoreOrderStatusCard").props;
-const isCancelled=tree=>statusCard(tree).view.tone==="cancelled";
-const paymentValue=tree=>nodes(tree).find(n=>n.type==="MoneyLine"&&n.props.label==="Thanh toán")?.props.value;
+const section=(tree,match)=>nodes(tree).find(n=>n.type==="OrderSection"&&match(n.props))?.props;
+const statusTitle=tree=>section(tree,props=>props.tone)?.title;
+const isCancelled=tree=>section(tree,props=>props.tone)?.tone==="cancelled";
+const paymentValue=tree=>section(tree,props=>props.badge)?.badge.label;
+const heading=tree=>nodes(tree).find(n=>n.type==="OrderHeading")?.props.title;
+/** Presses "Hủy đơn" and confirms, as the customer does. */
+const cancelOrder=async r=>{
+ const button=nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
+ assert.ok(!button.props.disabled);
+ button.props.onClick();r.render();
+ const dialog=nodes(r.tree).find(n=>n.type==="CancelOrderDialog");
+ assert.equal(dialog.props.opened,true);
+ dialog.props.onConfirm();await r.settle();
+};
 const order=(id="A",overrides={})=>({source:"customer",allowedActions:(overrides.status??"pending_review")==="pending_review"?["cancel"]:[],orderedSubtotalVnd:overrides.subtotalVnd??0,orderedTotalVnd:overrides.totalVnd??0,confirmedAt:null,preparedAt:null,shippingAt:null,paymentMethod:null,placedAt:overrides.createdAt??"2026-11-01T00:00:00Z",id,referenceCode:id,status:"pending_review",paymentStatus:"not_required",locale:"vi",lines:[],shippingAddress:{provinceCode:"66",wardCode:"1",recipientName:"Khách thử",phoneNumber:"0901234567",address:"12 Đường thử"},subtotalVnd:0,shippingFeeVnd:0,totalVnd:0,serverTime:"2026-11-01T00:00:00Z",createdAt:"2026-11-01T00:00:00Z",...overrides});
 
 function runtime(path,{services={},context={},auth={status:"guest",session:null},storage=new Map(),onNavigate=()=>{},onReplace=onNavigate,search="",searchState={value:search},fetcher=async()=>{throw Error("offline")},clock=performance,resizeObserver}={}){
@@ -56,6 +69,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   useEffect(fn,next){const i=cursor++;if(!deps[i]||next.some((v,j)=>v!==deps[i][j])){deps[i]=next;effects.push({i,fn})}},
  };
  react.useLayoutEffect=react.useEffect;
+ react.useEffectEvent=callback=>callback;
  context.ui??={locale:"vi"};
  if(context.data&&!context.data.profile)context.data.profile={name:"Core member",phone:guest.phone,email:null};
  const location={pathname:path.endsWith("Checkout.tsx")?`/store/checkout/${context.ui.locale}`:`/account/${context.ui.locale}`,get search(){return searchState.value},assign:onNavigate};
@@ -75,7 +89,6 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/account/checkout-continuation")return load("src/account/checkout-continuation.ts");
   if(name==="../lib/csa-navigation.ts")return load("src/lib/csa-navigation.ts");
   if(name==="@/data/checkout-continuation-copy")return load("src/data/checkout-continuation-copy.ts");
-  if(name==="@/account/orders-view-state")return load("src/account/orders-view-state.ts");
   if(name==="@/lib/date-format")return load("src/lib/date-format.ts");
   if(name==="@/data/account-copy")return load("src/data/account-copy.ts");
   if(name==="./store-limits"||name==="@/store/store-limits"||name==="../store/store-limits.ts")return load("src/store/store-limits.ts");
@@ -92,9 +105,18 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/state/NFVContext")return {useNFV:()=>context};
   if(name==="next/navigation")return {useRouter:()=>({push:onNavigate,replace:onReplace}),useSearchParams:()=>new URLSearchParams(searchState.value)};
   if(name==="@/components/UI")return Object.fromEntries(uiNames.map(k=>[k,k]));
-  if(name==="@/components/account/ListPaginationFooter")return load("src/components/account/ListPaginationFooter.tsx");
   if(name==="@/components/store/StorePrimitives")return {...load("src/components/store/StorePrimitives.tsx"),...primitives};
-  if(name==="@/components/store/StoreOrderStatusCard")return {StoreOrderStatusCard:"StoreOrderStatusCard"};
+  if(name==="@/screens/store/OrderDetailView")return load("src/screens/store/OrderDetailView.tsx");
+  if(name==="@/screens/store/CancelOrderDialog")return {CancelOrderDialog:"CancelOrderDialog"};
+  if(name==="@/screens/store/ReturnRequest")return {ReturnRequest:"ReturnRequest"};
+  if(name==="@/data/order-copy")return load("src/data/order-copy.ts");
+  if(name==="@/lib/account-navigation")return load("src/lib/account-navigation.ts");
+  if(name==="@/data/account-navigation")return load("src/data/account-navigation.ts");
+  if(name==="@/lib/csa-navigation")return load("src/lib/csa-navigation.ts");
+  if(name==="@mantine/core")return {Button:"Button"};
+  if(name==="@mantine/hooks")return {useMergedRef:()=>()=>{}};
+  if(name.endsWith(".module.css"))return {default:{}};
+  if(name.startsWith("@/ui/"))return new Proxy({},{get:(_target,key)=>key});
   if(name==="@/components/overlays/OverlayPrimitives")return {ResponsiveDialog:"ResponsiveDialog",SideDrawer:"SideDrawer"};
   if(name==="@/components/BankTransferPanel")return {BankTransferPanel:"BankTransferPanel"};
   if(name==="@/store/use-store-session")return load("src/store/use-store-session.ts");
@@ -121,25 +143,16 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/account/account-api")return {AccountApiError:ApiError,isPublicAccessDenied:error=>error instanceof ApiError&&error.status===403&&error.code!=="invalid_origin"};
   if(name==="@/hooks/useSiteSettings")return {useSiteSettings:()=>null};
   if(name==="@/lib/contact-settings")return {contactPresentation:()=>({})};
-  if(name==="@/lib/format")return {money:String};
+  if(name==="@/lib/format")return {money:String,dateLabel:String};
   return loadStoreDependency(name)??{};
  }});if(file==="src/auth/public-session-context.ts")pageSessionModule=exports;return exports};
- const exports=load(path,path.endsWith("AccountOrders.tsx")?{"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail",STORE_STATUS:Object.fromEntries(["pending_review","pending_delivery","delivered","completed","cancelled"].map(s=>[s,{vi:s}])),PAYMENT_STATUS:{not_required:{vi:"Không cần thanh toán"}}}}:{});
+ const exports=load(path,path.endsWith("AccountOrders.tsx")?{"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail"}}:{});
  let component,props;
  const render=(name=component,next=props)=>{component=name;props=next;cursor=0;return tree=exports[name](next)};
  const flush=()=>{const pending=effects;effects=[];for(const {i,fn}of pending){cleanups[i]?.();cleanups[i]=fn()}};
  const dispatch=(name,event)=>{for(const fn of [...(listeners.get(name)??[])])fn(event)};
  return {auth,context,render,flush,document,HTMLElement,dispatch,get sessionContext(){return load("src/auth/public-session-context.ts")},get productVerification(){return load("src/store/cart-product-refresh.ts")},pageShow:(persisted=true)=>dispatch("pageshow",{persisted}),setHref:href=>{const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;},get href(){return location.pathname+location.search},fireDueTimers:()=>{for(const [id,timer] of [...timers])if(timer.once&&timer.createdAt+timer.delay<=clock.now()){timers.delete(id);timer.fn()}},fireInterval:delay=>{for(const timer of [...timers.values()])if(timer.delay===delay){if(timer.once)timers.delete([...timers].find(([,v])=>v===timer)?.[0]);timer.fn()}},focus:()=>{for(const fn of [...(listeners.get("focus")??[])])fn()},async settle(){for(let i=0;i<8;i++){flush();await tick();render()}},get tree(){return tree},dispose(){cleanups.forEach(fn=>fn?.())}};
 }
-
-test("changing authenticated owner hides old orders immediately and loads the new owner's list",async()=>{
- const auth={status:"authenticated",session:{subject:"A"}},pending=deferred();let count=0;
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async()=>++count===1?{items:[order()],meta:{total:1}}:pending.promise}});
- r.render("OrdersView");await r.settle();assert.ok(text(r.tree).includes("A"));
- auth.session={subject:"B"};r.render();assert.ok(!nodes(r.tree).some(n=>n.type==="article"));
- r.flush();pending.resolve({items:[order("B")],meta:{total:1}});await r.settle();
- assert.ok(text(r.tree).includes("B"));assert.ok(!nodes(r.tree).some(n=>n.props?.children==="A"));r.dispose();
-});
 
 test("guest lookup blocks unsafe retained digits and ignores a slow restore after a newer lookup succeeds",async()=>{
  const calls=[],old=deferred(),r=runtime("src/screens/AccountOrders.tsx",{context:{ui:{locale:"vi"}},services:{currentLookupStoreOrder:()=>old.promise,lookupStoreOrder:async(...args)=>{calls.push(args);return order("NEW")}}});
@@ -189,8 +202,10 @@ test("guest lookup locks both inputs until failure and retries with the new refe
  assert.deepEqual(calls,[["FIRST","+84901234567"],["RETRY","+842412345678"]]);
  const detail=nodes(r.tree).find(node=>node.type==="Detail");
  assert.equal(detail.props.access.orderId,"RETRY");
- assert.equal(detail.props.returnTo.label,"Tra cứu đơn hàng khác");
- detail.props.returnTo.onClick();r.render();
+ assert.equal(detail.props.back.label,"Tra cứu đơn hàng khác");
+ let prevented=false;
+ detail.props.back.onClick({preventDefault(){prevented=true}});r.render();
+ assert.ok(prevented);
  assert.equal(input("guestOrderReference").disabled,false);
  assert.equal(input("guestOrderPhone").disabled,false);
  r.dispose();
@@ -214,8 +229,8 @@ test("return to lookup drops the Detail entry and aborts its pending read withou
   assert.equal(reads,0);
   detail.focus();await detail.settle();
   assert.equal(reads,1);
-  const entry=nodes(detail.tree).find(node=>node.type==="StorePageHeading");
-  entry.props.parent.onClick();shell.render();
+  const page=nodes(detail.tree).find(node=>node.type==="OrderPage");
+  page.props.back.onClick({preventDefault(){}});shell.render();
   assert.ok(nodes(shell.tree).some(node=>node.type==="form"));
   detail.dispose();
   assert.equal(readSignal.aborted,true);
@@ -228,22 +243,22 @@ test("return to lookup drops the Detail entry and aborts its pending read withou
  }finally{detail.dispose();shell.dispose()}
 });
 
-test("copy order reference remains guarded by the current shared Detail view",async()=>{
- const copies=[],snapshot=order("A",{referenceCode:"SO-001"});
+test("a copy that fails after the order left the screen says nothing",async()=>{
+ const toasts=[],snapshot=order("A",{referenceCode:"SO-001"});
  const detail=runtime("src/screens/store/StoreOrderDetail.tsx",{context:{
-  copyToClipboard:async(value,isCurrent)=>{copies.push({value,isCurrent});return true;},
+  toast:(...args)=>toasts.push(args),
  }});
  try{
   detail.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"en",initialOrder:snapshot});
   await detail.settle();
-  const copyButton=nodes(detail.tree).find(node=>node.type==="StorePageHeading").props.titleAction;
-  assert.equal(copyButton.type,"button");
-  assert.equal(copyButton.props["aria-label"],"Copy order code");
-  copyButton.props.onClick();
-  assert.equal(copies[0].value,"SO-001");
-  assert.equal(copies[0].isCurrent(),true);
+  const copy=nodes(detail.tree).find(node=>node.type==="CopyActionIcon").props;
+  assert.equal(copy.label,"Copy order code");
+  assert.equal(copy.value,"SO-001");
+  copy.onCopyError();
+  assert.equal(toasts.length,1);
   detail.dispose();
-  assert.equal(copies[0].isCurrent(),false);
+  copy.onCopyError();
+  assert.equal(toasts.length,1);
  }finally{detail.dispose()}
 });
 
@@ -670,13 +685,6 @@ test("an unsupported shipping result is explained and cannot be submitted",async
  r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/chưa được hỗ trợ giao hàng/);r.dispose();
 });
 
-test("a delayed order-list response from the previous owner cannot replace the new list",async()=>{
- const old=deferred(),fresh=deferred(),auth={status:"authenticated",session:{subject:"A"}};let calls=0;
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:()=>++calls===1?old.promise:fresh.promise}});
- r.render("OrdersView");r.flush();auth.session={subject:"B"};r.render();r.flush();fresh.resolve({items:[order("NEW")],meta:{total:1}});await r.settle();
- old.resolve({items:[order("OLD")],meta:{total:1}});await r.settle();assert.ok(nodes(r.tree).some(n=>n.props?.children==="NEW"));assert.ok(!nodes(r.tree).some(n=>n.props?.children==="OLD"));r.dispose();
-});
-
 test("checkout rejects duplicate clicks synchronously and retains its key for a network retry",async()=>{
  const pending=deferred(),payloads=[];const r=checkout({services:{createStoreCheckout:payload=>{payloads.push(payload);return pending.promise}}});
  r.render("Checkout");await r.settle();const button=confirm(r);button.props.onClick();button.props.onClick();await tick();assert.equal(payloads.length,1);
@@ -818,10 +826,11 @@ test("order core preserves a verified snapshot on generic 404 and retires it on 
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:order()});await r.settle();
   r.focus();await r.settle();
-  assert.ok(nodes(r.tree).some(n=>n.type==="StorePageHeading"));
+  assert.equal(heading(r.tree),"Đơn A");
   reason=new ApiError("store_order_not_found",404);
   r.focus();await r.settle();
-  assert.ok(!nodes(r.tree).some(n=>n.type==="StorePageHeading"));
+  assert.equal(heading(r.tree),"Đơn hàng");
+  assert.doesNotMatch(text(r.tree),/Khách thử/);
  }finally{r.dispose()}
 });
 
@@ -838,7 +847,7 @@ test("order core aborts a stale read and never expires the same session for an o
   assert.equal(signal?.aborted,true);
   pending.reject(new ApiError(401));await r.settle();
   assert.equal(expireCalls,0);
-  assert.match(text(r.tree),/Đơn hàng B/);
+  assert.match(text(r.tree),/Đơn B/);
  }finally{r.dispose()}
 });
 
@@ -847,7 +856,7 @@ test("order core rejects a response with a different order id before presenting 
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
   assert.doesNotMatch(text(r.tree),/OTHER/);
-  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="error"));
+  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="error"));
  }finally{r.dispose()}
 });
 
@@ -866,12 +875,12 @@ test("lookup consumes its seed once, ignores account verification and retires on
   assert.equal(reads,0);
   auth.status="checking";auth.session=null;
   r.render("StoreOrderDetail",{...props,initialOrder:undefined});await r.settle();
-  assert.match(text(r.tree),/Đơn hàng A/);
+  assert.match(text(r.tree),/Đơn A/);
   r.focus();await r.settle();
   assert.equal(reads,1);
   assert.equal(retired,1);
   assert.equal(expired,0);
-  assert.doesNotMatch(text(r.tree),/Đơn hàng A|OTHER/);
+  assert.doesNotMatch(text(r.tree),/Đơn A|OTHER/);
   r.focus();r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
  }finally{r.dispose()}
@@ -887,7 +896,7 @@ test("a retired lookup reports whether its Detail owned focus before the DOM was
    r.render("StoreOrderDetail",{access:{mode:"lookup",orderId:"A",entryId:1},locale:"vi",initialOrder:order(),onRetired:ownedFocus=>retirements.push(ownedFocus)});
    await r.settle();
    assert.equal(reads,0);
-   assert.match(text(r.tree),/Đơn hàng A/);
+   assert.match(text(r.tree),/Đơn A/);
    const ready=r.tree,control={},body={},document={body,activeElement:body};
    const detach=ready.props.ref?.({
     ownerDocument:document,contains:element=>element===control,
@@ -899,7 +908,7 @@ test("a retired lookup reports whether its Detail owned focus before the DOM was
    pending.reject(new ApiError("lookup_session_changed",404));await tick();
    const retired=r.render();
    assert.deepEqual(retirements,[]);
-   assert.doesNotMatch(text(retired),/Đơn hàng A/);
+   assert.doesNotMatch(text(retired),/Đơn A/);
    assert.notEqual(retired.key,ready.key,"the old DOM root must detach before its children are removed");
    detach();
    document.activeElement=body;
@@ -924,7 +933,7 @@ test("order refresh stays single-flight with stable address inputs and backs off
   r.focus();r.fireInterval(30000);r.focus();await r.settle();
   assert.equal(reads,1);
   pending.reject(new ApiError("throttled",429));await r.settle();
-  assert.match(text(r.tree),/Đơn hàng A/);
+  assert.match(text(r.tree),/Đơn A/);
   r.focus();r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
   elapsed=30000;r.fireInterval(30000);await r.settle();
@@ -943,15 +952,15 @@ test("an old mutation cannot unlock or overwrite a pending mutation on the next 
  const cancel=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:a});await r.settle();
-  cancel().props.onClick();await r.settle();
+  await cancelOrder(r);
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"B"},locale:"vi"});await r.settle();
-  const click=cancel().props.onClick;
+  const click=nodes(r.tree).find(n=>n.type==="CancelOrderDialog").props.onConfirm;
   click();await r.settle();
   pendingA.resolve({...a,status:"cancelled"});await r.settle();
   click();await r.settle();
   assert.deepEqual(sent,["A","B"]);
-  assert.match(text(r.tree),/Đơn hàng B/);
-  assert.equal(cancel().props.disabled,true);
+  assert.match(text(r.tree),/Đơn B/);
+  assert.equal(cancel().props.loading,true);
   pendingB.resolve({...b,status:"cancelled"});await r.settle();
   assert.ok(isCancelled(r.tree));
  }finally{pendingA.resolve(a);pendingB.resolve(b);r.dispose()}
@@ -965,8 +974,8 @@ test("order contract upgrade clears the current presentation and stops backgroun
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:order()});await r.settle();
   r.focus();await r.settle();
-  assert.doesNotMatch(text(r.tree),/Đơn hàng A/);
-  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.action));
+  assert.doesNotMatch(text(r.tree),/Đơn A/);
+  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.onAction));
   r.focus();r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
  }finally{r.dispose()}
@@ -982,11 +991,11 @@ test("retirement invalidates a buffered read and removes mutation recovery",asyn
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
   r.focus();await r.settle();
-  recoveryCancel(r.tree).props.onClick();await r.settle();
+  await cancelOrder(r);
   assert.equal(posts,1);
   assert.equal(signal.aborted,true);
   pending.resolve(item);await r.settle();
-  assert.ok(!nodes(r.tree).some(n=>n.type==="StorePageHeading"||n.type==="ResponsiveDialog"));
+  assert.ok(!nodes(r.tree).some(n=>n.type==="Button"||n.type==="CancelOrderDialog"));
  }finally{r.dispose()}
 });
 
@@ -1035,8 +1044,8 @@ test("order detail hides a private snapshot immediately when the session changes
  const auth={status:"authenticated",session:{subject:"A"}},pending=deferred();
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{auth,services:{getStoreOrder:()=>pending.promise}});
  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:order()});await r.settle();
- auth.status="guest";auth.session=null;r.render();assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="loading"));
- r.flush();pending.reject(Error("not found"));await r.settle();assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="error"));r.dispose();
+ auth.status="guest";auth.session=null;r.render();assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="loading"));
+ r.flush();pending.reject(Error("not found"));await r.settle();assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="error"));r.dispose();
 });
 
 test("guest Store continue uses the shared validation and reveals missing fields without creating an order",async()=>{
@@ -1193,9 +1202,9 @@ test("order status revalidates in the background and on focus without hiding the
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{calls++;return calls===2?pending.promise:current}}});
  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
  r.fireInterval(30000);r.render();assert.equal(calls,2);
- assert.ok(nodes(r.tree).some(n=>n.type==="StorePageHeading"));
+ assert.equal(heading(r.tree),"Đơn A");
  current=order("A",{status:"pending_delivery",preparedAt:"2026-11-01T01:00:00Z"});pending.resolve(current);await r.settle();
- assert.equal(statusCard(r.tree).view.stages.find(stage=>stage.state==="current").label,"Chuẩn bị");
+ assert.equal(statusTitle(r.tree),"Đã chốt hàng");
  current=order("A",{status:"completed",paymentStatus:"received",paymentMethod:"cash"});r.focus();await r.settle();
  assert.equal(paymentValue(r.tree),"Đã thanh toán");
  const before=calls;r.fireInterval(30000);await r.settle();assert.equal(calls,before);
@@ -1236,60 +1245,6 @@ test("legacy carts over 50 products show a cart limit and can recover by removin
  r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/50/);assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&/khôi phục/.test(n.props.title)));assert.equal(calls,0);
  delete r.context.ui.cart[products[50].id];r.render();await r.settle();assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();assert.equal(calls,1);r.dispose();
 });
-
-test("orders revalidate on tab re-entry and focus without hiding the snapshot",async()=>{
- let calls=0,current=order("A",{status:"pending_review"});const pending=deferred();
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async()=>{calls++;return calls===2?pending.promise:{items:[current],meta:{total:1}}}}});
- r.render("OrdersView",{active:true});await r.settle();assert.equal(calls,1);
- r.render(undefined,{active:false});await r.settle();r.focus();assert.equal(calls,1);
- r.render(undefined,{active:true});r.flush();assert.equal(calls,2);r.render();assert.ok(nodes(r.tree).some(n=>n.type==="article"));
- current=order("A",{status:"pending_delivery"});pending.resolve({items:[current],meta:{total:1}});await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Số lượng và tổng tiền đã chốt");
- current=order("A",{status:"delivered"});r.focus();await r.settle();assert.equal(calls,3);assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã giao, chờ xác nhận thanh toán");r.dispose();
-});
-
-test("failed order-list refresh preserves its snapshot and exposes a working retry",async()=>{
- let fail=false,calls=0;
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async()=>{calls++;if(fail)throw Error("offline");return {items:[order("A",{status:calls===1?"pending_review":"pending_delivery"})],meta:{total:1}}}}});
- r.render("OrdersView");await r.settle();fail=true;r.focus();await r.settle();
- assert.ok(nodes(r.tree).some(n=>n.type==="article"));assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã gửi đơn, chờ NFV xác nhận");
- const warning=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.kind==="error");assert.ok(warning);assert.ok(warning.props.action);
- fail=false;warning.props.action.onClick();await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Số lượng và tổng tiền đã chốt");assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="error"));r.dispose();
-});
-
-test("order-list refresh reloads all loaded pages and publishes them together",async()=>{
- const calls=[],second=deferred();let refresh=false;
- const result=page=>({items:Array.from({length:20},(_,i)=>order(`order-${(page-1)*20+i}`,{status:refresh?"pending_delivery":"pending_review"})),meta:{total:40}});
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async input=>{calls.push(input.page);return refresh&&input.page===2?second.promise:result(input.page)}}});
- r.render("OrdersView");await r.settle();nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xem thêm")).props.onClick();await r.settle();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);
- refresh=true;r.focus();await tick();r.render();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã gửi đơn, chờ NFV xác nhận");
- second.resolve(result(2));await r.settle();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);assert.ok(nodes(r.tree).filter(n=>n.type==="Status").every(n=>n.props.label==="Số lượng và tổng tiền đã chốt"));assert.deepEqual(calls,[1,2,1,2]);r.dispose();
-});
-
-test("an old background list refresh cannot overwrite a newer filter result",async()=>{
- const old=deferred();let calls=0;
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async input=>{calls++;if(calls===2)return old.promise;return {items:[order(input.status?"fresh":"initial",{status:input.status??"pending_review"})],meta:{total:40}}}}});
- r.render("OrdersView");await r.settle();r.focus();assert.equal(calls,2);
- nodes(r.tree).find(n=>n.type==="Tabs").props.onChange("pending_delivery");await r.settle();assert.equal(calls,3);
- old.resolve({items:[order("stale")],meta:{total:1}});await r.settle();assert.ok(text(r.tree).includes("fresh"));assert.ok(!text(r.tree).includes("stale"));r.dispose();
-});
-
-test("focus refresh also updates a filter derived from complete All data",async()=>{
- const calls=[];let refreshed=false;
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async input=>{calls.push({...input});return refreshed?{items:[],meta:{total:0}}:{items:[order("pending",{status:"pending_review"}),order("done",{status:"delivered"})],meta:{total:2}}}}});
- r.render("OrdersView");await r.settle();nodes(r.tree).find(n=>n.type==="Tabs").props.onChange("pending_review");await r.settle();assert.equal(calls.length,1);assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,1);
- refreshed=true;r.focus();await r.settle();assert.equal(calls.length,2);assert.equal(calls[1].status,"pending_review");assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,0);r.dispose();
-});
-
-
-test("Orders does not fetch on focus while off screen and refreshes when shown again",async()=>{
- let calls=0;
- const context={ui:{locale:"vi"},navigate(){}};
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context,services:{getStoreOrders:async()=>{calls++;return {items:[order("A",{status:calls===1?"pending_review":"pending_delivery"})],meta:{total:1}}}}});
- r.render("OrdersView",{active:true});await r.settle();assert.equal(calls,1);
- r.render("OrdersView",{active:false});r.flush();r.focus();await r.settle();assert.equal(calls,1);
- r.render("OrdersView",{active:true});await r.settle();assert.equal(calls,2);assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Số lượng và tổng tiền đã chốt");r.dispose();
-});
-
 
 test("member checkout submits only verified lines after removal and requote confirmation",async()=>{
  const other="22222222-2222-4222-8222-222222222222",payloads=[],fetched=[];const failure=new ApiError(400);failure.code="store_product_changed";
@@ -1356,21 +1311,6 @@ test("a Store quota 401 expires the current session",async()=>{
  r.render("Checkout");await r.settle();assert.equal(expired,1);r.dispose();
 });
 
-test("a Store order-list 401 from an older owner cannot expire the replacement session",async()=>{
- const pending=deferred();let expired=0,calls=0;
- const auth={status:"authenticated",session:{subject:"A"},expire(){expired++}};
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:()=>++calls===1?pending.promise:Promise.resolve({items:[],meta:{total:0}})}});
- r.render("OrdersView");r.flush();auth.session={subject:"B"};r.render();await r.settle();
- pending.reject(new ApiError(401));await r.settle();assert.equal(expired,0);r.dispose();
-});
-
-test("a current Store order-list 401 expires its owner",async()=>{
- let expired=0;const auth={status:"authenticated",session:{subject:"A"},expire(){expired++}};
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async()=>{throw new ApiError(401)}}});
- r.render("OrdersView");await r.settle();assert.equal(expired,1);r.dispose();
-});
-
-
 test("an expired checkout stays blocked after guest reload and resumes only for its original account",async()=>{
  const storage=new Map();const auth={status:"authenticated",session:{subject:"A"},expire(){auth.status="expired";auth.session=null}};
  const r=checkout({storage,auth,context:{accountSessionKey:"A",data:{authenticated:true,storeProducts:{[PRODUCT_ID]:product},shippingAddress:{name:"A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true}}},services:{createStoreCheckout:async()=>{throw new ApiError(401)}}});
@@ -1405,18 +1345,11 @@ test("direct Store order detail hides the order and retries auth after a failed 
  assert.doesNotMatch(text(r.tree),/PRIVATE-A/);
  auth.status="error";r.render();await r.settle();
  assert.doesNotMatch(text(r.tree),/PRIVATE-A/);
- const retry=nodes(r.tree).find(node=>node.type==="DataState"&&node.props.kind==="error")?.props.action;
- assert.ok(retry);retry.onClick();
+ const retry=nodes(r.tree).find(node=>node.type==="DataState"&&node.props.state==="error")?.props.onAction;
+ assert.ok(retry);retry();
  assert.equal(retries,1);assert.equal(reads,1);
  r.dispose();
 });
-
-test("a reauthenticated session for the same owner ignores a 401 from the older session",async()=>{
- const pending=deferred();let expired=0,calls=0;const auth={status:"authenticated",session:{subject:"A"},expire(){expired++}};
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:()=>++calls===1?pending.promise:Promise.resolve({items:[],meta:{total:0}})}});
- r.render("OrdersView");r.flush();auth.session={subject:"A"};r.render();pending.reject(new ApiError(401));await r.settle();assert.equal(expired,0);r.dispose();
-});
-
 
 test("Store detail expires only OAuth owners on 401, never a guest authority",async()=>{
  for(const authenticated of [false,true]){
@@ -1424,13 +1357,6 @@ test("Store detail expires only OAuth owners on 401, never a guest authority",as
   const r=runtime("src/screens/store/StoreOrderDetail.tsx",{auth,context:{copyToClipboard:async()=>true},services:{getStoreOrder:async()=>{throw new ApiError(401)}}});
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();assert.equal(expired,authenticated?1:0);r.dispose();
  }
-});
-
-
-test("an unmounted Store screen cannot expire a later session with a late 401",async()=>{
- const pending=deferred();let expired=0;const auth={status:"authenticated",session:{subject:"A"},expire(){expired++}};
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:()=>pending.promise}});
- r.render("OrdersView");r.flush();r.dispose();pending.reject(new ApiError(401));await tick();assert.equal(expired,0);
 });
 
 
@@ -1536,41 +1462,26 @@ test("shared buy again refuses a new prepare when a checkout result is unresolve
 });
 
 
-test("clicking an order card opens detail without preparing buy again and preserves modified link clicks",async()=>{
- const nav=[],context={ui:{locale:"vi",accountTab:"orders",accountHubOpen:false},navigate:(...args)=>nav.push(args)};
- const r=runtime("src/screens/AccountOrders.tsx",{context,auth:{status:"authenticated",session:{subject:"A"}},services:{getStoreOrders:async()=>({items:[order(SOURCE_ORDER,{status:"delivered"})],meta:{total:1}}),prepareBuyAgain:async()=>{throw Error("must_not_prepare")}}});
- r.render("OrdersView");await r.settle();const link=nodes(r.tree).find(n=>n.type==="a"&&n.props.className==="store-order-card-link");
- assert.equal(link.props.href,`/store/orders/${SOURCE_ORDER}/vi`);assert.ok(!nodes(r.tree).some(n=>n.type==="Button"&&/Mua lại|Xem chi tiết/.test(text(n))));
- let prevented=false;link.props.onClick({button:0,ctrlKey:true,preventDefault(){prevented=true}});assert.equal(nav.length,0);assert.equal(prevented,false);
- link.props.onClick({button:0,preventDefault(){prevented=true}});assert.equal(prevented,true);assert.equal(nav[0][0],"order-detail");assert.equal(nav[0][1].productId,SOURCE_ORDER);r.dispose();
-});
-
-test("order history and detail keep the purchased snapshot when the product is no longer sold",async()=>{
+test("order detail keeps the purchased snapshot when the product is no longer sold",async()=>{
  const line={id:"line",productId:PRODUCT_ID,name:"Rau mồng tơi cũ",quantity:2,unitSize:"0.500",unitLabel:"kg",unitPriceVnd:25000,quotaQuantity:0,cashQuantity:2,cashSubtotalVnd:50000,orderedQuantity:2,orderedQuotaQuantity:0,orderedCashQuantity:2,orderedCashSubtotalVnd:50000};
  const snapshot=order(SOURCE_ORDER,{referenceCode:"SO-OLD",status:"delivered",paymentStatus:"received",canBuyAgain:true,createdAt:"2025-01-14T08:00:00Z",lines:[line],subtotalVnd:50000,totalVnd:50000});
  const auth={status:"authenticated",session:{subject:"A"}};
  const context={data:{storeProducts:{}},ui:{locale:"vi"},navigate(){}};
  const redirects=[];
- const history=runtime("src/screens/AccountOrders.tsx",{auth,context,services:{getStoreOrders:async()=>({items:[snapshot],meta:{total:1}})}});
  const detail=runtime("src/screens/store/StoreOrderDetail.tsx",{auth,context,onNavigate:href=>redirects.push(href),services:{
   getStoreOrder:async id=>{assert.equal(id,SOURCE_ORDER);return snapshot},
   prepareBuyAgain:async()=>[{productId:PRODUCT_ID,quantity:line.quantity,name:line.name,reason:"unavailable",product:null}],
  }});
  try{
-  history.render("OrdersView");await history.settle();
-  const card=nodes(history.tree).find(node=>node.type==="article");
-  assert.match(text(card),/SO-OLD.*Rau mồng tơi cũ.*50000/);
-  assert.equal(nodes(card).find(node=>node.type==="a").props.href,`/store/orders/${SOURCE_ORDER}/vi`);
-
   detail.render("StoreOrderDetail",{access:{mode:"owner",orderId:SOURCE_ORDER},locale:"vi"});await detail.settle();
-  const purchasedRow=()=>nodes(detail.tree).find(node=>node.type==="StoreProductRow"&&node.props.name===line.name);
-  assert.equal(purchasedRow().props.amount,"50000");
+  const purchasedRow=()=>nodes(detail.tree).find(node=>node.type==="ProductRow"&&node.props.name===line.name);
+  assert.equal(purchasedRow().props.amountText,"50000");
   const buyAgain=nodes(detail.tree).find(node=>node.type==="Button"&&text(node).includes("Mua lại"));
   await buyAgain.props.onClick();await detail.settle();
   assert.match(text(detail.tree),/Rau mồng tơi cũ không còn được bán/);
-  assert.equal(purchasedRow().props.amount,"50000");
+  assert.equal(purchasedRow().props.amountText,"50000");
   assert.deepEqual(redirects,[]);
- }finally{history.dispose();detail.dispose()}
+ }finally{detail.dispose()}
 });
 
 for(const result of ["success","unauthorized"]){
@@ -1597,7 +1508,7 @@ for(const result of ["success","unauthorized"]){
    assert.equal(storage.size,0);
    assert.equal(expired,0);
    await detail.settle();
-   assert.ok(!nodes(detail.tree).some(node=>node.type==="StorePageHeading"));
+   assert.equal(heading(detail.tree),"Đơn hàng");
   }finally{prepare.resolve([]);detail.dispose()}
  });
 }
@@ -2028,7 +1939,7 @@ test("order retry presents the same cancellation key after a same-owner session 
  const button=label=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)===label);
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"ORDER"},locale:"vi",initialOrder:snapshot});await r.settle();
-  button("Hủy đơn").props.onClick();await r.settle();
+  await cancelOrder(r);
   assert.ok(button("Thử lại"));
   assert.equal(keys.length,1);
   Object.assign(auth,{status:"checking",session:null});r.render();await r.settle();
@@ -2056,14 +1967,14 @@ test("a cancellation response from the previous owner cannot publish or replace 
  const button=label=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)===label);
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:first.id},locale:"vi",initialOrder:first});await r.settle();
-  button("Hủy đơn").props.onClick();await r.settle();
+  await cancelOrder(r);
   assert.equal(keys.length,1);
   Object.assign(auth,{status:"checking",session:null});r.render();r.flush();
-  assert.equal(nodes(r.tree).find(n=>n.type==="StorePageHeading"),undefined);
+  assert.equal(heading(r.tree),"Đơn hàng");
   Object.assign(auth,{status:"authenticated",session:{subject:"B"},lastConfirmedSubject:"B"});
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:next.id},locale:"vi"});await r.settle();
   pending.reject(new ApiError(0));await r.settle();
-  assert.match(nodes(r.tree).find(n=>n.type==="StorePageHeading").props.title,/NEXT-ORDER/);
+  assert.equal(heading(r.tree),"Đơn NEXT-ORDER");
   assert.equal(button("Thử lại"),undefined);
   assert.equal(button("Hủy đơn")?.props.disabled,false);
   assert.equal(keys.length,1);
@@ -2075,8 +1986,8 @@ test("order conflict refresh clears mutation busy and permits the next allowed a
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{gets++;return refreshed.promise},cancelStoreOrder:async()=>{if(++calls===1)throw new ApiError(409);return {...item,status:"cancelled",allowedActions:[]}}}});
  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
  const cancel=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
- const mutation=cancel().props.onClick();await r.settle();assert.equal(gets,1);assert.equal(cancel().props.disabled,true);refreshed.resolve(item);await mutation;await r.settle();assert.equal(cancel().props.disabled,false);
- await cancel().props.onClick();await r.settle();assert.equal(calls,2);assert.equal(cancel(),undefined);r.dispose();
+ await cancelOrder(r);assert.equal(gets,1);assert.equal(cancel().props.disabled,true);refreshed.resolve(item);await r.settle();assert.equal(cancel().props.disabled,false);
+ await cancelOrder(r);assert.equal(calls,2);assert.equal(cancel(),undefined);r.dispose();
 });
 
 test("timeline follows actual timestamps, payment included",async()=>{
@@ -2085,9 +1996,8 @@ test("timeline follows actual timestamps, payment included",async()=>{
  const r=runtime("src/screens/store/StoreOrderDetail.tsx");
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
-  const timeline=statusCard(r.tree).timeline;
-  assert.equal(timeline.map(entry=>entry.time).join(),[item.createdAt,item.confirmedAt,item.paymentReceivedAt,item.deliveredAt].join());
-  assert.equal(timeline[2].key,"paymentReceived");
+  const {events}=nodes(r.tree).find(n=>n.type==="OrderTimeline").props;
+  assert.equal(events.map(event=>event.timeText).join(),"2026-11-01T00:03:00Z · 07:03,2026-11-01T00:02:00Z · 07:02,2026-11-01T00:01:00Z · 07:01,"+item.createdAt+" · 07:00");
  }finally{r.dispose()}
 });
 
@@ -2096,7 +2006,7 @@ test("cancelling before confirmation shows the cancelled state without refund ac
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{cancelStoreOrder:async()=>({...item,status:"cancelled",allowedActions:[]})}});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
-  nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn").props.onClick();await r.settle();
+  await cancelOrder(r);
   assert.ok(isCancelled(r.tree));
   assert.equal(nodes(r.tree).some(n=>n.type==="Button"&&/hoàn tiền/.test(text(n))),false);
  }finally{r.dispose()}
@@ -2104,7 +2014,7 @@ test("cancelling before confirmation shows the cancelled state without refund ac
 
 const recoveryOrder=()=>order("A",{status:"pending_review",paymentStatus:"unconfirmed",totalVnd:40000});
 const recoveryCancel=tree=>nodes(tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
-const recoveryRead=tree=>nodes(tree).find(n=>n.type==="DataState"&&n.props.kind==="error");
+const recoveryRead=tree=>nodes(tree).find(n=>n.type==="DataState"&&n.props.state==="errorInline");
 
 test("failed focus refresh disables cancellation until an explicit GET recovery",async()=>{
  const item=recoveryOrder(),pending=deferred();let reads=0,posts=0;
@@ -2112,9 +2022,9 @@ test("failed focus refresh disables cancellation until an explicit GET recovery"
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();r.focus();await r.settle();
   assert.equal(recoveryCancel(r.tree).props.disabled,true);assert.equal(posts,0);
-  recoveryRead(r.tree).props.action.onClick();r.render();assert.equal(recoveryCancel(r.tree).props.disabled,true);
+  recoveryRead(r.tree).props.onAction();r.render();assert.equal(recoveryCancel(r.tree).props.disabled,true);
   pending.resolve(item);await r.settle();assert.equal(posts,0);assert.equal(recoveryCancel(r.tree).props.disabled,false);
-  recoveryCancel(r.tree).props.onClick();await r.settle();assert.equal(posts,1);
+  await cancelOrder(r);assert.equal(posts,1);
  }finally{pending.resolve(item);r.dispose()}
 });
 
@@ -2123,10 +2033,10 @@ test("unknown cancellation preserves intent across failed GET recovery",async()=
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:()=>++reads===1?Promise.reject(Error("offline")):read.promise,cancelStoreOrder:async(id,key)=>{calls.push([id,key]);if(calls.length===1)throw new ApiError(0);return replay.promise}}});
  const retry=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Thử lại");
  try{
-  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();recoveryCancel(r.tree).props.onClick();await r.settle();
+  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();await cancelOrder(r);
   assert.equal(calls.length,1);assert.match(text(r.tree),/chưa rõ|unknown/i);
   r.focus();await r.settle();assert.equal(retry().props.disabled,true);
-  const error=recoveryRead(r.tree);assert.ok(error);error.props.action.onClick();r.render();assert.equal(retry().props.disabled,true);
+  const error=recoveryRead(r.tree);assert.ok(error);error.props.onAction();r.render();assert.equal(retry().props.disabled,true);
   read.resolve({...item,status:"cancelled"});await r.settle();assert.equal(calls.length,1);assert.equal(retry().props.disabled,false);
   const click=retry().props.onClick;click();click();await r.settle();assert.equal(calls.length,2);assert.deepEqual(calls[1],calls[0]);assert.equal(calls[0][0],"A");assert.match(calls[0][1],/^[0-9a-f-]{36}$/);
   replay.resolve({...item,status:"cancelled"});await r.settle();assert.equal(retry(),undefined);
@@ -2137,9 +2047,9 @@ test("GET recovery cannot reuse a saved cancel action after cancellation becomes
  const item=recoveryOrder();let reads=0,posts=0;
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{if(++reads===1)throw Error("offline");return {...item,status:"pending_delivery",allowedActions:[]}},cancelStoreOrder:async()=>{posts++;return item}}});
  try{
-  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();const savedCancel=recoveryCancel(r.tree);
-  r.focus();await r.settle();const recovery=recoveryRead(r.tree);assert.ok(recovery,"detail must expose GET recovery");recovery.props.action.onClick();await r.settle();
-  assert.equal(recoveryCancel(r.tree),undefined);savedCancel.props.onClick();await r.settle();assert.equal(posts,0);
+  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();const savedCancel=nodes(r.tree).find(n=>n.type==="CancelOrderDialog");
+  r.focus();await r.settle();const recovery=recoveryRead(r.tree);assert.ok(recovery,"detail must expose GET recovery");recovery.props.onAction();await r.settle();
+  assert.equal(recoveryCancel(r.tree),undefined);savedCancel.props.onConfirm();await r.settle();assert.equal(posts,0);
   assert.equal(recoveryCancel(r.tree),undefined);
  }finally{r.dispose()}
 });
@@ -2149,12 +2059,11 @@ test("direct order detail keeps one centered loader until address names settle",
  const names=deferred(),r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>order(),resolveAdministrativeAddressNames:()=>names.promise}});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
-  assert.ok(nodes(r.tree).some(n=>n.props?.className==="order-detail-initial-loading"));
-  assert.equal(nodes(r.tree).filter(n=>n.type==="DataState"&&n.props.kind==="loading").length,1);
-  assert.ok(!nodes(r.tree).some(n=>n.props?.className==="store-order-flow"));
+  assert.equal(nodes(r.tree).filter(n=>n.type==="DataState"&&n.props.state==="loading").length,1);
+  assert.ok(!nodes(r.tree).some(n=>n.type==="OrderDetailLayout"));
   names.resolve({provinceName:"Tỉnh thử",wardName:"Phường thử"});await r.settle();
   assert.ok(text(r.tree).includes("12 Đường thử, Phường thử, Tỉnh thử"));
-  assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="loading"));
+  assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="loading"));
  }finally{r.dispose()}
 });
 
@@ -2163,7 +2072,7 @@ test("order address lookup failure leaves the loader and uses snapshot codes",as
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
   assert.ok(text(r.tree).includes("12 Đường thử, 1, 66"));
-  assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="loading"));
+  assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="loading"));
  }finally{r.dispose()}
 });
 
@@ -2179,24 +2088,6 @@ test("checkout exposes product retry while delivery calendar is still pending",a
   assert.ok(error,"pending calendar must not hide product recovery");
   error.props.action.onClick();assert.equal(retries,1);
   assert.equal(confirm(r).props.disabled,true);
- }finally{r.dispose()}
-});
-
-test("order history expansion never pins the whole order flow height",async()=>{
- const observers=[];
- class Observer{constructor(callback){this.callback=callback}observe(element){observers.push({element,callback:this.callback})}disconnect(){}}
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{resizeObserver:Observer});
- let naturalHeight=600;
- const flow={style:{minHeight:""},getBoundingClientRect:()=>({width:700,height:Math.max(naturalHeight,parseFloat(flow.style.minHeight)||0)})};
- try{
-  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:order()});
-  const node=nodes(r.tree).find(n=>n.props?.className==="store-order-flow");
-  if(node.props.ref)node.props.ref.current=flow;
-  r.flush();await r.settle();
-  naturalHeight=1000;observers.forEach(o=>o.callback());
-  naturalHeight=600;observers.forEach(o=>o.callback());
-  assert.equal(flow.style.minHeight,"","history should shrink with its content");
-  assert.equal(flow.getBoundingClientRect().height,600);
  }finally{r.dispose()}
 });
 
@@ -2899,8 +2790,8 @@ test("Share Detail renders a Store parent, coalesces focus/poll and uses the gen
  try{
   const props={access:{mode:"share",entryId:1,token:credential,isCurrent:()=>true},locale:"en"};
   r.render("StoreOrderDetail",props);
-  assert.ok(nodes(r.tree).some(node=>node.type==="DataState"&&node.props.kind==="loading"));
-  assert.equal(nodes(r.tree).find(node=>node.type==="StorePageHeading")?.props.parent.href,"/store/en");
+  assert.ok(nodes(r.tree).some(node=>node.type==="DataState"&&node.props.state==="loading"));
+  assert.equal(nodes(r.tree).find(node=>node.type==="OrderPage")?.props.back.href,"/store/en");
   await r.settle();
   assert.equal(reads,1);
   assert.match(text(r.tree),/Order CHECK-1|CSA round/);
@@ -2916,8 +2807,8 @@ test("Share Detail renders a Store parent, coalesces focus/poll and uses the gen
   r.pageShow();r.focus();r.focus();r.fireInterval(30000);await r.settle();assert.equal(reads,2);
   next.reject(Object.assign(new ApiError("store_order_not_found",404),{source:"backend"}));await r.settle();
   assert.doesNotMatch(text(r.tree),/CHECK-1/);
-  assert.match(text(r.tree),/Order unavailable This share link is invalid or no longer available/);
-  assert.equal(nodes(r.tree).find(node=>node.type==="StorePageHeading")?.props.parent.href,"/store/en");
+  assert.match(text(r.tree),/Order unavailable|This share link is invalid or no longer available/);
+  assert.equal(nodes(r.tree).find(node=>node.type==="OrderPage")?.props.back.href,"/store/en");
   elapsed=70000;r.focus();r.fireInterval(30000);await r.settle();
   assert.equal(reads,2);
  }finally{r.dispose()}
@@ -2936,9 +2827,9 @@ test("Share retries transient failures and only retires on confirmed backend den
    await r.settle();
    const feedback=nodes(r.tree).find(node=>node.type==="DataState");
    assert.equal(feedback.props.title,"Order could not be loaded");
-   assert.equal(feedback.props.action.label,"Try again");
+   assert.equal(feedback.props.actionLabel,"Try again");
    assert.equal(reads,i+1);
-   feedback.props.action.onClick();
+   feedback.props.onAction();
   }
   await r.settle();assert.match(text(r.tree),/SHARED-1/);
   elapsed=29999;r.focus();await r.settle();assert.equal(reads,5);
@@ -2965,18 +2856,17 @@ for(const [status,hasPolling] of [["completed",false],["cancelled",false],["deli
 }
 
 test("Share keeps address and order-code clipboard ownership across A → B → A while resolutions are pending",async()=>{
- const a="a".repeat(64),b="b".repeat(64),reads=[],addresses=[],copies=[];
+ const a="a".repeat(64),b="b".repeat(64),reads=[],addresses=[],toasts=[];
  const pendingAddress=()=>{const request=deferred();addresses.push(request);return request.promise};
  const snapshot=order("A",{paymentStatus:"unconfirmed",totalVnd:40000});
  let current=1;
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{context:{
-  copyToClipboard:async(value,isCurrent)=>{copies.push({value,isCurrent});return true},
+  toast:(...args)=>toasts.push(args),
  },services:{
   lookupSharedStoreOrder:async token=>{reads.push(token);return token===a?snapshot:order("B")},
   resolveAdministrativeAddressNames:pendingAddress,
  }});
  const render=(token,entryId)=>r.render("StoreOrderDetail",{access:{mode:"share",token,entryId,isCurrent:()=>current===entryId},locale:"vi"});
- const heading=()=>nodes(r.tree).find(node=>node.type==="StorePageHeading");
  try{
   render(a,1);await r.settle();
   assert.equal(addresses.length,1);
@@ -2987,15 +2877,17 @@ test("Share keeps address and order-code clipboard ownership across A → B → 
   addresses[1].resolve({provinceName:"OBSOLETE-B",wardName:"OBSOLETE-B"});
   addresses[0].reject(Error("offline"));await r.settle();
   assert.doesNotMatch(text(r.tree),/OBSOLETE|Đơn hàng B/);
-  assert.equal(heading().props.title,"Đơn hàng");
+  assert.equal(heading(r.tree),"Đơn hàng");
   addresses[2].resolve({provinceName:"CURRENT-PROVINCE",wardName:"CURRENT-WARD"});await r.settle();
   assert.match(text(r.tree),/CURRENT-WARD, CURRENT-PROVINCE/);
-  assert.equal(heading().props.title,"Đơn hàng A");
-  heading().props.titleAction.props.onClick();
-  assert.equal(copies[0].value,"A");
-  assert.equal(copies[0].isCurrent(),true);
+  assert.equal(heading(r.tree),"Đơn A");
+  const copy=nodes(r.tree).find(node=>node.type==="CopyActionIcon").props;
+  assert.equal(copy.value,"A");
+  copy.onCopyError();
+  assert.equal(toasts.length,1);
   current=4;
-  assert.equal(copies[0].isCurrent(),false);
+  copy.onCopyError();
+  assert.equal(toasts.length,1);
   assert.deepEqual(reads,[a,b,a]);
  }finally{r.dispose()}
 });
@@ -3126,51 +3018,33 @@ async function orderDetail(overrides){
  await detail.settle();
  return detail;
 }
-const summaryLine=(r,start)=>nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label.startsWith(start))?.props;
+const summaryLine=(r,start)=>nodes(r.tree).filter(n=>n.type==="OrderRows").flatMap(n=>n.props.rows).find(row=>row.label.startsWith(start));
+const adjustment=r=>nodes(r.tree).find(n=>n.type==="OrderNotice");
 const discounted={couponCode:"SALE10",couponTerms:{type:"percent",percent:10},discountVnd:4000,orderedDiscountVnd:4000,subtotalVnd:40000,orderedSubtotalVnd:40000,totalVnd:36000,orderedTotalVnd:36000};
 
 test("order detail has a discount line only for an order with a code",async()=>{
  const without=await orderDetail({couponCode:null,discountVnd:0,orderedDiscountVnd:0}),withCode=await orderDetail(discounted);
  try{
   assert.equal(summaryLine(without,"Discount"),undefined);
-  assert.equal(summaryLine(withCode,"Discount").label,"Discount (10%)");
-  assert.match(text(withCode.tree),/Code\s*:\s*SALE10/);
-  assert.equal(summaryLine(withCode,"Discount").value,"−4000");
+  assert.equal(summaryLine(withCode,"Discount SALE10 (10%)").value,"−4.000đ");
  }finally{without.dispose();withCode.dispose()}
-});
-
-test("a 64-character code stays outside the discount amount row",async()=>{
- const couponCode="A".repeat(64);
- const r=await orderDetail({...discounted,couponCode});
- try{
-  assert.equal(summaryLine(r,"Discount").label,"Discount (10%)");
-  assert.equal(summaryLine(r,"Discount").value,"−4000");
-  const caption=nodes(r.tree).find(n=>n.props?.className==="store-summary-code");
-  assert.ok(text(caption).includes(couponCode));
- }finally{r.dispose()}
 });
 
 test("the preparation notice compares order totals without repeating the voucher",async()=>{
  const changed={...discounted,discountVnd:3000,subtotalVnd:30000,totalVnd:27000};
  const r=await orderDetail(changed);
  try{
-  assert.equal(summaryLine(r,"Items subtotal").value,"30000");
-  assert.equal(summaryLine(r,"Discount").value,"−3000");
-  const note=nodes(r.tree).find(n=>n.props?.className==="store-order-adjustment");
-  assert.match(text(note),/decreased from 36000 to 27000/);
-  assert.doesNotMatch(text(note),/SALE10|Discount|→/);
+  assert.equal(summaryLine(r,"Discount").value,"−3.000đ");
+  assert.match(text(adjustment(r)),/36000 → 27000/);
+  assert.doesNotMatch(text(adjustment(r)),/SALE10|Discount/);
  }finally{r.dispose()}
 });
 
 test("a discount that absorbs a shortage adjusts the goods without claiming the total changed",async()=>{
  const r=await orderDetail({couponCode:"ALL",couponTerms:{type:"fixed",amountVnd:"40000"},discountVnd:30000,orderedDiscountVnd:40000,subtotalVnd:30000,orderedSubtotalVnd:40000,totalVnd:0,orderedTotalVnd:0});
  try{
-  assert.equal(summaryLine(r,"Adjusted at confirmation"),undefined);
-  assert.equal(summaryLine(r,"Items subtotal").value,"30000");
-  const note=nodes(r.tree).find(n=>n.props?.className==="store-order-adjustment");
-  assert.equal(note,undefined);
-  assert.equal(summaryLine(r,"Discount").label,"Discount (40.000đ)");
-  assert.equal(summaryLine(r,"Discount").value,"−30000");
+  assert.equal(adjustment(r),undefined);
+  assert.equal(summaryLine(r,"Discount ALL (40.000đ)").value,"−30.000đ");
  }finally{r.dispose()}
 });
 

@@ -109,6 +109,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/screens/store/OrderDetailView")return load("src/screens/store/OrderDetailView.tsx");
   if(name==="@/screens/store/CancelOrderDialog")return {CancelOrderDialog:"CancelOrderDialog"};
   if(name==="@/screens/store/ReturnRequest")return {ReturnRequest:"ReturnRequest"};
+  if(name==="@/screens/store/PageUpgrade")return load("src/screens/store/PageUpgrade.tsx");
   if(name==="@/data/order-copy")return load("src/data/order-copy.ts");
   if(name==="@/lib/account-navigation")return load("src/lib/account-navigation.ts");
   if(name==="@/data/account-navigation")return load("src/data/account-navigation.ts");
@@ -2037,7 +2038,7 @@ test("unknown cancellation preserves intent across failed GET recovery",async()=
   assert.equal(calls.length,1);assert.match(text(r.tree),/chưa rõ|unknown/i);
   r.focus();await r.settle();assert.equal(retry().props.disabled,true);
   const error=recoveryRead(r.tree);assert.ok(error);error.props.onAction();r.render();assert.equal(retry().props.disabled,true);
-  read.resolve({...item,status:"cancelled"});await r.settle();assert.equal(calls.length,1);assert.equal(retry().props.disabled,false);
+  read.resolve(item);await r.settle();assert.equal(calls.length,1);assert.equal(retry().props.disabled,false);
   const click=retry().props.onClick;click();click();await r.settle();assert.equal(calls.length,2);assert.deepEqual(calls[1],calls[0]);assert.equal(calls[0][0],"A");assert.match(calls[0][1],/^[0-9a-f-]{36}$/);
   replay.resolve({...item,status:"cancelled"});await r.settle();assert.equal(retry(),undefined);
  }finally{read.resolve(item);replay.resolve(item);r.dispose()}
@@ -2067,11 +2068,11 @@ test("direct order detail keeps one centered loader until address names settle",
  }finally{r.dispose()}
 });
 
-test("order address lookup failure leaves the loader and uses snapshot codes",async()=>{
+test("order address lookup failure leaves the loader and hides the codes",async()=>{
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>order(),resolveAdministrativeAddressNames:async()=>{throw Error("offline")}}});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
-  assert.ok(text(r.tree).includes("12 Đường thử, 1, 66"));
+  assert.ok(text(r.tree).includes("12 Đường thử"));assert.ok(!text(r.tree).includes("12 Đường thử,"));
   assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="loading"));
  }finally{r.dispose()}
 });

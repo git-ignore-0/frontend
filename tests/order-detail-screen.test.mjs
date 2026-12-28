@@ -119,7 +119,7 @@ const reader = (root) => {
 
 /** The real account page with the real detail. `server` answers and can be changed; `calls` counts. */
 async function withDetail(t, { server = {}, settings = null, stubs, ...options }, run) {
-  const calls = { list: 0, read: [], cancel: [], returned: [] };
+  const calls = { list: 0, names: 0, read: [], cancel: [], returned: [] };
   const restore = stubInView();
   try {
     await withAccount(
@@ -150,10 +150,11 @@ async function withDetail(t, { server = {}, settings = null, stubs, ...options }
             currentLookupStoreOrder: async () => server.lookup ?? null,
           },
           "@/account/administrative-units-service": {
-            resolveAdministrativeAddressNames: async () => ({
-              provinceName: "Đắk Lắk",
-              wardName: "Phường Tuy Hoà",
-            }),
+            resolveAdministrativeAddressNames: async () => {
+              calls.names += 1;
+              if (server.names) return server.names();
+              return { provinceName: "Đắk Lắk", wardName: "Phường Tuy Hoà" };
+            },
           },
           "@/lib/shrink-photo": { shrinkPhoto: async (file) => `small ${file.name}` },
           "@/hooks/useSiteSettings": { useSiteSettings: () => settings },
@@ -400,6 +401,13 @@ test("the products are a list, and an unknown shipping discount reason draws not
   }
 });
 
+test("the CSA points of a line follow the language", async (t) => {
+  const read = () => order("a1", { lines: [line("a", { quotaQuantity: 1, quotaUnits: 1.5 })] });
+  await withDetail(t, { url: DETAIL, server: { read } }, async (page) => {
+    assert.match(page.card("Sản phẩm").textContent, /Dùng 1,5 điểm CSA/);
+  });
+});
+
 test("a cancelled order gives the reason and no delivery date", async (t) => {
   const read = () =>
     order("a1", {
@@ -445,6 +453,10 @@ test("the transfer details show only with a payment code", async (t) => {
     await page.act(async () => code.dispatchEvent(new page.window.Event("error")));
     assert.equal(page.all("img[src*='vietqr'], img[src='/images/logo-mark.png']").length, 0);
     assert.match(page.pane().textContent, /VietQR/);
+    assert.equal(
+      page.card("Thông tin chuyển khoản").querySelector("h3").textContent,
+      "Thông tin chuyển khoản",
+    );
   });
 });
 
@@ -642,6 +654,109 @@ test("a return refused because of its date stays explained", async (t) => {
   });
 });
 
+const refocus = async (page) => {
+  await page.act(async () => page.window.dispatchEvent(new page.window.Event("focus")));
+  await page.settle();
+};
+const CHANGED = /Đơn hàng vừa có thay đổi\. Vui lòng xem lại thông tin bên trên\./;
+
+test("an unanswered cancel that went through leaves nothing to try again", async (t) => {
+  let current = order();
+  const server = {
+    read: () => current,
+    cancel() {
+      current = order("a1", { status: "cancelled", allowedActions: [] });
+      throw new AccountApiError("upstream_unavailable", 502);
+    },
+  };
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    await page.press(page.button("Hủy đơn"));
+    await page.press(page.inDialog("Hủy đơn"));
+    await page.closed();
+    assert.ok(page.button("Thử lại"));
+    await refocus(page);
+    assert.ok(page.card("Đã hủy"));
+    assert.equal(page.button("Thử lại"), undefined);
+    assert.doesNotMatch(page.pane().textContent, /chưa rõ/);
+  });
+});
+
+test("address names that could not be loaded are asked for again with the order", async (t) => {
+  const server = {
+    names() {
+      throw Error("offline");
+    },
+  };
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    assert.doesNotMatch(page.pane().textContent, /Phường Tuy Hoà/);
+    server.names = null;
+    await refocus(page);
+    assert.match(page.pane().textContent, /Phường Tuy Hoà, Đắk Lắk/);
+    const { names } = page.calls;
+    await refocus(page);
+    assert.equal(page.calls.names, names);
+  });
+});
+
+test("an unknown ward is an answer, so its name is not asked for again", async (t) => {
+  const server = { names: () => ({ provinceName: "Đắk Lắk", wardName: null }) };
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    const { names } = page.calls;
+    await refocus(page);
+    assert.equal(page.calls.names, names);
+    assert.match(page.pane().textContent, /Đắk Lắk/);
+  });
+});
+
+test("a cancel or return refused because the order changed says so", async (t) => {
+  const refuse = (status, action, next) => {
+    let current = order("a1", { status, allowedActions: [action] });
+    const refused = () => {
+      current = order("a1", { status: next, allowedActions: [] });
+      throw new AccountApiError("store_order_state_conflict", 409);
+    };
+    return { read: () => current, cancel: refused, requestReturn: refused };
+  };
+  const cancelled = { server: refuse("pending_review", "cancel", "preparing") };
+  await withDetail(t, { url: DETAIL, ...cancelled }, async (page) => {
+    await page.press(page.button("Hủy đơn"));
+    await page.press(page.inDialog("Hủy đơn"));
+    await page.closed();
+    assert.equal(page.button("Hủy đơn"), undefined);
+    assert.match(page.pane().textContent, CHANGED);
+  });
+  const returned = { server: refuse("completed", "request_return", "returned") };
+  await withDetail(t, { url: DETAIL, ...returned }, async (page) => {
+    page.window.URL.createObjectURL = globalThis.URL.createObjectURL;
+    await page.press(page.button("Yêu cầu trả hàng"));
+    await page.fillReturn("Rau dập", ["1.png"]);
+    await page.sendReturn();
+    await page.closed();
+    assert.equal(page.dialog(), null);
+    assert.match(page.pane().textContent, CHANGED);
+  });
+});
+
+test("a failed refresh keeps the order and says it is not up to date", async (t) => {
+  const server = {};
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    server.read = () => {
+      throw Error("offline");
+    };
+    await refocus(page);
+    const text = page.pane().textContent;
+    assert.match(text, /Đơn NFV-a1/);
+    assert.match(text, /Chưa cập nhật được đơn hàngĐang hiển thị dữ liệu lần tải trước\./);
+    assert.doesNotMatch(text, /Không thể tải đơn hàng/);
+    server.read = () => {
+      throw new AccountApiError("commerce_contract_upgrade_required", 409);
+    };
+    await page.press(page.button("Thử lại"));
+    await page.settle();
+    assert.match(page.pane().textContent, /Trang đã có bản mới/);
+  });
+});
+
 test("an order that cannot be read offers another try, one that is gone does not", async (t) => {
   const server = {
     read: () => {
@@ -710,6 +825,7 @@ test("a guest sees the order just placed on a page of its own", async (t) => {
     assert.equal(main.querySelectorAll("h1").length, 1);
     assert.match(main.textContent, /Đơn NFV-a1/);
     assert.equal(main.querySelector("a").getAttribute("href"), LIST);
+    assert.equal(main.querySelector("a").textContent, "Tra cứu đơn hàng khác");
   });
 });
 

@@ -1,5 +1,6 @@
 // Figma BankTransferPanel 7:414: ReadyWide and ReadyNarrow by CSS, Unavailable by `available`.
 import { useId } from "react";
+import { BlockHeading } from "../../shared/BlockHeading";
 import { CopyActionIcon, type CopyActionIconProps } from "../../shared/CopyActionIcon";
 import { FallbackImage } from "../../shared/FallbackImage";
 import { StatusBadge } from "../../shared/StatusBadge";
@@ -73,9 +74,7 @@ export function BankTransferPanel({
       data-state={available ? "ready" : "unavailable"}
       aria-labelledby={titleId}
     >
-      <span id={titleId} className={classes.title}>
-        {labels.title}
-      </span>
+      <BlockHeading id={titleId}>{labels.title}</BlockHeading>
       {!available && (
         <StatusBadge className={classes.badge} compact tone="warning">
           {labels.unavailable}

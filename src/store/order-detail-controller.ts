@@ -17,12 +17,13 @@ type Resource =
  | {status:"error";snapshot:Snapshot|null;interruptedTrigger?:ReadTrigger};
 type Intent = {action:OrderMutation;key:string};
 type Mutation =
- | {status:"idle";failed:boolean}
+ // "changed": refused because the order is not what was on screen.
+ | {status:"idle";failure:"failed"|"changed"|null}
  | {status:"pending";intent:Intent;replaying:boolean}
  | {status:"uncertain";intent:Intent};
 type ReadOperation = {abort:AbortController};
 type Timing = {canReselect:boolean};
-const idle:Mutation={status:"idle",failed:false};
+const idle:Mutation={status:"idle",failure:null};
 const loading:Resource={status:"loading",snapshot:null};
 const noTiming:Timing={canReselect:false};
 export const ORDER_DETAIL_REFRESH_INTERVAL=30_000;
@@ -125,8 +126,18 @@ export class OrderDetailController {
   };
  }
 
- retry=(scope:Scope)=>this.load(scope,"manual");
+ retry=(scope:Scope)=>{
+  this.dropRead(scope);
+  return this.load(scope,"manual");
+ };
  refresh=(scope:Scope)=>this.load(scope,"background");
+ /** An action was refused because the order has changed: says so, and reads it again. */
+ reconcile=(scope:Scope)=>{
+  if(this.dropRead(scope)&&this.state.mutation.status==="idle"){
+   this.update(this.state.resource,{status:"idle",failure:"changed"});
+  }
+  return this.load(scope,"conflict");
+ };
  canView=(scope:Scope)=>scope===this.state.scope&&!!this.current(scope)&&!!this.state.resource.snapshot;
 
  private snapshot(order:StoreOrder,supplied:boolean):Snapshot{
@@ -189,6 +200,13 @@ export class OrderDetailController {
    ?connection:null;
  }
 
+ /** Makes room for a new read: one under way may be older than what was just done. */
+ private dropRead(scope:Scope){
+  if(!this.current(scope)||this.mutationOperation)return false;
+  this.abortRead();
+  return true;
+ }
+
  private abortRead(){
   const operation=this.readOperation;
   this.readOperation=null;
@@ -221,6 +239,14 @@ export class OrderDetailController {
   return {status:"ready" as const,snapshot:this.snapshot(order,this.state.resource.snapshot?.supplied??false)};
  }
 
+ /** What is left of the last action once `order` was read. "changed" outlives automatic reads, or the next poll would hide it at once. */
+ private settled(order:StoreOrder,keepsChanged:boolean):Mutation{
+  const {mutation}=this.state;
+  if(order.status==="cancelled"&&(mutation.status!=="uncertain"||mutation.intent.action==="cancel"))return idle;
+  if(mutation.status!=="idle")return mutation;
+  return keepsChanged&&mutation.failure==="changed"?mutation:idle;
+ }
+
  private async load(scope:Scope,trigger:ReadTrigger,replacing=false){
   const connection=this.current(scope);
   if(!connection||this.readOperation||this.mutationOperation)return;
@@ -246,7 +272,8 @@ export class OrderDetailController {
    const order=await connection.read(operation.abort.signal,isCurrent);
    if(isCurrent()){
     if(!share)this.nextAutomaticRead=0;
-    this.update(this.accept(order,connection),this.state.mutation.status==="idle"?idle:this.state.mutation);
+    const accepted=this.accept(order,connection);
+    this.update(accepted,this.settled(order,trigger!=="manual"||previous.status==="error"));
    }
   }catch(reason){
    if(!isCurrent())return;
@@ -304,10 +331,10 @@ export class OrderDetailController {
     this.update(this.state.resource,{status:"uncertain",intent});
     return false;
    }
-   this.update(this.state.resource,{status:"idle",failed:true});
+   this.update(this.state.resource,{status:"idle",failure:"failed"});
    if(status!==409)return false;
    this.mutationOperation=null;
-   void this.load(scope,"conflict");
+   void this.reconcile(scope);
    return true;
   }finally{
    if(isCurrent()){

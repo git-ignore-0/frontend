@@ -52,23 +52,12 @@
   padding-inline: var(--mantine-spacing-lg);
 }
 
-.card p {
-  margin: 0;
-}
-
 .card[data-tone="status"] h3 {
   color: var(--nfv-primary);
 }
 
 .card[data-tone="cancelled"] h3 {
   color: var(--nfv-error);
-}
-
-.cardHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mantine-spacing-sm);
 }
 
 /* Figma draws the payment status as a badge without a surface. */

@@ -54,6 +54,7 @@ test('canonical navigation resolves Home, About and Workshops locally',async()=>
   assert.equal(nav.resolveMainNavHref(find('home'),'vi'),'/vi');
   assert.equal(nav.resolveMainNavHref(find('about'),'vi'),'/about/vi');
   assert.equal(nav.activeMainNavId('home'),'home');
+  assert.equal(nav.activeMainNavId('order-share'),'store');
   assert.equal(nav.localScreenFromPath('/en'),'home');
   assert.equal(nav.localScreenFromPath('/store/en'),'store');
 });

@@ -11,11 +11,11 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { ORDER_DETAIL_COPY } from "@/data/order-copy";
-import { STORE_COPY } from "@/data/store-copy";
+import { ORDER_COPY, ORDER_DETAIL_COPY } from "@/data/order-copy";
 import type { SeenOrder } from "@/hooks/useOrdersList";
 import { CancelOrderDialog } from "@/screens/store/CancelOrderDialog";
 import { OrderDetailView } from "@/screens/store/OrderDetailView";
+import { PageUpgrade } from "@/screens/store/PageUpgrade";
 import { ReturnRequest } from "@/screens/store/ReturnRequest";
 import { useNFV } from "@/state/NFVContext";
 import { useOrderAccess, type OrderAccess, type OrderMutation } from "@/store/store-order-access";
@@ -217,15 +217,7 @@ export function StoreOrderDetail({
   if (share && state === "retired") return <StoreOrderShareUnavailable locale={locale} />;
   if (initialLoading) return page(<DataState state="loading" title={copy.loading} />);
   if (state === "upgrade")
-    return page(
-      <DataState
-        state="error"
-        title={copy.errorTitle}
-        description={STORE_COPY[locale].contractUpgrade}
-        actionLabel={STORE_COPY[locale].reload}
-        onAction={() => window.location.reload()}
-      />,
-    );
+    return page(<PageUpgrade locale={locale} />);
   if (!order || !actions) {
     const problem = {
       state: "error",
@@ -241,7 +233,7 @@ export function StoreOrderDetail({
     );
   }
 
-  const failed = mutation?.status === "idle" && mutation.failed;
+  const failure = mutation?.status === "idle" ? mutation.failure : null;
   const buttons = (canCancel || retryIntent || actions.buyAgain || canReturn) && (
     <OrderActions>
       {canCancel && (
@@ -278,9 +270,9 @@ export function StoreOrderDetail({
           orderId={order.id}
           isCurrent={detail.isViewCurrent}
           onAnswered={onActed}
-          onChanged={() => {
+          onChanged={(refused) => {
             acted.current = true;
-            void detail.retry();
+            void (refused ? detail.reconcile() : detail.retry());
           }}
         />
       )}
@@ -309,15 +301,19 @@ export function StoreOrderDetail({
           {state === "error" ? (
             <DataState
               state="errorInline"
-              title={copy.errorTitle}
-              description={copy.errorBody}
+              title={ORDER_COPY[locale].staleTitle}
+              description={ORDER_COPY[locale].staleBody}
               actionLabel={copy.retry}
               onAction={retry}
             />
           ) : retryIntent ? (
             <ErrorText>{copy.actionUnknown}</ErrorText>
           ) : (
-            failed && <ErrorText>{copy.actionFailed}</ErrorText>
+            failure && (
+              <ErrorText>
+                {failure === "changed" ? copy.orderChanged : copy.actionFailed}
+              </ErrorText>
+            )
           )}
           {canCancel && (
             <CancelOrderDialog

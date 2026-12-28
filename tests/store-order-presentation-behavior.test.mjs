@@ -51,18 +51,22 @@ test("known cancellation codes are localized while admin and unknown reasons rem
   assert.equal(storeCancellationReason("future_code","en"),"future_code");
 });
 
-test("address presentation uses resolved locale names and falls back to snapshot codes",()=>{
+test("address presentation uses resolved locale names and leaves out unknown units",()=>{
   const {storeOrderAddressLine}=presentation(),address=order().shippingAddress;
   assert.equal(storeOrderAddressLine(address,{provinceName:"Đắk Lắk",wardName:"Phường Tuy Hoà"}),"Số 12, Phường Tuy Hoà, Đắk Lắk");
-  assert.equal(storeOrderAddressLine(address,null),"Số 12, 22015, 66");
+  assert.equal(storeOrderAddressLine(address,null),"Số 12");
+  assert.equal(storeOrderAddressLine(address,{provinceName:"Đắk Lắk",wardName:null}),"Số 12, Đắk Lắk");
 });
 
-test("administrative resolver requests the active locale and falls back when a code is unknown",async()=>{
+test("administrative resolver requests the active locale and gives no name to an unknown code",async()=>{
   const calls=[],exports={};
   vm.runInNewContext(compile("src/account/administrative-units-service.ts"),{exports,encodeURIComponent,require:name=>name==="./account-api.ts"?{AccountApiError:class extends Error{},accountApi:async(path,init)=>{calls.push({path,locale:init.headers["Accept-Language"]});return {data:path==="administrative-provinces"?[{code:"66",name:"Dak Lak"}]:[{code:"22015",name:"Tuy Hoa Ward"}]}}}:{}});
   assert.deepEqual(JSON.parse(JSON.stringify(await exports.resolveAdministrativeAddressNames("66","22015","en"))),{provinceName:"Dak Lak",wardName:"Tuy Hoa Ward"});
   assert.deepEqual(calls,[{path:"administrative-provinces",locale:"en"},{path:"administrative-wards?province=66",locale:"en"}]);
-  assert.deepEqual(JSON.parse(JSON.stringify(await exports.resolveAdministrativeAddressNames("99","99999","vi"))),{provinceName:"99",wardName:"99999"});
+  assert.deepEqual(JSON.parse(JSON.stringify(await exports.resolveAdministrativeAddressNames("99","99999","vi"))),{provinceName:null,wardName:null});
+  // An incomplete answer is asked for again.
+  await exports.resolveAdministrativeAddressNames("99","99999","vi");
+  assert.equal(calls.length,6);
 });
 
 test("every status has one wording, and a cancelled order gives its reason",()=>{

@@ -1,9 +1,8 @@
 import {formatStoreWeightKg,formatUnitSize} from "./store-format";
 import {money} from "../lib/format";
+import type {AddressNames} from "../account/administrative-units-service";
 import type {StoreOrder,StoreOrderLine,StoreOrderStatus,StorePaymentMethod,StorePaymentStatus} from "./store-order-model";
 import type {StoreLocale} from "./store-model";
-
-export type StoreOrderAddressNames={provinceName:string;wardName:string};
 
 export function storeOrderTotals(order:StoreOrder){
   const quotaValueVnd=order.lines.reduce((sum,line)=>sum+BigInt(line.quotaQuantity)*BigInt(line.unitPriceVnd),BigInt(0));
@@ -27,8 +26,9 @@ export function storeCancellationReason(reason:string,locale:StoreLocale){
     : reason;
 }
 
-export function storeOrderAddressLine(address:StoreOrder["shippingAddress"],names:StoreOrderAddressNames|null){
-  return [address.address,names?.wardName||address.wardCode,names?.provinceName||address.provinceCode].filter(Boolean).join(", ");
+/** An order holds the codes of its ward and province; a customer only sees their names. */
+export function storeOrderAddressLine(address:StoreOrder["shippingAddress"],names:AddressNames|null){
+  return [address.address,names?.wardName,names?.provinceName].filter(Boolean).join(", ");
 }
 
 export function storeShippingDiscountReason(reason:string,locale:StoreLocale){

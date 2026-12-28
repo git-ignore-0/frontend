@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
+import type { AddressNames } from "@/account/administrative-units-service";
 import { BRAND_IMAGES } from "@/config/site-brand";
 import { ORDER_DETAIL_COPY } from "@/data/order-copy";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import { contactPresentation } from "@/lib/contact-settings";
 import { csaRoundHref } from "@/lib/csa-navigation";
 import { formatTime } from "@/lib/date-format";
-import { dateLabel, money } from "@/lib/format";
+import { dateLabel, formatPoints, money } from "@/lib/format";
 import { vietQrImageUrl } from "@/lib/payment-presentation";
 import { formatVietnamPhone } from "@/lib/phone-number";
 import type { StoreOrder, StoreOrderLine } from "@/store/store-order-model";
@@ -25,7 +26,6 @@ import {
   storePaymentStatusView,
   storeReturnNote,
   storeShippingDiscountReason,
-  type StoreOrderAddressNames,
 } from "@/store/store-order-presentation";
 import type { Locale } from "@/types";
 import { BankTransferPanel } from "@/ui/commerce/checkout/BankTransferPanel";
@@ -48,7 +48,7 @@ import text from "@/ui/shared/Text.module.css";
 type OrderDetailViewProps = {
   order: StoreOrder;
   locale: Locale;
-  addressNames: StoreOrderAddressNames | null;
+  addressNames: AddressNames | null;
   /** Opened by a share link: nothing leads to the account. */
   shared: boolean;
   /** The products of the CSA round can still be chosen again. */
@@ -159,7 +159,7 @@ export function OrderDetailView({
                   <ProductRow {...productRowProps(line, locale)} />
                   {line.quotaQuantity > 0 && (
                     <OrderPoints>
-                      {copy.csaPoints.replace("{points}", String(line.quotaUnits))}
+                      {copy.csaPoints.replace("{points}", formatPoints(line.quotaUnits, locale))}
                     </OrderPoints>
                   )}
                 </li>

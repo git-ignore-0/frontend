@@ -5,11 +5,11 @@ import { useRef } from "react";
 import { copyText } from "@/data/account-copy";
 import { ACCOUNT_STATE_COPY } from "@/data/account-state-copy";
 import { ORDER_COPY } from "@/data/order-copy";
-import { STORE_COPY } from "@/data/store-copy";
 import { useOrdersList, type SeenOrder } from "@/hooks/useOrdersList";
 import { accountOrderHref } from "@/lib/account-navigation";
 import { dateLabel, money } from "@/lib/format";
 import { LoadMoreFooter } from "@/screens/account/LoadMoreFooter";
+import { PageUpgrade } from "@/screens/store/PageUpgrade";
 import { useNFV } from "@/state/NFVContext";
 import { STORE_ORDER_STATUSES, type StoreOrder } from "@/store/store-order-model";
 import {
@@ -94,16 +94,7 @@ export function OrdersTab({ active, seen, actedAt, onOpenOrder }: OrdersTabProps
         }}
       />
     );
-  else if (phase === "upgrade")
-    content = (
-      <DataState
-        state="error"
-        title={copy.upgradeTitle}
-        description={STORE_COPY[locale].contractUpgrade}
-        actionLabel={STORE_COPY[locale].reload}
-        onAction={() => window.location.reload()}
-      />
-    );
+  else if (phase === "upgrade") content = <PageUpgrade locale={locale} />;
   else
     content = (
       <Stack gap="md">

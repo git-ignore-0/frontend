@@ -1,12 +1,14 @@
 "use client";
 
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from "react";
-import {resolveAdministrativeAddressNames} from "@/account/administrative-units-service";
+import {resolveAdministrativeAddressNames,type AddressNames} from "@/account/administrative-units-service";
 import type {Locale} from "@/types";
 import {ORDER_DETAIL_REFRESH_INTERVAL,OrderDetailController,canSubmitOrder,orderDetailActions} from "./order-detail-controller";
 import type {OrderAccessAdapter,OrderMutation} from "./store-order-access";
 import type {StoreOrder} from "./store-order-model";
-import type {StoreOrderAddressNames} from "./store-order-presentation";
+
+/** `names` is null when they could not be read. */
+type ResolvedAddress={identity:string;revision:unknown;key:string;names:AddressNames|null};
 
 /** Keeps what is known of an open order, such as an unanswered cancel, while its page is off screen. */
 export type OrderDetailMemory={open:(create:()=>OrderDetailController)=>OrderDetailController};
@@ -67,24 +69,26 @@ export function useOrderDetail(
   };
  },[active,polling,controller,identity,revision,mode]);
 
- const [address,setAddress]=useState<{identity:string;revision:unknown;key:string;names:StoreOrderAddressNames|null}|null>(null);
- if(address&&(address.identity!==identity||address.revision!==revision||retired||resource?.status==="upgrade"))setAddress(null);
+ const [address,setAddress]=useState<ResolvedAddress|null>(null);
+ const ownAddress=address?.identity===identity&&address.revision===revision?address:null;
+ if(address&&(!ownAddress||retired||resource?.status==="upgrade"))setAddress(null);
  const province=order?.shippingAddress.provinceCode,ward=order?.shippingAddress.wardCode;
  const addressKey=JSON.stringify([locale,province,ward]);
+ const addressNames=ownAddress?.key===addressKey?ownAddress.names:null;
+ const named=addressNames!==null;
+ // Until the names are read, each read of the order asks for them again. An unknown unit is an answer.
  useEffect(()=>{
-  if(province===undefined||ward===undefined)return;
+  if(named||province===undefined||ward===undefined)return;
   let active=true;
-  const accept=(names:StoreOrderAddressNames|null)=>{
+  const accept=(names:AddressNames|null)=>{
    if(active)setAddress({identity,revision,key:addressKey,names});
   };
   void resolveAdministrativeAddressNames(province,ward,locale).then(accept,()=>accept(null));
   return ()=>{active=false};
- },[identity,revision,addressKey,province,ward,locale]);
+ },[identity,revision,addressKey,province,ward,locale,order,named]);
 
- const addressStarted=address?.identity===identity&&address.revision===revision;
- const addressNames=order&&addressStarted&&address.key===addressKey?address.names:null;
  const initialLoading=verification==="checking"||!current||
-  resource?.status==="loading"||!!snapshot&&!snapshot.supplied&&!addressStarted;
+  resource?.status==="loading"||!!snapshot&&!snapshot.supplied&&!ownAddress;
  return {
   order,
   actions:order?orderDetailActions(order,capabilities):null,
@@ -97,6 +101,7 @@ export function useOrderDetail(
   canReselect:current&&capabilities.manageCsa&&detail.timing.canReselect,
   isViewCurrent:()=>controller.canView(detail.scope),
   retry:()=>controller.retry(detail.scope),
+  reconcile:()=>controller.reconcile(detail.scope),
   submit:(action:OrderMutation)=>controller.canView(detail.scope)?controller.submit(detail.scope,action):Promise.resolve(false),
  };
 }

@@ -6,6 +6,7 @@ import type { ShippingAddressDraft } from "@/account/shipping-address-model";
 import { useAuth } from "@/auth/AuthProvider";
 import { copyText } from "@/data/account-copy";
 import { accountPersistentTabs } from "@/data/account-navigation";
+import { ORDER_DETAIL_COPY } from "@/data/order-copy";
 import { accountTabHref } from "@/lib/account-navigation";
 import { AccountGuest } from "@/screens/account/AccountGuest";
 import { AccountSignedIn } from "@/screens/account/AccountSignedIn";
@@ -80,7 +81,10 @@ export function Account() {
         key={orderId}
         access={{ mode: "owner", orderId }}
         locale={ui.locale}
-        back={{ label: translate("nav.orders"), href: accountTabHref(ui.locale, "orders") }}
+        back={{
+          label: ORDER_DETAIL_COPY[ui.locale].lookUpAnother,
+          href: accountTabHref(ui.locale, "orders"),
+        }}
         onRetired={() => setDeniedOrder(orderId)}
       />
     );

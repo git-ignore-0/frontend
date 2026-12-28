@@ -3,11 +3,6 @@
   padding-inline: var(--mantine-spacing-lg);
 }
 
-/* NFV/Compact Heading. */
-.title {
-  font: var(--nfv-font-compact-heading);
-}
-
 .badge {
   align-self: flex-start;
 }

@@ -9,13 +9,16 @@ export type BlockHeadingProps = {
   id?: string;
   /** Lets a screen move the focus here when what had it goes away. */
   titleRef?: Ref<HTMLHeadingElement>;
+  /** 2 directly below the page's title. */
+  level?: 2 | 3;
 };
 
-/** The title of a block below a `SectionHeading`. */
-export function BlockHeading({ children, id, titleRef }: BlockHeadingProps) {
+/** The title of a block, below a `SectionHeading` unless `level` says otherwise. */
+export function BlockHeading({ children, id, titleRef, level = 3 }: BlockHeadingProps) {
+  const Heading = level === 2 ? "h2" : "h3";
   return (
-    <h3 id={id} className={classes.root} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+    <Heading id={id} className={classes.root} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
       {children}
-    </h3>
+    </Heading>
   );
 }

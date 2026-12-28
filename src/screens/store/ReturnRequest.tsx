@@ -27,8 +27,8 @@ type ReturnRequestProps = {
   isCurrent: () => boolean;
   /** The request was answered, well or not, also after this is gone. */
   onAnswered?: () => void;
-  /** The order is not what is on screen any more. */
-  onChanged: () => void;
+  /** The order is not what is on screen any more; `refused` when that is why the request failed. */
+  onChanged: (refused: boolean) => void;
 };
 
 /** The button and the dialog that ask for a return. What is filled in stays when it is closed. */
@@ -73,13 +73,13 @@ export function ReturnRequest({
       const input = { idempotencyKey, reason: reason.trim(), images: photos };
       await storeRequest(() => requestStoreReturn(orderId, input, isCurrent), undefined, isCurrent);
       setOpened(false);
-      onChanged();
+      onChanged(false);
     } catch (failure) {
       const code = failure instanceof AccountApiError ? failure.code : "";
       const unusable = code === "store_return_image_invalid" || code === "payload_too_large";
       setError(unusable ? copy.image : copy[FINAL[code] ?? "failed"]);
       // A closed window stays on screen: reading the order again would remove this and its message.
-      if (FINAL[code] === "changed") onChanged();
+      if (FINAL[code] === "changed") onChanged(true);
     } finally {
       setBusy(false);
       onAnswered?.();

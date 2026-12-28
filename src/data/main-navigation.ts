@@ -74,7 +74,7 @@ export function activeMainNavId(page:Screen):MainNavId|null {
   if(page==="home")return "home";
   if(page==="about")return "about";
   if(page==="workshops")return "workshops";
-  if(page==="store"||page==="product")return "store";
+  if(page==="store"||page==="product"||page==="order-share")return "store";
   if(page==="tracker")return "tracker";
   if(page==="csa")return "csa";
   if(page==="account"||page==="order-detail"||page==="csa-round-selection"||page==="csa-request")return "account";

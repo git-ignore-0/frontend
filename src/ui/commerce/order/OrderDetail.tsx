@@ -1,11 +1,11 @@
 // The page of one order, Figma Orders · Detail 162:5519, Share 230:8501 and Lookup 230:8502.
 import { VisuallyHidden } from "@mantine/core";
-import { useId, type ReactNode, type Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { BackLink, type BackLinkProps } from "../../shared/BackLink";
-import { BlockHeading } from "../../shared/BlockHeading";
 import card from "../../shared/Card.module.css";
 import { PageContainer } from "../../shared/PageContainer";
 import text from "../../shared/Text.module.css";
+import { TitledCard } from "../../shared/TitledCard";
 import classes from "./OrderDetail.module.css";
 
 export type OrderPageProps = {
@@ -87,23 +87,21 @@ export type OrderSectionProps = {
 
 /** One card of the page. */
 export function OrderSection({ title, tone, badge, children }: OrderSectionProps) {
-  const id = useId();
   return (
-    <section
-      className={`${card.card} ${card.raised} ${classes.card}`}
+    <TitledCard
+      title={title}
+      className={classes.card}
       data-tone={tone}
-      aria-labelledby={id}
-    >
-      <div className={classes.cardHeading}>
-        <BlockHeading id={id}>{title}</BlockHeading>
-        {badge && (
+      aside={
+        badge && (
           <span className={`${classes.status} ${text.caption}`} data-tone={badge.tone}>
             {badge.label}
           </span>
-        )}
-      </div>
+        )
+      }
+    >
       {children}
-    </section>
+    </TitledCard>
   );
 }
 

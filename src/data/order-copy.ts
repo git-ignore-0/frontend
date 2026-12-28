@@ -106,6 +106,7 @@ type OrderDetailCopy = {
   chooseInStore: string;
   actionFailed: string;
   actionUnknown: string;
+  orderChanged: string;
   backToStore: string;
   lookUpAnother: string;
 };
@@ -164,6 +165,7 @@ export const ORDER_DETAIL_COPY: Record<Locale, OrderDetailCopy> = {
     chooseInStore: "Chọn lại ở Cửa hàng",
     actionFailed: "Chưa thực hiện được. Vui lòng thử lại.",
     actionUnknown: "Kết quả thao tác chưa rõ. Thử lại để kiểm tra yêu cầu trước đó.",
+    orderChanged: "Đơn hàng vừa có thay đổi. Vui lòng xem lại thông tin bên trên.",
     backToStore: "Cửa hàng",
     lookUpAnother: "Tra cứu đơn hàng khác",
   },
@@ -219,6 +221,7 @@ export const ORDER_DETAIL_COPY: Record<Locale, OrderDetailCopy> = {
     chooseInStore: "Choose products in the Store",
     actionFailed: "That did not work. Please try again.",
     actionUnknown: "The action result is unknown. Retry to check the previous request.",
+    orderChanged: "This order has just changed. Please check the details above.",
     backToStore: "Store",
     lookUpAnother: "Look up another order",
   },

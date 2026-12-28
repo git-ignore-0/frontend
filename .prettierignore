@@ -66,7 +66,6 @@
 /app/styles/40-form-controls-and-chips.css
 /app/styles/50-date-range-and-actions.css
 /app/styles/60-data-states.css
-/app/styles/80-checkout-flow.css
 /app/styles/81-store-commerce.css
 /app/styles/90-coupon.css
 /app/styles/95-category-hierarchy.css
@@ -110,11 +109,9 @@
 /src/components/BankTransferPanel.tsx
 /src/components/DiscountCodeField.tsx
 /src/components/UI.tsx
-/src/components/account/GuestBuyerFields.tsx
 /src/components/account/ListPaginationFooter.tsx
 /src/components/account/PagedList.tsx
 /src/components/account/ReferralFloatingAction.tsx
-/src/components/account/ShippingAddressFields.tsx
 /src/components/account/ShippingAddressRequiredDialog.tsx
 /src/components/account/referral-floating-action-model.ts
 /src/components/auth/AuthEntry.tsx
@@ -129,8 +126,6 @@
 /src/components/knowledge/KnowledgeLayout.tsx
 /src/components/overlays/OverlayPrimitives.tsx
 /src/components/overlays/useOverlayDialog.ts
-/src/components/store/StoreDeliveryDates.tsx
-/src/components/store/StoreOrderNoteField.tsx
 /src/components/store/StoreOrderStatusCard.tsx
 /src/components/store/StorePhotoPicker.tsx
 /src/components/store/StorePrimitives.tsx
@@ -189,7 +184,6 @@
 /src/lib/workshop-server.ts
 /src/screens/AccountBenefits.tsx
 /src/screens/CSAProgram.tsx
-/src/screens/Checkout.tsx
 /src/screens/about/AboutPage.tsx
 /src/screens/account-csa/AccountCsaPackageSelection.tsx
 /src/screens/account-csa/AccountCsaPurchaseHistory.tsx

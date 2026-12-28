@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
+import {compactSource} from "./helpers/compact-source.mjs";
 
 const source = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const context = source("src/state/NFVContext.tsx");
-const checkout = source("src/screens/Checkout.tsx");
+const checkout = compactSource("src/store/use-checkout.ts");
 const wardHook = source("src/hooks/useWardOptions.ts");
 
 test("Checkout keeps its existing ward lookup", () => {
@@ -23,9 +24,9 @@ test("Ward fetch has in-flight de-duplication and separate ready/error statuses"
 });
 
 test("Checkout validates a versioned saved address and supported shipping quote before submission", () => {
-  assert.match(checkout, /const addressBlocked=[^;\n]*\baddress\.isSupported===false\b/);
+  assert.match(checkout, /const addressBlocked=[^;\n]*!address\.isSupported\b/);
   assert.match(checkout, /const ready=[^;\n]*\(authenticated\?!!address\?\.updatedAt&&!!address\.shippingAddressVersion&&!addressBlocked&&!missingContact:guestValid\)/);
-  assert.match(checkout, /if\(!ready\|\|!selectedDay\|\|delivery\.invalidDate\|\|delivery\.calendarError\|\|requote\)return/);
+  assert.match(checkout, /if\(!ready\|\|addressForm\|\|!selectedDay\|\|delivery\.invalidDate\|\|delivery\.calendarError\|\|requote\)return/);
   assert.match(checkout, /getShippingQuote\(provinceCode,wardCode\)/);
 });
 
@@ -50,6 +51,6 @@ test("Concurrent API actions maintain per-key busy state and reject duplicate su
 test("Checkout uses the Store quote contract and explicitly handles stale quotes", () => {
   assert.match(checkout, /buildStoreQuote/);
   assert.match(checkout, /checkoutPayload/);
-  assert.match(checkout, /reason instanceof AccountApiError&&\(checkoutDefinitelyRejected\(reason\)\|\|firstAttempt&&reason\.status===429\)/);
+  assert.match(checkout, /reason instanceof AccountApiError&&\(checkoutDefinitelyRejected\(reason\)\|\|\(firstAttempt&&reason\.status===429\)\)/);
   assert.match(checkout, /setRequote\(refreshReason\)/);
 });

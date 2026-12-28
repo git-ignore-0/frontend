@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { signedIn } from "./helpers/account-page.mjs";
 import {
+  AREAS,
   CHECKOUT,
   CHECKOUT_KEY,
   deferred,
@@ -11,7 +12,9 @@ import {
   storedCheckout,
   withAddressTab,
 } from "./helpers/address-tab.mjs";
+import { loadAppModule } from "./helpers/load-ui-module.mjs";
 
+const accountApi = loadAppModule("src/account/account-api.ts");
 const SAVE = "Lưu địa chỉ";
 const fromCheckout = (change) => ({
   search: `?tab=address&checkout=${CHECKOUT}`,
@@ -216,4 +219,89 @@ test("a save that ends after the account changed shows nothing to the new owner"
       assert.equal(page.left(), "");
     },
   );
+});
+
+test("a save that ends after the session was read again closes the form once the address is confirmed", async (t) => {
+  for (const saved of [true, false]) {
+    const answer = deferred();
+    let address = savedAddress;
+    await withAddressTab(
+      t,
+      {
+        service: {
+          getShippingAddress: async () => address,
+          saveShippingAddress: () => answer.promise,
+        },
+      },
+      async (page) => {
+        await page.edit();
+        await page.type("address", "25 Nguyễn Trãi ");
+        await page.submit();
+        await page.setAuth(signedIn(OWNER));
+        assert.ok(page.field("address").disabled);
+        await page.act(async () => {
+          if (!saved) return answer.reject(Error("network"));
+          address = { ...savedAddress, detail: "25 Nguyễn Trãi" };
+          answer.resolve(address);
+        });
+        await page.settle();
+        if (saved) {
+          assert.equal(page.title(), "Địa chỉ");
+          assert.match(page.pane().textContent, /25 Nguyễn Trãi/);
+        } else {
+          assert.equal(page.field("address").value, "25 Nguyễn Trãi ");
+          assert.ok(!page.button(SAVE).disabled);
+        }
+      },
+    );
+  }
+});
+
+test("an area refused while saving is read again and is not offered any more", async (t) => {
+  let reads = 0;
+  const [province] = AREAS;
+  const service = {
+    getSupportedShippingAreas: async () =>
+      ++reads === 1
+        ? AREAS
+        : [{ ...province, wards: province.wards.filter(({ code }) => code !== "11") }],
+    saveShippingAddress: async () => {
+      throw new accountApi.AccountApiError("shipping_area_unsupported", 400);
+    },
+  };
+  const stubs = { "@/account/account-api": accountApi };
+  await withAddressTab(t, { service, stubs }, async (page) => {
+    await change(page);
+    await page.submit();
+    await page.settle();
+    assert.equal(reads, 2);
+    assert.equal(page.field("address").value, "25 Nguyễn Trãi");
+    assert.equal(page.field("ward_code").value, "");
+    assert.ok(page.button(SAVE).disabled);
+  });
+});
+
+test("opening the form again soon does not read the areas again; a failed read is not kept", async (t) => {
+  let reads = 0;
+  const getSupportedShippingAreas = async () => {
+    if (++reads === 1) throw Error("network");
+    return AREAS;
+  };
+  await withAddressTab(t, { service: { getSupportedShippingAreas } }, async (page) => {
+    for (const expected of [1, 2, 2]) {
+      await page.edit();
+      await page.settle();
+      assert.equal(reads, expected);
+      await page.press(page.button("Hủy"));
+    }
+    const { now } = Date;
+    try {
+      Date.now = () => now() + 61_000;
+      await page.edit();
+      await page.settle();
+      assert.equal(reads, 3);
+    } finally {
+      Date.now = now;
+    }
+  });
 });

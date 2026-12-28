@@ -51,94 +51,6 @@ test("ProductRow without a picture keeps its placeholder slot", () => {
   assert.match(html, /class="[^"]*image[^"]*"/);
 });
 
-const summary = (props) =>
-  h(ui("OrderSummary"), {
-    title: "Tạm tính",
-    mode: "estimate",
-    lines: [
-      { label: "Tiền hàng", value: "95.000 ₫" },
-      { label: "Quyền lợi CSA", value: "−20.000 ₫", tone: "discount" },
-    ],
-    totalLabel: "Tổng dự kiến",
-    totalValue: "95.000 ₫",
-    ...props,
-  });
-
-test("OrderSummary estimate lists lines, the ruled total and the note", () => {
-  const html = renderUi(summary({ note: "Có thể thay đổi." }));
-  assert.match(html, /data-state="estimate"/);
-  includesAll(html, ["Tạm tính", "Tiền hàng", "−20.000 ₫", "Tổng dự kiến", "Có thể thay đổi."]);
-  assert.equal((html.match(/data-tone="discount"/g) ?? []).length, 1);
-  const totalRow = html.indexOf('class="row total"');
-  assert.ok(html.indexOf("Quyền lợi CSA") < totalRow);
-  assert.ok(totalRow < html.indexOf("Tổng dự kiến"));
-  // Every child of the list is a term and description group.
-  assert.doesNotMatch(html, /<\/div><div><\/div>|role="presentation"/);
-  const titleId = html.match(/aria-labelledby="([^"]+)"/)[1];
-  assert.match(html, new RegExp(`id="${titleId}"[^>]*>Tạm tính<`));
-});
-
-test("OrderSummary final has no note unless given", () => {
-  const html = renderUi(summary({ title: "Tổng đơn hàng", mode: "final" }));
-  assert.match(html, /data-state="final"/);
-  assert.doesNotMatch(html, /note/);
-});
-
-const DATES = [
-  { value: "15", label: "T3 · 15/12" },
-  { value: "17", label: "T5 · 17/12" },
-  { value: "19", label: "T7 · 19/12", disabled: true },
-];
-const selector = (props) =>
-  h(ui("DeliveryDateSelector"), {
-    title: "Ngày giao hàng",
-    groupLabel: "Chọn ngày giao",
-    dates: DATES,
-    value: "15",
-    onChange() {},
-    ...props,
-  });
-const inputs = (html) => [...html.matchAll(/<input[^>]*>/g)].map(([tag]) => tag);
-
-test("DeliveryDateSelector is one radio group with the chosen date checked", () => {
-  const html = renderUi(selector({ helperText: "Giao kèm CSA" }));
-  assert.match(html, /data-state="ready"/);
-  assert.match(html, /role="radiogroup"[^>]*aria-label="Chọn ngày giao"/);
-  includesAll(html, ["Ngày giao hàng", "T3 · 15/12", "T7 · 19/12", "Giao kèm CSA"]);
-  const radios = inputs(html);
-  assert.equal(radios.length, 3);
-  for (const radio of radios) assert.match(radio, /type="radio"/);
-  assert.equal(new Set(radios.map((tag) => tag.match(/name="([^"]+)"/)[1])).size, 1);
-  assert.match(radios[0], /\schecked=""/);
-  assert.match(radios[2], /\sdisabled=""/);
-  assert.doesNotMatch(html, /aria-invalid/);
-  const helperId = html.match(/aria-describedby="([^"]+)"/)[1];
-  assert.match(html, new RegExp(`id="${helperId}"[^>]*>Giao kèm CSA<`));
-});
-
-test("DeliveryDateSelector invalid marks the group and describes it by the helper", () => {
-  const html = renderUi(selector({ invalid: true, helperText: "Chọn lại ngày giao." }));
-  assert.match(html, /data-state="invalid"/);
-  assert.match(html, /role="radiogroup"[^>]*aria-invalid="true"/);
-  const helperId = html.match(/aria-describedby="([^"]+)"/)[1];
-  assert.match(html, new RegExp(`id="${helperId}"[^>]*>Chọn lại ngày giao\\.<`));
-});
-
-test("DeliveryDateSelector without helper or value renders with no description", () => {
-  const html = renderUi(selector({ value: undefined }));
-  assert.doesNotMatch(html, /aria-describedby|\schecked=""/);
-});
-
-test("DeliveryDateSelector reports the chosen value", async () => {
-  const calls = [];
-  await mountUi(selector({ onChange: (value) => calls.push(value) }), async ({ document, act }) => {
-    const radios = document.querySelectorAll("input");
-    await act(async () => radios[1].click());
-    await act(async () => radios[2].click());
-  });
-  assert.deepEqual(calls, ["17"]);
-});
-
 const item = (name) => ({ name, imageSrc: "/a.jpg", quantityText: "2 × 500 g" });
 const orderCard = (props) =>
   h(ui("OrderCard"), {
@@ -310,12 +222,6 @@ test("1e key sizes follow Figma", () => {
     rule(row, ".amounts"),
     /min-width: 5\.5rem;\s*text-align: right;\s*white-space: nowrap;/,
   );
-  const chips = css("DeliveryDateSelector");
-  assert.match(
-    rule(chips, ".chip"),
-    /padding: var\(--mantine-spacing-xs\) var\(--mantine-spacing-sm\);/,
-  );
-  assert.ok(chips.indexOf(".input:checked + .chip") < chips.indexOf(".input:disabled + .chip"));
   const order = css("OrderCard");
   assert.match(rule(order, ".header"), /min-height: 1\.5rem;/);
   assert.match(rule(order, ".image"), /width: 2\.75rem;\s*height: 2\.75rem;/);
@@ -351,14 +257,13 @@ test("UiPreview shows every 1e state in Draft frames", () => {
   const { UiPreview } = loadUiModule("src/ui/preview/UiPreview.tsx");
   const html = renderUi(h(UiPreview));
   const section = html.slice(html.indexOf('<section id="1e"'), html.indexOf('<section id="1f"'));
-  includesAll(section, ["7:107", "7:187", "7:208", "7:242", "8:590", "7:414", "185:253"]);
+  includesAll(section, ["7:107", "7:242", "8:590", "7:414", "185:253"]);
+  // Every case of the checkout that Figma draws.
+  includesAll(section, ["289:16239", "289:16546", "289:16911", "289:17232", "289:17555"]);
   for (const state of [
     "default",
     "adjusted",
-    "estimate",
-    "final",
     "ready",
-    "invalid",
     "warning",
     "success",
     "neutral",

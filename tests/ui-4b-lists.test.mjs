@@ -122,7 +122,7 @@ async function withList({ answer, first = () => rewards(["a"], "2"), mounted = t
           },
         });
       },
-      { url: "https://example.test/account/vi" },
+      { url: "https://example.test/account/vi?tab=rewards" },
     );
   } finally {
     restore();

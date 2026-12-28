@@ -1,6 +1,6 @@
 import type {Address,Locale} from "../types.ts";
 import {accountApi,AccountApiError} from "./account-api.ts";
-import {getAdministrativeProvinces,getAdministrativeWards} from "./administrative-units-service.ts";
+import {resolveAdministrativeAddressNames} from "./administrative-units-service.ts";
 import type {ShippingAddressDraft,SupportedShippingProvince} from "./shipping-address-model.ts";
 
 type JsonRecord=Record<string,unknown>;
@@ -61,12 +61,8 @@ export async function getShippingAddress(locale:Locale):Promise<Address|null>{
   const payload=await accountApi("shipping-address");
   if(payload.data===null)return null;
   const item=record(payload.data),provinceCode=string(item.province_code),wardCode=string(item.ward_code);
-  const provinces=await getAdministrativeProvinces(locale);
-  const wards=await getAdministrativeWards(provinceCode,locale);
-  return addressFrom(item,{
-    province:provinces.find(value=>value.code===provinceCode)?.name??provinceCode,
-    ward:wards.find(value=>value.code===wardCode)?.name??wardCode,
-  });
+  const {provinceName,wardName}=await resolveAdministrativeAddressNames(provinceCode,wardCode,locale);
+  return addressFrom(item,{province:provinceName??provinceCode,ward:wardName??wardCode});
 }
 
 export async function saveShippingAddress(input:SavedAddressInput):Promise<Address>{

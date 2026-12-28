@@ -68,6 +68,7 @@ type OrderDetailCopy = {
   title: string;
   /** `{code}` is replaced. */
   titleWithCode: string;
+  placed: string;
   loading: string;
   errorTitle: string;
   errorBody: string;
@@ -118,6 +119,7 @@ export const ORDER_DETAIL_COPY: Record<Locale, OrderDetailCopy> = {
   vi: {
     title: "Đơn hàng",
     titleWithCode: "Đơn {code}",
+    placed: "Đặt hàng thành công",
     loading: "Đang tải đơn hàng…",
     errorTitle: "Không thể tải đơn hàng",
     errorBody: "Vui lòng kiểm tra kết nối và thử lại.",
@@ -174,6 +176,7 @@ export const ORDER_DETAIL_COPY: Record<Locale, OrderDetailCopy> = {
   en: {
     title: "Order",
     titleWithCode: "Order {code}",
+    placed: "Order placed",
     loading: "Loading order…",
     errorTitle: "Order could not be loaded",
     errorBody: "Check your connection and try again.",

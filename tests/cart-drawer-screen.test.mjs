@@ -97,7 +97,10 @@ async function withCart({ ui = {}, products = [product()], hydrated = true } = {
                 cartProductState: { ...current.cartProductState, [id]: "loading" },
               }));
             },
-            beginCheckout: () => calls.checkout++,
+            beginCheckout: () => {
+              calls.checkout++;
+              return true;
+            },
           };
           return app;
         },
@@ -142,7 +145,7 @@ test("the drawer opens with the cart count and closes from the close button or c
 });
 
 test("a unit line changes its quantity within the bound and checks out", async () => {
-  await withCart({}, async ({ dialog, button, press, calls, checkout, document }) => {
+  await withCart({}, async ({ dialog, button, press, calls, checkout, document, app, act }) => {
     assert.match(dialog().textContent, /Tối đa 5 phần/);
     assert.match(dialog().textContent, /20\.000đ \/ 1 gói/);
     const increase = button("Tăng số lượng Cải xanh");
@@ -155,7 +158,16 @@ test("a unit line changes its quantity within the bound and checks out", async (
     assert.deepEqual(calls.update, [["p1", 1]]);
     assert.match(dialog().textContent, /Tiền hàng.*60\.000đ/);
     await press(checkout());
+    // The cart shows that the page is changing, and a second press does nothing.
+    assert.equal(checkout().textContent, "Đang xử lý…");
+    await press(checkout());
+    await press(button("Xóa Cải xanh"));
     assert.equal(calls.checkout, 1);
+    assert.equal(calls.update.length, 1);
+    // Closed, by the buyer or by the browser's Back, it is an ordinary cart again.
+    await act(async () => app().patch({ cartOpen: false }));
+    await act(async () => app().patch({ cartOpen: true }));
+    assert.equal(checkout().textContent, "Tiến hành đặt hàng");
   });
 });
 

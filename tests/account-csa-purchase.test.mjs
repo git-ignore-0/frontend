@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import test from "node:test";
+import {compactSource} from "./helpers/compact-source.mjs";
 
 const buyerUrl=new URL("../src/account/shipping-address-model.ts",import.meta.url).href;
 const unitsUrl=new URL("../src/account/administrative-units-service.ts",import.meta.url).href;
@@ -39,7 +40,7 @@ test("CSA purchase retires guest identity while Store keeps shared guest checkou
   assert.match(component,/useAuth\(\)/);
   assert.doesNotMatch(component,/AccountCsaGuestStep|guestIdentity|csaGuestBuyerReview|GuestBuyerFields|useSupportedShippingAreas/);
   assert.doesNotMatch(source("src/account/csa-service.ts"),/guest_identity|CsaGuestIdentity/);
-  assert.match(source("src/screens/Checkout.tsx"),/<GuestBuyerFields/);
-  assert.match(source("src/screens/Checkout.tsx"),/reviewGuestBuyer/);
-  assert.match(source("src/components/account/GuestBuyerFields.tsx"),/<ShippingAddressFields/);
+  assert.match(source("src/screens/store/checkout/CheckoutDelivery.tsx"),/<GuestBuyerForm/);
+  assert.match(compactSource("src/store/use-checkout.ts"),/reviewGuestBuyer/);
+  assert.match(source("src/ui/commerce/checkout/GuestBuyerForm.tsx"),/<AddressFields/);
 });

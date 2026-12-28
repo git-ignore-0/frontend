@@ -108,6 +108,8 @@ export function OrderSection({ title, tone, badge, children }: OrderSectionProps
 export type OrderRow = {
   label: string;
   value: string;
+  /** What explains the value, below the row. */
+  caption?: string;
   /** `total` stands out; `plain` is a dark label. */
   kind?: "total" | "plain";
   /** A line above it. */
@@ -117,10 +119,11 @@ export type OrderRow = {
 export function OrderRows({ rows }: { rows: OrderRow[] }) {
   return (
     <dl className={classes.rows}>
-      {rows.map(({ label, value, kind, divided }) => (
+      {rows.map(({ label, value, caption, kind, divided }) => (
         <div key={label} className={classes.row} data-divided={divided || undefined}>
           <dt className={kind === "total" ? text.label : kind ? undefined : text.muted}>{label}</dt>
           <dd className={kind === "total" ? text.subheading : text.label}>{value}</dd>
+          {caption && <dd className={`${classes.caption} ${text.caption}`}>{caption}</dd>}
         </div>
       ))}
     </dl>

@@ -15,7 +15,6 @@ const LEGACY_STYLES = [
   "40-form-controls-and-chips",
   "50-date-range-and-actions",
   "60-data-states",
-  "80-checkout-flow",
   "17-bank-transfer",
   "81-store-commerce",
   "90-coupon",

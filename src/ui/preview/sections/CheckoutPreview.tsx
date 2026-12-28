@@ -1,15 +1,14 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { BankTransferPanel } from "../../commerce/checkout/BankTransferPanel";
-import { DeliveryDateSelector } from "../../commerce/checkout/DeliveryDateSelector";
 import { OrderCard, type OrderCardProps } from "../../commerce/checkout/OrderCard";
 import { OrderCardSkeleton } from "../../commerce/checkout/OrderCardSkeleton";
-import { OrderSummary } from "../../commerce/checkout/OrderSummary";
 import { OrderTimeline } from "../../commerce/checkout/OrderTimeline";
 import { ProductRow } from "../../commerce/checkout/ProductRow";
 import { PreviewFrame } from "../PreviewFrame";
 import classes from "./CheckoutPreview.module.css";
+import { CheckoutScreen, type CheckoutCase } from "./CheckoutScreens";
 
 const GREENS = "/ui-preview/gallery-1.jpg";
 const TOMATOES = "/ui-preview/gallery-2.jpg";
@@ -31,58 +30,6 @@ function ProductRows() {
         amountText="35.000 ₫"
       />
     </>
-  );
-}
-
-function Summaries() {
-  const lines = [
-    { label: "Tiền hàng", value: "95.000 ₫" },
-    { label: "Quyền lợi CSA", value: "−20.000 ₫", tone: "discount" as const },
-    { label: "Phí giao hàng", value: "20.000 ₫" },
-  ];
-  return (
-    <>
-      <OrderSummary
-        title="Tạm tính"
-        mode="estimate"
-        lines={lines}
-        totalLabel="Tổng dự kiến"
-        totalValue="95.000 ₫"
-        note="Số tiền có thể thay đổi sau khi chốt hàng."
-      />
-      <OrderSummary
-        title="Tổng đơn hàng"
-        mode="final"
-        lines={lines}
-        totalLabel="Tổng thanh toán"
-        totalValue="95.000 ₫"
-      />
-    </>
-  );
-}
-
-function DateSelector({ invalid }: { invalid?: boolean }) {
-  const [value, setValue] = useState("15");
-  const stale = invalid && value === "15";
-  return (
-    <DeliveryDateSelector
-      title="Ngày giao hàng"
-      groupLabel="Chọn ngày giao hàng"
-      dates={[
-        { value: "15", label: "T3 · 15/12" },
-        { value: "17", label: "T5 · 17/12" },
-        { value: "19", label: "T7 · 19/12" },
-        { value: "22", label: "T3 · 22/12", disabled: true },
-      ]}
-      value={value}
-      invalid={stale}
-      helperText={
-        stale
-          ? "Ngày đã chọn không còn hợp lệ. Chọn lại ngày giao."
-          : "17/12 · Giao kèm CSA, miễn phí"
-      }
-      onChange={setValue}
-    />
   );
 }
 
@@ -203,38 +150,6 @@ const FRAMES: {
     layout: "stack",
     content: <ProductRows />,
   },
-  { title: "OrderSummary", figmaNode: "7:187", width: 768, layout: "pair", content: <Summaries /> },
-  {
-    title: "OrderSummary · Narrow",
-    figmaNode: "7:187",
-    width: "narrow",
-    layout: "stack",
-    content: <Summaries />,
-  },
-  {
-    title: "DeliveryDateSelector",
-    figmaNode: "7:208",
-    width: 768,
-    layout: "pair",
-    content: (
-      <>
-        <DateSelector />
-        <DateSelector invalid />
-      </>
-    ),
-  },
-  {
-    title: "DeliveryDateSelector · Narrow",
-    figmaNode: "7:208",
-    width: "narrow",
-    layout: "stack",
-    content: (
-      <>
-        <DateSelector />
-        <DateSelector invalid />
-      </>
-    ),
-  },
   {
     title: "OrderCard, OrderCardSkeleton",
     figmaNode: "7:242, 185:253",
@@ -289,9 +204,31 @@ const FRAMES: {
   },
 ];
 
+const SCREENS: { title: string; figmaNode: string; kind: CheckoutCase }[] = [
+  { title: "Checkout · Đã đăng nhập", figmaNode: "289:16239", kind: "member" },
+  { title: "Checkout · Khách vãng lai", figmaNode: "289:16546", kind: "guest" },
+  { title: "Checkout · Khách điền thiếu", figmaNode: "không vẽ", kind: "guestMissing" },
+  { title: "Checkout · Dùng một phần điểm CSA", figmaNode: "289:16911", kind: "csa" },
+  { title: "Checkout · CSA giao kèm miễn phí", figmaNode: "289:17232", kind: "companion" },
+  { title: "Checkout · Ngày không còn hợp lệ", figmaNode: "289:17555", kind: "invalid" },
+];
+
 export function CheckoutPreview() {
   return (
     <>
+      {SCREENS.flatMap(({ title, figmaNode, kind }) =>
+        ([1136, "narrow"] as const).map((width) => (
+          <PreviewFrame
+            key={`${kind}-${width}`}
+            title={width === "narrow" ? `${title} · Narrow` : title}
+            figmaNode={figmaNode}
+            width={width}
+            draft
+          >
+            <CheckoutScreen kind={kind} />
+          </PreviewFrame>
+        )),
+      )}
       {FRAMES.map(({ title, figmaNode, width, layout, content }) => (
         <PreviewFrame key={title} title={title} figmaNode={figmaNode} width={width} draft>
           <div className={classes[layout]}>{content}</div>

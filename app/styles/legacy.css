@@ -5,7 +5,6 @@
 @import "./40-form-controls-and-chips.css" layer(legacy);
 @import "./50-date-range-and-actions.css" layer(legacy);
 @import "./60-data-states.css" layer(legacy);
-@import "./80-checkout-flow.css" layer(legacy);
 @import "./17-bank-transfer.css" layer(legacy);
 @import "./81-store-commerce.css" layer(legacy);
 @import "./90-coupon.css" layer(legacy);

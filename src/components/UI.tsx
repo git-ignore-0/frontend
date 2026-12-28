@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- v61 renders plain images with a sibling fallback; no fixed backend image sizes/domains are known. */
-import {useState, type AnchorHTMLAttributes, type ComponentPropsWithRef, type InputHTMLAttributes, type TextareaHTMLAttributes, type ReactNode} from "react";
+import {useState, type AnchorHTMLAttributes, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode} from "react";
 import type {Locale} from "@/types";
 
 const paths: Record<string,ReactNode> = {
@@ -18,7 +18,7 @@ const paths: Record<string,ReactNode> = {
  message:<><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8Z"/></>,
  quote:<><path d="M10 11H5v8h8v-8H9V9a4 4 0 0 1 4-4H9a5 5 0 0 0-5 5v1m14 0h-5v8h8v-8h-4V9a4 4 0 0 1 4-4h-4a5 5 0 0 0-5 5v1"/></>,
  filter:<path d="M4 7h16M7 12h10M10 17h4"/>,
- check:<path d="m4 12 5 5L20 6"/>,pin:<><path d="M12 22s7-6.5 7-13a7 7 0 0 0-14 0c0 6.5 7 13 7 13Z"/><circle cx="12" cy="9" r="2.5"/></>,
+ check:<path d="m4 12 5 5L20 6"/>,
  clock:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></>,
  calendar:<><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></>,
  refresh:<><path d="M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16"/></>,
@@ -29,7 +29,6 @@ const paths: Record<string,ReactNode> = {
  "log-out":<><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M15 16l4-4-4-4m4 4H9"/></>,
  menu:<path d="M4 6h16M4 12h16M4 18h16"/>,chev:<path d="m9 18 6-6-6-6"/>,
  heart:<path d="M20.5 8.5c0 5-8.5 11.5-8.5 11.5S3.5 13.5 3.5 8.5a4.5 4.5 0 0 1 8.5-2 4.5 4.5 0 0 1 8.5 2Z"/>,
- edit:<path d="m4 20 4-.8L20 7a3 3 0 0 0-4-4L4 15l-.5 5Z"/>,
  info:<><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></>,
  alert:<><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 4v.5"/></>,
  copy:<><rect x="8" y="8" width="10" height="10" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></>
@@ -51,12 +50,6 @@ export function ActionLink({variant="primary",small=false,children,className="",
 }
 export function FormInput(props:InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`nfv-control ${props.type==="search"?"nfv-control--search":""} ${props.className||""}`.trim()}/>;
-}
-export function FormTextarea(props:TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...props} className={`nfv-control ${props.className||""}`.trim()}/>;
-}
-export function FormSelect({children,...props}:React.SelectHTMLAttributes<HTMLSelectElement>){
-  return <select {...props} className={`nfv-control ${props.className||""}`}>{children}</select>;
 }
 export function FormField({label,children,className=""}:{label:string;children:ReactNode;className?:string}){
   return <label className={className}>{label}{children}</label>;

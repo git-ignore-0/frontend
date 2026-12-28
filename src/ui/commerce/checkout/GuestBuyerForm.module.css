@@ -1,0 +1,10 @@
+/* Figma 289:16733: the two pairs 12 apart, the address 16 below them. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+}
+
+.contact {
+  margin-bottom: calc(var(--mantine-spacing-md) - var(--mantine-spacing-lg));
+}

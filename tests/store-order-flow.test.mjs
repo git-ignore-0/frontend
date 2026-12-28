@@ -7,6 +7,7 @@ import {readFileSync} from "node:fs";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import vm from "node:vm";
+import {compactSource} from "./helpers/compact-source.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const read=path=>readFileSync(join(root,path),"utf8");
@@ -73,7 +74,7 @@ test("cart and order routes are URL-owned and global cart UI is mounted",()=>{
 });
 
 test("guest secrets are never persisted by client Store modules",()=>{
-  for(const path of ["src/store/store-order-service.ts","src/screens/Checkout.tsx","src/screens/account/OrderLookup.tsx"]){
+  for(const path of ["src/store/store-order-service.ts","src/store/use-checkout.ts","src/screens/Checkout.tsx","src/screens/account/OrderLookup.tsx"]){
     const source=read(path);
     assert.doesNotMatch(source,/guest_access_token|access_token/);
     assert.doesNotMatch(source,/(?:localStorage|sessionStorage).*token|token.*(?:localStorage|sessionStorage)/i);
@@ -83,7 +84,7 @@ test("guest secrets are never persisted by client Store modules",()=>{
 test("cart revalidation preserves buyer quantity and requires acknowledgement for changed snapshots",()=>{
   const context=read("src/state/NFVContext.tsx");
   const refresh=read("src/store/cart-product-refresh.ts");
-  const checkout=read("src/screens/Checkout.tsx");
+  const checkout=compactSource("src/store/use-checkout.ts");
   assert.doesNotMatch(context,/cart:\{\.\.\.state\.cart,\[id\]:Math\.min/);
   assert.match(refresh,/price_changed/);
   assert.match(refresh,/stock_changed/);
@@ -101,7 +102,7 @@ test("order detail takes its contact line from the site settings",()=>{
 
 test("Store API errors retain backend business context for specific re-quote messages",async()=>{
   const service=loadStoreService(async()=>Response.json({errors:[{code:"store_requote_required",context:{reason:"price_changed"}}]},{status:409}));
-  const checkout=read("src/screens/Checkout.tsx");
+  const checkout=compactSource("src/store/use-checkout.ts");
   await assert.rejects(()=>service.getStoreQuote({}),error=>error.code==="store_requote_required"&&error.context.reason==="price_changed");
   const {checkoutRequoteReason}=load("src/store/checkout-intent.ts");
   assert.equal(checkoutRequoteReason({status:409,code:"store_requote_required",context:{reason:"price_changed"}}),"price_changed");

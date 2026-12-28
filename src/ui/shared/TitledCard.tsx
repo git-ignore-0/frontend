@@ -6,6 +6,7 @@ import classes from "./TitledCard.module.css";
 export type TitledCardProps = {
   title: string;
   level?: BlockHeadingProps["level"];
+  titleRef?: BlockHeadingProps["titleRef"];
   /** At the right of the title. */
   aside?: ReactNode;
   className: string;
@@ -18,6 +19,7 @@ export type TitledCardProps = {
 export function TitledCard({
   title,
   level,
+  titleRef,
   aside,
   className,
   children,
@@ -31,7 +33,7 @@ export function TitledCard({
       aria-labelledby={id}
     >
       <div className={classes.heading}>
-        <BlockHeading id={id} level={level}>
+        <BlockHeading id={id} level={level} titleRef={titleRef}>
           {title}
         </BlockHeading>
         {aside}

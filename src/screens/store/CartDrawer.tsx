@@ -37,6 +37,10 @@ export function CartDrawer() {
   const running = [...retrying].filter((id) => ui.cartProductState[id] === "loading");
   if (running.length !== retrying.size) setRetrying(new Set(running));
 
+  // The cart stays open and busy until the checkout replaces the page.
+  const [leaving, setLeaving] = useState(false);
+  if (leaving && !ui.cartOpen) setLeaving(false);
+
   const view = cartDrawerView({
     cart: ui.cart,
     products: data.storeProducts,
@@ -45,7 +49,7 @@ export function CartDrawer() {
     notices: ui.cartProductNotice,
     weightDrafts: ui.cartWeightDrafts,
     hydrated: cartHydrated,
-    checkoutLocked: ui.checkoutLocked,
+    checkoutLocked: ui.checkoutLocked || leaving,
     retrying,
     locale,
   });
@@ -122,7 +126,7 @@ export function CartDrawer() {
         continue: copy.continue,
       }}
       onClose={close}
-      onCheckout={beginCheckout}
+      onCheckout={() => setLeaving(beginCheckout())}
       onContinue={close}
     >
       {view.body === "items" ? (

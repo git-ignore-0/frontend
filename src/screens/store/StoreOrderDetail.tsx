@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { useAuth } from "@/auth/AuthProvider";
 import { ORDER_COPY, ORDER_DETAIL_COPY } from "@/data/order-copy";
 import type { SeenOrder } from "@/hooks/useOrdersList";
 import { CancelOrderDialog } from "@/screens/store/CancelOrderDialog";
@@ -18,6 +19,7 @@ import { OrderDetailView } from "@/screens/store/OrderDetailView";
 import { PageUpgrade } from "@/screens/store/PageUpgrade";
 import { ReturnRequest } from "@/screens/store/ReturnRequest";
 import { useNFV } from "@/state/NFVContext";
+import { forgetPlacedOrder, placedOrder } from "@/store/placed-order";
 import { useOrderAccess, type OrderAccess, type OrderMutation } from "@/store/store-order-access";
 import type { StoreOrder } from "@/store/store-order-model";
 import { useBuyAgain } from "@/store/use-buy-again";
@@ -91,6 +93,11 @@ export function StoreOrderDetail({
   headingRef,
 }: StoreOrderDetailProps) {
   const context = useOrderAccess(access);
+  const owner = useAuth().session?.subject ?? "guest";
+  /** The customer comes from the checkout, which already has this order. */
+  const [placed] = useState(() =>
+    access.mode === "owner" ? placedOrder(access.orderId, owner) : null,
+  );
   const ownedFocus = useRef(false);
   const captureFocusOnDetach = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
@@ -103,7 +110,7 @@ export function StoreOrderDetail({
   const detail = useOrderDetail(
     context,
     locale,
-    initialOrder,
+    initialOrder ?? placed ?? undefined,
     onInitialOrderConsumed,
     onRetired ? notifyRetired : undefined,
     memory,
@@ -112,6 +119,10 @@ export function StoreOrderDetail({
   const { toast } = useNFV();
   const copy = ORDER_DETAIL_COPY[locale];
   const share = access.mode === "share";
+  useEffect(() => {
+    // A replayed checkout can answer with an order cancelled since.
+    if (placed && forgetPlacedOrder(placed) && placed.status !== "cancelled") toast(copy.placed);
+  }, [placed, toast, copy]);
   const buyAgain = useBuyAgain(locale, !!actions?.buyAgain, context.identity);
 
   const busy = mutation?.status === "pending";

@@ -1,12 +1,16 @@
-.areasError {
+.bare {
   display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-sm);
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
 }
 
 .actions {
   display: flex;
   gap: var(--mantine-spacing-sm);
+}
+
+.bare .actions {
+  justify-content: flex-end;
 }
 
 @container nfv (max-width: 767px) {

@@ -4,6 +4,7 @@ import {createRequire} from "node:module";
 import {resolve} from "node:path";
 import vm from "node:vm";
 import test from "node:test";
+import {compactSource} from "./helpers/compact-source.mjs";
 const require=createRequire(import.meta.url),ts=require("typescript"),root=resolve(new URL("..",import.meta.url).pathname);
 const source=file=>readFileSync(resolve(root,file),"utf8");
 const compile=file=>ts.transpileModule(source(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -14,10 +15,10 @@ test("new dialogs compose the existing overlay and actions without IO or mutatio
  assert.match(source("src/components/auth/SignInRequiredDialog.tsx"),/<GuestAuthActions locale=\{locale\} returnTo=\{returnTo\}/);
  const copy=source("src/data/purchase-prerequisite-copy.ts");assert.match(copy,/Đăng nhập để tiếp tục/);assert.match(copy,/Sign in to continue/);
 });
-test("Store address prerequisite is separate from guarded real submit",()=>{
- const s=source("src/screens/Checkout.tsx");assert.match(s,/addressPrerequisite\?requestAddress\(true\):submit\(\)/);
- assert.match(s,/if\(!ready\|\|!selectedDay\|\|delivery.invalidDate\|\|delivery.calendarError\|\|requote\)return/);
- assert.match(s,/addressState===\"ready\"/);assert.match(s,/<ShippingAddressRequiredDialog/);assert.match(s,/:<GuestBuyerFields/);
+test("Store edits the address in place, apart from the guarded real submit",()=>{
+ const s=compactSource("src/store/use-checkout.ts"),delivery=source("src/screens/store/checkout/CheckoutDelivery.tsx");assert.doesNotMatch(s,/checkoutAddressHref/);
+ assert.match(s,/if\(!ready\|\|addressForm\|\|!selectedDay\|\|delivery.invalidDate\|\|delivery.calendarError\|\|requote\)return/);
+ assert.match(s,/addressState===\"ready\"/);assert.match(delivery,/<AddressEditor/);assert.match(delivery,/<GuestBuyerForm/);
 });
 
 test("dialog actions preserve exact auth destination and only invoke caller navigation on address action",()=>{

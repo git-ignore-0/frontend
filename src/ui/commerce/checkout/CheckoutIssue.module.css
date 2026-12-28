@@ -1,0 +1,23 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-sm);
+  overflow-wrap: anywhere;
+}
+
+.alone {
+  margin-bottom: var(--mantine-spacing-lg);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+}
+
+@container nfv (max-width: 767px) {
+  .alone {
+    margin-bottom: var(--mantine-spacing-md);
+  }
+}

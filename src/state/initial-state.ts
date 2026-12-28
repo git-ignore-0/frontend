@@ -3,7 +3,14 @@ import type {RedemptionIntent} from "@/account/redemption-intent";
 
 import type {CartProductNotice,StoreCart,StoreCartWeightDrafts} from "@/store/cart-checkout";
 
-export const ACCOUNT_SERVICE_RESOURCES=["csa","rewards","referrals"] as const;
+export type Benefit=Exclude<Resource,"address">;
+const TAB_BENEFIT:Partial<Record<AccountTab,Benefit>>={csa:"csa",rewards:"rewards",redeem:"rewards",referrals:"referrals"};
+/** The account data on screen. The rest is read when its tab opens; an open order covers its tab. */
+export function shownBenefit({page,accountTab,accountSubView}:Pick<UIState,"page"|"accountTab"|"accountSubView">):Benefit|null {
+  if(page==="csa-round-selection")return "csa";
+  if(page!=="account"||accountSubView?.kind==="order")return null;
+  return TAB_BENEFIT[accountTab]??null;
+}
 
 export interface UIState {
   page: Screen; productId: string; accountTab: AccountTab; accountHubOpen: boolean; accountSubView: AccountSubView | null; locale: Locale;

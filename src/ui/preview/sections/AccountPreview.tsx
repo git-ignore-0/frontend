@@ -23,6 +23,7 @@ import { SectionHeading } from "../../shared/SectionHeading";
 import { StatusBadge } from "../../shared/StatusBadge";
 import { PreviewFrame } from "../PreviewFrame";
 import classes from "./AccountPreview.module.css";
+import { ADDRESS_LABELS, PROVINCES } from "./address-samples";
 
 const PAGES: [AccountNavIcon, string][] = [
   ["orders", "Đơn hàng"],
@@ -128,11 +129,6 @@ function SavedAddress({ warning }: { warning?: string }) {
   );
 }
 
-const PROVINCES = [
-  { code: "01", name: "Hà Nội", wards: [{ code: "11", name: "Phường Thanh Xuân" }] },
-  { code: "66", name: "Đắk Lắk", wards: [{ code: "22015", name: "Phường Tuy Hoà" }] },
-];
-
 function EditAddress({ state }: { state?: "areasError" | "saveError" | "busy" }) {
   const [value, setValue] = useState({
     provinceCode: "01",
@@ -146,21 +142,7 @@ function EditAddress({ state }: { state?: "areasError" | "saveError" | "busy" })
         value={value}
         provinces={PROVINCES}
         wards={PROVINCES.find(({ code }) => code === value.provinceCode)?.wards ?? []}
-        labels={{
-          province: "Tỉnh / thành phố *",
-          provincePlaceholder: "Chọn tỉnh/thành phố",
-          ward: "Xã / phường *",
-          wardPlaceholder: "Chọn xã/phường",
-          provinceFirst: "Chọn tỉnh/thành phố trước",
-          address: "Địa chỉ cụ thể *",
-          addressPlaceholder: "Số nhà, ngõ/ngách, đường, thôn/xóm",
-          loadingAreas: "Đang tải khu vực hỗ trợ...",
-          areasError: "Không tải được khu vực giao hàng.",
-          retryAreas: "Thử lại",
-          noMatch: "Không tìm thấy khu vực phù hợp",
-          save: "Lưu địa chỉ",
-          cancel: "Hủy",
-        }}
+        labels={{ ...ADDRESS_LABELS, save: "Lưu địa chỉ", cancel: "Hủy" }}
         areasError={state === "areasError"}
         busy={state === "busy"}
         canSave

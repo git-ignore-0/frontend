@@ -4,9 +4,9 @@
 .acc-heading{display:flex;align-items:start;justify-content:space-between;gap:12px;margin-bottom:15px}.acc-heading h2{margin:0 0 3px;font-size:16px;letter-spacing:-.25px;font-weight:650}.acc-heading p{margin:0;color:#89958b;font-size:12px}.acc-heading-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .acc-status{font-size:11px;border:1px solid #e4e9e2;background:#f6f8f4;color:#667468;padding:3px 7px;white-space:nowrap;border-radius:3px;font-weight:600}
 .acc-status.processing{background:#faf7ea;border-color:#eee4c2;color:#8b7740}.acc-status.shipping{background:#eff6fa;border-color:#d7e7ee;color:#52768a}.acc-status.completed{background:#f0f7ee;border-color:#d9e9d6;color:#52805d}.acc-status.cancelled{background:#f6f4f1;border-color:#e7e1dc;color:#88786c}
-.acc-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 13px}.acc-form-grid label{font-size:12px;color:#657668;font-weight:600;display:block;min-width:0}.acc-form-grid .acc-wide{grid-column:1/-1}
+.acc-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 13px}.acc-form-grid label{font-size:12px;color:#657668;font-weight:600;display:block;min-width:0}
 @media(max-width:560px){.acc-section{padding:14px;margin-bottom:10px}.acc-heading h2{font-size:15px}.acc-heading p{font-size:11px}}
-@media(max-width:340px){.acc-form-grid{grid-template-columns:1fr}.acc-wide{grid-column:auto}}
+@media(max-width:340px){.acc-form-grid{grid-template-columns:1fr}}
 
 /* v6 responsive quality pass. Account and checkout are adapted, not merely scaled. */
 /* Interactive previews must not let a grid child expand the viewport. */

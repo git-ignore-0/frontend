@@ -68,6 +68,7 @@ export async function withAddressTab(
       auth: signedIn(OWNER),
       ...options,
       stubs: {
+        ...options.stubs,
         "@/account/checkout-continuation": {
           ...continuation,
           checkoutResumeHref: (value) => `#${continuation.checkoutResumeHref(value)}`,

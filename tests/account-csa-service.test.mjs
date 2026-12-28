@@ -81,7 +81,7 @@ test("narrow CSA overview discovers owned requests without contract quota or usa
   const overview=await service.getCsaOverview('vi');
   assert.equal(overview.active.id,'member');assert.equal(overview.active.usage,undefined);assert.equal(overview.active.contract,undefined);assert.equal(overview.active.quotas,undefined);
   assert.deepEqual(overview.upcoming.filter(item=>item.kind==='purchase_request').map(item=>item.requestCode),['CSA-OPEN']);
-  await service.getCSA('en',{overviewOnly:true});
+  await service.getCsaOverview('en');
   assert.deepEqual(calls,['/api/account/csa-overview?locale=vi','/api/account/csa-overview?locale=en']);
 `));
 
@@ -95,7 +95,7 @@ test("CSA overview shares only in-flight reads within a verified page session",(
   const first=service.getCsaOverview('vi'),second=service.getCsaOverview('vi');
   assert.equal(first,second);assert.equal(calls.length,1);
   release();await Promise.all([first,second]);
-  const current=service.getCSA('vi',{overviewOnly:true});assert.equal(calls.length,2);release();await current;
+  const current=service.getCSA('vi');assert.equal(calls.length,2);release();await current;
   const stale=service.getCsaOverview('vi');session.retirePageSession();release();
   await assert.rejects(()=>stale,error=>error.code==='session_changed');
 `));

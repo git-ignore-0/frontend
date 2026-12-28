@@ -13,6 +13,8 @@ export type PhoneFieldProps = PhoneEntryOptions & {
   placeholder?: string;
   autoComplete?: string;
   disabled?: boolean;
+  /** The form was sent without a number: says so before the field was ever left. */
+  missing?: boolean;
   /** What to say about a number that is wrong or missing. */
   errors: { invalid: string; required: string };
 };
@@ -24,11 +26,13 @@ export function PhoneField({
   placeholder,
   autoComplete = "tel-national",
   disabled,
+  missing = false,
   errors,
   ...entry
 }: PhoneFieldProps) {
   const errorId = useId();
-  const { inputProps, problem } = usePhoneEntry(entry);
+  const { inputProps, problem: entryProblem } = usePhoneEntry(entry);
+  const problem = entryProblem ?? (missing && !entry.state.value ? "required" : null);
   return (
     <div>
       <TextInput

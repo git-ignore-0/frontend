@@ -24,8 +24,10 @@ export function deliveryWeekdayLabel(value:string,locale:StoreLocale){
  if(!isStoreDeliveryDate(value))return '—';
  return new Intl.DateTimeFormat(locale==='vi'?'vi-VN':'en-GB',{weekday:'short',timeZone:'UTC'}).format(new Date(`${value}T12:00:00Z`));
 }
+/** dd/mm of a date already known to be valid. */
+export function deliveryDayMonth(value:string){return `${value.slice(8,10)}/${value.slice(5,7)}`;}
 export function deliveryDayLabel(value:string,locale:StoreLocale){
  if(!isStoreDeliveryDate(value))return '—';
- return `${deliveryWeekdayLabel(value,locale)} ${value.slice(8,10)}/${value.slice(5,7)}`;
+ return `${deliveryWeekdayLabel(value,locale)} ${deliveryDayMonth(value)}`;
 }
-export function deliveryDateLabel(value:string|null|undefined){return isStoreDeliveryDate(value)?`${value.slice(8,10)}/${value.slice(5,7)}/${value.slice(0,4)}`:'—';}
+export function deliveryDateLabel(value:string|null|undefined){return isStoreDeliveryDate(value)?`${deliveryDayMonth(value)}/${value.slice(0,4)}`:'—';}

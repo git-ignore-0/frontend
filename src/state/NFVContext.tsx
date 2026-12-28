@@ -11,7 +11,7 @@ import * as rewardsService from "@/account/rewards-service";
 import * as referralsService from "@/account/referrals-service";
 import * as csaService from "@/account/csa-service";
 import * as shippingService from "@/account/shipping-service";
-import {ACCOUNT_SERVICE_RESOURCES,initialData,initialUI,recipientEmpty,type UIState} from "./initial-state";
+import {initialData,initialUI,recipientEmpty,shownBenefit,type Benefit,type UIState} from "./initial-state";
 import {loadBlockedStoreProducts,loadCart,loadCartProducts,saveBlockedStoreProducts,saveCart,saveCartProducts} from "./cart-persistence";
 import {parseStoredStoreProduct,type StoreProductCard} from "@/store/store-model";
 import {copyWithFeedback,type ToastTone} from "@/lib/copy-feedback";
@@ -34,7 +34,7 @@ type Ctx = {
   toast: (message:string,tone?:ToastTone)=>void; copyToClipboard:(value:string,isCurrent?:()=>boolean)=>Promise<boolean>; addCart:(product:StoreProductCard,quantity?:number,options?:{openCart?:boolean})=>void; cacheStoreProducts:(products:StoreProductCard[])=>void;
   recheckStoreProducts:(products:StoreProductCard[])=>void; refreshCheckoutProducts:(ids:readonly string[],isCurrent:()=>boolean)=>Promise<void>;
   recordCartSaleConflict:(conflict:SaleConfigurationConflict,snapshot:StoreCart)=>void;
-  updateCart:(id:string,delta:number)=>void; setCartWeight:(id:string,grams:number)=>void; acknowledgeCartProduct:(id:string)=>void; retryCartProduct:(id:string)=>void; beginCheckout:()=>void;
+  updateCart:(id:string,delta:number)=>void; setCartWeight:(id:string,grams:number)=>void; acknowledgeCartProduct:(id:string)=>void; retryCartProduct:(id:string)=>void; /** Whether the browser is leaving for the checkout. */ beginCheckout:()=>boolean;
   loadWards:(province:string,force?:boolean)=>Promise<void>; refreshResource:(resource:Resource)=>Promise<void>;
 };
 const privateResource:Partial<Record<keyof Backend,Resource>>={
@@ -134,7 +134,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       });
     },
   }),[]);
-  useEffect(()=>{
+  const restoreCart=useCallback(()=>{
     const {cart,cartWeightDrafts}=loadCart(window.sessionStorage);
     const cached=Object.fromEntries(Object.entries(loadCartProducts(window.sessionStorage)).flatMap(([id,value])=>{
       const product=parseStoredStoreProduct(value);
@@ -144,6 +144,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     setStoreAvailability(loadBlockedStoreProducts(window.sessionStorage));
     setCartReady(true);
   },[]);
+  useEffect(()=>{restoreCart()},[restoreCart]);
   useEffect(()=>{
     if(cartReady)saveCart(window.sessionStorage,ui.cart,ui.cartWeightDrafts);
   },[cartReady,ui.cart,ui.cartWeightDrafts]);
@@ -195,7 +196,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       if(method==="getReferrals")return await referralsService.getReferrals() as T;
       if(method==="getReferralsPage")return await referralsService.getReferralsPage(arg as {cursor?:string|null}) as T;
       if(method==="applyReferralCode")return await referralsService.applyReferralCode(arg as {code:string}) as T;
-      if(method==="getCSA")return await csaService.getCSA(ui.locale,{overviewOnly:initialPage==="csa"}) as T;
+      if(method==="getCSA")return await csaService.getCSA(ui.locale) as T;
       if(method==="getCsaUsagePage")return await csaService.getCsaUsagePage({...(arg as {cursor?:string|null;limit?:number}),locale:ui.locale}) as T;
       if(method==="getShippingAddress")return await shippingService.getShippingAddress(ui.locale) as T;
       if(method==="saveShippingAddress"){
@@ -213,7 +214,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       }
       throw error;
     }
-  },[expire,retireResource,ui.locale,initialPage]);
+  },[expire,retireResource,ui.locale]);
   const fetchAddress=useCallback(async()=>{
     const session=currentAuth.current;
     const owner=session?.status==="authenticated"?session.session?.subject:null;
@@ -305,6 +306,18 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     window.addEventListener("popstate",handlePopState);
     return ()=>window.removeEventListener("popstate",handlePopState);
   },[]);
+  // A page the browser restores on Back still has the cart it was left with. The checkout may have
+  // ordered that cart since.
+  useEffect(()=>{
+    const handlePageShow=(event:PageTransitionEvent)=>{
+      if(!event.persisted)return;
+      cartValidation.current=null;
+      restoreCart();
+      patch({cartOpen:false});
+    };
+    window.addEventListener("pageshow",handlePageShow);
+    return ()=>window.removeEventListener("pageshow",handlePageShow);
+  },[restoreCart,patch]);
   const recheckStoreProducts=useCallback((products:StoreProductCard[])=>{
     if(wantsCartValidation)return;
     const now=Date.now();
@@ -460,10 +473,16 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     void cartRefresh.refresh({id,cached,locale:ui.locale});
   },[cartRefresh,data.storeProducts,ui.cart,ui.locale]);
   const beginCheckout=useCallback(()=>{
-    setUI(s=>({...s,page:"checkout",cartOpen:false,applyCSA:{}}));
-    if(typeof window!=="undefined")syncBrowserRoute(window,navigationHrefForPage("checkout",ui.locale)??`/store/checkout/${ui.locale}`);
+    const href=navigationHrefForPage("checkout",ui.locale)??`/store/checkout/${ui.locale}`;
+    const {pathname,search}=window.location;
+    // The checkout of this cart is already open, maybe with a draft it resumed. A buy-again one is not.
+    const open=pathname===href&&new URLSearchParams(search).get("source")!=="buy-again";
+    // The checkout has its own document. Drawing it here as well would read everything twice.
+    if(!open&&syncBrowserRoute(window,href))return true;
+    patch({cartOpen:false});
     window.scrollTo({top:0,behavior:"instant"});
-  },[ui.locale]);
+    return false;
+  },[ui.locale,patch]);
   const loadWards=useCallback((province:string,force=false):Promise<void>=>{
     if(!province)return Promise.resolve();
     const existing=wardRequests.current.get(province);
@@ -494,12 +513,9 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     wardRequests.current.set(province,request);
     return request;
   },[]);
-  const refreshResource=useCallback(async(resource:Resource)=>{
-    if(!data.authenticated)return;
-    if(resource==="address"){await fetchAddress();return;}
+  const fetchBenefit=useCallback(async(resource:Benefit)=>{
     const current=beginResourceRequest(resource);
     const name=({csa:"getCSA",rewards:"getRewards",referrals:"getReferrals"} as const)[resource];
-    if(!["csa","rewards","referrals"].includes(resource)&&!window.NFV_BACKEND?.[name])return;
     setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"loading"}}));
     try {
       const value=await call(name);
@@ -509,7 +525,11 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     } catch {
       if(current())setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"error"}}));
     }
-  },[beginResourceRequest,call,data.authenticated,fetchAddress]);
+  },[beginResourceRequest,call]);
+  const refreshResource=useCallback(async(resource:Resource)=>{
+    if(!data.authenticated)return;
+    await (resource==="address"?fetchAddress():fetchBenefit(resource));
+  },[data.authenticated,fetchAddress,fetchBenefit]);
   // Address lookup data is public and does not depend on the customer's session.
   useEffect(()=>{
     let active=true;
@@ -557,7 +577,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     setData(s=>({...s,authenticated:true,hasCSA:!!auth.session?.hasCSA,
       profile:{name:"",phone:"",email:"",dateOfBirth:null,...auth.session?.profile},
       addresses:[],shippingAddress:verifiedAddress.current&&verifiedAddress.current.owner===auth.session?.subject?verifiedAddress.current.value:null,csa:null,rewards:null,referrals:null}));
-    setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"loading"}}));
+    setUI(s=>({...s,accountFetchState:{address:"loading"}}));
     const backend=window.NFV_BACKEND;
     const safe=async<T,>(method:keyof Backend,apply:(value:T)=>void)=>{
       if(typeof backend?.[method]!=="function")return;
@@ -566,19 +586,15 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     };
     void Promise.all([
       fetchAddress(),
-      safe<Address|null>("getAddress",v=>setData(s=>({...s,addresses:v?[v]:[]}))),
-      ...ACCOUNT_SERVICE_RESOURCES.map(kind=>{
-        const method=({csa:"getCSA",rewards:"getRewards",referrals:"getReferrals"} as const)[kind];
-        const current=beginResourceRequest(kind);
-        setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[kind]:"loading"}}));
-        return call(method).then(v=>{if(stillCurrent()&&current()){
-          setData(s=>({...s,[kind]:v}));
-          setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[kind]:"ready"}}));
-        }}).catch(()=>{if(stillCurrent()&&current())setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[kind]:"error"}}));});
-      })
+      safe<Address|null>("getAddress",v=>setData(s=>({...s,addresses:v?[v]:[]})))
     ]);
     return ()=>{active=false;};
-  },[auth.status,auth.session,beginResourceRequest,call,fetchAddress,ui.locale]);
+  },[auth.status,auth.session,call,fetchAddress,ui.locale]);
+  // After the effect above, which starts the session these reads belong to.
+  const benefit=shownBenefit(ui),benefitState=benefit&&ui.accountFetchState[benefit];
+  useEffect(()=>{
+    if(auth.status==="authenticated"&&benefit&&!benefitState)void fetchBenefit(benefit);
+  },[auth.status,auth.session,benefit,benefitState,fetchBenefit]);
   // The old address can still be in React state before the new session effect runs.
   const visibleUI=useMemo(()=>{
     const cartProductNotice={...ui.cartProductNotice},cartProductState={...ui.cartProductState};

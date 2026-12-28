@@ -1,4 +1,5 @@
-import {normalizeEditablePhone,normalizeVietnamPhone,type EditablePhone} from "../lib/phone-number.ts";
+import {formatVietnamPhone,normalizeEditablePhone,normalizeVietnamPhone,type EditablePhone} from "../lib/phone-number.ts";
+import type {Address} from "../types";
 
 export type SupportedShippingWard={code:string;name:string;shippingFeeVnd:string};
 export type SupportedShippingProvince={code:string;name:string;wards:SupportedShippingWard[]};
@@ -17,6 +18,18 @@ export type ShippingAddressField=Exclude<keyof ShippingAddressDraft,"phoneEntry"
 export const SHIPPING_NAME_MAX_LENGTH=200;
 export const GUEST_BUYER_NAME_MAX_LENGTH=150;
 export const EMPTY_SHIPPING_ADDRESS:ShippingAddressDraft={name:"",phone:"",provinceCode:"",wardCode:"",address:""};
+
+/** The saved address as its form starts. An area no longer supported must be chosen again. */
+export function savedAddressDraft(address:Address|null|undefined,profile:{name:string;phone:string}):ShippingAddressDraft{
+  const usable=address?.isSupported!==false;
+  return {
+    name:profile.name||address?.name||"",
+    phone:formatVietnamPhone(profile.phone||address?.phone||""),
+    provinceCode:(usable&&address?.provinceCode)||"",
+    wardCode:(usable&&address?.wardCode)||"",
+    address:address?.detail??"",
+  };
+}
 
 export function shippingWardSortName(name:string):string{
   return name.trim()

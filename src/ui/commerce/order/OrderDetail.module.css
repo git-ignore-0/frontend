@@ -101,6 +101,18 @@
   text-align: right;
 }
 
+/* Figma Checkout 289:17305: a line of its own, at the left. */
+.row:has(.caption) {
+  flex-wrap: wrap;
+}
+
+.row .caption {
+  flex-basis: 100%;
+  max-width: none;
+  color: var(--nfv-primary);
+  text-align: left;
+}
+
 /* A `dl` may not hold an empty element, so the divider is a border. */
 .row[data-divided] {
   padding-top: var(--mantine-spacing-sm);

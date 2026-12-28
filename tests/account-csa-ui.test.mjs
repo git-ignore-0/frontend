@@ -33,7 +33,6 @@ const selectionModel=runModule("src/screens/account-csa/csa-selection-model.ts",
  if(id==="../csa/csa-packages-model")return packageModel;
  throw new Error(`Unexpected selection-model import ${id}`);
 });
-const shippingAddressModel=runModule("src/account/shipping-address-model.ts",id=>{throw new Error(`Unexpected shipping-address-model import ${id}`);});
 const accountReview=runModule("src/screens/account-csa/csa-account-review.ts",id=>{
  throw new Error(`Unexpected account-review import ${id}`);
 });
@@ -58,7 +57,6 @@ const UI={
  Section:({title,description,children,className=""})=>React.createElement("section",{className},React.createElement("h2",null,title),description&&React.createElement("p",null,description),children),
  FormField:({label,children,className})=>React.createElement("label",{className},label,children),
  FormInput:props=>React.createElement("input",props),
- FormSelect:({children,...props})=>React.createElement("select",props,children),
 };
 
 const paymentPresentation=runModule("src/lib/payment-presentation.ts",()=>({}));
@@ -69,23 +67,6 @@ const transferPanel=runModule("src/components/BankTransferPanel.tsx",id=>{
  if(id==="react/jsx-runtime")return jsxRuntime;
  if(id==="@/components/UI")return UI;
  throw Error(`Unexpected transfer import ${id}`);
-});
-const shippingFields=runModule("src/components/account/ShippingAddressFields.tsx",id=>{
- if(id==="react")return React;
- if(id==="react/jsx-runtime")return jsxRuntime;
- if(id==="@/components/UI")return UI;
- if(id==="@/account/shipping-address-model")return shippingAddressModel;
- if(id==="@/components/PhoneInput")return {PhoneInput:({state,onChange,...props})=>React.createElement("input",{...props,name:"phone",value:state.value,onChange:event=>onChange({value:event.target.value,entry:"ready"})})};
- if(id==="@/data/phone-copy")return {PHONE_ERROR_COPY:{vi:{},en:{}}};
- if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};
- throw Error(`Unexpected shipping fields import ${id}`);
-});
-const guestFields=runModule("src/components/account/GuestBuyerFields.tsx",id=>{
- if(id==="react/jsx-runtime")return jsxRuntime;
- if(id==="@/components/account/ShippingAddressFields")return shippingFields;
- if(id==="@/account/shipping-address-model")return shippingAddressModel;
- if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};
- throw Error(`Unexpected guest fields import ${id}`);
 });
 const voucherCopy=runModule("src/lib/voucher-copy.ts",()=>{throw Error("Unexpected voucher import");});
 const siteAuth=runModule("src/auth/site-auth.ts",()=>{throw Error("Unexpected site auth import");});
@@ -117,10 +98,6 @@ function loadComponent({hooks=React,auth={status:"authenticated",session:{subjec
   if(id==="react")return hooks;
   if(id==="react/jsx-runtime")return jsxRuntime;
   if(id==="@/components/UI")return UI;
-  if(id==="@/components/account/ShippingAddressFields")return {ShippingAddressFields:({value,areas,missing=[],onChange})=>React.createElement(React.Fragment,null,
-   React.createElement("input",{name:"name",value:value.name,onChange:event=>onChange({...value,name:event.target.value})}),
-   React.createElement("select",{name:"ward_code",value:value.wardCode,"aria-invalid":missing.includes("wardCode"),onChange:event=>onChange({...value,wardCode:event.target.value})},areas.flatMap(area=>area.wards).map(ward=>React.createElement("option",{value:ward.code,key:ward.code},ward.name)))
-  )};
   if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};
   if(id==="@/lib/date-format")return dateFormat;
   if(id==="@/auth/site-auth")return siteAuth;
@@ -278,12 +255,6 @@ test("Account step requires a known complete address and blocks missing data",()
  assert.match(incomplete,/profile\.phoneMissing/);
  assert.match(incomplete,/profile\.addPhone/);
  assert.doesNotMatch(incomplete,/csa\.continue|disabled=""/);
-});
-
-test("Store guest buyer fields reject a ward outside the selected province list",()=>{
- const html=renderToStaticMarkup(React.createElement(guestFields.GuestBuyerFields,{locale:"vi",value:{name:"Nguyễn Văn An",phone:"0901234567",provinceCode:"66",wardCode:"99999",address:"Số 12"},submitted:true,areas:[{code:"66",name:"Đồng Tháp",wards:[{code:"22015",name:"Phường Cao Lãnh",shippingFeeVnd:"30000"}]}],loading:false,error:false,onRetry:()=>{},onChange:()=>{}}));
- assert.match(html,/csa\.guestIncomplete/);
- assert.match(html,/name="ward_code"[^>]*aria-invalid="true"/);
 });
 
 test("Account CSA styles keep wide cards equal and narrow cards in one scroll-snap row",()=>{

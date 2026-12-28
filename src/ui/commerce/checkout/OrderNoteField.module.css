@@ -1,0 +1,9 @@
+.foot {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  margin-top: var(--mantine-spacing-xs);
+}
+
+.count {
+  margin-left: auto;
+}

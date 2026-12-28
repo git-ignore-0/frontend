@@ -950,3 +950,50 @@ test("a shared order offers no action and no way into the account", async () => 
     restore();
   }
 });
+
+test("the page of an order just placed shows it without reading it, and says so once", async (t) => {
+  const guest = { status: "guest", error: "", lastConfirmedSubject: null, session: null };
+  const SUCCESS = /Đặt hàng thành công/;
+  for (const [auth, owner] of [
+    [signedIn(), "member-a"],
+    [guest, "guest"],
+  ]) {
+    const placed = loadAppModule("src/store/placed-order.ts");
+    const stubs = { "@/store/placed-order": placed };
+    placed.rememberPlacedOrder(order("a1"), owner);
+    // An order whose address names are slow to come is on screen all the same.
+    const server = { names: () => new Promise(() => {}) };
+    await withDetail(t, { url: DETAIL, auth, stubs, server }, async (page) => {
+      assert.equal(page.title(), "Đơn NFV-a1");
+      assert.deepEqual(page.calls.read, []);
+      assert.match(page.document.body.textContent, SUCCESS);
+      await page.comeBack();
+      assert.deepEqual(page.calls.read, ["a1"]);
+    });
+    await withDetail(t, { url: DETAIL, auth, stubs }, async (page) => {
+      assert.deepEqual(page.calls.read, ["a1"]);
+      assert.doesNotMatch(page.document.body.textContent, SUCCESS);
+    });
+  }
+});
+
+test("a placed order is not shown to someone else, for another order or much later", () => {
+  const { rememberPlacedOrder, placedOrder, forgetPlacedOrder } = loadAppModule(
+    "src/store/placed-order.ts",
+  );
+  const { now } = Date;
+  const kept = order("a1");
+  rememberPlacedOrder(kept, "member-a");
+  assert.equal(placedOrder("a1", "member-b"), null);
+  assert.equal(placedOrder("a2", "member-a"), null);
+  assert.equal(placedOrder("a1", "member-a"), kept);
+  try {
+    Date.now = () => now() + 61_000;
+    assert.equal(placedOrder("a1", "member-a"), null);
+  } finally {
+    Date.now = now;
+  }
+  assert.equal(forgetPlacedOrder(kept), true);
+  assert.equal(forgetPlacedOrder(kept), false);
+  assert.equal(placedOrder("a1", "member-a"), null);
+});

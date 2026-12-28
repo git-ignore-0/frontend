@@ -1,8 +1,8 @@
 /* ====================================================================
    NFV SHARED FORM CONTROL – SINGLE SOURCE OF TRUTH (v19)
    CHỈ SỬA CÁC BIẾN TRONG :root NÀY ĐỂ ĐỔI SIZE TOÀN BỘ FORM.
-   FormControl() ở JS gắn .nfv-control cho input, textarea và select.
-   Select và Search kế thừa font / chiều cao trực tiếp từ biến gốc.
+   FormInput ở JS gắn .nfv-control cho input.
+   Search kế thừa font / chiều cao trực tiếp từ biến gốc.
    -------------------------------------------------------------------- */
 :root {
   --nfv-control-height: 32px;
@@ -17,7 +17,7 @@
   --nfv-control-placeholder: #879589;
   --nfv-control-radius: 4px;
 }
-/* Core – mọi input, select, textarea dùng FormControl đều nhận style này. */
+/* Core – mọi input dùng FormInput đều nhận style này. */
 .nfv-control {
   box-sizing:border-box;
   display:block;
@@ -55,29 +55,6 @@
 .nfv-control[readonly] {background:#f5f7f4;color:#6e7e70;cursor:default}
 .nfv-control:disabled {background:#f4f5f3;color:#899389;cursor:not-allowed;opacity:1}
 .nfv-control[aria-invalid="true"] {border-color:#b9554d!important}
-/* Select = cùng component, compact tự động, không khai báo pixel riêng ở từng trang. */
-select.nfv-control {
-  appearance:none;
-  -webkit-appearance:none;
-  cursor:pointer;
-  height:calc(var(--nfv-control-height) - 2px);
-  min-height:calc(var(--nfv-control-height) - 2px);
-  font-size:calc(var(--nfv-control-font-size) - 1px);
-  padding-left:var(--nfv-control-padding-x);
-  padding-right:25px;
-  background-color:#fff;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23617667' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat:no-repeat;
-  background-position:right 7px center;
-}
-/* Textarea kế thừa width / border / font / focus; chỉ khác số dòng. */
-textarea.nfv-control {
-  height:auto;
-  min-height:calc(var(--nfv-control-height) + var(--nfv-control-height));
-  padding:7px var(--nfv-control-padding-x);
-  resize:vertical;
-  line-height:1.45;
-}
 /* Label và spacing dùng chung cho form Hồ sơ / Địa chỉ / Checkout. */
 .acc-form-grid {row-gap:var(--nfv-control-grid-gap)}
 .acc-form-grid label {
@@ -138,9 +115,3 @@ textarea.nfv-control {
  .categories{min-width:0;gap:9px}
  .categories>.selection-chips{width:100%}
 }
-
-/* Guest purchase fields share the CSA form layout in Store and CSA. */
-.guest-buyer-fields{align-items:start;gap:var(--nfv-control-grid-gap)}
-.guest-buyer-fields .nfv-control{width:100%}
-.guest-buyer-fields .guest-buyer-error{margin:0}
-@media(max-width:560px){.guest-buyer-fields{grid-template-columns:minmax(0,1fr)}}

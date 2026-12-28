@@ -9,24 +9,26 @@ const compile=path=>ts.transpileModule(readFileSync(new URL(`../${path}`,import.
 const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail});return {promise,resolve,reject}};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function providerHarness({authenticated=false,initialResources=[],initialPage="home",storage,shippingService,writeClipboard}={}){
+function providerHarness({authenticated=false,initialPage="home",storage,shippingService,writeClipboard,location={pathname:"/store/vi",search:""}}={}){
  let cursor=0,states=[],memos=[],deps=[],effects=[],layoutEffects=[];
  const jsx={jsx:(type,props)=>({type,props})};
  const react={createContext:()=>({Provider:"Provider"}),useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==="function"?initial():initial;return [states[i],value=>{states[i]=typeof value==="function"?value(states[i]):value}]},useRef(initial){const i=cursor++;return states[i]??={current:initial}},useEffect(fn){cursor++;effects.push(fn)},useMemo(fn,next){const i=cursor++;if(!deps[i]||next.some((value,j)=>value!==deps[i][j])){deps[i]=next;memos[i]=fn()}return memos[i]},useCallback(fn,next){return react.useMemo(()=>fn,next)}};
  react.useLayoutEffect=(fn,next)=>{const i=cursor++;if(!deps[i]||next.some((value,j)=>value!==deps[i][j])){deps[i]=next;layoutEffects.push(()=>{memos[i]?.();memos[i]=fn()})}};
  const original={id:"p",slug:"rau",retail_price_vnd:40000,available_quantity:10};
- const responses=[],resourceRequests=[];
+ const responses=[],resourceRequests=[],listeners=new Map();
  const auth={status:authenticated?"authenticated":"guest",session:authenticated?{subject:"owner"}:null};
  const sessionStorage=storage?{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}:{};
- const load=(path,stub)=>{const exports={};vm.runInNewContext(compile(path),{exports,AbortController,window:{NFV_BACKEND:{},sessionStorage},fetch:(url,options)=>{const response=deferred();responses.push({...response,url,signal:options.signal});return response.promise},require:stub});return exports};
+ const load=(path,stub)=>{const exports={};vm.runInNewContext(compile(path),{exports,AbortController,URLSearchParams,window:{NFV_BACKEND:{},sessionStorage,location,scrollTo(){},addEventListener:(type,listener)=>listeners.set(type,listener),removeEventListener(){}},fetch:(url,options)=>{const response=deferred();responses.push({...response,url,signal:options.signal});return response.promise},require:stub});return exports};
  const snapshots=load("src/store/store-product-snapshots.ts",name=>loadStoreDependency(name)??{});
  const coordinator=load("src/store/cart-product-refresh.ts",name=>loadStoreDependency(name)??{parseStoreProductDetail:value=>value});
  const persistence=storage?load("src/state/cart-persistence.ts",name=>loadStoreDependency(name)??{}):null;
- const initial={initialData:{authenticated,storeProducts:{p:original}},initialUI:{locale:"vi",cart:{p:unitCartLine(1)},cartProductState:{p:"ready"},cartProductNotice:{},accountFetchState:{},toastSequence:0,busyKeys:[],error:""},ACCOUNT_SERVICE_RESOURCES:initialResources};
+ const initial={initialData:{authenticated,storeProducts:{p:original}},initialUI:{locale:"vi",cart:{p:unitCartLine(1)},cartProductState:{p:"ready"},cartProductNotice:{},accountFetchState:{},toastSequence:0,busyKeys:[],error:""},shownBenefit:load("src/state/initial-state.ts",()=>({})).shownBenefit};
  const provider=load("src/state/NFVContext.tsx",name=>{
   const dependency=loadStoreDependency(name);if(dependency)return dependency;
   if(name==="@/data/store-copy")return load("src/data/store-copy.ts",()=>({}));
   if(name==="@/lib/copy-feedback")return load("src/lib/copy-feedback.ts",()=>({copyTextToClipboard:writeClipboard}));
+  if(name==="@/data/main-navigation")return {navigationHrefForPage:()=>"/store/checkout/vi"};
+  if(name==="@/lib/browser-navigation")return {syncBrowserRoute:(browser,href)=>browser.location.pathname+browser.location.search!==href};
   if(name==="react")return react;
   if(name==="react/jsx-runtime")return jsx;
   if(name==="@/account/csa-service")return {getCSA:()=>{const response=deferred();resourceRequests.push(response);return response.promise}};
@@ -48,7 +50,7 @@ function providerHarness({authenticated=false,initialResources=[],initialPage="h
   context.setData(state=>({...state,storeProducts:{...state.storeProducts,[id]:product}}));
   if(context.ui.cart[id])context.patch({cartProductState:{...context.ui.cartProductState,[id]:"ready"}});
  };
- return {auth,render,responses,original,resourceRequests,seedVerified,hydrateCart:()=>effects[0](),persistCart:()=>effects[1](),validateCart:()=>effects[3](),persistAvailability:()=>effects[5](),startAccountLoad:()=>effects.at(-1)()};
+ return {auth,render,responses,original,resourceRequests,seedVerified,hydrateCart:()=>effects[0](),persistCart:()=>effects[1](),validateCart:()=>effects[3](),persistAvailability:()=>effects[5](),listen:()=>{effects[7]();effects[8]()},showPage:persisted=>listeners.get("pageshow")?.({persisted}),readBenefit:()=>effects.at(-1)(),startAccountLoad:()=>{for(const effect of effects.slice(-2))effect()}};
 }
 
 test("the shared clipboard delegates feedback to the caller's guard without reading a Share URL",async()=>{
@@ -69,6 +71,13 @@ test("the shared clipboard delegates feedback to the caller's guard without read
  copies.at(-1).resolve();assert.equal(await result,true);
  assert.equal(h.render().ui.toastSequence,1);
  assert.deepEqual(values,["TRANSFER-REFERENCE","TRANSFER-REFERENCE","BANK-ACCOUNT"]);
+});
+
+test("only a page that shows the account benefits reads them",()=>{
+ for(const [initialPage,reads] of [["csa-round-selection",1],["checkout",0],["store",0]]){
+  const h=providerHarness({authenticated:true,initialPage});h.render();h.startAccountLoad();
+  assert.equal(h.resourceRequests.length,reads,initialPage);
+ }
 });
 
 test("closed cart adds no detail requests and opening immediately marks rows as loading",async()=>{
@@ -244,7 +253,7 @@ test("an older CSA refresh cannot overwrite the newer quota snapshot",async()=>{
 
 
 test("the initial CSA load cannot overwrite a later explicit refresh",async()=>{
- const h=providerHarness({authenticated:true,initialResources:["csa"]});let context=h.render();h.startAccountLoad();context=h.render();
+ const h=providerHarness({authenticated:true,initialPage:"csa-round-selection"});let context=h.render();h.startAccountLoad();context=h.render();
  const fresh=context.refreshResource("csa");
  h.resourceRequests[1].resolve({active:{quotas:[{remaining:8}]}});await fresh;
  h.resourceRequests[0].resolve({active:{quotas:[{remaining:9}]}});await tick();context=h.render();
@@ -318,9 +327,10 @@ test("a captured address save cannot start for a different verified owner",async
 });
 
 test("an unauthorized response from an earlier account cannot expire the new session",async()=>{
- const h=providerHarness({authenticated:true,initialResources:["csa"]});let expired=0;h.auth.expire=()=>{expired++};
+ const h=providerHarness({authenticated:true,initialPage:"csa-round-selection"});let expired=0;h.auth.expire=()=>{expired++};
  h.render();h.startAccountLoad();
- h.auth.session={subject:"new-owner"};h.render();h.startAccountLoad();
+ // The new session first drops the old state; the next render reads the data again.
+ h.auth.session={subject:"new-owner"};h.render();h.startAccountLoad();h.render();h.readBenefit();
  h.resourceRequests[1].resolve({active:null,upcoming:[]});await tick();
  h.resourceRequests[0].reject(Object.assign(Error("unauthorized"),{status:401}));await tick();
  assert.equal(expired,0);
@@ -890,6 +900,59 @@ test("a document reload restores the unresolved cart weight edit alongside its c
  after.render();after.hydrateCart();
  assert.equal(after.render().ui.cart.p.quantity,535);
  assert.deepEqual(JSON.parse(JSON.stringify(after.render().ui.cartWeightDrafts??{})),{p:{value:"0,5359",locale:"vi"}});
+});
+
+test("a page left for the checkout keeps its own screen, and takes the cart left by the checkout on Back",()=>{
+ const line={saleMode:"unit",quantity:2},storage=new Map([["nfv-cart-v2",JSON.stringify({p:line})]]);
+ const h=providerHarness({storage,initialPage:"store"});
+ h.render();h.hydrateCart();h.render();h.listen();
+ h.render().patch({cartOpen:true});assert.equal(h.render().beginCheckout(),true);
+ assert.equal(h.render().ui.cartOpen,true,"the cart stays until the page is left");
+ assert.equal(h.render().ui.page,"store","the checkout is drawn, and read, by its own document only");
+ storage.set("nfv-cart-v2","{}");
+ h.showPage(false);
+ assert.equal(h.render().ui.cart.p.quantity,2,"a normal load already read the cart");
+ h.showPage(true);
+ assert.deepEqual(Object.keys(h.render().ui.cart),[]);assert.equal(h.render().ui.cartOpen,false);
+ h.persistCart();
+ assert.equal(storage.get("nfv-cart-v2"),"{}");
+});
+
+test("the cart button on its own checkout only closes the cart and keeps the CSA choice",()=>{
+ for(const [search,leaves] of [["",false],["?resume=1",false],["?source=buy-again",true]]){
+  const h=providerHarness({initialPage:"checkout",location:{pathname:"/store/checkout/vi",search}});
+  h.render().patch({cartOpen:true,applyCSA:{p:true}});
+  assert.equal(h.render().beginCheckout(),leaves,search);
+  const {ui}=h.render();
+  assert.equal(ui.cartOpen,leaves);assert.equal(ui.applyCSA.p,true);
+ }
+});
+
+test("a benefit is read when its tab opens, once per session, and not behind an order",async()=>{
+ const h=providerHarness({authenticated:true,initialPage:"csa-round-selection"});
+ const run=()=>{h.render();h.startAccountLoad()};
+ const show=change=>{h.render().patch({page:"account",accountTab:"csa",accountSubView:null,...change});h.render();h.readBenefit()};
+ h.render().patch({page:"account",accountTab:"csa",accountSubView:{kind:"order",orderId:"a1"}});run();
+ assert.equal(h.resourceRequests.length,0);
+ show();assert.equal(h.resourceRequests.length,1);
+ h.resourceRequests[0].resolve({});await tick();
+ show({accountTab:"orders"});show();assert.equal(h.resourceRequests.length,1,"coming back does not read it again");
+ h.auth.session={subject:"new-owner"};run();h.render();h.readBenefit();
+ assert.equal(h.resourceRequests.length,2);
+});
+
+test("a restored checkout validates its cart again",()=>{
+ const storage=new Map([["nfv-cart-v2",JSON.stringify({p:{saleMode:"unit",quantity:2}})],["nfv-cart-products-v1",JSON.stringify({p:{id:"p",slug:"rau",retail_price_vnd:40000,available_quantity:10}})]]);
+ const h=providerHarness({storage,initialPage:"checkout"});
+ h.render();h.hydrateCart();h.render();h.listen();h.validateCart();
+ assert.equal(h.responses.length,1);
+ storage.set("nfv-cart-v2",JSON.stringify({p:{saleMode:"unit",quantity:5}}));
+ storage.set("nfv-cart-products-v1",JSON.stringify({p:{id:"p",slug:"rau",retail_price_vnd:50000,available_quantity:10}}));
+ h.showPage(true);
+ const {ui}=h.render();h.validateCart();
+ assert.equal(ui.page,"checkout");
+ assert.equal(ui.cart.p.quantity,5);
+ assert.equal(h.responses.length,2);
 });
 
 test("detail lets an existing weight line reach its maximum with a top-up smaller than the purchase minimum",()=>{

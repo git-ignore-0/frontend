@@ -54,7 +54,7 @@
 }
 .nfv-control[readonly] {background:#f5f7f4;color:#6e7e70;cursor:default}
 .nfv-control:disabled {background:#f4f5f3;color:#899389;cursor:not-allowed;opacity:1}
-.nfv-control[aria-invalid="true"],.nfv-control.field-error {border-color:#b9554d!important}
+.nfv-control[aria-invalid="true"] {border-color:#b9554d!important}
 /* Select = cùng component, compact tự động, không khai báo pixel riêng ở từng trang. */
 select.nfv-control {
   appearance:none;
@@ -80,32 +80,17 @@ textarea.nfv-control {
 }
 /* Label và spacing dùng chung cho form Hồ sơ / Địa chỉ / Checkout. */
 .acc-form-grid {row-gap:var(--nfv-control-grid-gap)}
-.acc-form-grid label,.form-grid .label {
+.acc-form-grid label {
   color:#526956;
   font-size:var(--nfv-control-label-size);
   font-weight:600;
   line-height:1.4;
 }
-.acc-form-grid .nfv-control,.form-grid .nfv-control {
+.acc-form-grid .nfv-control {
   margin-top:var(--nfv-control-label-gap);
   font-size:var(--nfv-control-font-size);
 }
-.form-grid .label {margin-bottom:0}
-.acc-form-grid .help-error,.form-grid .help-error {font-size:var(--nfv-control-label-size)}
-/* Dropdown trong Store / Lịch sử: đúng font/height select chung phía trên. */
-.hist-period,.hist-test {
-  color:#66796b;
-  font-size:var(--nfv-control-label-size);
-  line-height:1.4;
-}
-.hist-period .nfv-control,.hist-test .nfv-control {
-  height:calc(var(--nfv-control-height) - 2px);
-  min-height:calc(var(--nfv-control-height) - 2px);
-  font-size:calc(var(--nfv-control-font-size) - 1px);
-  padding-left:var(--nfv-control-padding-x);
-  padding-right:25px;
-}
-
+.acc-form-grid .help-error {font-size:var(--nfv-control-label-size)}
 /* v21 — ONE visual component for category chips + order/referral status chips.
    Typography, size, colors, spacing, count, responsive scrolling live here. */
 :root{

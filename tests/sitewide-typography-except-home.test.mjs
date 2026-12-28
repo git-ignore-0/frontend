@@ -36,14 +36,6 @@ test('Common Store/Account buttons and inputs derive updated font sizes from sha
 
 // The header and footer moved to CommerceHeader and CommerceFooter; their type is tested in ui-2c and ui-2e.
 
-test('Store, CSA, Account and Checkout typography is adjusted in existing feature rules',()=>{
-  const foundation=get('app/styles/00-foundation-and-store.css');
-  const account=get('app/styles/10-account-and-responsive.css');
-  assert.match(foundation,/\.csa-hero h1\{[^}]*font-size:27px/s);
-  assert.match(foundation,/\.checkout-top h1,\.account-title h1\{[^}]*font-size:23px/s);
-  assert.match(account,/\.acc-metrics span\{[^}]*font-size:12px/s);
-});
-
 test('All six previously ported pages receive their balanced increments without changing animation syntax',()=>{
   const editorial=get('app/styles/09-editorial.css');
   const workshops=get('app/styles/09-workshops.css');

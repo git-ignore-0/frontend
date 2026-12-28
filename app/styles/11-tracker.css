@@ -698,9 +698,6 @@
   .nfv-tracker .tracker-count-label {
     white-space: normal;
   }
-  .nfv-tracker .tracker-count-label-part {
-    display: block;
-  }
 }
 @media (max-width:900px) {
   .nfv-tracker .tracker-shell {

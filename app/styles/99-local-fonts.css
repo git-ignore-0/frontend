@@ -7,10 +7,7 @@
 
 .serif,
 .store-page-heading h1,
-.account-hello h2,
-.result h1,
-.csa-hero h1,
-.csa-side strong {
+.result h1 {
   font-family: "Inter Variable", "Inter", "Noto Sans Variable", "Noto Sans", Arial, sans-serif;
 }
 

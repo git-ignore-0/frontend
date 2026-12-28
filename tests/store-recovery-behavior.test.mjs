@@ -109,6 +109,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/screens/store/OrderDetailView")return load("src/screens/store/OrderDetailView.tsx");
   if(name==="@/screens/store/CancelOrderDialog")return {CancelOrderDialog:"CancelOrderDialog"};
   if(name==="@/screens/store/ReturnRequest")return {ReturnRequest:"ReturnRequest"};
+  if(name==="@/data/phone-copy")return load("src/data/phone-copy.ts");
   if(name==="@/screens/store/PageUpgrade")return load("src/screens/store/PageUpgrade.tsx");
   if(name==="@/data/order-copy")return load("src/data/order-copy.ts");
   if(name==="@/lib/account-navigation")return load("src/lib/account-navigation.ts");

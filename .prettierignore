@@ -109,7 +109,6 @@
 /src/auth/site-auth.ts
 /src/components/BankTransferPanel.tsx
 /src/components/DiscountCodeField.tsx
-/src/components/PhoneInput.tsx
 /src/components/UI.tsx
 /src/components/account/GuestBuyerFields.tsx
 /src/components/account/ListPaginationFooter.tsx

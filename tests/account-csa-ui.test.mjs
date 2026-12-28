@@ -76,6 +76,7 @@ const shippingFields=runModule("src/components/account/ShippingAddressFields.tsx
  if(id==="@/components/UI")return UI;
  if(id==="@/account/shipping-address-model")return shippingAddressModel;
  if(id==="@/components/PhoneInput")return {PhoneInput:({state,onChange,...props})=>React.createElement("input",{...props,name:"phone",value:state.value,onChange:event=>onChange({value:event.target.value,entry:"ready"})})};
+ if(id==="@/data/phone-copy")return {PHONE_ERROR_COPY:{vi:{},en:{}}};
  if(id==="@/data/account-copy")return {copyText:(_locale,key)=>key};
  throw Error(`Unexpected shipping fields import ${id}`);
 });

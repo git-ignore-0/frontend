@@ -2,6 +2,7 @@
 
 import {Button,FormField,FormInput,FormSelect} from "@/components/UI";
 import {PhoneInput} from "@/components/PhoneInput";
+import {PHONE_ERROR_COPY} from "@/data/phone-copy";
 import {SHIPPING_NAME_MAX_LENGTH,sortShippingAreas,type ShippingAddressDraft,type ShippingAddressField,type SupportedShippingProvince} from "@/account/shipping-address-model";
 import type {Locale} from "@/types";
 
@@ -35,7 +36,7 @@ export function ShippingAddressFields({locale,value,areas,loading,error,missing=
   return <>
     {contact&&<>
       <FormField label={contact.name}><FormInput name="name" maxLength={nameMaxLength} required placeholder={contact.namePlaceholder} autoComplete="name" value={value.name} aria-invalid={invalid("name")} onChange={event=>update("name",event.target.value)}/></FormField>
-      <FormField label={contact.phone}><PhoneInput locale={locale} state={{value:value.phone,entry:value.phoneEntry??"ready"}} required autoComplete="shipping tel-national" error={invalid("phone")?(locale==="vi"?"Nhập số điện thoại":"Enter a phone number"):undefined} onChange={phone=>onChange({...value,phone:phone.value,phoneEntry:phone.entry})}/></FormField>
+      <FormField label={contact.phone}><PhoneInput locale={locale} state={{value:value.phone,entry:value.phoneEntry??"ready"}} required autoComplete="shipping tel-national" error={invalid("phone")?PHONE_ERROR_COPY[locale].required:undefined} onChange={phone=>onChange({...value,phone:phone.value,phoneEntry:phone.entry})}/></FormField>
     </>}
     <FormField label={copy.province} className="acc-address-field"><FormSelect name="province_code" required value={value.provinceCode} disabled={loading||error} aria-invalid={invalid("provinceCode")} onChange={event=>onChange({...value,provinceCode:event.target.value,wardCode:""})}><option value="">{loading?copy.loading:copy.chooseProvince}</option>{provinces.map(item=><option value={item.code} key={item.code}>{item.name}</option>)}</FormSelect></FormField>
     <FormField label={copy.ward} className="acc-address-field"><FormSelect name="ward_code" required value={value.wardCode} disabled={!province||loading||error} aria-invalid={invalid("wardCode")} onChange={event=>update("wardCode",event.target.value)}><option value="">{!value.provinceCode?copy.chooseProvinceFirst:copy.chooseWard}</option>{wards.map(item=><option value={item.code} key={item.code}>{item.name}</option>)}</FormSelect></FormField>

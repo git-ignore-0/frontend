@@ -1,9 +1,10 @@
 // The referrer of the customer on the Referral tab (Figma 402:22731).
 import { Button, TextInput } from "@mantine/core";
-import { useId, type ChangeEvent, type FormEvent, type ReactNode, type Ref } from "react";
+import { useId, type FormEvent, type ReactNode, type Ref } from "react";
 import { BlockHeading } from "../../shared/BlockHeading";
 import { describedByAttributes } from "../../shared/described-by";
 import { ErrorText } from "../../shared/ErrorText";
+import { formattedInputProps } from "../../shared/formatted-input";
 import text from "../../shared/Text.module.css";
 import classes from "./ReferrerForm.module.css";
 
@@ -52,21 +53,6 @@ export function ReferrerForm({
 }: ReferrerFormProps) {
   const errorId = useId();
 
-  function write(input: HTMLInputElement) {
-    const typed = input.value;
-    const next = format(typed);
-    if (next !== typed) {
-      // Written here and not by the next render, which would move the caret to the end.
-      const caret = format(typed.slice(0, input.selectionStart ?? typed.length)).length;
-      input.value = next;
-      input.setSelectionRange(caret, caret);
-    }
-    onChange(next);
-  }
-  function change({ currentTarget, nativeEvent }: ChangeEvent<HTMLInputElement>) {
-    if ((nativeEvent as InputEvent).isComposing) onChange(currentTarget.value);
-    else write(currentTarget);
-  }
   function submit(event: FormEvent) {
     event.preventDefault();
     if (valid && !busy) onSubmit();
@@ -88,8 +74,7 @@ export function ReferrerForm({
           readOnly={busy}
           error={Boolean(error)}
           attributes={describedByAttributes(error && errorId)}
-          onChange={change}
-          onCompositionEnd={(event) => write(event.currentTarget)}
+          {...formattedInputProps(format, onChange)}
         />
         <Button type="submit" miw={112} loading={busy} disabled={!valid}>
           {labels.submit}

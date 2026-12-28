@@ -4,6 +4,7 @@ import type { FormEvent, KeyboardEvent, SyntheticEvent } from "react";
 import { searchText } from "@/lib/search-text";
 import card from "../../shared/Card.module.css";
 import { ErrorText } from "../../shared/ErrorText";
+import fields from "../../shared/Fields.module.css";
 import { ChevronIcon } from "../../shared/icons";
 import { RetryActionIcon } from "../../shared/RetryActionIcon";
 import classes from "./AddressForm.module.css";
@@ -127,8 +128,12 @@ export function AddressForm({
     if (canSave && !locked) onSubmit();
   }
   return (
-    <form className={`${card.card} ${card.large} ${classes.root}`} noValidate onSubmit={submit}>
-      <div className={classes.areas} onKeyDown={keepEnter}>
+    <form
+      className={`${card.card} ${card.large} ${fields.closeLabels}`}
+      noValidate
+      onSubmit={submit}
+    >
+      <div className={fields.pair} onKeyDown={keepEnter}>
         <AreaSelect
           name="province_code"
           label={labels.province}

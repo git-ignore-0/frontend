@@ -40,7 +40,9 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="@/components/store/StoreOrderNoteField")return load("src/components/store/StoreOrderNoteField.tsx");
    if(name==="@/components/account/GuestBuyerFields")return load("src/components/account/GuestBuyerFields.tsx");
    if(name==="@/components/account/ShippingAddressFields")return load("src/components/account/ShippingAddressFields.tsx");
+   if(name==="@/ui/shared/usePhoneEntry")return load("src/ui/shared/usePhoneEntry.ts");
    if(name==="@/components/PhoneInput")return load("src/components/PhoneInput.tsx");
+   if(name==="@/data/phone-copy")return load("src/data/phone-copy.ts");
    if(name==="@/data/account-copy")return load("src/data/account-copy.ts");
    if(name==="@/data/store-copy")return load("src/data/store-copy.ts");
    if(name==="@/store/store-limits"||name==="../store/store-limits.ts")return load("src/store/store-limits.ts");

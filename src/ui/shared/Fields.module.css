@@ -1,0 +1,17 @@
+/* Fields of a form in a card. The labels are closer than the theme's. */
+.closeLabels label {
+  margin-bottom: var(--mantine-spacing-xs);
+}
+
+/* Two fields side by side, one below the other when narrow. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+@container nfv (max-width: 767px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

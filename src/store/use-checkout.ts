@@ -6,46 +6,27 @@ import { codeRefusal, useStoreVoucher } from "@/store/use-store-voucher";
 import { useNFV } from "@/state/NFVContext";
 import { useAuth } from "@/auth/AuthProvider";
 import { isUnauthorized } from "@/auth/auth-service";
-import { siteAccountHref, siteAuthHref } from "@/auth/site-auth";
+import { siteAuthHref } from "@/auth/site-auth";
 import { ORDER_DETAIL_COPY } from "@/data/order-copy";
 import { STORE_COPY } from "@/data/store-copy";
-import {
-  readBuyAgain,
-  saveBuyAgain,
-  clearBuyAgain,
-  updateBuyAgain,
-  reviewBuyAgainProducts,
-  type BuyAgainSession,
-} from "@/store/buy-again-session";
+import { clearBuyAgain } from "@/store/buy-again-session";
 import {
   capturePageSession,
   GUEST_SESSION_BINDING,
   isPageSessionCurrent,
 } from "@/auth/public-session-context";
-import { buyAgainMessage } from "@/store/use-buy-again";
 import { useStoreSession } from "@/store/use-store-session";
+import { useBuyAgainSource } from "@/store/use-buy-again-source";
+import { useCheckoutAddress } from "@/store/use-checkout-address";
+import { useCheckoutContinuation } from "@/store/use-checkout-continuation";
 import { useCheckoutDelivery } from "@/store/use-checkout-delivery";
+import { forgetGuestDraft, useCheckoutGuest } from "@/store/use-checkout-guest";
+import { matchesShippingAddress, pricedStoreQuote } from "@/store/checkout-quote";
 import { accountTabHref } from "@/lib/account-navigation";
-import { csaHundredths } from "@/lib/csa-units";
 import { forgetShippingAreas, readShippingAreas } from "@/hooks/useSupportedShippingAreas";
-import {
-  EMPTY_SHIPPING_ADDRESS,
-  reviewGuestBuyer,
-  savedAddressDraft,
-  type ShippingAddressDraft,
-  type SupportedShippingProvince,
-} from "@/account/shipping-address-model";
-import { formatVietnamPhone, normalizeVietnamPhone } from "@/lib/phone-number";
+import type { SupportedShippingProvince } from "@/account/shipping-address-model";
 import { buildStoreQuote, checkoutPayload, matchesCheckoutEstimate } from "@/store/store-quote";
-import {
-  createStoreCheckout,
-  getShippingQuote,
-  getStoreQuota,
-  prepareBuyAgain,
-  storeOrderHref,
-  type BuyAgainLine,
-  type StoreCheckoutQuote,
-} from "@/store/store-order-service";
+import { createStoreCheckout, getStoreQuota, storeOrderHref } from "@/store/store-order-service";
 import { rememberPlacedOrder } from "@/store/placed-order";
 import {
   readCheckoutIntent,
@@ -68,51 +49,23 @@ import {
 import { STORE_COMMERCE_VERSION, STORE_SALE_CONFIGURATION_VERSION } from "@/store/store-contract";
 import type { StoreProductCard } from "@/store/store-model";
 import {
-  acknowledgeCartSaleConfiguration,
   cartAfterCheckout,
   hasPendingCartWeightEdit,
-  recordCartSaleConflict as recordSaleConflict,
   saleConfigurationConflict,
 } from "@/store/cart-checkout";
 import { AccountApiError } from "@/account/account-api";
-import type { Address } from "@/types";
 import {
-  checkoutContinuationForRoute,
   checkoutDestination,
   checkoutHasResume,
   checkoutRequiresMember,
   checkoutRestartHref,
-  checkoutResumeHref,
   clearCheckoutResume,
-  clearCheckoutContinuation,
-  continuationBuyAgain,
-  saveCheckoutContinuation,
-  updateCheckoutContinuation,
-  type CheckoutContinuation,
   type StoreContinuationDraft,
 } from "@/account/checkout-continuation";
-import { CHECKOUT_CONTINUATION_COPY } from "@/data/checkout-continuation-copy";
 import { CHECKOUT_COPY } from "@/data/checkout-copy";
 
 function isSaleConfigurationChange(reason: unknown) {
   return reason === "sale_mode_changed" || reason === "sale_configuration_changed";
-}
-
-const GUEST_DRAFT = "nfv_store_checkout_guest_v1";
-function matchesShippingAddress(quote: StoreCheckoutQuote, address: Address | null) {
-  if (
-    !address?.shippingAddressVersion ||
-    address.shippingAddressVersion !== quote.shippingAddressVersion ||
-    !address.updatedAt ||
-    !quote.shippingAddressUpdatedAt
-  )
-    return false;
-  const left = address.updatedAt,
-    right = quote.shippingAddressUpdatedAt;
-  // Normalize equivalent offsets without dropping the backend's microseconds.
-  const fraction = (value: string) =>
-    (/\.(\d{1,6})(?:Z|[+-]\d{2}:\d{2})$/.exec(value)?.[1] ?? "").padEnd(6, "0");
-  return Date.parse(left) === Date.parse(right) && fraction(left) === fraction(right);
 }
 
 type CheckoutScreen =
@@ -179,53 +132,51 @@ export function useCheckout() {
       ? (auth.session?.subject ?? "")
       : "guest";
   const [areas, setAreas] = useState<SupportedShippingProvince[]>([]),
-    [guest, setGuest] = useState<ShippingAddressDraft>(EMPTY_SHIPPING_ADDRESS),
     [quota, setQuota] = useState<{
       active: boolean;
       products: { productId: string; availableUnits: number }[];
     }>({ active: false, products: [] });
-  const [quotedShipping, setShipping] = useState<number | null>(null),
-    [quotedSupported, setSupported] = useState(false),
-    [loading, setLoading] = useState(true),
+  const [loading, setLoading] = useState(true),
     [loadError, setLoadError] = useState(false),
-    [quoteFailed, setShippingError] = useState(false),
     [error, setError] = useState(""),
     [requote, setRequote] = useState<string | null>(null),
     [busy, setBusy] = useState(false);
   const [quoteLoad, setQuoteLoad] = useState({ key: "", session: auth.session });
-  const [shippingKey, setShippingKey] = useState(""),
-    [requoteState, setRequoteState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [requoteState, setRequoteState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const previousOwner = useRef(owner),
     lifecycle = useRef(0),
     requoteRequest = useRef(0);
-  const [loadVersion, setLoadVersion] = useState(0),
-    [shippingVersion, setShippingVersion] = useState(0);
+  const [loadVersion, setLoadVersion] = useState(0);
   const [resumeVersion, setResumeVersion] = useState(0),
     [resumeProblem, setResumeProblem] = useState(false);
   const checkoutCompleted = useRef(false),
     submitting = useRef(false),
     intent = useRef<StoreCheckoutIntent | null>(null),
-    guestLoaded = useRef(false),
     address = authenticated ? data.shippingAddress : null,
-    addressState = ui.accountFetchState.address,
-    { provinceCode, wardCode } = guest;
+    addressState = ui.accountFetchState.address;
+  const {
+    guest,
+    setGuest,
+    guestReview,
+    guestAddress,
+    guestSubmitted,
+    markGuestSubmitted,
+    quotedShipping,
+    quotedSupported,
+    quoteFailed,
+    quoteResolved,
+    reloadShipping,
+  } = useCheckoutGuest({ owner, active: !authPending && !authenticated, areas });
   const loadKey = `${owner}:${ui.locale}:${loadVersion}`,
-    expectedShippingKey = `${owner}:${provinceCode}:${wardCode}:${shippingVersion}`,
     quotePending = loading || quoteLoad.key !== loadKey || quoteLoad.session !== auth.session,
     // A saved address comes with its delivery fee. Only a guest's area needs a quote.
     savedFee = address?.shippingFeeVnd ?? null,
     shipping = authenticated ? (savedFee === null ? null : Number(savedFee)) : quotedShipping,
     supported = authenticated ? !!address?.isSupported : quotedSupported,
     shippingError = !authenticated && quoteFailed,
-    shippingResolved = authenticated || shippingKey === expectedShippingKey,
+    shippingResolved = authenticated || quoteResolved,
     shippingKnown = shippingResolved && shipping !== null;
 
-  const [guestSubmitted, setGuestSubmitted] = useState(false);
-  /** The address being edited, kept here so that it outlives a loading or recovery screen. */
-  const [addressDraft, setAddressDraft] = useState<{
-    owner: string;
-    value: ShippingAddressDraft;
-  } | null>(null);
   const [intentOwner, setIntentOwner] = useState(""),
     [recovering, setRecovering] = useState(false),
     [intentError, setIntentError] = useState(false),
@@ -238,20 +189,29 @@ export function useCheckout() {
   const [recoveryDate, setRecoveryDate] = useState<string | null>(null);
   const [recoveryTotal, setRecoveryTotal] = useState<number | null>(null),
     [reauthOwner, setReauthOwner] = useState<string | null>(null);
-  const [buyAgainMode, setBuyAgainMode] = useState(false),
-    [sourceInitialized, setSourceInitialized] = useState(false);
-  const [buyAgainSession, setBuyAgainSession] = useState<BuyAgainSession | null>(null),
-    [buyAgainRows, setBuyAgainRows] = useState<BuyAgainLine[]>([]),
-    [sourceKey, setSourceKey] = useState(""),
-    [sourceError, setSourceError] = useState(""),
-    [sourceVersion, setSourceVersion] = useState(0);
-  const [sourceMissing, setSourceMissing] = useState(false);
-  const [buyAgainCSA, setBuyAgainCSA] = useState<Record<string, boolean>>({});
-  const buyAgainScope = useRef("");
-  const sourceRequest = useRef(0);
-  const sourceCurrent =
-    buyAgainSession?.owner === owner && sourceKey === `${owner}:${ui.locale}:${sourceVersion}`;
-  const sourceRows = sourceCurrent ? buyAgainRows : [];
+  const source = useBuyAgainSource({
+    owner,
+    authenticated,
+    authPending,
+    session: auth.session,
+    locale: ui.locale,
+    requested: buyAgainRequested,
+    intentVersion,
+    resumeVersion,
+    run: storeRequest,
+    onStorageError: () => setIntentError(true),
+  });
+  const {
+    buyAgainMode,
+    sourceInitialized,
+    buyAgainSession,
+    sourceRows,
+    sourceCurrent,
+    sourceError,
+    sourceMissing,
+    buyAgainCSA,
+    setBuyAgainCSA,
+  } = source;
   const quantities = buyAgainMode
     ? Object.fromEntries(sourceRows.map((line) => [line.productId, line.quantity]))
     : Object.fromEntries(Object.entries(ui.cart).map(([id, line]) => [id, line.quantity]));
@@ -287,36 +247,6 @@ export function useCheckout() {
     }
   }, []);
 
-  useEffect(() => {
-    queueMicrotask(() => {
-      try {
-        const saved = window.sessionStorage.getItem(GUEST_DRAFT);
-        if (saved) {
-          const { phoneInput, ...draft } = JSON.parse(saved);
-          const phone = typeof draft.phone === "string" ? draft.phone : "";
-          // Apply legacy normalization only when restoring an older draft.
-          setGuest({
-            ...EMPTY_SHIPPING_ADDRESS,
-            ...draft,
-            phone:
-              phoneInput === "local"
-                ? phone
-                : formatVietnamPhone(normalizeVietnamPhone(phone) || phone),
-            phoneEntry: draft.phoneEntry === "composing" ? "rejected" : draft.phoneEntry,
-          });
-        }
-      } catch {
-      } finally {
-        guestLoaded.current = true;
-      }
-    });
-  }, []);
-  useEffect(() => {
-    if (!guestLoaded.current) return;
-    try {
-      window.sessionStorage.setItem(GUEST_DRAFT, JSON.stringify({ ...guest, phoneInput: "local" }));
-    } catch {}
-  }, [guest]);
   useEffect(() => {
     if (authPending) return;
     const session = auth.session;
@@ -357,46 +287,6 @@ export function useCheckout() {
       live = false;
     };
   }, [authPending, authenticated, auth.session, ui.locale, loadKey, storeRequest, rememberSignIn]);
-  useEffect(() => {
-    if (authPending || authenticated) return;
-    let live = true;
-    if (!provinceCode || !wardCode) {
-      queueMicrotask(() => {
-        if (live) {
-          setSupported(false);
-          setShipping(null);
-          setShippingError(false);
-        }
-      });
-      return () => {
-        live = false;
-      };
-    }
-    queueMicrotask(() => {
-      if (live) {
-        setShipping(null);
-        setShippingError(false);
-      }
-    });
-    getShippingQuote(provinceCode, wardCode)
-      .then((result) => {
-        if (live) {
-          setSupported(result.supported);
-          setShipping(result.shippingFeeVnd);
-          setShippingKey(expectedShippingKey);
-        }
-      })
-      .catch(() => {
-        if (live) {
-          setSupported(false);
-          setShipping(null);
-          setShippingError(true);
-        }
-      });
-    return () => {
-      live = false;
-    };
-  }, [authPending, authenticated, provinceCode, wardCode, shippingVersion, expectedShippingKey]);
 
   // Session/locale changes invalidate pending work but never reopen a completed checkout.
   useLayoutEffect(
@@ -446,98 +336,6 @@ export function useCheckout() {
     }
     setIntentOwner(owner);
   }, [authPending, owner, intentVersion]);
-  useEffect(() => {
-    if (authPending) return;
-    let live = true;
-    const load = async () => {
-      if (live) setSourceInitialized(true);
-      try {
-        const saved = readCheckoutIntent(window.sessionStorage, owner);
-        const mode = saved ? !!saved.buyAgain : buyAgainRequested;
-        if (!live) return;
-        setBuyAgainMode(mode);
-        setSourceMissing(false);
-        setSourceError("");
-        const stored = mode ? readBuyAgain(window.sessionStorage, owner) : null;
-        let session = mode
-          ? saved?.buyAgain
-            ? stored?.orderId === saved.buyAgain.orderId &&
-              stored.sessionId === saved.buyAgain.sessionId
-              ? stored
-              : { owner, ...saved.buyAgain }
-            : stored
-          : null;
-        if (session && !stored) saveBuyAgain(window.sessionStorage, session);
-        if (mode && authenticated && !saved) {
-          const href = window.location.pathname + window.location.search;
-          const resumed = checkoutContinuationForRoute(window.sessionStorage, owner, href);
-          if (checkoutHasResume(href)) {
-            if (!resumed) {
-              setSourceMissing(true);
-              return;
-            }
-            const existing = session;
-            session = continuationBuyAgain(resumed, existing);
-            if (!session) {
-              setSourceMissing(true);
-              return;
-            }
-            if (!existing) saveBuyAgain(window.sessionStorage, session);
-          }
-        }
-        const scope = JSON.stringify([
-          owner,
-          ui.locale,
-          sourceVersion,
-          intentVersion,
-          session?.sessionId,
-        ]);
-        if (scope !== buyAgainScope.current) {
-          buyAgainScope.current = scope;
-          setBuyAgainCSA({});
-        }
-        if (!mode) return;
-        setBuyAgainSession(session);
-        setBuyAgainRows([]);
-        setSourceKey("");
-        if (!authenticated || !session) {
-          setSourceMissing(true);
-          return;
-        }
-        const sequence = ++sourceRequest.current;
-        const rows = await storeRequest(() => prepareBuyAgain(session.orderId, ui.locale));
-        if (!live || sequence !== sourceRequest.current) return;
-        const reviewed = updateBuyAgain(window.sessionStorage, session, (current) =>
-          reviewBuyAgainProducts(current, rows),
-        );
-        if (!reviewed) {
-          setSourceMissing(true);
-          return;
-        }
-        setBuyAgainSession(reviewed);
-        setBuyAgainRows(rows);
-        setSourceError(buyAgainMessage(rows, ui.locale, reviewed.products));
-        setSourceKey(`${owner}:${ui.locale}:${sourceVersion}`);
-      } catch {
-        if (live) setSourceError(CHECKOUT_COPY[ui.locale].productsCheckFailed);
-      }
-    };
-    void load();
-    return () => {
-      live = false;
-    };
-  }, [
-    authPending,
-    auth.session,
-    owner,
-    authenticated,
-    ui.locale,
-    sourceVersion,
-    storeRequest,
-    buyAgainRequested,
-    intentVersion,
-    resumeVersion,
-  ]);
   const quote = buildStoreQuote({
     products,
     quantities,
@@ -545,8 +343,6 @@ export function useCheckout() {
     quota: quota.products,
     hasActiveCsa: authenticated && quota.active && !quotePending,
   });
-  const guestReview = reviewGuestBuyer(guest, areas),
-    guestValid = guestReview.complete;
   const tooManyProducts = Object.keys(quantities).length > STORE_MAX_ORDER_LINES;
   const pendingWeightEdit =
     !buyAgainMode && hasPendingCartWeightEdit(ui.cart, ui.cartWeightDrafts ?? {});
@@ -554,19 +350,7 @@ export function useCheckout() {
     !pendingWeightEdit &&
     !tooManyProducts &&
     (buyAgainMode
-      ? sourceInitialized &&
-        sourceCurrent &&
-        !sourceError &&
-        buyAgainRows.length > 0 &&
-        buyAgainRows.every(
-          (line) =>
-            line.reason === null &&
-            line.product?.sale_configuration_fingerprint &&
-            !buyAgainSession?.products?.[line.productId]?.saleConfigurationReview &&
-            buyAgainSession?.products?.[line.productId]?.saleConfigurationFingerprint ===
-              line.product.sale_configuration_fingerprint &&
-            isStorePurchaseQuantity(line.quantity, storePurchaseBounds(line.product)),
-        )
+      ? source.sourceReady
       : cartHydrated &&
         products.length === Object.keys(ui.cart).length &&
         products.every((product) => {
@@ -580,6 +364,14 @@ export function useCheckout() {
             isStorePurchaseQuantity(ui.cart[id].quantity, storePurchaseBounds(product, verified))
           );
         }));
+  /** The signed-in owner is confirmed, and no submitted order is in the way of a change. */
+  const editable =
+    authenticated &&
+    accountSessionKey === owner &&
+    intentOwner === owner &&
+    !intentError &&
+    !recovering &&
+    pendingOwner === null;
   const quoteFinal =
     accountSessionKey === owner &&
     (!authenticated || addressState === "ready") &&
@@ -591,61 +383,21 @@ export function useCheckout() {
     cartReady &&
     requoteState !== "loading" &&
     requoteState !== "error";
-  const missingContact = address
-    ? !address.phone.trim()
-      ? "phone"
-      : !address.name.trim()
-        ? "name"
-        : null
-    : authenticated
-      ? !data.profile.phone.trim()
-        ? "phone"
-        : !data.profile.name.trim()
-          ? "name"
-          : null
-      : null;
-  const addressBlocked =
-    authenticated &&
-    addressState === "ready" &&
-    !missingContact &&
-    (!address ||
-      !address.provinceCode ||
-      !address.wardCode ||
-      !address.detail.trim() ||
-      !address.isSupported);
   const addressEditingSafe =
-    authenticated &&
+    editable &&
     addressState === "ready" &&
     (!address || !!address.shippingAddressVersion) &&
-    accountSessionKey === owner &&
-    intentOwner === owner &&
-    !intentError &&
-    !recovering &&
-    pendingOwner === null &&
     (!reauthOwner || reauthOwner === owner) &&
     !busy &&
     !resumeProblem &&
     sourceInitialized &&
     cartHydrated &&
     (buyAgainMode ? sourceCurrent : Object.keys(ui.cart).length > 0);
-  const savedAddress = savedAddressDraft(address, data.profile);
-  const typedAddress = authenticated && addressDraft?.owner === owner ? addressDraft.value : null;
-  // Without an address to order with, the form is open from the start.
-  const addressValue = typedAddress ?? (addressBlocked ? savedAddress : null);
-  const closeAddress = () => setAddressDraft(null);
-  const editAddress = (value = savedAddress) => {
-    if (!addressValue) patch({ error: "" });
-    setAddressDraft({ owner, value });
-  };
-  const addressForm = addressValue && {
-    value: addressValue,
-    initial: savedAddress,
-    isNew: !address,
-    blocked: !addressEditingSafe,
-    onChange: editAddress,
-    onSaved: closeAddress,
-    onCancel: address && !addressBlocked ? closeAddress : undefined,
-  };
+  const { missingContact, addressBlocked, addressForm, editAddress } = useCheckoutAddress({
+    owner,
+    authenticated,
+    editingSafe: addressEditingSafe,
+  });
   // What a captured press must still find to leave for the account.
   const tripScope = JSON.stringify([
     owner,
@@ -665,18 +417,9 @@ export function useCheckout() {
         !!address.shippingAddressVersion &&
         !addressBlocked &&
         !missingContact
-      : guestValid);
+      : guestReview.complete);
 
   const quoteSessionScope = auth.session?.binding ?? owner;
-  const guestAddress = guestReview.value
-    ? {
-        recipient_name: guestReview.value.name,
-        phone_number: guestReview.value.phone,
-        province_code: guestReview.value.provinceCode,
-        ward_code: guestReview.value.wardCode,
-        address: guestReview.value.address,
-      }
-    : undefined;
   const saleReviewPending = isSaleConfigurationChange(requote);
   const recordSaleConfigurationConflict = (
     failure: unknown,
@@ -687,19 +430,8 @@ export function useCheckout() {
     if (!(failure instanceof AccountApiError)) return null;
     const conflict = saleConfigurationConflict(failure, lines);
     if (!conflict) return null;
-    if (buyAgainMode && session) {
-      try {
-        const next = updateBuyAgain(window.sessionStorage, session, (current) => {
-          const products = current.products ?? {};
-          return { ...current, products: recordSaleConflict(products, conflict, products) };
-        });
-        if (next) setBuyAgainSession(next);
-        else setSourceMissing(true);
-      } catch {
-        setIntentError(true);
-        throw Error("buy_again_storage_failed");
-      }
-    } else recordCartSaleConflict(conflict, snapshot);
+    if (buyAgainMode && session) source.recordSourceConflict(session, conflict);
+    else recordCartSaleConflict(conflict, snapshot);
     return conflict;
   };
   const code = useStoreVoucher(owner, authenticated),
@@ -734,7 +466,13 @@ export function useCheckout() {
       ...(authenticated ? {} : { guest: guestAddress }),
       ...(appliedCode ? { coupon_code: appliedCode } : {}),
     },
-    context: JSON.stringify({ address, quota, products, source: buyAgainSession, sourceKey }),
+    context: JSON.stringify({
+      address,
+      quota,
+      products,
+      source: buyAgainSession,
+      sourceKey: source.sourceKey,
+    }),
     onQuoteConflict: (failure, request) => {
       const conflict = recordSaleConfigurationConflict(failure, request.lines);
       if (!conflict) return;
@@ -753,129 +491,12 @@ export function useCheckout() {
       : quoteErrorCode === "store_order_amount_out_of_range"
         ? STORE_COPY[ui.locale].amountOutOfRange
         : null;
-  const continuation = useRef<CheckoutContinuation | null>(null),
-    continuationOwner = useRef("");
-  const [continuationReady, setContinuationReady] = useState("");
   const [resumePreview, setResumePreview] = useState(false);
   // The note belongs to one buyer and one order, so another buyer or a buy-again order starts empty.
   const [noteDraft, setNoteDraft] = useState({ scope: "", text: "" }),
     noteScope = `${owner}:${buyAgainMode ? (buyAgainSession?.sessionId ?? "") : ""}`,
     orderNote = noteDraft.scope === noteScope ? noteDraft.text : "";
   const checkoutHref = `/store/checkout/${ui.locale}${buyAgainMode || buyAgainRequested ? "?source=buy-again" : ""}`;
-  useEffect(() => {
-    const returned = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      continuationOwner.current = "";
-      setContinuationReady("");
-      setResumeVersion((value) => value + 1);
-    };
-    window.addEventListener("pageshow", returned);
-    return () => window.removeEventListener("pageshow", returned);
-  }, []);
-  useEffect(() => {
-    if (
-      !authenticated ||
-      authPending ||
-      intentOwner !== owner ||
-      (!recovering && pendingOwner !== owner)
-    )
-      return;
-    try {
-      const saved = checkoutContinuationForRoute(window.sessionStorage, owner, currentHref);
-      if (saved) clearCheckoutContinuation(window.sessionStorage, saved);
-      if (checkoutHasResume(currentHref)) clearCheckoutResume(window);
-    } catch {
-      /* Editable storage must never replace or block submitted-request recovery. */
-    }
-    continuation.current = null;
-    let active = true;
-    queueMicrotask(() => {
-      if (active) setContinuationReady("");
-    });
-    return () => {
-      active = false;
-    };
-  }, [authenticated, authPending, intentOwner, owner, recovering, pendingOwner, currentHref]);
-  useEffect(() => {
-    if (
-      !authenticated ||
-      authPending ||
-      accountSessionKey !== owner ||
-      intentOwner !== owner ||
-      !sourceInitialized ||
-      (buyAgainRequested && !buyAgainMode) ||
-      intentError ||
-      recovering ||
-      pendingOwner !== null ||
-      !checkoutHasResume(currentHref)
-    )
-      return;
-    const key = JSON.stringify([owner, currentHref, resumeVersion]);
-    if (continuationOwner.current === key) return;
-    let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
-      try {
-        const saved = checkoutContinuationForRoute(window.sessionStorage, owner, currentHref);
-        if (
-          saved?.draft.kind === "store" &&
-          buyAgainMode &&
-          !sourceCurrent &&
-          !sourceMissing &&
-          !sourceError
-        )
-          return;
-        continuationOwner.current = key;
-        continuation.current = null;
-        if (
-          !saved ||
-          saved.draft.kind !== "store" ||
-          saved.draft.mode !== (buyAgainMode ? "buy-again" : "cart") ||
-          (buyAgainMode && saved.draft.buyAgainSessionId !== buyAgainSession?.sessionId)
-        ) {
-          setContinuationReady("");
-          setResumeProblem(true);
-          setError(CHECKOUT_CONTINUATION_COPY[ui.locale].expired);
-          clearCheckoutResume(window);
-          return;
-        }
-        continuation.current = saved;
-        setContinuationReady(saved.id);
-        if (buyAgainMode) setBuyAgainCSA(saved.draft.quota);
-        else patch({ applyCSA: saved.draft.quota });
-        delivery.select(saved.draft.deliveryDate);
-        setResumePreview(true);
-      } catch {
-        setResumeProblem(true);
-        setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);
-      }
-    });
-    return () => {
-      active = false;
-    };
-    // Restore once per verified owner/source. Existing cart, quota and calendar checks validate selections.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    authenticated,
-    authPending,
-    accountSessionKey,
-    owner,
-    intentOwner,
-    sourceInitialized,
-    buyAgainMode,
-    buyAgainRequested,
-    sourceCurrent,
-    sourceMissing,
-    sourceError,
-    buyAgainSession?.sessionId,
-    intentError,
-    recovering,
-    pendingOwner,
-    currentHref,
-    resumeVersion,
-    ui.locale,
-    patch,
-  ]);
   const editableDraft: StoreContinuationDraft = {
     kind: "store",
     mode: buyAgainMode ? "buy-again" : "cart",
@@ -898,84 +519,37 @@ export function useCheckout() {
       currentCheckout.current = null;
     };
   }, [auth, accountSessionKey, resumeProblem, addressEditingSafe, tripScope, editableDraftKey]);
-  useEffect(() => {
-    const saved = continuation.current;
-    if (
-      !authenticated ||
-      authPending ||
-      !saved ||
-      saved.id !== continuationReady ||
-      saved.owner !== owner ||
-      accountSessionKey !== owner ||
-      intentOwner !== owner ||
-      intentError ||
-      recovering ||
-      pendingOwner !== null
-    )
-      return;
-    let active = true;
-    queueMicrotask(() => {
-      if (active)
-        try {
-          if (
-            !updateCheckoutContinuation(
-              window.sessionStorage,
-              saved,
-              JSON.parse(editableDraftKey) as StoreContinuationDraft,
-              checkoutHref,
-            )
-          ) {
-            continuation.current = null;
-            setContinuationReady("");
-            setResumeProblem(true);
-            setError(CHECKOUT_CONTINUATION_COPY[ui.locale].expired);
-            clearCheckoutResume(window);
-          }
-        } catch {
-          setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);
-        }
-    });
-    return () => {
-      active = false;
-    };
-  }, [
-    authenticated,
-    authPending,
+  const continuation = useCheckoutContinuation({
     owner,
-    accountSessionKey,
-    intentOwner,
-    intentError,
-    recovering,
-    pendingOwner,
-    editableDraftKey,
-    continuationReady,
-    ui.locale,
+    locale: ui.locale,
+    currentHref,
     checkoutHref,
-  ]);
+    editable,
+    submitted: authenticated && intentOwner === owner && (recovering || pendingOwner === owner),
+    buyAgainRequested,
+    source,
+    draftKey: editableDraftKey,
+    resumeVersion,
+    onReturn: () => setResumeVersion((value) => value + 1),
+    onRestore: (draft) => {
+      if (buyAgainMode) setBuyAgainCSA(draft.quota);
+      else patch({ applyCSA: draft.quota });
+      delivery.select(draft.deliveryDate);
+      setResumePreview(true);
+    },
+    onError: setError,
+    onProblem: (message) => {
+      setResumeProblem(true);
+      setError(message);
+    },
+  });
   const validateEditableContinuation = () => {
-    const href = window.location.pathname + window.location.search;
-    if (!checkoutHasResume(href)) return true;
-    try {
-      const boundary = currentCheckout.current;
-      if (
-        boundary?.auth.status === "authenticated" &&
+    const boundary = currentCheckout.current;
+    return continuation.validate(
+      boundary?.auth.status === "authenticated" &&
         boundary.auth.session?.subject === owner &&
-        boundary.owner === owner &&
-        continuation.current &&
-        checkoutContinuationForRoute(window.sessionStorage, owner, href)?.id ===
-          continuation.current.id
-      )
-        return true;
-      continuation.current = null;
-      setContinuationReady("");
-      setResumeProblem(true);
-      setError(CHECKOUT_CONTINUATION_COPY[ui.locale].expired);
-      clearCheckoutResume(window);
-    } catch {
-      setResumeProblem(true);
-      setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);
-    }
-    return false;
+        boundary.owner === owner,
+    );
   };
   /** Leaves to complete the account's name or phone number, and comes back with the same choices. */
   const openAccount = () => {
@@ -1005,25 +579,7 @@ export function useCheckout() {
       return;
     }
     if (!validateEditableContinuation()) return;
-    try {
-      const saved = saveCheckoutContinuation(
-        window.sessionStorage,
-        {
-          owner,
-          returnTo: checkoutHref,
-          draft: JSON.parse(boundary.editableDraftKey) as StoreContinuationDraft,
-        },
-        crypto.randomUUID(),
-      );
-      const resumeHref = checkoutResumeHref(saved);
-      continuation.current = saved;
-      setContinuationReady(saved.id);
-      continuationOwner.current = JSON.stringify([owner, resumeHref, resumeVersion]);
-      window.history.replaceState(window.history.state, "", resumeHref);
-      window.location.assign(siteAccountHref(ui.locale, resumeHref));
-    } catch {
-      setError(CHECKOUT_CONTINUATION_COPY[ui.locale].storageError);
-    }
+    continuation.leave(JSON.parse(boundary.editableDraftKey) as StoreContinuationDraft);
   };
   const requestVerifiedQuote = useCallback(async () => {
     const request = lifecycle.current;
@@ -1054,43 +610,7 @@ export function useCheckout() {
       ? delivery.previousQuote
       : null;
   const itemQuote = serverQuote ?? previousQuote;
-  const displayQuote = itemQuote
-    ? (() => {
-        const lines = quote.lines.map((line) => {
-          const expected = itemQuote.lines.find(
-            (item) => item.product_id === line.product.id.toLowerCase(),
-          )!;
-          return {
-            ...line,
-            product: {
-              ...line.product,
-              retail_price_vnd: expected.expected_unit_price_vnd,
-              available_quantity: expected.expected_available_quantity,
-            },
-            quantity: expected.quantity,
-            useQuota: expected.use_quota,
-            quotaQuantity: expected.expected_quota_quantity,
-            quotaUnits:
-              (expected.expected_quota_quantity *
-                csaHundredths(line.product.csa_quota_group?.cost ?? 0)) /
-              100,
-            cashQuantity: expected.quantity - expected.expected_quota_quantity,
-            cashSubtotalVnd: expected.cash_subtotal_vnd,
-          };
-        });
-        const quotaValueVnd = lines.reduce(
-          (sum, line) => sum + line.quotaQuantity * line.product.retail_price_vnd,
-          0,
-        );
-        return {
-          ...quote,
-          lines,
-          goodsValueVnd: BigInt(itemQuote.subtotalVnd) + BigInt(quotaValueVnd),
-          quotaValueVnd,
-          cashSubtotalVnd: itemQuote.subtotalVnd,
-        };
-      })()
-    : quote;
+  const displayQuote = itemQuote ? pricedStoreQuote(quote, itemQuote) : quote;
   const selectedDay = delivery.calendar?.dates.find((day) => day.date === delivery.date);
   const localShipping =
     selectedDay && shippingKnown && !delivery.invalidDate
@@ -1148,15 +668,14 @@ export function useCheckout() {
     const request = lifecycle.current,
       sequence = ++requoteRequest.current;
     setRequoteState("loading");
-    setShippingVersion((value) => value + 1);
-    const sourceSequence = ++sourceRequest.current;
+    reloadShipping();
     const current = () => request === lifecycle.current && sequence === requoteRequest.current;
     try {
       const refreshAreas =
         reason === "shipping_area_unsupported" || reason === "shipping_address_changed";
       // The address form, which may open next, must not offer a refused area.
       if (refreshAreas) forgetShippingAreas();
-      const [nextQuota, refreshed, nextAreas] = await Promise.all([
+      const [nextQuota, showSource, nextAreas] = await Promise.all([
         authenticated
           ? storeRequest(
               () => getStoreQuota(ui.locale),
@@ -1164,10 +683,7 @@ export function useCheckout() {
             )
           : Promise.resolve({ active: false, products: [] }),
         buyAgainMode
-          ? storeRequest(async () => {
-              if (!buyAgainSession) throw Error("missing_buy_again");
-              return prepareBuyAgain(buyAgainSession.orderId, ui.locale);
-            })
+          ? source.refreshSource()
           : refreshCheckoutProducts(Object.keys(ui.cart), current).then(() => null),
         refreshAreas && !authenticated ? readShippingAreas(ui.locale) : Promise.resolve(null),
         authenticated ? refreshResource("address") : Promise.resolve(),
@@ -1175,22 +691,8 @@ export function useCheckout() {
       if (!current()) return;
       setQuota(nextQuota);
       if (nextAreas) setAreas(nextAreas);
-      if (refreshed) {
-        if (sourceSequence !== sourceRequest.current) return;
-        if (!buyAgainSession) throw Error("missing_buy_again");
-        const reviewed = updateBuyAgain(window.sessionStorage, buyAgainSession, (session) =>
-          reviewBuyAgainProducts(session, refreshed),
-        );
-        if (!reviewed) {
-          setSourceMissing(true);
-          return;
-        }
-        setBuyAgainSession(reviewed);
-        setBuyAgainRows(refreshed);
-        setSourceError(buyAgainMessage(refreshed, ui.locale, reviewed.products));
-        setSourceKey(`${owner}:${ui.locale}:${sourceVersion}`);
-      }
-      if (refreshAreas && !authenticated) setGuestSubmitted(true);
+      if (showSource && !showSource()) return;
+      if (refreshAreas && !authenticated) markGuestSubmitted();
       setRequoteState("ready");
     } catch {
       if (current()) setRequoteState("error");
@@ -1279,7 +781,7 @@ export function useCheckout() {
     if (!intent.current && orderNoteTooLong(orderNote)) return;
     if (!intent.current) {
       if (!authenticated) {
-        setGuestSubmitted(true);
+        markGuestSubmitted();
         if (!guestReview.complete) return;
       }
       if (codePending) return;
@@ -1353,21 +855,7 @@ export function useCheckout() {
         }
         intent.current = attempt;
         setPendingOwner(owner);
-        try {
-          if (continuation.current)
-            clearCheckoutContinuation(window.sessionStorage, continuation.current);
-        } catch {
-          /* The submitted intent remains authoritative. */
-        }
-        continuation.current = null;
-        setContinuationReady("");
-        // Persisting the submitted request consumes editable resume before any response or effect.
-        try {
-          if (checkoutHasResume(window.location.pathname + window.location.search))
-            clearCheckoutResume(window);
-        } catch {
-          /* Official recovery still owns the persisted request. */
-        }
+        continuation.consume();
       }
       const submitted = attempt;
       const order = await storeRequest(
@@ -1400,10 +888,7 @@ export function useCheckout() {
           clearBuyAgain(window.sessionStorage, attempt.owner, attempt.buyAgain.sessionId);
         } catch {}
       } else setUI((state) => ({ ...state, ...cartAfterCheckout(state, submitted.payload.lines) }));
-      if (!attempt.buyAgain)
-        try {
-          window.sessionStorage.removeItem(GUEST_DRAFT);
-        } catch {}
+      if (!attempt.buyAgain) forgetGuestDraft();
       rememberPlacedOrder(order, attempt.owner);
       // Back must not return to a checkout whose basket is gone.
       router.replace(storeOrderHref(order));
@@ -1496,7 +981,8 @@ export function useCheckout() {
   const productsPending =
     !buyAgainMode && Object.keys(ui.cart).some((id) => ui.cartProductState[id] === "loading");
   const sourcePending = buyAgainMode && !sourceCurrent && !sourceError && !sourceMissing;
-  const shippingPending = !shippingResolved && !!provinceCode && !!wardCode && !shippingError;
+  const shippingPending =
+    !shippingResolved && !!guest.provinceCode && !!guest.wardCode && !shippingError;
   const resourcesPending =
     quotePending ||
     (authenticated && addressState === "loading") ||
@@ -1595,32 +1081,15 @@ export function useCheckout() {
       : patch({ applyCSA: { ...ui.applyCSA, [id]: checked } });
   const removeProduct = (id: string) => updateCart(id, -ui.cart[id].quantity);
   const acknowledgeBuyAgain = (product: StoreProductCard) => {
-    if (busy || recovering || !buyAgainSession) return;
-    try {
-      const next = updateBuyAgain(window.sessionStorage, buyAgainSession, (current) => {
-        const entry = current.products?.[product.id];
-        if (!entry) return current;
-        const accepted = acknowledgeCartSaleConfiguration(
-          entry,
-          product.sale_configuration_fingerprint,
-        );
-        return accepted === entry
-          ? current
-          : { ...current, products: { ...current.products, [product.id]: accepted } };
-      });
-      if (next) setBuyAgainSession(next);
-      else setSourceMissing(true);
-    } catch {
-      setIntentError(true);
-    }
+    if (!busy && !recovering) source.acknowledgeBuyAgain(product);
   };
 
   const unsupported = authenticated
     ? !!address && !supported
     : !quotePending &&
       shippingResolved &&
-      !!provinceCode &&
-      !!wardCode &&
+      !!guest.provinceCode &&
+      !!guest.wardCode &&
       !supported &&
       !shippingError;
   // Only the guest's own details are left to fill in, so the button stays pressable: a press marks
@@ -1679,7 +1148,7 @@ export function useCheckout() {
     buyAgainSession,
     sourceError:
       buyAgainSession?.owner === owner ? sourceError : sourceError && copy.productsCheckFailed,
-    retrySource: () => setSourceVersion((value) => value + 1),
+    retrySource: source.retrySource,
     amountOutOfRange,
     tooManyProducts,
     address,
@@ -1718,7 +1187,7 @@ export function useCheckout() {
     acknowledgeBuyAgain,
     unsupported,
     shippingError,
-    reloadShipping: () => setShippingVersion((value) => value + 1),
+    reloadShipping,
     basketQuoteError,
     quoteErrorCode,
     quoteError: !!delivery.error && !requote && !(appliedCode && codeRefusal(delivery.error)),

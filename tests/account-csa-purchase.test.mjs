@@ -41,6 +41,6 @@ test("CSA purchase retires guest identity while Store keeps shared guest checkou
   assert.doesNotMatch(component,/AccountCsaGuestStep|guestIdentity|csaGuestBuyerReview|GuestBuyerFields|useSupportedShippingAreas/);
   assert.doesNotMatch(source("src/account/csa-service.ts"),/guest_identity|CsaGuestIdentity/);
   assert.match(source("src/screens/store/checkout/CheckoutDelivery.tsx"),/<GuestBuyerForm/);
-  assert.match(compactSource("src/store/use-checkout.ts"),/reviewGuestBuyer/);
+  assert.match(compactSource("src/store/use-checkout-guest.ts"),/reviewGuestBuyer/);
   assert.match(source("src/ui/commerce/checkout/GuestBuyerForm.tsx"),/<AddressFields/);
 });

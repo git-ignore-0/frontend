@@ -85,6 +85,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name.startsWith("@/screens/store/checkout/"))return load(`src/${name.slice(2)}.tsx`);
   if(name==="@/data/address-copy")return load("src/data/address-copy.ts");
   if(name==="@/store/use-checkout")return load("src/store/use-checkout.ts");
+  if(/^@\/store\/(checkout-quote|use-buy-again-source|use-checkout-(address|continuation|guest))$/.test(name))return load(`src/${name.slice(2)}.ts`);
   if(name==="@/store/placed-order")return {rememberPlacedOrder:services.rememberPlacedOrder??(()=>{}),placedOrder:()=>null,forgetPlacedOrder:()=>false};
   if(name==="@/data/checkout-copy")return load("src/data/checkout-copy.ts");
   if(name==="@/store/use-checkout-delivery")return load("src/store/use-checkout-delivery.ts");

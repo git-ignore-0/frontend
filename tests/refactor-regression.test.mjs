@@ -6,6 +6,8 @@ import {compactSource} from "./helpers/compact-source.mjs";
 const source = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const context = source("src/state/NFVContext.tsx");
 const checkout = compactSource("src/store/use-checkout.ts");
+const checkoutGuest = compactSource("src/store/use-checkout-guest.ts");
+const checkoutAddress = compactSource("src/store/use-checkout-address.ts");
 const wardHook = source("src/hooks/useWardOptions.ts");
 
 test("Checkout keeps its existing ward lookup", () => {
@@ -24,15 +26,15 @@ test("Ward fetch has in-flight de-duplication and separate ready/error statuses"
 });
 
 test("Checkout validates a versioned saved address and supported shipping quote before submission", () => {
-  assert.match(checkout, /const addressBlocked=[^;\n]*!address\.isSupported\b/);
-  assert.match(checkout, /const ready=[^;\n]*\(authenticated\?!!address\?\.updatedAt&&!!address\.shippingAddressVersion&&!addressBlocked&&!missingContact:guestValid\)/);
+  assert.match(checkoutAddress, /const addressBlocked=[^;\n]*!address\.isSupported\b/);
+  assert.match(checkout, /const ready=[^;\n]*\(authenticated\?!!address\?\.updatedAt&&!!address\.shippingAddressVersion&&!addressBlocked&&!missingContact:guestReview\.complete\)/);
   assert.match(checkout, /if\(!ready\|\|addressForm\|\|!selectedDay\|\|delivery\.invalidDate\|\|delivery\.calendarError\|\|requote\)return/);
-  assert.match(checkout, /getShippingQuote\(provinceCode,wardCode\)/);
+  assert.match(checkoutGuest, /getShippingQuote\(provinceCode,wardCode\)/);
 });
 
 test("Checkout uses code-based guest addresses and sends only the applied voucher", () => {
-  assert.match(checkout, /province_code:guestReview\.value\.provinceCode/);
-  assert.match(checkout, /ward_code:guestReview\.value\.wardCode/);
+  assert.match(checkoutGuest, /province_code:guestReview\.value\.provinceCode/);
+  assert.match(checkoutGuest, /ward_code:guestReview\.value\.wardCode/);
   assert.match(checkout, /coupon_code:appliedCode/);
 });
 

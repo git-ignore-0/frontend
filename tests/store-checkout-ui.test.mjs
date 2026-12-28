@@ -14,10 +14,16 @@ const read=path=>readFileSync(new URL(path,root),"utf8");
 const product={id:"p",name:"Rau cải",unit_size:"1.000",unit_label:"kg",retail_price_vnd:40000,available_quantity:10,primary_image:null,csa_quota_group:{id:"g",cost:1,name:"Rau"}};
 
 export function renderStoreFixture({authenticated=false,active=false,useQuota=false,quotaCost=1,pending=null,presented=false,failed=false,delivery={},ui:uiState={},product:productState={},address:addressState={},seeds:seedState={}}={}){
- let hook=0;
+ const hooks={};
  const session=authenticated?{subject:"test-user"}:null;
  // Render the settled checkout, after quote, shipping and pending-intent ownership hydrate.
- const seeds=[seedState.areas??[],{name:"Khách thử",phone:"0901234567",provinceCode:"66",wardCode:"1",address:"12 Đường thử",...seedState.guest},{active,products:[{productId:"g",availableUnits:2}]},30000,seedState.supported??true,pending==="quote"];
+ const buyer=authenticated?"test-user":"guest";
+ // By the order of the states in each file.
+ const seeds={
+  "src/store/use-checkout.ts":{0:seedState.areas??[],1:{active,products:[{productId:"g",availableUnits:2}]},2:pending==="quote",7:{key:`${buyer}:vi:0`,session},12:buyer},
+  "src/store/use-checkout-guest.ts":{0:{name:"Khách thử",phone:"0901234567",provinceCode:"66",wardCode:"1",address:"12 Đường thử",...seedState.guest},2:30000,3:seedState.supported??true,5:pending==="shipping"?"":`${buyer}:66:1:0`},
+  "src/store/use-buy-again-source.ts":{1:true},
+ };
  const data={authenticated,profile:{name:"",phone:"",email:null},storeProducts:{p:{...product,csa_quota_group:{...product.csa_quota_group,cost:quotaCost},...productState}},shippingAddress:authenticated?{name:"Khách thử",phone:"0901234567",detail:"12 Đường thử",ward:"Phường thử",city:"Tỉnh thử",provinceCode:"66",wardCode:"1",updatedAt:"2026-11-01",shippingAddressVersion:"a".repeat(64),isSupported:true,shippingFeeVnd:"30000",...addressState}:null};
  const ui={locale:"vi",cartOpen:true,cart:{p:unitCartLine(3)},applyCSA:{p:useQuota},cartProductState:{p:pending==="product"?"loading":"ready"},cartProductNotice:{},busyKeys:[],accountFetchState:{address:pending==="address"?"loading":failed?"error":"ready"},...uiState};
  const cache=new Map();
@@ -36,6 +42,7 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="@/hooks/useTitleFocus")return load("src/hooks/useTitleFocus.ts");
    if(name==="@/hooks/useSupportedShippingAreas")return {useSupportedShippingAreas:()=>({areas:AREAS,loading:false,error:false,retry(){}})};
    if(name==="@/store/use-checkout")return load("src/store/use-checkout.ts");
+   if(/^@\/store\/(checkout-quote|use-buy-again-source|use-checkout-(address|continuation|guest))$/.test(name))return load(`src/${name.slice(2)}.ts`);
    if(name==="@/data/checkout-copy")return load("src/data/checkout-copy.ts");
    if(name==="@/store/use-checkout-delivery")return {useCheckoutDelivery:()=>({date:"2026-11-14",calendar:null,calendarLoading:pending==="calendar",calendarError:failed?Error("calendar_failed"):null,invalidDate:false,quote:null,error:null,quoteLoading:false,select(){},refresh(){},retryQuote(){},...delivery})};
    if(name==="@/store/store-delivery"||name==="../store/store-delivery.ts")return load("src/store/store-delivery.ts");
@@ -43,7 +50,11 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="../lib/csa-navigation.ts")return load("src/lib/csa-navigation.ts");
    if(name==="@/data/checkout-continuation-copy")return load("src/data/checkout-continuation-copy.ts");
    if(name==="@/auth/public-session-context")return load("src/auth/public-session-context.ts");
-   if(name==="react")return {...React,useState:initial=>{const i=hook++;const value=i<seeds.length?seeds[i]:i===11?{key:`${authenticated?"test-user":"guest"}:vi:0`,session}:i===12?(pending==="shipping"?"":`${authenticated?"test-user":"guest"}:66:1:0`):i===20?(authenticated?"test-user":"guest"):i===29?true:initial;return React.useState(path==="src/store/use-checkout.ts"?(presented&&initial&&typeof initial==="object"&&"shown" in initial?{...initial,shown:true}:value):initial)}};
+   if(name==="react")return {...React,useState:initial=>{
+    const i=hooks[path]=(hooks[path]??-1)+1,seed=seeds[path];
+    const shown=path==="src/store/use-checkout.ts"&&presented&&initial&&typeof initial==="object"&&"shown" in initial;
+    return React.useState(shown?{...initial,shown:true}:seed&&i in seed?seed[i]:initial);
+   }};
    if(name==="react/jsx-runtime")return jsx;
    if(name==="@/store/use-store-session")return {useStoreSession:()=>task=>task()};
     if(name==="@/auth/AuthProvider")return {useAuth:()=>({status:authenticated?"authenticated":"guest",session})};

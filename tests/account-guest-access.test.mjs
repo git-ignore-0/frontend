@@ -22,17 +22,13 @@ function loadModule(path){
   return exports;
 }
 
-function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true,lookupHasResult=false,accountSubView=null}={}){
+function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true,accountSubView=null}={}){
   const {Account}=loadAppModule("src/screens/Account.tsx",{stubs:{
     "@/state/NFVContext":{useNFV:()=>({accountSessionKey:auth.status==="authenticated"?auth.session?.subject:"guest",ui:{locale,accountTab,accountHubOpen,accountSubView,accountFetchState:{}},patch:()=>{}})},
     "@/auth/AuthProvider":{useAuth:()=>auth},
-    "@/screens/AccountOrders":{GuestOrderLookup:({children})=>lookupHasResult
-      ?React.createElement("h1",null,"SO-1")
-      :React.createElement(React.Fragment,null,children,React.createElement("div",null,"guest-order-lookup"))},
     "@/screens/account/OrdersTab":{OrdersTab:()=>null},"@/screens/account/AddressTab":{AddressTab:()=>null},"@/screens/account/ProfileTab":{ProfileTab:()=>null},
     "@/screens/AccountBenefits":{BenefitsView:()=>null},
     "@/screens/store/StoreOrderDetail":{StoreOrderDetail:({access,back})=>React.createElement("a",{href:back?.href},`order ${access.orderId}`)},
-    "@/components/auth/GuestAuthActions":{GuestAuthActions:({returnTo})=>React.createElement("div",{"data-return-to":returnTo},"guest-actions")},
   }});
   return renderUi(React.createElement(Account));
 }
@@ -59,7 +55,7 @@ test("an unavailable auth service is not treated as a guest session",()=>{
   assert.match(html,/data-state="error"/);
   assert.match(html,/Auth service unavailable/);
   assert.match(html,/Thử lại/);
-  assert.doesNotMatch(html,/guest-order-lookup|guest-actions/);
+  assert.doesNotMatch(html,/guestOrderReference|Đăng nhập/);
 });
 
 test("an order's own address shows it to the guest who placed it, and asks to sign in again once a session expired",()=>{
@@ -69,45 +65,51 @@ test("an order's own address shows it to the guest who placed it, and asks to si
   assert.equal(guest.querySelector("a").getAttribute("href"),"/account/vi?tab=orders");
   const expired=renderAccount({status:"expired",session:null},{accountTab:"orders",accountSubView});
   assert.doesNotMatch(expired,/order order-1/);
-  assert.match(expired,/guest-actions/);
+  assert.match(expired,/guestOrderReference/);
 });
 
 test("signed-in Account keeps the hub and sidebar logout actions",()=>{
   const html=renderAccount({status:"authenticated",session:{subject:"member"}});
   for(const state of ["hub","sidebar"])
     assert.equal(parseHtml(html).querySelectorAll(`[data-state="${state}"] form[action="/api/auth/logout?locale=vi"]`).length,1);
-  assert.doesNotMatch(html,/guest-actions|guest-order-lookup/);
+  assert.doesNotMatch(html,/guestOrderReference/);
 });
 
-test("the default guest page offers account access and order lookup without a redundant guest notice",()=>{
-  for(const [locale,intro] of [["vi","Đăng nhập để theo dõi đơn hàng"],["en","Sign in to track orders"]]){
-    const html=renderAccount({status:"guest",session:null},{locale,accountTab:"orders"});
-    assert.ok(html.includes(intro));
-    assert.equal(html.match(/<h1>/g)?.length,1);
-    assert.match(html,/guest-actions.*guest-order-lookup/);
-    assert.doesNotMatch(html,/data-return-to|role="status"|guestAccount\./);
+const link=(body,name)=>[...body.querySelectorAll("a")].find(item=>item.textContent===name);
+const returnTo=item=>new URL(item.getAttribute("href"),"https://site.test").searchParams.get("returnTo");
+
+test("the default guest page offers account access and order lookup under one title",()=>{
+  for(const [locale,title,intro,signIn,register,lookup] of [
+    ["vi","Tài khoản","Bạn đang sử dụng chế độ khách","Đăng nhập","Đăng ký","Kiểm tra đơn hàng"],
+    ["en","Account","You are browsing as a guest","Sign in","Register","Check an order"],
+  ]){
+    const body=parseHtml(renderAccount({status:"guest",session:null},{locale,accountTab:"orders"}));
+    assert.deepEqual([...body.querySelectorAll("h1")].map(item=>item.textContent),[title]);
+    assert.deepEqual([...body.querySelectorAll("h2")].map(item=>item.textContent),[intro,lookup]);
+    for(const [name,mode] of [[signIn,"login"],[register,"register"]])
+      assert.match(link(body,name).getAttribute("href"),new RegExp(mode));
+    assert.ok(body.querySelector("#guestOrderReference"));
+    assert.equal(body.querySelector('[role="status"], .nfv-legacy-type'),null);
+    assert.doesNotMatch(body.textContent,/guestAccount\./);
   }
 });
 
 test("expired sessions still allow guest lookup",()=>{
-  const html=renderAccount({status:"expired",session:null},{accountTab:"orders"});
-  assert.match(html,/role="status">Phiên đăng nhập đã hết hạn/);
-  assert.match(html,/guest-actions.*guest-order-lookup/);
+  const body=parseHtml(renderAccount({status:"expired",session:null},{accountTab:"orders"}));
+  assert.equal(body.querySelector('[role="status"]').textContent,"Phiên đăng nhập đã hết hạn.");
+  assert.ok(link(body,"Đăng nhập"));
+  assert.ok(body.querySelector("#guestOrderReference"));
 });
 
 test("guest Account explains the CSA sign-in requirement and keeps order lookup available",()=>{
-  const guest={status:"guest",session:null};
-  for(const [locale,heading,signIn] of [["vi","Tài khoản",/Đăng nhập để mua CSA/],["en","Account",/Sign in to purchase CSA/]]){
-    const html=renderAccount(guest,{locale});
-    assert.ok(html.includes(`<h1>${heading}</h1>`));
-    assert.match(html,signIn);
-    assert.match(html,/guest-order-lookup/);
-    assert.match(html,new RegExp(`data-return-to="/account/${locale}\\?tab=csa"`));
-    assert.doesNotMatch(html,/auth\/logout|<nav/);
+  for(const [locale,text,signIn,register] of [
+    ["vi",/Đăng nhập để mua CSA/,"Đăng nhập","Đăng ký"],
+    ["en",/Sign in to purchase CSA/,"Sign in","Register"],
+  ]){
+    const body=parseHtml(renderAccount({status:"guest",session:null},{locale}));
+    assert.match(body.textContent,text);
+    assert.ok(body.querySelector("#guestOrderReference"));
+    for(const name of [signIn,register]) assert.equal(returnTo(link(body,name)),`/account/${locale}?tab=csa`);
+    assert.equal(body.querySelector('nav, form[action*="logout"]'),null);
   }
-});
-
-test("guest Account leaves the result as the only page presentation when lookup already has a result",()=>{
-  const html=renderAccount({status:"guest",session:null},{lookupHasResult:true});
-  assert.equal(parseHtml(html).textContent,"SO-1");
 });

@@ -51,6 +51,14 @@
   --input-padding-inline-end: var(--nfv-space-10);
 }
 
+/* The larger text of touch screens (the TextInput theme) needs the room for the highest price. */
+@media (pointer: coarse) {
+  .field .wrapper {
+    --input-padding-inline-start: var(--mantine-spacing-sm);
+    --input-padding-inline-end: var(--mantine-spacing-sm);
+  }
+}
+
 .field .input {
   font: var(--nfv-font-caption);
 }

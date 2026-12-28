@@ -188,7 +188,6 @@
 /src/lib/workshop-rich-text.ts
 /src/lib/workshop-server.ts
 /src/screens/AccountBenefits.tsx
-/src/screens/AccountOrders.tsx
 /src/screens/CSAProgram.tsx
 /src/screens/Checkout.tsx
 /src/screens/about/AboutPage.tsx

@@ -1,0 +1,32 @@
+/* Figma Orders · Lookup 230:8502: one column of 640, its blocks 16 apart. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  max-width: 40rem;
+  margin-inline: auto;
+}
+
+.title {
+  margin: 0;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-heading);
+  letter-spacing: normal;
+}
+
+.card.card {
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-lg);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+@container nfv (max-width: 767px) {
+  .title {
+    font: var(--nfv-font-subheading);
+  }
+}

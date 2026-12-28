@@ -81,7 +81,7 @@ export async function withAccount(
         initialAccountHubOpen: accountHubOpen,
         initialAccountSubView: accountSubView,
       },
-      real: ["@/state/NFVContext", "@/screens/Account", "@/screens/AccountOrders", ...real],
+      real: ["@/state/NFVContext", "@/screens/Account", ...real],
       stubs: {
         "@/auth/AuthProvider": { AuthProvider: ({ children }) => children, useAuth },
         "@/screens/store/StoreOrderDetail": {

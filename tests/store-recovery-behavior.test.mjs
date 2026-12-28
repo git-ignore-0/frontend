@@ -1,4 +1,5 @@
 import {loadStoreModule,loadStoreDependency,unitCartLine as legacyUnitCartLine,unitProductV2} from "./helpers/load-store-module.mjs";
+import {orderLookupStub} from "./helpers/order-lookup-stub.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -148,7 +149,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/lib/format")return {money:String,dateLabel:String};
   return loadStoreDependency(name)??{};
  }});if(file==="src/auth/public-session-context.ts")pageSessionModule=exports;return exports};
- const exports=load(path,path.endsWith("AccountOrders.tsx")?{"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail"}}:{});
+ const exports=load(path,path.endsWith("OrderLookup.tsx")?{"@/ui/commerce/order/OrderLookupForm":orderLookupStub(jsx),"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail"}}:{});
  let component,props;
  const render=(name=component,next=props)=>{component=name;props=next;cursor=0;return tree=exports[name](next)};
  const flush=()=>{const pending=effects;effects=[];for(const {i,fn}of pending){cleanups[i]?.();cleanups[i]=fn()}};
@@ -157,11 +158,10 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
 }
 
 test("guest lookup blocks unsafe retained digits and ignores a slow restore after a newer lookup succeeds",async()=>{
- const calls=[],old=deferred(),r=runtime("src/screens/AccountOrders.tsx",{context:{ui:{locale:"vi"}},services:{currentLookupStoreOrder:()=>old.promise,lookupStoreOrder:async(...args)=>{calls.push(args);return order("NEW")}}});
+ const calls=[],old=deferred(),r=runtime("src/screens/account/OrderLookup.tsx",{context:{ui:{locale:"vi"}},services:{currentLookupStoreOrder:()=>old.promise,lookupStoreOrder:async(...args)=>{calls.push(args);return order("NEW")}}});
  const phone=()=>nodes(r.tree).find(n=>n.props?.id==="guestOrderPhone").props;
- r.render("GuestOrderLookup");r.flush();
+ r.render("OrderLookup",{});r.flush();
  nodes(r.tree).find(n=>n.props?.id==="guestOrderReference").props.onChange({target:{value:"NEW"}});
- assert.equal(phone().mode,"historical-lookup");
  for(const entry of ["rejected","composing"]){
   phone().onChange({value:guest.phone,entry});r.render();
   assert.equal(nodes(r.tree).find(n=>n.type==="Button"&&n.props.type==="submit").props.disabled,true);
@@ -176,14 +176,14 @@ test("guest lookup blocks unsafe retained digits and ignores a slow restore afte
 
 test("guest lookup locks both inputs until failure and retries with the new reference and phone",async()=>{
  const pending=deferred(),calls=[];
- const r=runtime("src/screens/AccountOrders.tsx",{services:{
+ const r=runtime("src/screens/account/OrderLookup.tsx",{services:{
   currentLookupStoreOrder:async()=>null,
   lookupStoreOrder:(...args)=>{calls.push(args);return calls.length===1?pending.promise:Promise.resolve(order(args[0]));},
  }});
  const input=id=>nodes(r.tree).find(node=>node.props?.id===id).props;
  const edit=(id,value)=>input(id).onChange(id==="guestOrderPhone"?{value,entry:"ready"}:{target:{value}});
  const submit=()=>nodes(r.tree).find(node=>node.type==="form").props.onSubmit({preventDefault(){}});
- r.render("GuestOrderLookup");await r.settle();
+ r.render("OrderLookup",{});await r.settle();
  edit("guestOrderReference","first");edit("guestOrderPhone",guest.phone);r.render();
  const first=submit();r.render();
  assert.equal(input("guestOrderReference").disabled,true);
@@ -216,7 +216,7 @@ test("guest lookup locks both inputs until failure and retries with the new refe
 test("return to lookup drops the Detail entry and aborts its pending read without restoring again",async()=>{
  const pending=deferred();let restores=0,reads=0,posts=0,readSignal;
  const chrome={type:"h1",props:{children:"Guest account"}};
- const shell=runtime("src/screens/AccountOrders.tsx",{services:{
+ const shell=runtime("src/screens/account/OrderLookup.tsx",{services:{
   currentLookupStoreOrder:async()=>{restores++;return order()},
   lookupStoreOrder:async()=>{posts++;return order()},
  }});
@@ -224,7 +224,7 @@ test("return to lookup drops the Detail entry and aborts its pending read withou
   currentLookupStoreOrder:signal=>{reads++;readSignal=signal;return pending.promise},
  }});
  try{
-  shell.render("GuestOrderLookup",{children:chrome});await shell.settle();
+  shell.render("OrderLookup",{children:chrome});await shell.settle();
   const initial=nodes(shell.tree).find(node=>node.type==="Detail");
   assert.equal(shell.tree,initial);
   detail.render("StoreOrderDetail",initial.props);await detail.settle();

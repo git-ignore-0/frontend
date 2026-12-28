@@ -73,7 +73,7 @@ test("cart and order routes are URL-owned and global cart UI is mounted",()=>{
 });
 
 test("guest secrets are never persisted by client Store modules",()=>{
-  for(const path of ["src/store/store-order-service.ts","src/screens/Checkout.tsx","src/screens/AccountOrders.tsx"]){
+  for(const path of ["src/store/store-order-service.ts","src/screens/Checkout.tsx","src/screens/account/OrderLookup.tsx"]){
     const source=read(path);
     assert.doesNotMatch(source,/guest_access_token|access_token/);
     assert.doesNotMatch(source,/(?:localStorage|sessionStorage).*token|token.*(?:localStorage|sessionStorage)/i);

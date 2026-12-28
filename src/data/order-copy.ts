@@ -1,6 +1,8 @@
 // The order list of the account (Figma Orders · List 160:4909).
+import { PHONE_ERROR_COPY } from "@/data/phone-copy";
 import type { Locale } from "@/types";
 import type { BankTransferPanelProps } from "@/ui/commerce/checkout/BankTransferPanel";
+import type { OrderLookupFormProps } from "@/ui/commerce/order/OrderLookupForm";
 
 type OrderCopy = {
   filterLabel: string;
@@ -272,5 +274,65 @@ export const RETURN_REQUEST_COPY: Record<Locale, ReturnRequestCopy> = {
     image: "A photo cannot be used. Choose JPEG, PNG or WebP files of up to 8 MB each.",
     closed: "More than 48 hours have passed since delivery.",
     changed: "The order has changed.",
+  },
+};
+
+type OrderLookupCopy = {
+  guestTitle: string;
+  guestBody: string;
+  signIn: string;
+  register: string;
+  title: string;
+  body: string;
+  form: OrderLookupFormProps["labels"];
+  failed: string;
+  notFound: string;
+  limited: string;
+  session: string;
+};
+
+/** The page of a visitor without an account (Figma 230:8502). */
+export const ORDER_LOOKUP_COPY: Record<Locale, OrderLookupCopy> = {
+  vi: {
+    guestTitle: "Bạn đang sử dụng chế độ khách",
+    guestBody:
+      "Bạn có thể tra cứu đơn hàng đã đặt ở chế độ khách bên dưới. Đăng nhập để mua CSA và quản lý gói của bạn.",
+    signIn: "Đăng nhập",
+    register: "Đăng ký",
+    title: "Kiểm tra đơn hàng",
+    body: "Nhập mã đơn và số điện thoại đã dùng khi đặt. Không cần đăng nhập.",
+    form: {
+      reference: "Mã đơn",
+      phone: "Số điện thoại",
+      phonePlaceholder: "0912345678",
+      phoneErrors: PHONE_ERROR_COPY.vi,
+      submit: "Tra cứu",
+      submitting: "Đang xử lý…",
+    },
+    failed: "Không thể tải đơn hàng",
+    notFound: "Không tìm thấy đơn hàng với thông tin này.",
+    limited: "Bạn đã thử quá nhiều lần. Vui lòng chờ rồi thử lại.",
+    session: "Phiên tra cứu đã hết hạn. Hãy nhập lại mã đơn và số điện thoại.",
+  },
+  en: {
+    guestTitle: "You are browsing as a guest",
+    guestBody:
+      "You can look up orders placed as a guest below. Sign in to purchase CSA and manage your plan.",
+    signIn: "Sign in",
+    register: "Register",
+    title: "Check an order",
+    body: "Enter the order code and the phone number used at checkout. No sign-in needed.",
+    form: {
+      reference: "Order code",
+      phone: "Phone number",
+      phonePlaceholder: "0912345678",
+      phoneErrors: PHONE_ERROR_COPY.en,
+      submit: "Look up",
+      submitting: "Processing…",
+    },
+    failed: "Orders could not be loaded",
+    notFound: "No order was found with this information.",
+    limited: "Too many attempts. Wait before trying again.",
+    session: "The lookup session expired. Enter the order code and phone number again.",
   },
 };

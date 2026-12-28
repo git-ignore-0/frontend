@@ -29,8 +29,6 @@ function load(path){
   if(name==='@/data/account-copy')return load('src/data/account-copy.ts');
   if(name==='@/auth/site-auth')return load('src/auth/site-auth.ts');
   if(name==='@/screens/profile-presentation')return {profileBirthDate:()=>''};
-  if(name==='@/screens/AccountOrders')return {GuestOrderLookup:()=>null};
-  if(name==='@/components/auth/GuestAuthActions')return {GuestAuthActions:()=>null};
   if(name==='@/screens/account/AccountSignedIn')return load('src/screens/account/AccountSignedIn.tsx');
   if(name==='@/screens/account/AccountGuest')return {AccountGuest:()=>null};
   if(name==='@/lib/account-navigation')return {accountTabHref:()=>''};

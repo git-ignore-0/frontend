@@ -2,7 +2,6 @@
 const ACCOUNT_COPY={
 vi:{
 'account.title':'Tài khoản','account.checking':'Đang kiểm tra tài khoản…','account.logout':'Đăng xuất',
-'guestAccount.intro':'Đăng nhập để theo dõi đơn hàng, quản lý gói CSA và xem điểm thưởng.',
 'guestAccount.csa':'Đăng nhập để mua CSA và quản lý gói của bạn.',
 'guestAccount.expired':'Phiên đăng nhập đã hết hạn.',
 'csa.backToProgram':'Về chương trình CSA',
@@ -37,7 +36,6 @@ Khi bạn quyết định đăng ký, hãy sử dụng đường dẫn giới th
 },
 en:{
 'account.title':'Account','account.checking':'Checking your account…','account.logout':'Sign out',
-'guestAccount.intro':'Sign in to track orders, manage your CSA plan and check your rewards.',
 'guestAccount.csa':'Sign in to purchase CSA and manage your plan.',
 'guestAccount.expired':'Your session has expired.',
 'csa.backToProgram':'Back to CSA program',

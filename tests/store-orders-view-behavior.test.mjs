@@ -1,4 +1,5 @@
 import {loadStoreModule,loadStoreDependency} from "./helpers/load-store-module.mjs";
+import {orderLookupStub} from "./helpers/order-lookup-stub.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -6,7 +7,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const require=createRequire(import.meta.url),ts=require("typescript");
-const source=readFileSync(new URL("../src/screens/AccountOrders.tsx",import.meta.url),"utf8");
+const source=readFileSync(new URL("../src/screens/account/OrderLookup.tsx",import.meta.url),"utf8");
 const element=(type,props,key)=>typeof type==="function"?type(props):({type,props,key});
 const jsx={jsx:element,jsxs:element};
 const all=tree=>!tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(all)];
@@ -30,19 +31,19 @@ function viewHarness({services={},locale="vi",props}={}){
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,console,AbortController,require:name=>{
     if(name==="react")return hooks.react;
     if(name==="react/jsx-runtime")return jsx;
-    if(name==="@/components/store/StorePrimitives")return {StoreSection:"StoreSection"};
+    if(name==="@/ui/commerce/order/OrderLookupForm")return orderLookupStub(jsx);
+    if(name.endsWith(".module.css"))return {default:{}};
     if(name==="@/state/NFVContext")return {useNFV:()=>({ui:{locale}})};
     if(name==="@/store/store-order-service")return {currentLookupStoreOrder:async()=>{throw Error()},lookupStoreOrder:async()=>{throw Error()},...services};
     if(name==="@/screens/store/StoreOrderDetail")return {StoreOrderDetail:"StoreOrderDetail"};
-    if(name==="@/components/UI")return {Button:"Button",DataState:"DataState",FormInput:"FormInput"};
+    if(name==="@/screens/store/PageUpgrade")return {PageUpgrade:"PageUpgrade"};
     if(name==="@/account/account-api")return {AccountApiError};
-    if(name==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
     if(name==="@/lib/phone-number")return loadStoreModule(new URL("../src/lib/phone-number.ts",import.meta.url));
-    if(name==="@/data/order-copy"||name==="@/lib/account-navigation")return loadStoreModule(new URL(`../src/${name.slice(2)}.ts`,import.meta.url));
+    if(name.startsWith("@/data/")||name==="@/lib/account-navigation")return loadStoreModule(new URL(`../src/${name.slice(2)}.ts`,import.meta.url));
     return loadStoreDependency(name)??{};
   }});
   let tree;
-  const render=()=>tree=hooks.render(()=>exports.GuestOrderLookup(props));
+  const render=()=>tree=hooks.render(()=>exports.OrderLookup(props??{}));
   const settle=async()=>{hooks.flush();await tick();render()};
   const button=text=>all(tree).find(node=>(node.type==="button"||node.type==="Button")&&label(node)===text);
   return {render,settle,button,get tree(){return tree},dispose:hooks.dispose};
@@ -190,7 +191,7 @@ test("cookie restoration hands off focus only when the departing guest entry own
     }});
     try{
       h.render();
-      const entry=all(h.tree).find(node=>node.props?.className==="container guest-account");
+      const entry=all(h.tree).find(node=>node.type==="main");
       const activeElement={};
       entry.props.ref.current={ownerDocument:{activeElement},contains:node=>node===activeElement&&entryOwnsFocus};
       const settling=h.settle();

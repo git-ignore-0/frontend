@@ -19,12 +19,6 @@ test("cart and checkout select complete Vietnamese or English copy from the acti
  assert.match(ui,/locale==="en"\?`Decrease quantity/);
 });
 
-test("account order screens select bilingual copy from the active locale",()=>{
- const orders=source("src/screens/AccountOrders.tsx");
- assert.match(orders,/const C=/);
- assert.match(orders,/copy=C\[ui\.locale\]/);
-});
-
 test("the shared pagination of older lists is localized",()=>{
  const pagedList=source("src/components/account/PagedList.tsx"),footer=source("src/components/account/ListPaginationFooter.tsx");
  assert.match(pagedList,/ListPaginationFooter/);

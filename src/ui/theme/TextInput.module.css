@@ -55,6 +55,20 @@ textarea.input {
   opacity: 1;
 }
 
+/* iOS Safari zooms the page into a focused field with text below 16px. A media query, because this
+   is about the device and not the width of the container. A Select without a search is never typed
+   in, so it keeps its size and its text still fits. The attributes in the selector also let it win
+   over the smaller text some components give their field. */
+@media (pointer: coarse) {
+  .input:not([readonly][aria-haspopup]) {
+    font-size: 16px;
+  }
+
+  textarea.input {
+    line-height: 1.4;
+  }
+}
+
 .label {
   margin-bottom: var(--mantine-spacing-sm);
   color: var(--nfv-ink);

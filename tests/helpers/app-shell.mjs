@@ -47,7 +47,6 @@ export async function withApp({ ui = {}, status = "guest", props, stubs, real = 
     "@/screens/Store": {},
     "@/screens/CSAProgram": {},
     "@/screens/Account": {},
-    "@/screens/AccountOrders": {},
     "@/screens/Checkout": {},
     "@/screens/store/CartDrawer": { CartDrawer: part("cart") },
     "@/components/testimonials/StoriesWidget": { StoriesWidget: part("stories") },

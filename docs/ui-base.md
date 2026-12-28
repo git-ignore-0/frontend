@@ -23,7 +23,7 @@ One change does all five parts:
 4. Delete the legacy CSS only this screen used, including its sticky offsets.
 5. Add the screen's files, its route error page included, to the `refactoredScreen` entry in [`eslint.config.mjs`](../eslint.config.mjs), so they cannot import legacy components again.
 
-Do not add `nfv-legacy-type` anywhere new. Account uses it inside its frame until its tabs and its guest form are refactored (below). When the list is empty, delete `legacyShellProps`, the `contentAs` and `contentClassName` props of `AppShell`, and the legacy layers.
+Do not add `nfv-legacy-type` anywhere new. Account uses it inside its frame until its tabs are refactored (below). When the list is empty, delete `legacyShellProps`, the `contentAs` and `contentClassName` props of `AppShell`, and the legacy layers.
 
 ## Moving an account tab onto the base
 
@@ -38,7 +38,7 @@ A tab's list loads on by itself: end it with [`LoadMoreFooter`](../src/screens/a
 
 A view below a tab (the history of gifts and referrals, one order) is an `AccountSubView`: add its kind in `src/types.ts` and its URL in [`src/lib/account-navigation.ts`](../src/lib/account-navigation.ts), render it in `renderSubView` of `AccountSignedIn`, and open it with `openSubView`. [`AccountLevels`](../src/screens/account/AccountLevels.tsx) keeps the tab mounted behind it and restores its scroll position and focus; give the control that opens the view `data-opens-sub-view` when a customer can reach the view by its address. The view draws an `h2` with `tabIndex={-1}`, which gets the focus.
 
-When the list is empty, delete it with `legacyAccountTabClass` and the pane rules at the end of `app/styles/96-account-benefits.css`. `AccountGuest` keeps the old UI on its own and is not in the list.
+When the list is empty, delete it with `legacyAccountTabClass` and the pane rules at the end of `app/styles/96-account-benefits.css`.
 
 ## Conventions
 
@@ -46,7 +46,7 @@ When the list is empty, delete it with `legacyAccountTabClass` and the pane rule
 - **Props:** content strings are top-level props; accessible names and captions go in one `labels` object once there are two or more. `src/ui` has no fallback text and never recognises app ids: active state arrives as a boolean or an enum.
 - **Copy:** no inline `locale === "vi" ? … : …` in adapters or `app/`; put it in `src/data/<area>-copy.ts`.
 - **Tokens:** a size used by more than one rule, every colour, and every z-index that stacks against other components (the shell, overlays, toasts) comes from `tokens.ts` through a generated variable. A colour derived from a token is generated in `theme.ts`, and a local `z-index: 1` that only orders layers inside one component is fine. Do not add a token nothing uses. Comments name the token, not the pixel value.
-- **Responsive:** `src/ui` switches layout only with `@container nfv (max-width: 767px)` and `(max-width: 1279px)`. `AppShell`'s header slot and `PageContainer` are the containers; never put a container on the shell root or `main`, because it would trap `position: fixed`. `@media` is allowed only for something portalled outside every container, with a comment saying so (`ToastRegion`).
+- **Responsive:** `src/ui` switches layout only with `@container nfv (max-width: 767px)` and `(max-width: 1279px)`. `AppShell`'s header slot and `PageContainer` are the containers; never put a container on the shell root or `main`, because it would trap `position: fixed`. `@media` is allowed only for something portalled outside every container, with a comment saying so (`ToastRegion`), and for `(pointer: coarse)`, which a container cannot tell (the text size of fields in `TextInput.module.css`, and the room for it).
 - **Sticky offsets:** use `calc(var(--nfv-header-height) + gap)`, and `--nfv-header-height-narrow` below 768px.
 - **Tests:** test behaviour with jsdom through [`tests/helpers/`](../tests/helpers/), test models and adapter mappings as functions, and keep guard tests that scan all modules. Do not regex source files, compare whole HTML strings, or snapshot whole CSS rules, except a rule that is a contract (for example the shell's containment rules). New helpers go in `tests/helpers/`.
 

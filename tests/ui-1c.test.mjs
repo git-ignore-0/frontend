@@ -333,7 +333,8 @@ test("StoreFilters switches to the Mobile layout below 1280 with the nfv contain
   const css = read("src/ui/commerce/store/StoreFilters.module.css");
   assert.match(css, /@container nfv \(max-width: 1279px\) \{/);
   assert.doesNotMatch(css, /max-width: 767px/);
-  assert.doesNotMatch(css, /@media/);
+  // Touch is about the device: it only makes room for larger text, not another layout.
+  assert.doesNotMatch(css, /@media(?! \(pointer: coarse\) \{)/);
   const narrow = css.slice(css.indexOf("@container"));
   for (const selector of [".title", ".actions"]) {
     assert.match(narrow, new RegExp(`\\${selector}[^{]*\\{[^}]*display: none;`), selector);

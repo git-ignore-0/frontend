@@ -1,5 +1,6 @@
 import { UnstyledButton } from "@mantine/core";
 import { FallbackImage } from "../shared/FallbackImage";
+import { MediaSplit } from "../shared/MediaSplit";
 import text from "../shared/Text.module.css";
 import classes from "./FarmDetails.module.css";
 import { MilestoneIcon, type MilestoneIconName } from "./MilestoneIcon";
@@ -40,12 +41,13 @@ export function FarmDetails({
   onPhotoFail,
 }: FarmDetailsProps) {
   const main = photos[0];
-  // Without a photo there is no button in here: the keyboard needs a stop, to scroll a long text.
-  const stop = main ? undefined : { role: "group", "aria-label": name, tabIndex: 0 };
   return (
-    <div className={classes.root} data-stacked={stacked || undefined} {...stop}>
-      <div className={classes.media}>
-        {main ? (
+    <MediaSplit
+      stacked={stacked}
+      // The photos are buttons; without any, the text itself takes the keyboard.
+      stopLabel={main ? undefined : name}
+      media={
+        main ? (
           <UnstyledButton
             className={classes.main}
             aria-label={labels.viewPhoto}
@@ -60,44 +62,43 @@ export function FarmDetails({
           </UnstyledButton>
         ) : (
           <MilestoneIcon name={icon} size={72} />
-        )}
-      </div>
-      <div className={classes.content}>
-        <h3 className={`${text.title} ${classes.name}`}>{name}</h3>
-        {location && <p className={`${text.body} ${text.muted} ${classes.text}`}>📍 {location}</p>}
-        {description && (
-          <div className={classes.block}>
-            <p className={`${text.compactHeading} ${classes.text}`}>{labels.about}</p>
-            <p className={`${text.body} ${classes.text} ${classes.description}`}>{description}</p>
+        )
+      }
+    >
+      <h3 className={`${text.title} ${classes.name}`}>{name}</h3>
+      {location && <p className={`${text.body} ${text.muted} ${classes.text}`}>📍 {location}</p>}
+      {description && (
+        <div className={classes.block}>
+          <p className={`${text.compactHeading} ${classes.text}`}>{labels.about}</p>
+          <p className={`${text.body} ${classes.text} ${classes.description}`}>{description}</p>
+        </div>
+      )}
+      {photos.length > 0 && (
+        <section className={classes.block} aria-label={labels.photos}>
+          <div className={classes.photosHeading}>
+            <span className={text.compactHeading}>{labels.photos}</span>
+            <span className={`${text.caption} ${text.muted}`}>{labels.count}</span>
           </div>
-        )}
-        {photos.length > 0 && (
-          <section className={classes.block} aria-label={labels.photos}>
-            <div className={classes.photosHeading}>
-              <span className={text.compactHeading}>{labels.photos}</span>
-              <span className={`${text.caption} ${text.muted}`}>{labels.count}</span>
-            </div>
-            <div className={classes.thumbnails}>
-              {photos.map(({ id, thumbnailSrc }, index) => (
-                <UnstyledButton
-                  key={id}
-                  className={classes.thumbnail}
-                  aria-label={labels.photo(index + 1)}
-                  onClick={(event) => onPhoto(id, event.currentTarget)}
-                >
-                  <FallbackImage
-                    className={classes.picture}
-                    src={thumbnailSrc}
-                    alt=""
-                    loading="lazy"
-                    onFail={() => onPhotoFail(id)}
-                  />
-                </UnstyledButton>
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
-    </div>
+          <div className={classes.thumbnails}>
+            {photos.map(({ id, thumbnailSrc }, index) => (
+              <UnstyledButton
+                key={id}
+                className={classes.thumbnail}
+                aria-label={labels.photo(index + 1)}
+                onClick={(event) => onPhoto(id, event.currentTarget)}
+              >
+                <FallbackImage
+                  className={classes.picture}
+                  src={thumbnailSrc}
+                  alt=""
+                  loading="lazy"
+                  onFail={() => onPhotoFail(id)}
+                />
+              </UnstyledButton>
+            ))}
+          </div>
+        </section>
+      )}
+    </MediaSplit>
   );
 }

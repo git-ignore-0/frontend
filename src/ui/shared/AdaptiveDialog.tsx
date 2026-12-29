@@ -7,6 +7,9 @@ import { useState, type ReactNode } from "react";
 import { BottomSheet } from "./BottomSheet";
 import { drawerCloseButton } from "./drawer-close";
 
+/** The dialogs of one level share a portal, where the order of two of them is not fixed. */
+export const ABOVE_OVERLAY = "calc(var(--nfv-z-overlay) + 1)";
+
 const WIDTHS = { default: 520, wide: 980 };
 
 export type AdaptiveDialogProps = {
@@ -20,6 +23,8 @@ export type AdaptiveDialogProps = {
   size?: keyof typeof WIDTHS;
   /** `false` while another dialog lies on top: Escape reaches every open one. */
   closeOnEscape?: boolean;
+  /** Opened from another dialog or drawer, and lies above it. */
+  above?: boolean;
   /** `sheet` is true in the bottom sheet. */
   children: (sheet: boolean) => ReactNode;
 };
@@ -33,6 +38,7 @@ export function AdaptiveDialog({
   onClosed,
   size = "default",
   closeOnEscape = true,
+  above,
   children,
 }: AdaptiveDialogProps) {
   const narrow = Boolean(useMediaQuery("(max-width: 767px)"));
@@ -42,6 +48,7 @@ export function AdaptiveDialog({
   const [gone, setGone] = useState(true);
   if (opened && gone) setGone(false);
   if (!opened && gone && sheet !== narrow) setSheet(narrow);
+  const zIndex = above ? ABOVE_OVERLAY : undefined;
   const closed = () => {
     setGone(true);
     onClosed?.();
@@ -55,6 +62,7 @@ export function AdaptiveDialog({
       onClose={onClose}
       onClosed={closed}
       closeOnEscape={closeOnEscape}
+      zIndex={zIndex}
     >
       {children(true)}
     </BottomSheet>
@@ -66,6 +74,7 @@ export function AdaptiveDialog({
       title={title}
       size={WIDTHS[size]}
       closeOnEscape={closeOnEscape}
+      zIndex={zIndex}
       closeButtonProps={drawerCloseButton(closeLabel)}
     >
       {children(false)}

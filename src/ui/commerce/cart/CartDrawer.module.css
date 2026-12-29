@@ -1,39 +1,3 @@
-/* Portalled outside every container, so the width switches with `@media`: `layout.drawer.wide`,
-   and the whole screen below the Narrow breakpoint (Figma 33:2034). */
-.root {
-  --drawer-size: var(--nfv-drawer-width);
-}
-
-@media (max-width: 767px) {
-  .root {
-    --drawer-size: 100%;
-  }
-}
-
-.header {
-  padding-block: 0;
-  border-bottom: 1px solid var(--nfv-border);
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-}
-
-/* The lines scroll on their own, so the footer stays too. A query container of its own, so `src/ui`
-   content switches to the drawer's width. */
-.scroll {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  padding: var(--mantine-spacing-sm) var(--nfv-drawer-gutter);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  container: nfv / inline-size;
-}
-
 .list {
   margin: 0;
   padding: 0;
@@ -42,40 +6,6 @@
 
 .item + .item {
   border-top: 1px solid var(--nfv-border);
-}
-
-.message {
-  width: 100%;
-  max-width: var(--nfv-state-card-width);
-  margin-inline: auto;
-}
-
-.message[data-placement="middle"] {
-  margin-block: auto;
-}
-
-/* Lower than a page DataState (Figma 58:2297, 58:2435). */
-.message > [data-state] {
-  min-height: 9.5rem;
-}
-
-.message > [data-state="loading"] {
-  min-height: 12.5rem;
-}
-
-/* Figma: a rule, then the subtotal row and the two buttons, `space-6` apart. */
-.footer {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: var(--nfv-space-6);
-  padding: var(--mantine-spacing-sm) var(--nfv-drawer-gutter)
-    calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom));
-}
-
-.footer::before {
-  border-top: 1px solid var(--nfv-border);
-  content: "";
 }
 
 .summary {

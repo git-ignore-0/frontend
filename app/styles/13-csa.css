@@ -1,6 +1,6 @@
 /* CSA: V2 section order/grid & interaction, scaled to V62 typography, palette, radius.
    All selectors scoped; V62 Header/Footer, Home, Store, Account remain untouched. */
-.nfv-csa{--csa-surface-radius:var(--nfv-surface-radius);color:var(--ink);background:var(--bg);overflow:clip;isolation:isolate;padding:clamp(20px,3vw,32px) 0 clamp(42px,6vw,65px)}
+.nfv-csa{--csa-surface-radius:var(--nfv-surface-radius);color:var(--ink);background:var(--bg);overflow:clip;padding:clamp(20px,3vw,32px) 0 clamp(42px,6vw,65px)}
 .nfv-csa *, .nfv-csa *::before, .nfv-csa *::after{box-sizing:border-box}
 .nfv-csa .csa-v2-shell{max-width:var(--max);padding-inline:clamp(15px,2.3vw,28px);margin-inline:auto;min-width:0}
 .nfv-csa :is(h1,h2,h3,h4){font-family:inherit;color:var(--green);font-weight:650;line-height:1.25;letter-spacing:-.025em;margin:0}

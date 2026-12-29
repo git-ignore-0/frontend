@@ -66,7 +66,7 @@ test("toLinkItem labels only links to other sites as opening a new tab", () => {
   });
 });
 
-test("every screen but the rebuilt Store pages, Account, Tracker and Workshop is still on the legacy list", () => {
+test("every screen but the rebuilt Store pages, Account, Tracker, Workshop and Testimonials is still on the legacy list", () => {
   const { legacyShellProps, LEGACY_TYPE_SCREENS } = loadAppModule("src/shell/legacy-screens.ts");
   assert.ok(SCREENS.length >= 17);
   const legacy = SCREENS.filter(
@@ -80,6 +80,7 @@ test("every screen but the rebuilt Store pages, Account, Tracker and Workshop is
         "order-share",
         "tracker",
         "workshops",
+        "testimonials",
       ].includes(screen),
   );
   assert.deepEqual([...LEGACY_TYPE_SCREENS].sort(), legacy.sort());
@@ -112,21 +113,16 @@ test("the app shell wraps every screen in one main landmark and the old type", a
   });
 });
 
-test("legacy overlays outside the content keep the old type; the new shell parts do not", async () => {
+test("the cart and the floating buttons stand beside the shell, outside the old type", async () => {
   await withApp({ status: "authenticated" }, async ({ document }) => {
-    const shell = document.querySelector(".nfv-app").firstElementChild;
-    const wrapper = document.querySelector("#stories").parentElement;
-    assert.equal(wrapper.localName, "div");
-    assert.equal(wrapper.className, "nfv-legacy-type");
-    assert.equal(wrapper.parentElement, shell.parentElement);
-    for (const id of ["stories", "referral"]) {
-      assert.equal(document.getElementById(id).parentElement, wrapper, id);
-    }
-    // The cart drawer is on the base UI now.
-    assert.equal(document.querySelector("#cart").parentElement, shell.parentElement);
-    assert.equal(document.querySelector('.nfv-legacy-type [role="status"]'), null);
+    const app = document.querySelector(".nfv-app");
+    for (const id of ["cart", "stories", "referral"])
+      assert.equal(document.getElementById(id).parentElement, app, id);
+    const legacy = document.querySelectorAll(".nfv-legacy-type");
+    assert.equal(legacy.length, 1, "only the old screen");
+    assert.equal(legacy[0].querySelector('[role="status"]'), null);
   });
-  // The wrapper is a plain div: no container, so fixed overlays stay pinned to the viewport.
+  // The old type sets no container, so a fixed legacy dialog stays pinned to the window.
   for (const file of ["00-foundation-and-store.css", "base.css", "legacy-bridge.css"]) {
     for (const { selectors, declarations } of cssRules(`app/styles/${file}`)) {
       if (!selectors.some((selector) => /\.nfv-legacy-type$/.test(selector))) continue;

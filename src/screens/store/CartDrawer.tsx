@@ -7,10 +7,11 @@ import { useNFV } from "@/state/NFVContext";
 import { cartDrawerView, type CartLineView } from "@/store/cart-drawer-view";
 import { isStorePurchaseQuantity, storePurchaseBounds } from "@/store/store-limits";
 import { parseStoreWeightKg, storeWeightSeparator } from "@/store/store-quantity";
-import { CartDrawer as Drawer, CartList, CartMessage } from "@/ui/commerce/cart/CartDrawer";
+import { CartDrawer as Drawer, CartList } from "@/ui/commerce/cart/CartDrawer";
 import { CartItem } from "@/ui/commerce/cart/CartItem";
 import { QuantitySelector } from "@/ui/commerce/cart/QuantitySelector";
 import { WeightInput } from "@/ui/commerce/cart/WeightInput";
+import { SidePanelMessage } from "@/ui/shared/SidePanel";
 import { useState } from "react";
 
 export function CartDrawer() {
@@ -160,9 +161,9 @@ export function CartDrawer() {
           })}
         </CartList>
       ) : view.body === "empty" ? (
-        <CartMessage state="empty" title={copy.empty} description={copy.emptyBody} />
+        <SidePanelMessage state="empty" title={copy.empty} description={copy.emptyBody} />
       ) : (
-        <CartMessage state="loading" title={copy.loading} />
+        <SidePanelMessage state="loading" title={copy.loading} />
       )}
     </Drawer>
   );

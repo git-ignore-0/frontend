@@ -15,8 +15,7 @@
 .root h4,
 .root p,
 .root ul,
-.root ol,
-.root blockquote {
+.root ol {
   margin: 0;
 }
 
@@ -53,12 +52,6 @@
 .root li + li,
 .root :is(li, blockquote) > * + * {
   margin-top: var(--mantine-spacing-xs);
-}
-
-.root blockquote {
-  padding-inline-start: var(--mantine-spacing-md);
-  border-inline-start: var(--nfv-space-3) solid var(--nfv-primary);
-  color: var(--nfv-primary);
 }
 
 /* As large as it is, at most as wide as the text. */

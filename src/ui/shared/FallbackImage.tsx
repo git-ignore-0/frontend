@@ -7,6 +7,10 @@ import { useState, type ReactNode } from "react";
 
 export type FallbackImageProps = {
   src?: string;
+  /** Other sizes of the same picture. */
+  srcSet?: string;
+  /** How wide the picture is drawn, for the choice from `srcSet`. */
+  sizes?: string;
   alt: string;
   className?: string;
   fit?: "cover" | "contain";

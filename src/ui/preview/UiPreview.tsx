@@ -8,6 +8,7 @@ import { CsaPreview } from "./sections/CsaPreview";
 import { FoundationPreview } from "./sections/FoundationPreview";
 import { SharedPreview } from "./sections/SharedPreview";
 import { ShellPreview } from "./sections/ShellPreview";
+import { StoriesPreview } from "./sections/StoriesPreview";
 import { StorePreview } from "./sections/StorePreview";
 import { TrackerPreview } from "./sections/TrackerPreview";
 import { WorkshopPreview } from "./sections/WorkshopPreview";
@@ -27,6 +28,7 @@ export const previewSections: PreviewSection[] = [
   { id: "2", title: "2 · App shell", render: () => <ShellPreview /> },
   { id: "5a", title: "5a · Theo dõi nông trại", render: () => <TrackerPreview /> },
   { id: "5b", title: "5b · Workshop", render: () => <WorkshopPreview /> },
+  { id: "5c", title: "5c · Lời chứng", render: () => <StoriesPreview /> },
 ];
 
 export function UiPreview() {

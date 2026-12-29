@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { safeRichImage, safeRichLink } from "@/lib/rich-text";
 import { FallbackImage } from "./FallbackImage";
+import quote from "./Quote.module.css";
 import classes from "./RichText.module.css";
 
 export type RichNode = {
@@ -86,7 +87,11 @@ function renderRichNode(node: RichNode, key: string, media: boolean): ReactNode 
     case "hardBreak":
       return <br key={key} />;
     case "blockquote":
-      return media ? <blockquote key={key}>{children}</blockquote> : null;
+      return media ? (
+        <blockquote key={key} className={quote.quote}>
+          {children}
+        </blockquote>
+      ) : null;
     case "image":
       return media ? <Picture key={key} src={node.attrs?.src} alt={node.attrs?.alt} /> : null;
     default:

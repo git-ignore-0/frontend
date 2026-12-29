@@ -3,15 +3,11 @@
 import { Button } from "@mantine/core";
 import { useId, useState, type ReactNode } from "react";
 import { money } from "@/lib/format";
-import {
-  CartDrawer,
-  CartList,
-  CartMessage,
-  type CartDrawerProps,
-} from "../../commerce/cart/CartDrawer";
+import { CartDrawer, CartList, type CartDrawerProps } from "../../commerce/cart/CartDrawer";
 import { CartItem, type CartItemState } from "../../commerce/cart/CartItem";
 import { QuantitySelector } from "../../commerce/cart/QuantitySelector";
 import { WeightInput } from "../../commerce/cart/WeightInput";
+import { SidePanelMessage } from "../../shared/SidePanel";
 import { nfvTokens } from "../../theme/tokens";
 import { PreviewFrame } from "../PreviewFrame";
 import classes from "./CartPreview.module.css";
@@ -212,7 +208,7 @@ const DRAWER_SAMPLES: Record<string, DrawerSample> = {
     subtotalText: "0đ",
     checkout: "blocked",
     children: (
-      <CartMessage
+      <SidePanelMessage
         state="empty"
         title="Giỏ hàng trống"
         description="Chọn nông sản để thêm vào giỏ hàng."
@@ -223,7 +219,7 @@ const DRAWER_SAMPLES: Record<string, DrawerSample> = {
     title: "Giỏ hàng",
     subtotalText: "—",
     checkout: "blocked",
-    children: <CartMessage state="loading" title="Đang tải giỏ hàng…" />,
+    children: <SidePanelMessage state="loading" title="Đang tải giỏ hàng…" />,
   },
   "Đang kiểm tra sản phẩm": {
     title: "Giỏ hàng (2)",

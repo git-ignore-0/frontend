@@ -39,11 +39,8 @@ test('Common Store/Account buttons and inputs derive updated font sizes from sha
 test('The previously ported pages receive their balanced increments without changing animation syntax',()=>{
   const editorial=get('app/styles/09-editorial.css');
   const knowledge=get('app/styles/10-knowledge.css');
-  const stories=get('app/styles/12-testimonials.css');
   assert.match(editorial,/editorial-page-hero h1\s*\{[^}]*font-size:\s*clamp\(31px,3\.8vw,48px\)/s);
   assert.match(knowledge,/knowledge-section h2\s*\{[^}]*font-size:\s*clamp\(26px,2\.9vw,36px\)/s);
-  assert.match(stories,/testimonials-page-intro h1\s*\{[^}]*font-size:\s*clamp\(24px,2\.55vw,30px\)/s);
-  assert.match(stories,/--story-author-size:\s*13px/);
 });
 
 // Guard against adding a second typography design layer or accidentally editing Home.
@@ -51,20 +48,5 @@ test('Existing components remain the source of shared interactive UI',()=>{
   const ui=get('src/components/UI.tsx');
   const menu=get('src/components/overlays/OverlayPrimitives.tsx');
   assert.match(ui,/export function Button/);
-  assert.match(menu,/SideDrawer/);
   assert.match(menu,/ResponsiveDialog/);
-});
-
-
-test('Only the shared Stories drawer heading is reduced to 16px',()=>{
-  const nav=get('app/styles/05-main-navigation.css');
-  const overlay=get('app/styles/03-overlays.css');
-  const component=get('src/components/overlays/OverlayPrimitives.tsx');
-  const stories=get('src/components/testimonials/StoriesWidget.tsx');
-  assert.match(nav,/\.nfv-mobile-nav-heading h2\s*\{[^}]*font-size:\s*16px/s);
-  assert.doesNotMatch(nav,/\.nfv-mobile-nav-heading h2\s*\{[^}]*font-size:\s*(?:17|18)px/s);
-  assert.match(overlay,/\.nfv-unified-panel \.nfv-mobile-nav-heading h2/);
-  assert.match(component,/className="nfv-mobile-nav-heading"/);
-  assert.match(stories,/SideDrawer/);
-  assert.match(nav,/@keyframes nfv-nav-slide-in/);
 });

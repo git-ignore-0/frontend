@@ -1,31 +1,3 @@
-.root {
-  display: grid;
-  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
-  gap: var(--mantine-spacing-xl);
-  color: var(--nfv-ink);
-}
-
-.root[data-stacked] {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mantine-spacing-lg);
-}
-
-.media {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  overflow: hidden;
-  min-height: 22.5rem;
-  max-height: 32rem;
-  border-radius: var(--mantine-radius-md);
-  background: var(--nfv-soft);
-}
-
-.root[data-stacked] .media {
-  min-height: 14rem;
-}
-
 /* Out of the flow: the photo fills the column, as high as the text beside it, and never sets it. */
 .main {
   position: absolute;
@@ -45,20 +17,11 @@
   opacity: 0.88;
 }
 
-/* Inside the edge: the dialog, the media and the row of thumbnails cut off what lies outside. */
-.root:focus-visible,
+/* Inside the edge: the media and the row of thumbnails cut off what lies outside. */
 .main:focus-visible,
 .thumbnail:focus-visible {
   outline: var(--nfv-focus-ring);
   outline-offset: -2px;
-}
-
-.content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mantine-spacing-sm);
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .name {

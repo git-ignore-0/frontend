@@ -21,6 +21,3 @@
   .breadcrumbs{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
   .breadcrumbs button,.breadcrumbs strong{display:inline}
 }
-@media(max-width:360px){
-  .categories{align-items:flex-start;gap:7px}
-}

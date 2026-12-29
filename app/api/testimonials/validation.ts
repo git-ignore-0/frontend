@@ -1,16 +1,12 @@
-export type TestimonialLocale = "vi" | "en";
-export type TestimonialFilter = "all" | "customer" | "farmer";
+import type { StoryFilter } from "@/lib/testimonials";
+import type { Locale } from "@/types";
 
-export function parseTestimonialLocale(
-  searchParams: URLSearchParams,
-): TestimonialLocale | null {
+export function parseTestimonialLocale(searchParams: URLSearchParams): Locale | null {
   const locale = searchParams.get("locale") ?? "vi";
   return locale === "vi" || locale === "en" ? locale : null;
 }
 
-export function parseTestimonialFilter(
-  searchParams: URLSearchParams,
-): TestimonialFilter | null {
+export function parseTestimonialFilter(searchParams: URLSearchParams): StoryFilter | null {
   const type = searchParams.get("type") ?? "all";
   return type === "all" || type === "customer" || type === "farmer" ? type : null;
 }

@@ -80,6 +80,18 @@ export const ShoppingBagIcon = () => <TablerIcon name="shopping-bag" paths={SHOP
 export const UserIcon = () => <TablerIcon name="user" paths={USER} />;
 export const MenuIcon = () => <TablerIcon name="menu-2" paths={MENU} />;
 
+const MESSAGE = [
+  "M3 20l1.3 -3.9c-2.324 -3.437 -1.426 -7.872 2.1 -10.374c3.526 -2.501 8.59 -2.296 11.845 .48c3.255 2.777 3.695 7.266 1.029 10.501c-2.666 3.235 -7.615 4.215 -11.574 2.293l-4.7 1",
+];
+const QUOTE = [
+  "M10 11h-4a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v6c0 2.667 -1.333 4.333 -4 5",
+  "M19 11h-4a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v6c0 2.667 -1.333 4.333 -4 5",
+];
+export const MessageIcon = () => <TablerIcon name="message-circle" paths={MESSAGE} />;
+export const QuoteIcon = ({ size }: { size: number }) => (
+  <TablerIcon name="quote" paths={QUOTE} size={size} />
+);
+
 const EXTERNAL = [
   "M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6",
   "M11 13l9 -9",

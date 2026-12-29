@@ -52,7 +52,7 @@ test("UiPreview lists the 1a foundation section", () => {
   const { UiPreview, previewSections } = loadUiModule("src/ui/preview/UiPreview.tsx");
   assert.deepEqual(
     Array.from(previewSections, (section) => section.id),
-    ["1a", "1b", "1c", "1d", "1e", "1f", "1g", "2", "5a", "5b"],
+    ["1a", "1b", "1c", "1d", "1e", "1f", "1g", "2", "5a", "5b", "5c"],
   );
   const html = renderUi(React.createElement(UiPreview));
   assert.match(html, /<a href="#1a">1a · Foundation<\/a>/);

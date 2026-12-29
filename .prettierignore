@@ -22,10 +22,6 @@
 /app/api/store/products/\[slug\]/route.ts
 /app/api/store/products/route.ts
 /app/api/store/validation.ts
-/app/api/testimonials/\[uuid\]/route.ts
-/app/api/testimonials/featured/route.ts
-/app/api/testimonials/route.ts
-/app/api/testimonials/validation.ts
 /app/api/tracker-farms/route.ts
 /app/api/workshops/route.ts
 /app/csa/\[locale\]/page.tsx
@@ -49,14 +45,12 @@
 /app/store/orders/share/\[locale\]/page.tsx
 /app/styles/00-foundation-and-store.css
 /app/styles/03-overlays.css
-/app/styles/05-main-navigation.css
 /app/styles/06-auth.css
 /app/styles/07-brand-and-footer.css
 /app/styles/08-home.css
 /app/styles/09-editorial.css
 /app/styles/10-account-and-responsive.css
 /app/styles/10-knowledge.css
-/app/styles/12-testimonials.css
 /app/styles/13-csa.css
 /app/styles/15-csa-public-flow.css
 /app/styles/17-bank-transfer.css
@@ -107,9 +101,7 @@
 /src/components/UI.tsx
 /src/components/account/ListPaginationFooter.tsx
 /src/components/account/PagedList.tsx
-/src/components/account/ReferralFloatingAction.tsx
 /src/components/account/ShippingAddressRequiredDialog.tsx
-/src/components/account/referral-floating-action-model.ts
 /src/components/auth/AuthEntry.tsx
 /src/components/auth/AuthGate.tsx
 /src/components/auth/GuestAuthActions.tsx
@@ -123,9 +115,6 @@
 /src/components/overlays/OverlayPrimitives.tsx
 /src/components/overlays/useOverlayDialog.ts
 /src/components/store/StorePrimitives.tsx
-/src/components/testimonials/StoriesWidget.tsx
-/src/components/testimonials/StoryDetail.tsx
-/src/components/testimonials/StoryPresentation.tsx
 /src/config/site-brand.ts
 /src/context/SiteSettingsContext.tsx
 /src/data/about-content.ts
@@ -139,7 +128,6 @@
 /src/data/main-navigation.ts
 /src/data/purchase-prerequisite-copy.ts
 /src/data/store-copy.ts
-/src/data/testimonials-copy.ts
 /src/hooks/useSiteSettings.ts
 /src/hooks/useSupportedShippingAreas.ts
 /src/hooks/useWardOptions.ts
@@ -165,9 +153,6 @@
 /src/lib/site-links.ts
 /src/lib/site-settings-server.ts
 /src/lib/sitemap-workshops.ts
-/src/lib/testimonials-request.ts
-/src/lib/testimonials-service.ts
-/src/lib/testimonials.ts
 /src/lib/voucher-copy.ts
 /src/screens/AccountBenefits.tsx
 /src/screens/CSAProgram.tsx
@@ -218,9 +203,7 @@
 /src/screens/profile-presentation.ts
 /src/screens/store/SharedStoreOrderEntry.tsx
 /src/screens/store/StoreOrderDetail.tsx
-/src/screens/testimonials/TestimonialsPage.tsx
 /src/screens/tracker/tracker-model.ts
-/src/screens/workshops/useWorkshops.ts
 /src/state/NFVContext.tsx
 /src/state/cart-persistence.ts
 /src/state/initial-state.ts
@@ -335,7 +318,6 @@
 /tests/public-seo.test.mjs
 /tests/public-session-context.test.mjs
 /tests/refactor-regression.test.mjs
-/tests/referral-floating-action.test.mjs
 /tests/route-imports.test.mjs
 /tests/scrollbar-layout-shift.test.mjs
 /tests/session-family.test.mjs
@@ -373,9 +355,6 @@
 /tests/store-weight.test.mjs
 /tests/surface-radius-consistency.test.mjs
 /tests/targeted-clean-behavior.test.mjs
-/tests/testimonials-port.test.mjs
-/tests/testimonials-ui-v62.test.mjs
-/tests/testimonials-visual-consistency.test.mjs
 /tests/tracker-port.test.mjs
 /tests/ui-only-auth.test.mjs
 /tests/unified-panels-loading.test.mjs

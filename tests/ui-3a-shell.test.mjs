@@ -142,7 +142,7 @@ test("every dialog and drawer scrolls inside its round corners, below a header t
   for (const path of [
     "src/ui/theme/Modal.module.css",
     "src/ui/shared/BottomSheet.module.css",
-    "src/ui/commerce/cart/CartDrawer.module.css",
+    "src/ui/shared/SidePanel.module.css",
     "src/ui/tracker/PhotoViewer.module.css",
   ]) {
     const css = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");

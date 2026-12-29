@@ -1,0 +1,7 @@
+/* A quote set off from the text around it: in an article and in a story. The font is its owner's. */
+.quote {
+  margin: 0;
+  padding-inline-start: var(--mantine-spacing-md);
+  border-inline-start: var(--nfv-space-3) solid var(--nfv-primary);
+  color: var(--nfv-primary);
+}

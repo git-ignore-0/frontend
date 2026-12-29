@@ -22,8 +22,8 @@ export function useOverlayDialog({panelRef,returnRef,onClose}:{
     if (!activePanels.length) {
       previousOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
-      // Two levels: the app's children and, inside the one holding the panel (the shell or the
-      // overlay wrapper), its other children, so the header and footer go inert with the page.
+      // Two levels: the app's children and, inside the shell that holds the panel, its other
+      // children, so the header and footer go inert with the page.
       const app=panel.closest(".nfv-app");
       const holder=Array.from(app?.children ?? []).find(element=>element.contains(panel));
       backgroundInert=[...Array.from(app?.children ?? []),...Array.from(holder?.children ?? [])]

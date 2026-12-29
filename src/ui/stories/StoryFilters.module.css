@@ -1,0 +1,49 @@
+/* The hidden message is positioned: it stays inside the row. */
+.root {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--nfv-border);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--mantine-spacing-xl);
+  min-width: 0;
+  /* The mark of the chosen filter lies on the line. */
+  margin-bottom: -1px;
+}
+
+.filter {
+  min-height: var(--nfv-control-large);
+  color: var(--nfv-muted);
+  white-space: nowrap;
+}
+
+.filter:hover,
+.filter[aria-pressed="true"] {
+  color: var(--nfv-primary);
+}
+
+.filter[aria-pressed="true"] {
+  box-shadow: inset 0 -2px 0 var(--nfv-primary);
+}
+
+.filter:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+.count {
+  flex: none;
+}
+
+/* Screen readers still get the message. */
+@container nfv (max-width: 767px) {
+  .count {
+    display: none;
+  }
+}

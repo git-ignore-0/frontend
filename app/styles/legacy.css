@@ -10,13 +10,11 @@
 @import "./90-coupon.css" layer(legacy);
 @import "./96-account-benefits.css" layer(legacy);
 @import "./99-local-fonts.css" layer(legacy);
-@import "./05-main-navigation.css" layer(legacy);
 @import "./06-auth.css" layer(legacy);
 @import "./07-brand-and-footer.css" layer(legacy);
 @import "./08-home.css" layer(legacy);
 @import "./09-editorial.css" layer(legacy);
 @import "./10-knowledge.css" layer(legacy);
 @import "./03-overlays.css" layer(legacy);
-@import "./12-testimonials.css" layer(legacy);
 @import "./13-csa.css" layer(legacy);
 @import "./15-csa-public-flow.css" layer(legacy);

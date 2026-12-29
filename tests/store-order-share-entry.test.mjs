@@ -241,7 +241,7 @@ test("the Share shell renders its child once across auth states and cannot fall 
     react: {useEffect() {}},
     "@/state/NFVContext": {NFVProvider: "NFVProvider", useNFV: () => ({ui, patch() {}})},
     "@/auth/AuthProvider": {AuthProvider: "AuthProvider", useAuth: () => auth},
-    "@/components/account/referral-floating-action-model": loadStoreModule(source("src/components/account/referral-floating-action-model.ts")),
+    "@/shell/referral-button": loadStoreModule(source("src/shell/referral-button.ts")),
     "@/shell/legacy-screens": loadStoreModule(source("src/shell/legacy-screens.ts")),
     "@/data/shell-copy": loadStoreModule(source("src/data/shell-copy.ts")),
   }, {
@@ -253,12 +253,11 @@ test("the Share shell renders its child once across auth states and cannot fall 
     const body = NFVClientApp({...props, childScreen: children && "order-share", children}).props.children.props.children.props.children;
     const app = body.type(body.props);
     const [shell, ...rest] = app.props.children;
-    const overlays = rest.find(element => element?.props?.className === "nfv-legacy-type");
     assert.equal(shell.type, "AppShell");
     // A rebuilt screen: the shell draws the `main`, in the new type.
     assert.equal(shell.props.contentAs, undefined);
     assert.equal(shell.props.contentClassName, undefined);
-    return [shell.props.header, shell.props.children, shell.props.footer, ...rest.filter(element => element !== overlays), ...overlays.props.children].filter(Boolean);
+    return [shell.props.header, shell.props.children, shell.props.footer, ...rest].filter(Boolean);
   };
   for (const status of ["guest", "checking", "authenticated", "error", "expired"]) {
     auth.status = status;
@@ -266,7 +265,7 @@ test("the Share shell renders its child once across auth states and cannot fall 
     assert.equal(children.filter(element => element === child).length, 1);
     assert.ok(children.some(element => element.type === "SiteHeader"));
     assert.ok(children.some(element => element.type === "SiteFooter"));
-    assert.ok(children.every(element => !["AuthGate", "OrderDetail", "StoriesWidget", "ReferralFloatingAction"].includes(element.type)));
+    assert.ok(children.every(element => !["AuthGate", "OrderDetail", "StoriesWidget", "ReferralButton"].includes(element.type)));
     assert.ok(childrenFor(undefined).every(element => !["AuthGate", "OrderDetail"].includes(element.type)));
   }
 });

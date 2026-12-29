@@ -1,20 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync,existsSync} from "node:fs";
+import {readFileSync} from "node:fs";
 const read=(file)=>readFileSync(new URL(`../${file}`,import.meta.url),"utf8");
 
-// The header menu moved to CommerceHeader (Mantine Drawer); cart and Stories keep SideDrawer.
-test("Stories use the shared panel component",()=>{
-  const stories=read("src/components/testimonials/StoriesWidget.tsx");
-  const panel=read("src/components/overlays/OverlayPrimitives.tsx");
-  assert.match(stories,/<SideDrawer/);
-  assert.match(panel,/nfv-mobile-nav-overlay nfv-unified-panel-overlay/);
-  assert.match(panel,/className="nfv-mobile-nav-panel nfv-unified-panel"/);
-  assert.match(panel,/className="nfv-mobile-nav-heading"/);
-  assert.match(panel,/IconButton className="nfv-mobile-nav-close"/);
-});
-
-test("Every side panel shares focus trap, Escape, scroll lock and inert background",()=>{
+test("Every legacy dialog shares focus trap, Escape, scroll lock and inert background",()=>{
   const hook=read("src/components/overlays/useOverlayDialog.ts");
   for(const token of ["activePanels","backgroundInert","element.inert=true","event.key===\"Escape\"","event.key===\"Tab\"","document.body.style.overflow"])
     assert.ok(hook.includes(token),token);
@@ -22,24 +11,10 @@ test("Every side panel shares focus trap, Escape, scroll lock and inert backgrou
   assert.match(read("src/components/overlays/OverlayPrimitives.tsx"),/useOverlayDialog\(\{panelRef,returnRef,onClose\}\)/);
 });
 
-test("Stories loading is the existing centered DataState in page, drawer and detail",()=>{
-  for(const name of ["src/screens/testimonials/TestimonialsPage.tsx","src/components/testimonials/StoriesWidget.tsx","src/components/testimonials/StoryDetail.tsx"]){
-    assert.match(read(name),/<DataState kind="loading"/);
-    assert.doesNotMatch(read(name),/StoriesLoading/);
-  }
-  assert.equal(existsSync(new URL("../src/components/testimonials/StoriesLoading.tsx",import.meta.url)),false);
-  assert.match(read("src/screens/testimonials/TestimonialsPage.tsx"),/<div className="testimonials-results" aria-busy=\{loading\}>/);
-  assert.match(read("app/styles/12-testimonials.css"),/\.testimonials-results > \.nfv-data-state/);
-  assert.match(read("app/styles/60-data-states.css"),/justify-items:center/);
-});
-
 test("Dead original drawer shells and styles are removed",()=>{
   const foundational=read("app/styles/00-foundation-and-store.css");
   assert.doesNotMatch(foundational,/(?:^|\})\.overlay\{/);
   assert.doesNotMatch(foundational,/(?:^|\})\.drawer\{/);
   assert.doesNotMatch(foundational,/(?:^|\})\.drawer-head\{/);
-  const panelCss=read("app/styles/03-overlays.css");
-  assert.match(read("app/styles/05-main-navigation.css"),/width:\s*min\(360px, 90vw\)/);
-  assert.match(panelCss,/\.nfv-unified-panel > \.drawer-body/);
-  assert.match(panelCss,/\.nfv-unified-panel > \.drawer-foot/);
+  assert.doesNotMatch(foundational,/\.drawer-(?:body|foot)/);
 });

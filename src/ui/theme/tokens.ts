@@ -104,9 +104,9 @@ export const nfvTokens = {
     // `menu`: the site menu. Unlike the cart it holds short links, so it stays narrow.
     drawer: { wide: 420, menu: 280, gutter: 16, header: 52 },
   },
-  // Stacking of the shell layers against the rest of the page. `overlay` (Drawer, Modal) also
-  // clears the legacy floating layers and stays under the toast.
-  zIndex: { header: 30, overlay: 150, toast: 200 },
+  // Stacking of the shell layers against the rest of the page. `floating`: the buttons in the corners
+  // of the window. `overlay` (Drawer, Modal) also clears the legacy dialogs and stays under the toast.
+  zIndex: { header: 30, floating: 45, overlay: 150, toast: 200 },
   // `busy`: products shown while their replacement loads (sorting, filtering).
   // `overlay`: the ink over the page behind a drawer or a dialog (Figma 33:1939, 379:20524).
   opacity: { busy: 0.5, overlay: 0.34 },

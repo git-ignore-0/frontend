@@ -65,7 +65,7 @@ test("product renderer rejects unsafe links and unsupported media while Workshop
  const html=render({description:"",document:unsafe});
  assert.doesNotMatch(html,/javascript:|<img|<blockquote|Quote/);assert.match(html,/href="https:\/\/example.com\/path"/);
  const workshop=renderUi(React.createElement(RichText,{document:unsafe,media:true}));
- assert.doesNotMatch(workshop,/javascript:/);assert.match(workshop,/<blockquote>/);assert.match(workshop,/<img/);
+ assert.doesNotMatch(workshop,/javascript:/);assert.match(workshop,/<blockquote/);assert.match(workshop,/<img/);
 });
 
 

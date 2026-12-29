@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { AdaptiveDialog } from "@/ui/shared/AdaptiveDialog";
+import { DIALOG, returnFocus } from "@/ui/shared/return-focus";
 import { FarmDetails } from "@/ui/tracker/FarmDetails";
 import { PhotoViewer } from "@/ui/tracker/PhotoViewer";
 import type { TrackerCopy } from "./tracker-copy";
@@ -9,21 +10,14 @@ import { trackerImageUrl } from "./tracker-model";
 import { farmDetails } from "./tracker-view";
 import type { FarmDetailsState } from "./useFarmDetails";
 
-const DIALOG = '[role="dialog"]';
-
 /** The details of a farm, and one of its photos large above them. */
 export function FarmDialogs({ copy, details }: { copy: TrackerCopy; details: FarmDetailsState }) {
   const { farm, images, opener, photo } = details;
   const bodyRef = useRef<HTMLDivElement>(null);
   const image = images[photo.index];
 
-  // Mantine gives the focus back to what had it. That is nothing in Safari, which does not focus a
-  // pressed button, nor when the button left with its photo. Then the focus is still in the dialog
-  // that goes away, or on the body.
   const detailsClosed = () => {
-    const focused = document.activeElement;
-    if (!focused || focused === document.body || focused.closest(DIALOG))
-      opener?.focus({ preventScroll: true });
+    returnFocus(opener);
     details.clear();
   };
   const viewerClosed = () => {

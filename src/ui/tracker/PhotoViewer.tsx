@@ -3,6 +3,7 @@
 import { ActionIcon, Modal } from "@mantine/core";
 import type { KeyboardEvent } from "react";
 import { nfvTokens } from "../theme/tokens";
+import { ABOVE_OVERLAY } from "../shared/AdaptiveDialog";
 import { drawerCloseButton } from "../shared/drawer-close";
 import { FallbackImage } from "../shared/FallbackImage";
 import { ChevronIcon } from "../shared/icons";
@@ -62,8 +63,7 @@ export function PhotoViewer({
       fullScreen
       withOverlay={false}
       transitionProps={{ transition: "fade", duration: 200 }}
-      // The dialogs share one portal, where the order of two of the same level is not fixed.
-      zIndex="calc(var(--nfv-z-overlay) + 1)"
+      zIndex={ABOVE_OVERLAY}
       closeButtonProps={drawerCloseButton(labels.close)}
       classNames={{
         content: classes.content,

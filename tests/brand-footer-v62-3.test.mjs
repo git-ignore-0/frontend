@@ -39,6 +39,5 @@ test('Brand CSS is isolated and the replaced header/footer CSS is removed',()=>{
   const original=file('app/styles/00-foundation-and-store.css')+'\n'+file('app/styles/10-account-and-responsive.css');
   assert.doesNotMatch(original,/\.brand\b|\.brand-symbol|\.footer\b|\.footer-links/);
   assert.doesNotMatch(original,/\.site-header|\.header-inner|\.header-actions|\.header-text-btn|\.locale-button|\.account-button/);
-  assert.doesNotMatch(file('app/styles/05-main-navigation.css'),/\.site-header|\.main-nav|\.nfv-nav-link|\.header-cart/);
   assert.match(file('app/NFVClientApp.tsx'),/from "@\/shell\/SiteFooter"/);
 });

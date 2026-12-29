@@ -5,7 +5,6 @@ import type {Locale} from "@/types";
 
 const paths: Record<string,ReactNode> = {
  home:<><path d="m3 10 9-7 9 7v11H3V10Z"/><path d="M9 21v-7h6v7"/></>,
- gift:<><rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M2 9h20V6H2v3Zm10-3c-2-7-9-5-5-1 1 1 5 1 5 1Zm0 0c2-7 9-5 5-1 1 1-5 1-5 1Z"/></>,
  share:<><circle cx="18" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="m8 11 8-5m-8 8 8 4"/></>,
  leaf:<><path d="M20 4c-7 .5-13 2-15 9-1.2 4 1.2 7 5 7 7 0 10-8 10-16Z"/><path d="M4 21c3-7 7-10 13-13"/></>,
  bag:<><path d="M4 8h16l-1 13H5L4 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></>,
@@ -15,7 +14,6 @@ const paths: Record<string,ReactNode> = {
  arrow:<path d="m5 12 14 0m-6-6 6 6-6 6"/>,back:<path d="m19 12-14 0m6-6-6 6 6 6"/>,
  close:<path d="M5 5l14 14M19 5 5 19"/>,
  message:<><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8Z"/></>,
- quote:<><path d="M10 11H5v8h8v-8H9V9a4 4 0 0 1 4-4H9a5 5 0 0 0-5 5v1m14 0h-5v8h8v-8h-4V9a4 4 0 0 1 4-4h-4a5 5 0 0 0-5 5v1"/></>,
  filter:<path d="M4 7h16M7 12h10M10 17h4"/>,
  check:<path d="m4 12 5 5L20 6"/>,
  clock:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></>,
@@ -74,10 +72,6 @@ const toneMap:Record<string,string>={processing:"p2",pending:"p2",confirmed:"",c
 const statusLabels:Record<string,string>={processing:"Đang xử lý",pending:"Đang chờ",confirmed:"Đã xác nhận",completed:"Hoàn thành",delivered:"Đã giao",cancelled:"Đã hủy",rejected:"Không được chấp nhận",invalid:"Không hợp lệ",recorded:"Đã ghi nhận"};
 export function Status({status,label}:{status:string;label?:string}){return <span className={`status ${toneMap[status]||"neutral"}`}>{label||statusLabels[status]||status}</span>;}
 export function MoneyLine({label,value,large=false}:{label:string;value:string;large?:boolean}){return <div className={`money-line ${large?"big":""}`}><span>{label}</span><strong>{value}</strong></div>;}
-export function Tabs({items,value,onChange,label="Chọn một mục",disabled=false}:{items:{value:string;label:string;count?:number}[];value:string;onChange:(value:string)=>void;label?:string;disabled?:boolean}){
-  return <div className="selection-chips" role="group" aria-label={label}>{items.map(item=><button key={item.value} type="button" disabled={disabled} className={`selection-chip ${value===item.value?"active":""}`} aria-pressed={value===item.value} onClick={()=>onChange(item.value)}>
-    <span className="selection-chip-text">{item.label}</span>{Number.isFinite(item.count)&&<span className="selection-chip-count" aria-hidden="true">{item.count}</span>}</button>)}</div>;
-}
 export function localized(record:Record<string,unknown>|null|undefined,key:string,locale:Locale){
   if(!record)return "";
   const en=record[`${key}En`]??record[`${key}_en`];

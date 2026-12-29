@@ -30,10 +30,9 @@ test("header bar and menu share the same items; only the menu includes Account",
   assert.doesNotMatch(source("app/styles/10-account-and-responsive.css"),/mobile-global-nav/);
 });
 
-test("Cart and Stories keep the shared modal panel",()=>{
+test("Legacy dialogs keep the shared modal rules",()=>{
   const shell=source("src/components/overlays/OverlayPrimitives.tsx");
   const keyboard=source("src/components/overlays/useOverlayDialog.ts");
-  assert.match(shell,/className="nfv-mobile-nav-panel nfv-unified-panel"/);
   assert.match(shell,/aria-modal="true"/);
   assert.match(keyboard,/event.key==="Escape"/);
   assert.match(keyboard,/event.key==="Tab"/);
@@ -51,11 +50,10 @@ test("Store, CSA and Account are direct-entry Next routes",()=>{
   assert.match(source("app/account/[locale]/page.tsx"),/initialPage="account"/);
 });
 
-test("package metadata matches lockfile and navigation CSS is included",()=>{
+test("package metadata matches lockfile",()=>{
   const pkg=JSON.parse(source("package.json"));
   const lock=JSON.parse(source("package-lock.json"));
   assert.equal(pkg.name,"natural-farming-vietnam-frontend");
   assert.equal(pkg.name,lock.name);
   assert.equal(pkg.version,lock.version);
-  assert.match(source("app/styles/legacy.css"),/05-main-navigation\.css/);
 });

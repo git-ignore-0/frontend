@@ -5,7 +5,8 @@ import { click } from "./helpers/dom.mjs";
 import { loadUiModule, mountUi, React } from "./helpers/load-ui-module.mjs";
 
 const h = React.createElement;
-const { CartDrawer, CartList, CartMessage } = loadUiModule("src/ui/commerce/cart/CartDrawer.tsx");
+const { CartDrawer, CartList } = loadUiModule("src/ui/commerce/cart/CartDrawer.tsx");
+const { SidePanelMessage } = loadUiModule("src/ui/shared/SidePanel.tsx");
 const { CartItem } = loadUiModule("src/ui/commerce/cart/CartItem.tsx");
 
 const LABELS = {
@@ -124,7 +125,7 @@ test("the footer stays with an empty or loading cart", async () => {
     {
       checkout: "blocked",
       subtotalText: "—",
-      children: h(CartMessage, { state: "loading", title: "Đang tải giỏ hàng…" }),
+      children: h(SidePanelMessage, { state: "loading", title: "Đang tải giỏ hàng…" }),
     },
     async ({ dialog, button }) => {
       const state = dialog.querySelector('[data-state="loading"]');
@@ -138,7 +139,7 @@ test("the footer stays with an empty or loading cart", async () => {
 });
 
 test("the drawer is 420 wide from the drawer token, full width below 768, and a query container", () => {
-  const sheet = cssRules("src/ui/commerce/cart/CartDrawer.module.css");
+  const sheet = cssRules("src/ui/shared/SidePanel.module.css");
   declares(sheet, ".root", { "--drawer-size": "var(--nfv-drawer-width)" });
   declares(sheet, ".root", { "--drawer-size": "100%" }, { media: "(max-width: 767px)" });
   declares(sheet, ".scroll", { container: "nfv / inline-size" });
@@ -230,7 +231,7 @@ test("locked cart controls refuse changes with their usual look and keep focus",
 });
 
 test("the cart states are as tall as Figma draws them", () => {
-  const sheet = cssRules("src/ui/commerce/cart/CartDrawer.module.css");
+  const sheet = cssRules("src/ui/shared/SidePanel.module.css");
   declares(sheet, ".message > [data-state]", { "min-height": "9.5rem" });
   declares(sheet, '.message > [data-state="loading"]', { "min-height": "12.5rem" });
 });

@@ -9,8 +9,9 @@ const h = React.createElement;
  */
 export async function withApp({ ui = {}, status = "guest", props, stubs, real = [], mount }, run) {
   const patches = [];
-  let rerender;
-  const state = {
+  // One state for every part that reads it: a part named in `real` may do so too.
+  const readers = new Set();
+  let state = {
     page: "home",
     locale: "vi",
     toast: "",
@@ -27,9 +28,12 @@ export async function withApp({ ui = {}, status = "guest", props, stubs, real = 
     "@/state/NFVContext": {
       NFVProvider: pass,
       useNFV: () => {
-        const [current, setCurrent] = React.useState(state);
-        rerender = (change) => setCurrent((previous) => ({ ...previous, ...change }));
-        return { ui: current, patch: (update) => patches.push(update) };
+        const [, refresh] = React.useReducer((count) => count + 1, 0);
+        React.useEffect(() => {
+          readers.add(refresh);
+          return () => readers.delete(refresh);
+        }, []);
+        return { ui: state, patch: (update) => patches.push(update) };
       },
     },
     "@/auth/AuthProvider": { AuthProvider: pass, useAuth: () => ({ status }) },
@@ -49,17 +53,19 @@ export async function withApp({ ui = {}, status = "guest", props, stubs, real = 
     "@/screens/Account": {},
     "@/screens/Checkout": {},
     "@/screens/store/CartDrawer": { CartDrawer: part("cart") },
-    "@/components/testimonials/StoriesWidget": { StoriesWidget: part("stories") },
-    "@/components/account/ReferralFloatingAction": {
-      ReferralFloatingAction: part("referral"),
-    },
+    "@/screens/testimonials/StoriesWidget": { StoriesWidget: part("stories") },
+    "@/shell/ReferralButton": { ReferralButton: part("referral") },
     ...stubs,
   };
   for (const name of real) delete standIns[name];
   const { NFVClientApp } = loadAppModule("app/NFVClientApp.tsx", { stubs: standIns });
+  const update = (change) => {
+    state = { ...state, ...change };
+    readers.forEach((refresh) => refresh());
+  };
   await mountUi(
     h(NFVClientApp, props),
-    (env) => run({ ...env, patches, update: (change) => env.act(async () => rerender(change)) }),
+    (env) => run({ ...env, patches, update: (change) => env.act(async () => update(change)) }),
     mount,
   );
 }

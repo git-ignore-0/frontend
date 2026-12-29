@@ -6,6 +6,11 @@
   text-align: center;
 }
 
+.root[data-align="start"] {
+  align-items: flex-start;
+  text-align: start;
+}
+
 .title {
   max-width: 48.75rem;
   margin: 0;

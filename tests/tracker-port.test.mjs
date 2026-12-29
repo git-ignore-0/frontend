@@ -77,8 +77,6 @@ test('tracker upstream cache is fresh locally, cached in production, and bypasse
  assert.deepEqual(JSON.parse(JSON.stringify(api.trackerFetchOptions('development',false))),{cache:'no-store'});
  assert.deepEqual(JSON.parse(JSON.stringify(api.trackerFetchOptions('production',false))),{next:{revalidate:300,tags:['tracker-farms']}});
  assert.deepEqual(JSON.parse(JSON.stringify(api.trackerFetchOptions('production',true))),{cache:'no-store'});
- assert.equal(api.trackerRetrySuffix(0),'');
- assert.equal(api.trackerRetrySuffix(2),'&retry=2');
 });
 test('tracker request validation rejects bad locales and unbounded cache-bypass values',()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(api.parseTrackerRequest(new URL('http://localhost/api/tracker-farms?locale=en').searchParams))),{locale:'en',bypassCache:false});

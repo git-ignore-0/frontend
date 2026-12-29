@@ -1,0 +1,52 @@
+/* Fixed to the window, outside every container, so the width switches with `@media`. The doubled
+   selector beats Mantine's and the theme's own button rules whatever the rule order. */
+.root.root {
+  --edge: var(--mantine-spacing-lg);
+
+  position: fixed;
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  z-index: var(--nfv-z-floating);
+  box-shadow: var(--nfv-shadow-notification);
+}
+
+.root[data-side="left"] {
+  left: max(var(--edge), env(safe-area-inset-left));
+}
+
+.root[data-side="right"] {
+  right: max(var(--edge), env(safe-area-inset-right));
+}
+
+/* Above the purchase button of the CSA page, which ends 70px from the bottom. */
+.root.root[data-raised] {
+  bottom: 4.875rem;
+}
+
+.content {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+@media (max-width: 767px) {
+  .root.root {
+    --edge: var(--nfv-gutter-narrow);
+  }
+
+  .root.root[data-icon-only] {
+    width: var(--nfv-control-large);
+    padding-inline: 0;
+  }
+
+  /* The button still has its name. */
+  .root[data-icon-only] .text {
+    display: none;
+  }
+}
+
+/* Fixed, it would come back on every printed page. */
+@media print {
+  .root.root {
+    display: none;
+  }
+}

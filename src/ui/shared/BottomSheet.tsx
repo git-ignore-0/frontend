@@ -13,6 +13,8 @@ export type BottomSheetProps = {
   /** Called once the closed sheet is gone. */
   onClosed?: () => void;
   closeOnEscape?: boolean;
+  /** The overlay level when left out. */
+  zIndex?: string;
   children: ReactNode;
   footer?: ReactNode;
 };
@@ -24,6 +26,7 @@ export function BottomSheet({
   onClose,
   onClosed,
   closeOnEscape,
+  zIndex,
   children,
   footer,
 }: BottomSheetProps) {
@@ -33,6 +36,7 @@ export function BottomSheet({
       onClose={onClose}
       onExitTransitionEnd={onClosed}
       closeOnEscape={closeOnEscape}
+      zIndex={zIndex}
       position="bottom"
       padding="lg"
       title={title}

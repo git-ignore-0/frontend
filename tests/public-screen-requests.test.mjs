@@ -3,9 +3,6 @@ import { test } from "node:test";
 import { act, createElement as h, useLayoutEffect } from "react";
 import { load, model, screen, ui } from "./helpers/public-screens.mjs";
 
-const trackerApi = load("screens/tracker/tracker-api.ts", {
-  "@/lib/public-request": load("lib/public-request.ts"),
-});
 const csaModel = load("screens/csa/csa-packages-model.ts");
 const packages = (name) => ({ data: [{ id: name, name, items: [], price_options: [] }] });
 const farms = (name) => ({
@@ -44,7 +41,7 @@ function setup(t, strict = false) {
     "screens/tracker/useTrackerFarms.ts",
     {
       "./tracker-model": model,
-      "./tracker-api": trackerApi,
+      "@/lib/read-json": load("lib/read-json.ts", {}, { fetch }),
     },
     { fetch },
   );

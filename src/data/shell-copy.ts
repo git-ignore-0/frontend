@@ -2,13 +2,15 @@ import type { Locale } from "@/types";
 import type { CommerceFooterProps } from "@/ui/shared/CommerceFooter";
 import type { CommerceHeaderProps } from "@/ui/shared/CommerceHeader";
 
-/** Accessible names of the app shell. The footer's visible text is `FOOTER_COPY`. */
+/** The text of the app shell, most of it accessible names. The footer's own is `FOOTER_COPY`. */
 export const SHELL_COPY: Record<
   Locale,
   {
     header: CommerceHeaderProps["labels"];
     footer: CommerceFooterProps["labels"];
     closeNotification: string;
+    /** The floating button to the referral page. */
+    referFriends: string;
   }
 > = {
   vi: {
@@ -23,6 +25,7 @@ export const SHELL_COPY: Record<
     },
     footer: { links: "Liên kết cuối trang", socials: "Mạng xã hội" },
     closeNotification: "Đóng thông báo",
+    referFriends: "Giới thiệu bạn bè",
   },
   en: {
     header: {
@@ -36,5 +39,6 @@ export const SHELL_COPY: Record<
     },
     footer: { links: "Footer navigation", socials: "Social media" },
     closeNotification: "Close notification",
+    referFriends: "Refer friends",
   },
 };

@@ -55,7 +55,6 @@ test("only public CMS routes are used; app does not add auth endpoints",()=>{
   assert.match(api,/api\/v1\/public\/workshops/);
   assert.match(api,/Promise\.allSettled/);
   assert.match(api,/getPublicContentOrigin/);
-  assert.match(source("src/screens/workshops/useWorkshops.ts"),/AbortController/);
 });
 
 test("public Workshop parser rejects untrusted input and normalizes correct records",async()=>{

@@ -1,0 +1,5 @@
+/* Stands for the window: a fixed button stays inside a transformed box. */
+.window {
+  height: 10rem;
+  transform: translateZ(0);
+}

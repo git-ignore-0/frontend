@@ -1,8 +1,7 @@
 "use client";
 
 import {useLayoutEffect, useRef, useState} from "react";
-import {DataState} from "@/components/UI";
-import {StoreOrderDetail, StoreOrderShareUnavailable} from "@/screens/store/StoreOrderDetail";
+import {StoreOrderDetail, StoreOrderShareLoading, StoreOrderShareUnavailable} from "@/screens/store/StoreOrderDetail";
 import type {OrderAccess} from "@/store/store-order-access";
 import {parseStoreOrderShareFragment} from "@/store/store-order-share-token";
 import type {Locale} from "@/types";
@@ -52,9 +51,7 @@ export function SharedStoreOrderEntry({locale}: {locale: Locale}) {
     };
   }, []);
 
-  if (access === undefined) return <div className="container order-detail-page store-commerce">
-    <div className="order-detail-initial-loading"><DataState kind="loading" title={locale === "vi" ? "Đang tải đơn hàng…" : "Loading order…"}/></div>
-  </div>;
+  if (access === undefined) return <StoreOrderShareLoading locale={locale}/>;
 
   if (access === null) return <StoreOrderShareUnavailable locale={locale}/>;
   return <StoreOrderDetail key={access.entryId} access={access} locale={locale}/>;

@@ -1,8 +1,6 @@
-import assert from 'node:assert/strict';import test from 'node:test';import {readFileSync} from 'node:fs';import {createRequire} from 'node:module';import vm from 'node:vm';
-const require=createRequire(import.meta.url),ts=require('typescript');
+import assert from 'node:assert/strict';import test from 'node:test';import {compactSource} from './helpers/compact-source.mjs';import {loadAppModule} from './helpers/load-ui-module.mjs';
 test('checkout explains frozen membership in each locale',()=>{
- const exports={};const source=readFileSync(new URL('../src/screens/Checkout.tsx',import.meta.url),'utf8');
- vm.runInNewContext(ts.transpileModule(source+'\nexports.message=storeMembershipFrozenMessage;',{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:()=>({})});
- assert.match(exports.message('vi'),/đóng băng/);assert.match(exports.message('en'),/frozen/);
- assert.match(source,/reason.code==="store_membership_frozen"\?storeMembershipFrozenMessage\(ui.locale\)/);
+ const {CHECKOUT_COPY}=loadAppModule('src/data/checkout-copy.ts');
+ assert.match(CHECKOUT_COPY.vi.membershipFrozen,/đóng băng/);assert.match(CHECKOUT_COPY.en.membershipFrozen,/frozen/);
+ assert.match(compactSource('src/store/use-checkout.ts'),/reason\.code==="store_membership_frozen"\?copy\.membershipFrozen/);
 });

@@ -1,3 +1,4 @@
+import {assertLogoutForms} from "./helpers/account-page.mjs";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -605,15 +606,13 @@ test("session endpoint retains rotated credentials but withholds stale user when
   assert.equal(clearCalls, 0);
 });
 
-test("v1 auth UI always uses same-origin BFF and no session feature flag", () => {
+test("v1 auth UI always uses same-origin BFF and no session feature flag", async t => {
   const siteAuth = source("src/auth/site-auth.ts");
   const provider = source("src/auth/AuthProvider.tsx");
-  const logout = source("src/components/auth/LogoutButton.tsx");
   assert.doesNotMatch(siteAuth, /NEXT_PUBLIC_SITE_ORIGIN|NEXT_PUBLIC_V2_SITE_ORIGIN|externalSiteAccountHref/);
   assert.doesNotMatch(provider, /SESSION_ENABLED/);
-  assert.doesNotMatch(logout, /externalSiteAccountHref|Manage sign-out|Quản lý đăng xuất/);
   assert.match(siteAuth, /return `\/api\/auth\/\$\{action\}\?\$\{query\}`/);
-  assert.match(logout, /<form method="post" action=\{siteLogoutHref\(ui.locale\)\}>/);
+  await assertLogoutForms(t);
 });
 
 test("all required auth BFF route handlers exist", () => {

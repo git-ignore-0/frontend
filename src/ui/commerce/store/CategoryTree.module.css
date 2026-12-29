@@ -1,0 +1,75 @@
+/* Figma CategoryTree 8:430: a sidebar-wide card, `--nfv-space-3` between the rows. */
+.root[data-state] {
+  gap: var(--nfv-space-3);
+  width: var(--nfv-sidebar-width);
+  max-width: 100%;
+}
+
+.list,
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  box-sizing: border-box;
+  height: var(--nfv-control-compact);
+  /* 4px at level 1 and 30px at level 2, as drawn; each deeper level adds the same 26px. */
+  padding: 0 var(--mantine-spacing-sm) 0
+    calc(var(--mantine-spacing-xs) + var(--nfv-tree-depth, 0) * 1.625rem);
+  border-radius: var(--mantine-radius-sm);
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+}
+
+.row[data-selected] {
+  background: var(--nfv-soft);
+  color: var(--nfv-primary);
+  font: var(--nfv-font-label);
+}
+
+/* The slot of the chevron, kept by the rows without one. */
+.leading {
+  display: flex;
+  flex: none;
+  width: 1.75rem;
+  height: 100%;
+}
+
+/* Above the stretched select target. */
+.toggle {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* The whole row selects, not only the text. */
+.select {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  --nfv-target-radius: var(--mantine-radius-sm);
+  --nfv-target-offset: -2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toggle:focus-visible {
+  outline: var(--nfv-focus-ring);
+}

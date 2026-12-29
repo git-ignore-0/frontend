@@ -46,7 +46,7 @@ test('tracker has exactly one local page and correct localized routes',()=>{
  assert.ok(existsSync(new URL('app/tracker/[locale]/page.tsx',root)));
  assert.match(read('app/tracker/[locale]/page.tsx'),/initialPage="tracker"/);
  assert.match(read('src/data/main-navigation.ts'),/screen:"tracker"/);
- assert.match(read('app/NFVClientApp.tsx'),/ui\.page==="tracker"\?<TrackerPage\/>/);
+ assert.match(read('app/NFVClientApp.tsx'),/tracker:\(\)=><TrackerPage\/>/);
 });
 test('tracker page returns not found for unsupported locale segments',async()=>{
  const page=loadTrackerPage();
@@ -77,8 +77,6 @@ test('tracker upstream cache is fresh locally, cached in production, and bypasse
  assert.deepEqual(JSON.parse(JSON.stringify(api.trackerFetchOptions('development',false))),{cache:'no-store'});
  assert.deepEqual(JSON.parse(JSON.stringify(api.trackerFetchOptions('production',false))),{next:{revalidate:300,tags:['tracker-farms']}});
  assert.deepEqual(JSON.parse(JSON.stringify(api.trackerFetchOptions('production',true))),{cache:'no-store'});
- assert.equal(api.trackerRetrySuffix(0),'');
- assert.equal(api.trackerRetrySuffix(2),'&retry=2');
 });
 test('tracker request validation rejects bad locales and unbounded cache-bypass values',()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(api.parseTrackerRequest(new URL('http://localhost/api/tracker-farms?locale=en').searchParams))),{locale:'en',bypassCache:false});
@@ -113,23 +111,4 @@ test('tracker route uses the configured backend and only bypasses cache for a va
  const retry=runTrackerRoute();
  assert.equal((await retry.route.GET(new Request('http://localhost/api/tracker-farms?locale=vi&retry=2'))).status,200);
  assert.equal(retry.fetchCalls[0].init.cache,'no-store');
-});
-test('tracker style is namespace-scoped and does not reset site header/footer',()=>{
- const css=read('app/styles/11-tracker.css');
- assert.match(css,/\.nfv-tracker\.tracker-standalone/);
- assert.match(css,/@media\s*\(max-width:\s*900px\)/);
- assert.match(css,/@media\s*\(max-width:\s*680px\)/);
- assert.match(css,/@media\s*\(max-width:\s*380px\)/);
- assert.doesNotMatch(css,/\.site-header\b|\.site-footer\b|\.account-nav-shell\b|\.checkout-form\b/);
- assert.match(read('app/layout.tsx'),/11-tracker\.css/);
-});
-
-// The status card appears right after the stats on loading/error/empty states.
-// Both status and populated content must have the same section spacing.
-test('tracker status card uses the same section gap as ready content without global CSS overrides',()=>{
- const css=read('app/styles/11-tracker.css');
- assert.match(css,/--tracker-section-gap:\s*clamp\(22px,3vw,32px\)/);
- assert.match(css,/\.nfv-tracker \.tracker-field-section\s*\{[^}]*margin:\s*var\(--tracker-section-gap\) 0;/s);
- assert.match(css,/\.nfv-tracker \.tracker-state\s*\{[^}]*margin-top:\s*var\(--tracker-section-gap\);/s);
- assert.doesNotMatch(css,/(?:^|\n)\s*\.tracker-state\s*\{/);
 });

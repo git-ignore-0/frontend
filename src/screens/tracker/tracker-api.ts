@@ -24,8 +24,3 @@ export function parseTrackerRequest(searchParams: URLSearchParams): {
 
   return { locale, bypassCache };
 }
-
-/** Retry requests carry a nonce so the BFF can deliberately bypass its upstream cache. */
-export function trackerRetrySuffix(retryNumber: number) {
-  return retryNumber > 0 ? `&retry=${retryNumber}` : "";
-}

@@ -1,3 +1,4 @@
+@layer legacy {
 /* The selection page uses Store surfaces, product rows and controls. */
 .page {
   padding-bottom: calc(2 * var(--store-content-gap));
@@ -237,10 +238,10 @@
 @media (min-width: 1025px) and (min-height: 480px) {
   .workspace > .summary {
     position: sticky;
-    top: 74px;
+    top: calc(var(--nfv-header-height) + 16px);
     display: flex;
     flex-direction: column;
-    max-block-size: calc(100dvh - 74px - var(--store-content-gap));
+    max-block-size: calc(100dvh - var(--nfv-header-height) - 16px - var(--store-content-gap));
   }
 
   .summaryContent {
@@ -327,3 +328,4 @@
 .roundClickable:focus-within{background:var(--soft)}
 @media(hover:hover){.roundClickable:hover{background:var(--soft)}}
 @media(prefers-reduced-motion:reduce){.roundClickable{transition:none}}
+}

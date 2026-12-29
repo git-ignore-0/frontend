@@ -47,9 +47,9 @@ test("composition blocks Enter and parent submit, commits sanitized data, cancel
   const host=phoneHost({state:{value:"0912345678",entry:"ready"},required:true});host.select(2,5);
   host.event("onCompositionStart");assert.equal(host.state.entry,"composing");assert.equal(host.submit(true),null);
   host.change("09Tiế 09845678",{data:"Tiế 098"});assert.equal(host.input.value,"0912345678");
-  assert.equal(host.key("Enter",{nativeEvent:{isComposing:true}}),true);assert.equal(host.entered,0);
+  assert.equal(host.key("Enter",{nativeEvent:{isComposing:true}}),true);
   host.event("onCompositionEnd",{data:"Tiếng 098"});assert.equal(host.input.value,"0909845678");assert.equal(host.state.entry,"ready");
-  host.key("Enter");assert.equal(host.entered,1);
+  assert.equal(host.key("Enter"),false);
   host.event("onCompositionStart");host.event("onCompositionEnd",{data:""});assert.equal(host.state.entry,"ready");
   host.event("onCompositionStart");host.event("onBlur");assert.equal(host.state.entry,"rejected");assert.equal(host.submit(true),null);
   host.event("onCompositionEnd",{data:"0912345678"});assert.equal(host.state.entry,"rejected");

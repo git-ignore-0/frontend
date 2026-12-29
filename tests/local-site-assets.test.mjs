@@ -16,7 +16,7 @@ const REQUIRED_IMAGES=[
   "logo-horizontal.png","logo-mark.png",
   "farm-aerial.webp","harvest.webp","piglets.webp","family-field.webp","microscope.webp",
   "people-on-soil.webp","harvest-leaves.webp","farm-landscape.webp","farmer-field.webp",
-  "green-beans.webp","piglets-straw.webp","chicken-house.webp","chickens.webp","csa-seedlings.webp",
+  "green-beans.webp","piglets-straw.webp","chicken-house.webp","chickens.webp","csa-seedlings.webp","store-banner.webp",
   "legacy/potato-cycle.png","legacy/pig-house-design.png","legacy/sample-pig-house.png","legacy/feed-process.png","legacy/brooder-crib.jpg",
   "csa/timeline/monday-availability.jpg","csa/timeline/tuesday-product-list.jpg","csa/timeline/wednesday-order-selection.jpg","csa/timeline/thursday-harvest.jpg","csa/timeline/friday-delivery.jpg",
 ];

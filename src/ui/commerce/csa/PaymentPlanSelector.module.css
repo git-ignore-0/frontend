@@ -1,0 +1,47 @@
+/* Figma PaymentPlanSelector 7:321: sections 12 apart inside the shared card. */
+.root[data-state] {
+  gap: var(--mantine-spacing-md);
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+.option {
+  align-items: flex-start;
+  gap: var(--nfv-space-10);
+}
+
+.details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  margin: 0;
+}
+
+.summary dd {
+  margin: 0;
+  text-align: right;
+}
+
+.pay {
+  color: var(--nfv-primary);
+}

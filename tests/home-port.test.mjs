@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {loadAppModule} from './helpers/load-ui-module.mjs';
 import {readFileSync,existsSync} from 'node:fs';
-import {stripTypeScriptTypes} from 'node:module';
+
 const source=(path)=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 
 test('Home has real local routes and remains inside existing shared Header/Footer',()=>{
@@ -10,8 +11,8 @@ test('Home has real local routes and remains inside existing shared Header/Foote
   }
   assert.match(source('app/page.tsx'),/permanentRedirect\("\/vi"\)/);
   const app=source('app/NFVClientApp.tsx');
-  assert.match(app,/ui\.page==="home"\?<HomePage\/>/);
-  assert.match(app,/<Header\/>/);assert.match(app,/<SiteFooter\/>/);
+  assert.match(app,/home:\(\)=><HomePage\/>/);
+  assert.match(app,/<SiteHeader\/>/);assert.match(app,/<SiteFooter\/>/);
   assert.match(source('src/components/brand/BrandLogo.tsx'),/href=\{`\/\$\{locale\}`\}/);
 });
 
@@ -28,8 +29,8 @@ test('Home section order, reusable components and original image assets',()=>{
 });
 
 test('home CSS is imported only once and uses a dedicated namespace, not global CSS',()=>{
-  const layout=source('app/layout.tsx');
-  assert.equal(layout.split('08-home.css').length-1,1);
+  const styles=source('app/styles/legacy.css');
+  assert.equal(styles.split('08-home.css').length-1,1);
   const css=source('app/styles/08-home.css');
   assert.match(css,/\.nfv-home \.home-hero/);
   assert.match(css,/@media \(min-width:800px\)/);
@@ -48,13 +49,12 @@ test('Home loads workshops separately and reuses the shared site-settings loader
 });
 
 test('canonical navigation resolves Home, About and Workshops locally',async()=>{
-  const raw=source('src/data/main-navigation.ts');
-  const js=stripTypeScriptTypes(raw.replace('import {SITE_ORIGIN} from "@/config/site-brand";','const SITE_ORIGIN="https://site.example";'));
-  const nav=await import(`data:text/javascript,${encodeURIComponent(js)}`);
+  const nav=loadAppModule("src/data/main-navigation.ts",{stubs:{"@/config/site-brand":{SITE_ORIGIN:"https://site.example"}}});
   const find=id=>nav.MAIN_NAV_ITEMS.find(x=>x.id===id);
   assert.equal(nav.resolveMainNavHref(find('home'),'vi'),'/vi');
   assert.equal(nav.resolveMainNavHref(find('about'),'vi'),'/about/vi');
   assert.equal(nav.activeMainNavId('home'),'home');
+  assert.equal(nav.activeMainNavId('order-share'),'store');
   assert.equal(nav.localScreenFromPath('/en'),'home');
   assert.equal(nav.localScreenFromPath('/store/en'),'store');
 });

@@ -1,0 +1,88 @@
+.wrapper {
+  /* Mantine writes `--input-height: var(--input-height-sm)` inline for the default size. */
+  --input-height-sm: var(--nfv-control-default);
+  --input-padding-inline-start: var(--mantine-spacing-md);
+  --input-padding-inline-end: var(--mantine-spacing-md);
+  --input-bd: var(--nfv-border);
+  --input-bg: var(--nfv-surface);
+  --input-color: var(--nfv-ink);
+  --input-placeholder-color: var(--nfv-muted);
+  --input-section-color: var(--nfv-muted);
+  --nfv-input-icon-section: calc(var(--mantine-spacing-md) + 1.25rem + var(--mantine-spacing-sm));
+}
+
+/* Figma search 33:1457 and Select 33:1462: the icon `md` from the edge, the text `sm` after it
+   (`--nfv-input-icon-section`). These rules are unlayered like the padding above, which would
+   otherwise put the text over the icon. */
+.wrapper[data-with-left-section] {
+  --input-left-section-width: var(--nfv-input-icon-section);
+  --input-padding-inline-start: var(--input-left-section-size);
+}
+
+.wrapper[data-with-right-section] {
+  --input-right-section-width: var(--nfv-input-icon-section);
+  --input-padding-inline-end: var(--input-right-section-size);
+}
+
+.section[data-position="left"] {
+  justify-content: flex-start;
+  padding-inline-start: var(--mantine-spacing-md);
+}
+
+.section[data-position="right"] {
+  justify-content: flex-end;
+  padding-inline-end: var(--mantine-spacing-md);
+}
+
+/* Mantine also reddens the text of an invalid field; Figma only reddens the border. */
+.root .wrapper[data-error] {
+  --input-bd: var(--nfv-error);
+  --input-color: var(--nfv-ink);
+  --input-placeholder-color: var(--nfv-muted);
+}
+
+.input {
+  font-weight: var(--mantine-font-weight-medium);
+}
+
+/* Several lines read as text, with the same room on all sides. */
+textarea.input {
+  padding-block: var(--mantine-spacing-md);
+  font: var(--nfv-font-body);
+}
+
+.input:disabled {
+  opacity: 1;
+}
+
+/* iOS Safari zooms the page into a focused field with text below 16px. A media query, because this
+   is about the device and not the width of the container. A Select without a search is never typed
+   in, so it keeps its size and its text still fits. The attributes in the selector also let it win
+   over the smaller text some components give their field. */
+@media (pointer: coarse) {
+  .input:not([readonly][aria-haspopup]) {
+    font-size: 16px;
+  }
+
+  textarea.input {
+    line-height: 1.4;
+  }
+}
+
+.label {
+  margin-bottom: var(--mantine-spacing-sm);
+  color: var(--nfv-ink);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+  line-height: var(--mantine-line-height-sm);
+}
+
+.root {
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+.error {
+  font: var(--nfv-font-caption);
+  letter-spacing: normal;
+}

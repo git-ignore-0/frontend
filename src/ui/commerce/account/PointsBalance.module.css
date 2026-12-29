@@ -1,0 +1,18 @@
+/* Figma PointsBalance 378:262. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-md);
+  background: var(--nfv-soft);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--mantine-spacing-xs);
+  color: var(--nfv-primary);
+  overflow-wrap: anywhere;
+}

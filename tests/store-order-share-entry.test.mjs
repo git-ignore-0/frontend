@@ -46,8 +46,7 @@ function entryHarness({hash = "", search = "", locale = "vi"} = {}) {
   };
   const {SharedStoreOrderEntry} = load("src/screens/store/SharedStoreOrderEntry.tsx", {
     react,
-    "@/components/UI": {DataState: "DataState"},
-    "@/screens/store/StoreOrderDetail": {StoreOrderDetail: "StoreOrderDetail", StoreOrderShareUnavailable: "StoreOrderShareUnavailable"},
+    "@/screens/store/StoreOrderDetail": {StoreOrderDetail: "StoreOrderDetail", StoreOrderShareLoading: "StoreOrderShareLoading", StoreOrderShareUnavailable: "StoreOrderShareUnavailable"},
     "@/store/store-order-share-token": loadStoreModule(source("src/store/store-order-share-token.ts")),
   }, {window});
   const href = fragment => `https://nfv.example${window.location.pathname}${window.location.search}${fragment}`;
@@ -72,7 +71,7 @@ function entryHarness({hash = "", search = "", locale = "vi"} = {}) {
 test("the server entry has a generic loading state before the browser resolves even a valid fragment", () => {
   const entry = entryHarness({hash: hashA, locale: "en"});
   const loading = entry.render();
-  assert.match(JSON.stringify(loading), /"kind":"loading"/);
+  assert.equal(loading.type, "StoreOrderShareLoading");
   assert.doesNotMatch(JSON.stringify(loading), /StoreOrderDetail|StoreOrderShareUnavailable/);
   assert.ok(!JSON.stringify(loading).includes(tokenA));
 
@@ -178,10 +177,9 @@ test("static Share route accepts only the two site locales and has generic priva
     assert.equal(page.type, "NFVApp");
     assert.equal(page.props.initialPage, "order-share");
     assert.equal(page.props.initialLocale, locale);
-    const main = page.props.children;
-    assert.equal(main.type, "main");
-    assert.equal(main.props.children.type, "SharedStoreOrderEntry");
-    assert.deepEqual({...main.props.children.props}, {locale});
+    assert.equal(page.props.childScreen, "order-share");
+    assert.equal(page.props.children.type, "SharedStoreOrderEntry");
+    assert.deepEqual({...page.props.children.props}, {locale});
     const metadata = await route.generateMetadata(props);
     assert.deepEqual({...metadata.robots}, {index: false, follow: false});
     assert.equal(metadata.title, title);
@@ -199,7 +197,7 @@ test("route classification and locale navigation keep Share and the existing pri
   assert.equal(nav.localScreenFromPath("/store/orders/share/vi"), "order-share");
   assert.equal(nav.localScreenFromPath("/store/orders/share/en/"), "order-share");
   assert.equal(nav.localScreenFromPath("/store/orders/share/fr"), null);
-  assert.equal(nav.localScreenFromPath(`/store/orders/${id}/vi`), "order-detail");
+  assert.equal(nav.localScreenFromPath(`/store/orders/${id}/vi`), "account");
   assert.equal(nav.localScreenFromPath(`/account/csa-rounds/${id}/en`), "csa-round-selection");
   assert.equal(nav.navigationHrefForPage("order-detail", "en", "csa", id), `/store/orders/${id}/en?from=csa`);
   assert.equal(nav.navigationItemForPage("order-share"), undefined);
@@ -220,7 +218,7 @@ test("the Owner route still requires a UUID and the sitemap publishes no Share e
   const owner = load("app/store/orders/[id]/[locale]/page.tsx", {
     "next/navigation": {notFound() {throw Error("404");}},
     "../../../../NFVApp": {NFVApp: "NFVApp"},
-    "@/screens/store/StoreOrderDetail": {StoreOrderDetail: "StoreOrderDetail"},
+    "@/lib/account-navigation": loadStoreModule(source("src/lib/account-navigation.ts")),
   });
   await assert.rejects(owner.default({params: Promise.resolve({id: "share", locale: "en"})}), /404/);
   const sitemap = load("app/sitemap.ts", {
@@ -243,25 +241,31 @@ test("the Share shell renders its child once across auth states and cannot fall 
     react: {useEffect() {}},
     "@/state/NFVContext": {NFVProvider: "NFVProvider", useNFV: () => ({ui, patch() {}})},
     "@/auth/AuthProvider": {AuthProvider: "AuthProvider", useAuth: () => auth},
-    "@/components/account/referral-floating-action-model": loadStoreModule(source("src/components/account/referral-floating-action-model.ts")),
+    "@/shell/referral-button": loadStoreModule(source("src/shell/referral-button.ts")),
+    "@/shell/legacy-screens": loadStoreModule(source("src/shell/legacy-screens.ts")),
+    "@/data/shell-copy": loadStoreModule(source("src/data/shell-copy.ts")),
   }, {
     has: (target, name) => name in target || name.startsWith("@/"),
     get: (target, name) => target[name] ?? tags,
   });
   const {NFVClientApp} = load("app/NFVClientApp.tsx", imports);
   const childrenFor = children => {
-    const body = NFVClientApp({...props, children}).props.children.props.children.props.children;
-    const shell = body.type(body.props);
-    assert.match(shell.props.className, /nfv-app--full-height/);
-    return shell.props.children.filter(Boolean);
+    const body = NFVClientApp({...props, childScreen: children && "order-share", children}).props.children.props.children.props.children;
+    const app = body.type(body.props);
+    const [shell, ...rest] = app.props.children;
+    assert.equal(shell.type, "AppShell");
+    // A rebuilt screen: the shell draws the `main`, in the new type.
+    assert.equal(shell.props.contentAs, undefined);
+    assert.equal(shell.props.contentClassName, undefined);
+    return [shell.props.header, shell.props.children, shell.props.footer, ...rest].filter(Boolean);
   };
   for (const status of ["guest", "checking", "authenticated", "error", "expired"]) {
     auth.status = status;
     const children = childrenFor(child);
     assert.equal(children.filter(element => element === child).length, 1);
-    assert.ok(children.some(element => element.type === "Header"));
+    assert.ok(children.some(element => element.type === "SiteHeader"));
     assert.ok(children.some(element => element.type === "SiteFooter"));
-    assert.ok(children.every(element => !["AuthGate", "OrderDetail", "StoriesWidget", "ReferralFloatingAction"].includes(element.type)));
+    assert.ok(children.every(element => !["AuthGate", "OrderDetail", "StoriesWidget", "ReferralButton"].includes(element.type)));
     assert.ok(childrenFor(undefined).every(element => !["AuthGate", "OrderDetail"].includes(element.type)));
   }
 });

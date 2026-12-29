@@ -31,7 +31,7 @@ function historyHarness({items=Array.from({length:10},(_,i)=>usage(i)),nextCurso
   }});return exports;
  }
  const component=load('src/screens/AccountBenefits.tsx');let tree;
- const render=()=>{cursor=0;return tree=component.BenefitsView({kind:'csa'})};
+ const render=()=>{cursor=0;return tree=component.BenefitsView({})};
  const rows=()=>all(tree).filter(node=>node.props?.className==='benefit-transaction');
  const more=()=>all(tree).find(node=>node.type==='Button'&&/Xem thêm|Thử lại/.test(String(node.props.children)));
  return {context,calls,render,rows,more,async clickMore(){more().props.onClick();await tick();return render()}};

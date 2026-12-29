@@ -1,0 +1,6 @@
+/* Entry stylesheet. A later layer wins, so this order statement must be read first. */
+@layer base, legacy, bridge, mantine;
+
+@import "./base.css" layer(base);
+@import "./legacy.css";
+@import "./legacy-bridge.css" layer(bridge);

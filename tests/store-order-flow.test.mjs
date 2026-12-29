@@ -7,6 +7,7 @@ import {readFileSync} from "node:fs";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import vm from "node:vm";
+import {compactSource} from "./helpers/compact-source.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const read=path=>readFileSync(join(root,path),"utf8");
@@ -67,14 +68,13 @@ test("Store order BFF allowlist is exact",()=>{
 
 test("cart and order routes are URL-owned and global cart UI is mounted",()=>{
   assert.match(read("app/NFVClientApp.tsx"),/<CartDrawer\/>/);
-  assert.match(read("src/components/navigation/SiteHeader.tsx"),/cartOpen/);
-  assert.match(read("src/screens/store/ProductDetail.tsx"),/addCart\(product/);
+  assert.match(read("src/shell/SiteHeader.tsx"),/cartOpen/);
   assert.match(read("src/data/main-navigation.ts"),/checkout/);
   assert.match(read("src/data/main-navigation.ts"),/order-detail/);
 });
 
 test("guest secrets are never persisted by client Store modules",()=>{
-  for(const path of ["src/store/store-order-service.ts","src/screens/Checkout.tsx","src/screens/AccountOrders.tsx"]){
+  for(const path of ["src/store/store-order-service.ts","src/store/use-checkout.ts","src/store/use-checkout-guest.ts","src/store/use-buy-again-source.ts","src/store/use-checkout-continuation.ts","src/screens/Checkout.tsx","src/screens/account/OrderLookup.tsx"]){
     const source=read(path);
     assert.doesNotMatch(source,/guest_access_token|access_token/);
     assert.doesNotMatch(source,/(?:localStorage|sessionStorage).*token|token.*(?:localStorage|sessionStorage)/i);
@@ -84,7 +84,7 @@ test("guest secrets are never persisted by client Store modules",()=>{
 test("cart revalidation preserves buyer quantity and requires acknowledgement for changed snapshots",()=>{
   const context=read("src/state/NFVContext.tsx");
   const refresh=read("src/store/cart-product-refresh.ts");
-  const checkout=read("src/screens/Checkout.tsx");
+  const checkout=compactSource("src/store/use-checkout.ts");
   assert.doesNotMatch(context,/cart:\{\.\.\.state\.cart,\[id\]:Math\.min/);
   assert.match(refresh,/price_changed/);
   assert.match(refresh,/stock_changed/);
@@ -92,19 +92,17 @@ test("cart revalidation preserves buyer quantity and requires acknowledgement fo
   assert.match(checkout,/cartProductNotice/);
 });
 
-test("order detail distinguishes zero-total review and exposes free-shipping and configured contact details",()=>{
-  const detail=read("src/screens/store/StoreOrderDetail.tsx");
+test("order detail takes its contact line from the site settings",()=>{
+  const detail=read("src/screens/store/OrderDetailView.tsx");
   assert.match(detail,/storeOrderStatusView/);
   assert.doesNotMatch(detail,/refundAmountVnd/);
-  assert.match(detail,/order\.paymentQr&&<BankTransferPanel/);
-  assert.match(detail,/totals\.shippingFeeVnd===0/);
   assert.match(detail,/useSiteSettings/);
   assert.match(detail,/contactPresentation/);
 });
 
 test("Store API errors retain backend business context for specific re-quote messages",async()=>{
   const service=loadStoreService(async()=>Response.json({errors:[{code:"store_requote_required",context:{reason:"price_changed"}}]},{status:409}));
-  const checkout=read("src/screens/Checkout.tsx");
+  const checkout=compactSource("src/store/use-checkout.ts");
   await assert.rejects(()=>service.getStoreQuote({}),error=>error.code==="store_requote_required"&&error.context.reason==="price_changed");
   const {checkoutRequoteReason}=load("src/store/checkout-intent.ts");
   assert.equal(checkoutRequoteReason({status:409,code:"store_requote_required",context:{reason:"price_changed"}}),"price_changed");
@@ -123,13 +121,10 @@ test("Store BFF keeps guest secrets server-side and enforces same-origin mutatio
   assert.match(route,/Path=\/api\/store-orders\/lookup/);
 });
 
-test("order reads and the list guard response acceptance independently",()=>{
+test("order reads accept only the current response",()=>{
   const detail=read("src/store/order-detail-controller.ts");
-  const list=read("src/screens/AccountOrders.tsx");
   assert.match(detail,/this\.connection===connection&&this\.readOperation===operation/);
   assert.match(detail,/if\(isCurrent\(\)\)\{[\s\S]*?this\.update\(this\.accept/);
-  assert.match(list,/const current=\+\+seq\.current/);
-  assert.match(list,/current===seq\.current/);
 });
 
 

@@ -1,63 +1,18 @@
 /* NFV shared account benefits — uses existing design tokens and shared Button/FormControl/DataState. */
 .benefits-page{min-width:0}.benefits-page .benefit-section{overflow:visible}
 .benefits-page .acc-heading{margin-bottom:12px}
-.benefit-balance{background:#f3f8f1;border:1px solid #e1eadf;border-radius:4px;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
-.benefit-balance>span{font-size:13px;color:#647c67}.benefit-balance>strong{color:#315e3a;font-size:26px;line-height:1.2;font-weight:720}
-.benefit-balance>strong small{font-size:13px;font-weight:500}
-.benefit-gift-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.benefit-gift{display:grid;grid-template-columns:76px minmax(0,1fr);grid-template-rows:auto auto;column-gap:11px;row-gap:10px;border:1px solid var(--line);border-radius:4px;padding:10px;min-width:0;align-items:start}
-.benefit-gift-thumb{grid-row:1/3;position:relative;overflow:hidden;border-radius:4px;background:#f1f3ee;border:1px solid #e4e9df;width:76px;height:76px;display:flex;align-items:center;justify-content:center;color:#749479;flex:none}
-.benefit-gift-thumb img{width:100%;height:100%;object-fit:cover}.benefit-gift-thumb img+.benefit-gift-fallback{display:none}
-.benefit-gift-body{min-width:0}.benefit-gift-body>strong{display:-webkit-box;font-size:13px;line-height:1.45;overflow:hidden;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.benefit-gift-cost{font-size:12px;color:var(--ink2);margin-top:3px}.benefit-gift-availability{margin-top:6px}
-.benefit-gift>.btn{grid-column:2;justify-self:start;white-space:normal;text-align:center;min-height:32px;height:auto;padding-block:6px}
 .benefit-plan-title{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;margin-bottom:12px}
 .benefit-plan-title>strong{font-size:15px;min-width:0;overflow-wrap:anywhere}
 .benefit-info-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:1px solid #ebeee8;padding:9px 0;min-width:0}
 .benefit-info-row:last-child{border-bottom:0}.benefit-info-row span{color:#7b887e;font-size:12px;min-width:90px}.benefit-info-row strong{font-weight:650;font-size:13px;text-align:right;overflow-wrap:anywhere;min-width:0}
 .benefit-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
-.benefit-quota-list{display:grid;gap:12px}.benefit-quota{border-bottom:1px solid #edf0eb;padding:0 0 12px}.benefit-quota:last-child{border:0;padding-bottom:0}
-.benefit-quota-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:13px}.benefit-quota-top strong{min-width:0;overflow-wrap:anywhere}.benefit-quota-top span{color:#476f51;white-space:normal;text-align:right;font-weight:700;flex-shrink:0}
-.benefit-quota-bar{height:5px;border-radius:4px;background:#e8eee6;margin:8px 0 3px;overflow:hidden}.benefit-quota-bar>span{display:block;background:#668a6d;height:100%;border-radius:4px}
-.benefit-quota>small{display:block;color:#849084;font-size:11px}
 .benefit-transaction{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #edf0eb;min-width:0}
 .benefit-transaction:last-child{border:0}.benefit-tx-main{min-width:0}.benefit-tx-main strong{display:block;font-size:13px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}.benefit-tx-main small{display:block;color:#829188;font-size:11px;line-height:1.4;overflow-wrap:anywhere;margin-top:3px}
-.benefit-tx-end{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right;flex-shrink:0;max-width:42%}.benefit-tx-end>strong{font-size:13px}.benefit-tx-end small{font-size:11px;color:#778a78}.benefit-inline-actions{margin-top:12px}
-.benefit-ref-code-line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
-.benefit-ref-code-line code{font-family:inherit;font-size:16px;letter-spacing:.5px;font-weight:750;overflow-wrap:anywhere;min-width:0;color:#345f40}
-.benefit-code-actions{display:flex;gap:7px;flex-wrap:wrap;flex-shrink:0}
-.benefit-invite-count{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#f7f9f5;border:1px solid #e8ede6;padding:10px 12px;margin-bottom:6px;border-radius:4px}
-.benefit-invite-count>span{font-size:12px;color:#738274}.benefit-invite-count>strong{font-size:17px;color:#385f42}
-.benefit-ref-form p{font-size:12px;color:#7a897c;margin:0 0 9px}.benefit-ref-form .nfv-control{width:100%;max-width:430px}.benefit-ref-form>.btn{margin-top:8px}.benefit-ref-form .help-error{min-height:0}
-.benefit-how{margin:0;padding-left:19px}.benefit-how li{padding:4px 0;font-size:13px;color:var(--ink2)}
-.benefit-modal-backdrop{position:fixed;inset:0;z-index:105;background:#1f3327a8;display:flex;align-items:center;justify-content:center;padding:16px}
-.benefit-modal{background:#fffefb;border:1px solid #dce5da;border-radius:5px;width:min(420px,100%);max-height:85vh;overflow-y:auto;padding:17px;box-shadow:0 12px 34px #1c2c1c16}
-.benefit-modal-head{display:flex;align-items:center;justify-content:space-between;gap:9px}.benefit-modal-head h2{font-size:17px;margin:0}.benefit-modal-head .icon-btn{min-width:30px;min-height:30px}
-.benefit-modal-copy{font-size:13px;color:#708173;margin:10px 0}.benefit-modal-gift{display:flex;align-items:center;gap:11px;padding:10px 0}.benefit-modal-gift .benefit-gift-thumb{width:55px;height:55px}.benefit-modal-gift>div:last-child{min-width:0}.benefit-modal-gift strong{font-size:13px;display:block}.benefit-modal-gift small{font-size:12px;color:#7e8d81;display:block;margin-top:2px}
-.benefit-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:13px;flex-wrap:wrap}
-@media(max-width:900px){.benefit-gift-list{grid-template-columns:1fr}}
+.benefit-tx-end{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right;flex-shrink:0;max-width:42%}.benefit-tx-end>strong{font-size:13px}.benefit-tx-end small{font-size:11px;color:#778a78}
 @media(max-width:600px){
- .benefit-gift-list{grid-template-columns:1fr;gap:8px}.benefit-gift{grid-template-columns:65px minmax(0,1fr);gap:7px 10px;padding:9px}.benefit-gift-thumb{width:65px;height:65px}
- .benefit-balance{padding:12px}.benefit-balance>strong{font-size:23px}.benefit-detail-grid{grid-template-columns:1fr}
- /* Referral action buttons retain their component dimensions on all viewports. */
- .benefit-gift-body>strong{font-size:13px}.benefit-tx-end{max-width:48%}.benefit-quota-top span{font-size:12px}
+ .benefit-detail-grid{grid-template-columns:1fr}
+ .benefit-tx-end{max-width:48%}
 }
-
-/* Public referral entry follows v1 button geometry and yields to every dialog. */
-.referral-floating-action{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));z-index:44;display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:8px 14px;border:1px solid #cf9b52;border-radius:999px;background:var(--honey);color:var(--green);box-shadow:0 8px 24px #19352626;font-size:13px;font-weight:750;line-height:1.2;transition:transform .14s ease,box-shadow .14s ease}
-.referral-floating-action:hover{transform:translateY(-1px);box-shadow:0 10px 28px #19352632}
-.referral-floating-action-icon{display:grid;place-items:center;flex:none}
-.nfv-app:has([role="dialog"])>.referral-floating-action{display:none}
-.nfv-app:has(.csa-v2-floating)>.referral-floating-action{bottom:78px}
-@media(max-width:560px){
- .referral-floating-action{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:44px;height:44px;min-height:44px;padding:0;justify-content:center}
- .referral-floating-action-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
- .nfv-app:has(.mobile-sticky)>.referral-floating-action{bottom:82px}
- .nfv-app:has(.csa-v2-floating)>.referral-floating-action{bottom:78px}
-}
-@media(prefers-reduced-motion:reduce){.referral-floating-action{transition:none}}
-
-
 
 /* Long histories use existing HistoryList; each can paginate independently. */
 .benefit-history-host{min-width:0}
@@ -73,73 +28,6 @@
  .benefit-history-host .hist-footer{gap:8px}
 }
 
-/* Gift grid shares the same paginated footer as Account history lists. */
-[data-benefit-gifts]{min-width:0}
-[data-benefit-gifts]>.hist-footer{margin-top:12px;gap:10px}
-[data-benefit-gifts] .hist-page-error{flex-basis:100%;font-size:12px;color:#a94736}
-
-/* Referral program card keeps the personal code, rewards and one-time
-   referrer state in one stable surface. */
-.referral-benefits-page{container-type:inline-size}
-.referral-program-card{padding:0;min-width:0;overflow:hidden}
-.referral-personal-row,.referral-referrer-row{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:12px;align-items:center;padding:14px 17px;min-width:0}
-.referral-referrer-row{border-top:1px solid var(--line)}
-.referral-part-title{margin:0;font-size:14px;font-weight:650;line-height:1.45;letter-spacing:0;overflow-wrap:anywhere}
-.referral-part-body{min-width:0}
-.referral-part-body .benefit-info-row:first-child{padding-top:0}
-.referral-part-body .benefit-info-row:last-child{padding-bottom:0}
-.referral-code-entry{display:flex;align-items:center;gap:8px;min-width:0}
-.referral-code-entry .nfv-control{min-width:0;max-width:none;flex:1 1 auto;width:0}
-.referral-code-entry>.btn{margin:0;flex:0 1 auto;min-width:0;max-width:100%;height:auto;white-space:normal;text-align:center;overflow-wrap:anywhere}
-.referral-part-body .benefit-ref-code-line{display:flex;gap:9px;flex-wrap:wrap;align-items:center;justify-content:space-between}
-.referral-part-body .benefit-ref-code-line code{font-size:15px;min-width:0}
-.referral-part-body .benefit-code-actions{display:flex;gap:6px;width:auto;min-width:0;max-width:100%;flex:0 1 auto;justify-content:flex-end}
-.referral-part-body .benefit-code-actions .btn{flex:0 1 auto;min-width:0;max-width:100%;height:auto;white-space:normal;text-align:center;overflow-wrap:anywhere}
-.referral-muted-note{font-size:12px;color:var(--ink2);line-height:1.5;margin:3px 0 0}
-.referral-earnings-row{border-top:1px solid var(--line);padding:14px 17px;min-width:0}.referral-earnings-row>.referral-part-title{margin-bottom:9px}.referral-earnings-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;background:#f7f9f5;border:1px solid #e8ede6;border-radius:4px;overflow:hidden}.referral-earnings-list>div{padding:11px 13px;min-width:0}.referral-earnings-list>div+div{border-left:1px solid var(--line)}.referral-earnings-list dt{color:var(--green);font-size:20px;font-weight:750;line-height:1.2}.referral-earnings-list dd{margin:3px 0 0;color:var(--ink2);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-.referral-program-list{display:grid;gap:1px;color:var(--ink2);font-size:13px;line-height:1.55}
-.referral-program-list li{padding:4px 0;font-size:inherit;line-height:inherit}.referral-program-list li strong,.referral-program-list li span{display:block}.referral-program-list li strong{color:var(--ink);font-size:inherit}.referral-program-list li span{margin-top:2px}
-.referral-history-summary{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;color:var(--ink2)}
-.referral-history-summary strong{color:var(--ink);font-weight:700}
-.referral-benefits-page [data-benefit-history="referrals"]{min-width:0}
-@container (max-width:760px){
- .referral-personal-row,.referral-referrer-row{grid-template-columns:minmax(0,1fr);gap:8px}
-}
-@container (max-width:559px){
- .referral-earnings-list{grid-template-columns:minmax(0,1fr)}
- .referral-personal-row,.referral-referrer-row,.referral-earnings-row{padding:12px 14px}
- .referral-earnings-list>div+div{border-left:0;border-top:1px solid var(--line)}
- .referral-part-title{font-size:14px}
-}
-/* Extremely narrow account content may wrap, but never stretch buttons. */
-@container (max-width:275px){
- .referral-code-entry{flex-wrap:wrap}
- .referral-code-entry .nfv-control{flex:1 1 100%;width:100%}
- .referral-part-body .benefit-ref-code-line{flex-wrap:wrap}
-}
-
-/* Referral sharing composes the existing responsive dialog and button primitives. */
-.referral-share-dialog .filter-sheet-inner{width:min(560px,100%)}
-.referral-share-dialog .nfv-dialog-body{display:grid;gap:16px}
-.referral-share-description{margin:0;color:var(--ink2);font-size:13px;line-height:1.6}
-.referral-share-field{display:grid;gap:8px;min-width:0}
-.referral-share-field>label,.referral-share-platform-section h3{margin:0;color:var(--ink);font-size:13px;font-weight:650;line-height:1.45}
-.referral-share-copy-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch;min-width:0}
-.referral-share-copy-row .nfv-control{width:100%;min-width:0}
-.referral-share-message{display:block;width:100%;max-width:none;min-height:128px;height:auto;resize:vertical;line-height:1.55;padding-block:10px}
-.referral-share-platform-section{display:grid;gap:8px;margin-top:2px}
-.referral-share-platforms,.referral-share-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.referral-share-platforms .btn,.referral-share-actions .btn{height:auto;min-height:34px;white-space:normal;text-align:center}
-.referral-share-actions{justify-content:flex-end;margin-top:2px}
-@media(max-width:600px){
- .referral-share-dialog{align-items:flex-end;padding:0}
- .referral-share-dialog .filter-sheet-inner{width:100%;max-width:100%;max-height:88vh;border-radius:12px 12px 0 0;padding:18px 16px max(18px,env(safe-area-inset-bottom))}
- .referral-share-copy-row{grid-template-columns:minmax(0,1fr)}
- .referral-share-copy-row .btn{justify-self:start}
- .referral-share-actions{justify-content:stretch}
- .referral-share-actions .btn{flex:1 1 auto}
-}
-
 /* Account CSA registration reuses the shared Account section typography and spacing. */
 .account-tab-csa .csa-account-package-selection{container-name:account-csa;container-type:inline-size;min-width:0}
 .account-tab-csa .csa-package-selection-section{overflow:hidden}
@@ -147,13 +35,9 @@
 .account-tab-csa .csa-request-expiry{margin:12px 0 0;color:var(--muted);font-size:11px}
 
 /* Approved Account → CSA state surfaces. */
-.account-tab-csa .csa-account-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}.account-tab-csa .csa-account-heading h2{margin:0;color:var(--green);font-size:21px}.account-tab-csa .csa-account-heading p{margin:4px 0 0;color:var(--muted);font-size:12px}.account-tab-csa .csa-account-heading .btn{flex:none}.account-tab-csa .csa-account-pending{margin-bottom:12px}
+.account-tab-csa .csa-account-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}.account-tab-csa .csa-account-heading h2{margin:0;color:var(--green);font-size:21px}.account-tab-csa .csa-account-heading p{margin:4px 0 0;color:var(--muted);font-size:12px}.account-tab-csa .csa-account-heading .btn{flex:none}
 .account-tab-csa .csa-upcoming-section,.account-tab-csa .csa-current-section{padding:11px 13px}.account-tab-csa .csa-upcoming-section{margin-bottom:10px}.account-tab-csa .csa-upcoming-section>.acc-heading,.account-tab-csa .csa-current-section>.acc-heading{align-items:center;margin-bottom:8px}.account-tab-csa .csa-upcoming-section.is-collapsed>.acc-heading{margin-bottom:0}.account-tab-csa .csa-upcoming-section .acc-heading h2,.account-tab-csa .csa-current-section .acc-heading h2{font-size:14px}.account-tab-csa .csa-upcoming-section .acc-heading p{font-size:10px}.account-tab-csa .csa-upcoming-section .acc-heading-actions .btn .ico{transform:rotate(90deg)}.account-tab-csa .csa-upcoming-section .acc-heading-actions .btn[aria-expanded="true"] .ico{transform:rotate(-90deg)}.account-tab-csa .csa-upcoming-list{display:grid}.account-tab-csa .csa-plan-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px}.account-tab-csa .csa-plan-summary .benefit-plan-title{display:contents}.account-tab-csa .csa-plan-summary .benefit-plan-title>strong{grid-column:1;grid-row:1;font-size:13px}.account-tab-csa .csa-plan-summary .acc-status{display:inline-flex;align-items:center;justify-content:center;line-height:1;grid-column:2;grid-row:1/3;align-self:center;min-height:21px;padding-block:0}.account-tab-csa .csa-upcoming-item+.csa-upcoming-item{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.account-tab-csa .csa-plan-summary .csa-upcoming-meta{grid-column:1;grid-row:2}.account-tab-csa .csa-upcoming-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;margin-top:6px}.account-tab-csa .csa-upcoming-meta>span{display:inline-flex;align-items:center;gap:5px;font-size:11px}.account-tab-csa .csa-upcoming-meta .csa-meta-key{color:var(--muted)}.account-tab-csa .csa-upcoming-meta strong{font-size:11px;font-weight:650}
 @media(max-width:560px){.account-tab-csa .csa-account-heading{align-items:stretch;flex-direction:column}.account-tab-csa .csa-account-heading .btn{width:100%;justify-content:center}}
-.account-tab-csa .csa-plan-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 23px;padding-bottom:15px;border-bottom:1px solid var(--line)}
-.account-tab-csa .csa-plan-meta>span{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--ink)}
-.account-tab-csa .csa-plan-meta .csa-meta-key{color:var(--muted);font-weight:400}
-.account-tab-csa .csa-plan-meta strong{font-weight:650;font-size:12px}
 .account-tab-csa .csa-contract-inline{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;padding:11px 0;border-top:0;border-bottom:1px solid var(--line)}
 .account-tab-csa .csa-contract-meta{display:flex;gap:7px 10px;align-items:baseline;flex-wrap:wrap;min-width:0;font-size:12px}
 .account-tab-csa .csa-contract-meta .csa-meta-key{color:var(--muted)}
@@ -173,7 +57,6 @@
 .account-tab-csa .csa-rights-metric .mobile-only{display:none}
 .account-tab-csa .csa-history-footer{padding-top:0}
 .account-tab-csa .csa-history-footer .hist-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:13px}
-.account-tab-csa .csa-history-helper{margin:8px 0 0;color:#91a092;font-size:11px}
 .account-tab-csa .csa-notice{margin-top:13px;padding:11px 12px;border:1px solid #e0e8dc;border-radius:4px;background:#f6f9f3;color:var(--ink2);font-size:12px;line-height:1.55}
 .account-tab-csa .csa-status-line{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:9px;font-size:12px}
 
@@ -246,7 +129,7 @@
  .account-tab-csa .v2-plan-card{flex:0 0 min(275px,calc(100% - 44px));width:min(275px,calc(100% - 44px));scroll-snap-align:start}
  .account-tab-csa .payment-plan-list-v2{grid-template-columns:1fr}
 }
-@container account-csa (max-width:620px){.account-tab-csa .csa-buy-steps{margin-bottom:12px}.account-tab-csa .csa-buy-step{font-size:10px}.account-tab-csa .csa-rights-header,.account-tab-csa .csa-rights-row{grid-template-columns:minmax(106px,1.45fr) repeat(3,minmax(0,.95fr));gap:5px}.account-tab-csa .csa-rights-header{font-size:10px}.account-tab-csa .csa-rights-product>strong{font-size:12px}.account-tab-csa .csa-rights-product>small{font-size:10px}.account-tab-csa .csa-rights-metric strong{font-size:17px}.account-tab-csa .csa-plan-meta{gap:7px 14px}}
+@container account-csa (max-width:620px){.account-tab-csa .csa-buy-steps{margin-bottom:12px}.account-tab-csa .csa-buy-step{font-size:10px}.account-tab-csa .csa-rights-header,.account-tab-csa .csa-rights-row{grid-template-columns:minmax(106px,1.45fr) repeat(3,minmax(0,.95fr));gap:5px}.account-tab-csa .csa-rights-header{font-size:10px}.account-tab-csa .csa-rights-product>strong{font-size:12px}.account-tab-csa .csa-rights-product>small{font-size:10px}.account-tab-csa .csa-rights-metric strong{font-size:17px}}
 @container account-csa (max-width:430px){.account-tab-csa .csa-buy-step .index{width:19px;height:19px}.account-tab-csa .csa-profile-row span{min-width:83px}}
 @media(prefers-reduced-motion:reduce){.account-tab-csa .v2-plan-cards{scroll-behavior:auto}.account-tab-csa .v2-plan-card{transition:none}}
 
@@ -267,7 +150,8 @@
 @media(max-width:600px){.account-tab-csa-tracker .csa-tracker-approved-summary{grid-template-columns:1fr}.account-tab-csa-tracker .csa-tracker-form{grid-template-columns:1fr}.account-tab-csa-tracker .csa-tracker-form-actions{justify-content:stretch}.account-tab-csa-tracker .csa-tracker-form-actions .btn{width:100%}}
 .account-tab-csa .csa-term-copy{display:grid;gap:4px}.account-tab-csa .csa-term-copy>strong{color:var(--ink);font-size:13px}.account-tab-csa .csa-term-copy>span{display:block}
 
-#csa-points-history{scroll-margin-top:88px}
+#csa-points-history{scroll-margin-top:calc(var(--nfv-header-height) + 30px)}
+@media(max-width:767px){#csa-points-history{scroll-margin-top:calc(var(--nfv-header-height-narrow) + 35px)}}
 
 @container account-csa (max-width:360px){
  .account-tab-csa .csa-selection-review .money-line.big{flex-wrap:wrap;gap:4px 12px}
@@ -275,8 +159,10 @@
  .account-tab-csa .csa-selection-review .discount-code-controls>.btn{padding-inline:10px}
 }
 
-/* The mobile Account header already shows the CSA title and description. */
+/* Every legacy section, on the CSA pages too. */
 @media(max-width:1023px){
- .account-tab-csa .csa-account-heading>div{display:none}
- .account-tab-csa .csa-account-heading{justify-content:flex-end}
+ .acc-section{overflow-wrap:anywhere}
 }
+
+/* Panes of the account tabs that still use the old UI (LEGACY_ACCOUNT_TABS). */
+.nfv-legacy-type[class*="account-tab-"]{font-size:14px}

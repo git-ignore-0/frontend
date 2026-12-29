@@ -1,0 +1,70 @@
+/* Figma List 386:281, BenefitTransactionRow 378:267. */
+.root {
+  display: flex;
+  flex-direction: column;
+}
+
+/* No gap on the column: an idle footer must take no space. */
+.root > h3 {
+  margin-bottom: var(--mantine-spacing-sm);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.root:is([data-layout="cards"], [data-empty]) > h3 {
+  margin-bottom: var(--mantine-spacing-md);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
+}
+
+@container nfv (max-width: 767px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--mantine-spacing-md);
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  padding-block: var(--nfv-space-6);
+}
+
+/* A divider only between rows, with the list gap on both sides of it. */
+.row + .row {
+  margin-top: var(--mantine-spacing-sm);
+  padding-top: calc(var(--mantine-spacing-sm) + var(--nfv-space-6));
+  border-top: 1px solid var(--nfv-border);
+}
+
+.main,
+.end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-2);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.end {
+  flex: none;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+
+.amount[data-tone="gain"] {
+  color: var(--nfv-primary);
+}

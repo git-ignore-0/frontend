@@ -1,169 +1,111 @@
 "use client";
 
-import {useEffect, useRef, useState} from "react";
-import {DataState, Icon} from "@/components/UI";
-import {ACCOUNT_GROUPS,ACCOUNT_NAV,accountPersistentTabs,type AccountNavItem} from "@/data/account-navigation";
-import {copyText} from "@/data/account-copy";
-import {useNFV} from "@/state/NFVContext";
-import {useAuth} from "@/auth/AuthProvider";
-import {syncAccountRoute} from "@/lib/account-navigation";
-import {csaAccountHref} from "@/lib/csa-navigation";
-import {accountCheckoutReturnTo} from "@/account/checkout-continuation";
-import type {AccountTab} from "@/types";
-import type {ShippingAddressDraft} from "@/account/shipping-address-model";
-import {GuestOrderLookup,OrdersView} from "@/screens/AccountOrders";
-import {AddressView, ProfileView} from "@/screens/AccountProfile";
-import {BenefitsView} from "@/screens/AccountBenefits";
-import {LogoutButton} from "@/components/auth/LogoutButton";
-import {GuestAuthActions} from "@/components/auth/GuestAuthActions";
+import { VisuallyHidden } from "@mantine/core";
+import { useEffect, useState, type ReactNode } from "react";
+import type { ShippingAddressDraft } from "@/account/shipping-address-model";
+import { useAuth } from "@/auth/AuthProvider";
+import { copyText } from "@/data/account-copy";
+import { accountPersistentTabs } from "@/data/account-navigation";
+import { ORDER_DETAIL_COPY } from "@/data/order-copy";
+import { accountTabHref } from "@/lib/account-navigation";
+import { AccountGuest } from "@/screens/account/AccountGuest";
+import { AccountSignedIn } from "@/screens/account/AccountSignedIn";
+import { StoreOrderDetail } from "@/screens/store/StoreOrderDetail";
+import { useNFV } from "@/state/NFVContext";
+import { newOrderDetailMemory } from "@/store/use-order-detail";
+import type { AccountTab } from "@/types";
+import { DataState } from "@/ui/shared/DataState";
+import { PageContainer } from "@/ui/shared/PageContainer";
 
+/**
+ * The account page. It keeps what must outlive a session check (the open tabs, an address draft)
+ * and shows private pages only for the confirmed owner.
+ */
 export function Account() {
-  const {ui, patch,refreshResource,accountSessionKey} = useNFV();
-  const auth=useAuth();
-  const activeTab=ui.accountTab;
-  const authenticated=auth.status==="authenticated";
-  const ownerReady=authenticated&&!!auth.session?.subject&&accountSessionKey===auth.session.subject;
-  const addressOwner=authenticated?auth.session?.subject:auth.status==="checking"||auth.status==="error"?auth.lastConfirmedSubject:null;
-  const [addressDraft,setAddressDraft]=useState<{owner:string;value:ShippingAddressDraft}|null>(null);
-  if(addressDraft&&addressDraft.owner!==addressOwner)setAddressDraft(null);
-  const addressEditing=ownerReady&&activeTab==="address"&&addressDraft!==null;
-  useEffect(()=>{patch({addressEditing});return()=>patch({addressEditing:false});},[addressEditing,patch]);
-  const [persistentTabs,setPersistentTabs]=useState<ReadonlyArray<AccountTab>>(()=>accountPersistentTabs([],activeTab));
-  const [mobile,setMobile]=useState(false);
-  useEffect(()=>{
-    const media=window.matchMedia("(max-width: 1023px)");
-    const update=()=>setMobile(media.matches);
-    update();media.addEventListener("change",update);
-    return()=>media.removeEventListener("change",update);
-  },[]);
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const hubLinkRefs = useRef<Partial<Record<AccountTab,HTMLButtonElement|null>>>({});
-  const nextFocus = useRef<"detail"|"hub"|null>(null);
+  const { ui, patch, accountSessionKey } = useNFV();
+  const auth = useAuth();
+  const authenticated = auth.status === "authenticated";
+  const subject = auth.session?.subject;
+  const ownerReady = authenticated && !!subject && accountSessionKey === subject;
 
-  useEffect(()=>{
-    if(!nextFocus.current)return;
-    if(!window.matchMedia("(max-width: 1023px)").matches){nextFocus.current=null;return;}
-    if(nextFocus.current==="detail" && !ui.accountHubOpen){
-      headingRef.current?.focus();
-      nextFocus.current=null;
-    } else if(nextFocus.current==="hub" && ui.accountHubOpen){
-      hubLinkRefs.current[activeTab]?.focus();
-      nextFocus.current=null;
-    }
-  },[activeTab,ui.accountHubOpen]);
-  useEffect(()=>{
-    if(!ownerReady||activeTab!=="csa")return;
-    let pending=false;
-    const refresh=async()=>{if(pending||document.visibilityState==="hidden")return;pending=true;try{await refreshResource("csa")}finally{pending=false}};
-    if(ui.accountFetchState.csa==="ready")void refresh();
-    window.addEventListener("focus",refresh);
-    return()=>window.removeEventListener("focus",refresh);
-    // Fetch status is checked on entry only; refreshing it must not trigger another request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[activeTab,ownerReady,auth.session?.subject,refreshResource]);
+  const activeTab = ui.accountTab;
+  const [openedTabs, setOpenedTabs] = useState<ReadonlyArray<AccountTab>>([]);
+  const visitedTabs = accountPersistentTabs(openedTabs, activeTab);
+  if (visitedTabs !== openedTabs) setOpenedTabs(visitedTabs);
+
+  const unverified = auth.status === "checking" || auth.status === "error";
+  const addressOwner = authenticated ? subject : unverified ? auth.lastConfirmedSubject : null;
+  const [addressDraft, setAddressDraft] = useState<{
+    owner: string;
+    value: ShippingAddressDraft;
+  } | null>(null);
+  const ownDraft = addressDraft?.owner === addressOwner ? addressDraft : null;
+  if (addressDraft !== ownDraft) setAddressDraft(ownDraft);
+  const addressEditing = ownerReady && activeTab === "address" && ownDraft !== null;
+  useEffect(() => {
+    patch({ addressEditing });
+    return () => patch({ addressEditing: false });
+  }, [addressEditing, patch]);
+
+  const orderId = ui.accountSubView?.kind === "order" ? ui.accountSubView.orderId : null;
+  const [openOrder, setOpenOrder] = useState(() => ({ orderId, memory: newOrderDetailMemory() }));
+  if (openOrder.orderId !== orderId) setOpenOrder({ orderId, memory: newOrderDetailMemory() });
+
+  /** The order Core would not show to this guest: it may be the one of an account. */
+  const [deniedOrder, setDeniedOrder] = useState<string | null>(null);
+
   const translate = (key: string) => copyText(ui.locale, key);
-
-  if(auth.status==="checking"||authenticated&&!ownerReady)return <main className="main-content"><div className="container nfv-auth-feedback"><DataState kind="loading" title={translate("account.checking")}/></div></main>;
-  if(auth.status==="error")return <main className="main-content"><div className="container nfv-auth-feedback"><DataState kind="error" title={translate("state.failedTitle")} description={auth.error} action={{label:translate("common.retry"),onClick:()=>void auth.refresh()}}/></div></main>;
-  if(!authenticated){
-    const checkoutReturnTo=typeof window!=="undefined"?accountCheckoutReturnTo(ui.locale,window.location.search):null;
-    const returnTo=checkoutReturnTo??(activeTab==="csa"?csaAccountHref(ui.locale):undefined);
-    return <main className="main-content">
-      <GuestOrderLookup>
-        <section className="guest-account-access">
-          <div className="nfv-auth-mark"><Icon name="user" size={23}/></div>
-          <h1>{translate("account.titleMobile")}</h1>
-          {auth.status==="expired"&&<p role="status">{translate("guestAccount.expired")}</p>}
-          <p className="nfv-auth-intro">{translate(activeTab==="csa"?"guestAccount.csa":"guestAccount.intro")}</p>
-          <GuestAuthActions locale={ui.locale} returnTo={returnTo}/>
-        </section>
-      </GuestOrderLookup>
-    </main>;
-  }
-
-  const selectTab = (tab: AccountTab) => {
-    nextFocus.current="detail";
-    setPersistentTabs(current=>accountPersistentTabs(accountPersistentTabs(current,activeTab),tab));
-    syncAccountRoute(window,ui.locale,tab);
-    patch({accountTab: tab, accountHubOpen: false, error: ""});
-  };
-
-  const renderHubLink = ({id,icon}: AccountNavItem) => (
-      <button className="acc-hub-link" key={id} ref={node => {hubLinkRefs.current[id]=node;}} onClick={() => selectTab(id)}>
-        <span className="acc-hub-ico"><Icon name={icon} size={18}/></span>
-        <span className="copy">
-          <strong>{translate(`nav.${id}`)}</strong>
-          <small>{translate(`navDesc.${id}`)}</small>
-        </span>
-        <span className="acc-hub-chevron"><Icon name="chev" size={15}/></span>
-      </button>
+  const notice = (state: ReactNode) => (
+    <PageContainer spacing="page">
+      <VisuallyHidden component="h1">{translate("account.title")}</VisuallyHidden>
+      {state}
+    </PageContainer>
   );
-  const renderTab = (tab:AccountTab) => {
-    if(tab==="orders")return <OrdersView active={activeTab==="orders"}/>;
-    if(tab==="address")return <AddressView active={activeTab==="address"} draft={addressDraft&&addressDraft.owner===addressOwner?addressDraft.value:null}
-      onDraftChange={value=>setAddressDraft(value&&addressOwner?{owner:addressOwner,value}:null)}/>;
-    if(tab==="profile")return <ProfileView/>;
-    return <BenefitsView kind={tab} active={activeTab===tab&&!(mobile&&ui.accountHubOpen)}/>;
-  };
-  const renderedTabs=accountPersistentTabs(persistentTabs,activeTab);
 
+  if (auth.status === "checking" || (authenticated && !ownerReady))
+    return notice(<DataState state="loading" title={translate("account.checking")} />);
+  if (auth.status === "error")
+    return notice(
+      <DataState
+        state="error"
+        title={translate("state.failedTitle")}
+        description={auth.error}
+        actionLabel={translate("common.retry")}
+        onAction={() => void auth.refresh()}
+      />,
+    );
+  // An order placed without an account opens for the browser that placed it.
+  if (auth.status === "guest" && orderId && orderId !== deniedOrder)
+    return (
+      <StoreOrderDetail
+        key={orderId}
+        access={{ mode: "owner", orderId }}
+        locale={ui.locale}
+        back={{
+          label: ORDER_DETAIL_COPY[ui.locale].lookUpAnother,
+          href: accountTabHref(ui.locale, "orders"),
+        }}
+        onRetired={() => setDeniedOrder(orderId)}
+      />
+    );
+  if (!ownerReady)
+    return (
+      <AccountGuest
+        locale={ui.locale}
+        csa={ui.accountTab === "csa"}
+        orderId={orderId}
+        expired={auth.status === "expired"}
+      />
+    );
   return (
-    <main className="main-content">
-      <div className="container">
-        {ui.accountHubOpen ? (
-          <div className="account-mobile-head account-mobile-overview-head">
-            <h1>{translate("account.titleMobile")}</h1>
-          </div>
-        ) : (
-          <div className="account-mobile-head">
-            <button className="account-mobile-back" onClick={() => {nextFocus.current="hub";syncAccountRoute(window,ui.locale,null);patch({accountHubOpen: true});}}>
-              <Icon name="back" size={16}/> {translate("account.titleMobile")}
-            </button>
-            <h1 ref={headingRef} tabIndex={-1}>{translate(`nav.${activeTab}`)}</h1>
-            {ACCOUNT_NAV.some(entry => entry.id === activeTab && entry.hasDescription) && (
-              <p className="acc-page-subtitle">{translate(`navDesc.${activeTab}`)}</p>
-            )}
-          </div>
-        )}
-
-        {ui.accountHubOpen && (
-          <div className="account-mobile-hub">
-            {ACCOUNT_GROUPS.map(group => (
-              <section className="acc-hub-group" key={group}>
-                <div className="acc-hub-group-head"><h2>{translate(group)}</h2></div>
-                <div className="acc-hub-links">
-                  {ACCOUNT_NAV.filter(item => item.group === group).map(renderHubLink)}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
-        {ui.accountHubOpen&&<div className="account-mobile-logout"><LogoutButton variant="hub"/></div>}
-
-        <div className={`account-layout account-tab-${activeTab}${ui.accountHubOpen ? " mobile-hub" : ""}`}>
-          <div className="account-nav-shell">
-            <aside className="account-side" id="nfv-account-tabs" aria-label={translate("account.title")}>
-              <div className="account-nav-label">{translate("account.title")}</div>
-              {ACCOUNT_NAV.map(({id, icon}) => (
-                <button
-                  key={id}
-                  className={`account-link${activeTab === id ? " active" : ""}`}
-                  aria-pressed={activeTab === id}
-                  onClick={() => selectTab(id)}
-                >
-                  <Icon name={icon} size={17}/>
-                  <span>{translate(`nav.${id}`)}</span>
-                  {activeTab === id && <Icon name="chev" size={13}/>}
-                </button>
-              ))}
-              <LogoutButton variant="sidebar"/>
-            </aside>
-          </div>
-          <div className="account-content">
-            {renderedTabs.map(tab=><div key={`${auth.status}:${auth.session?.subject??""}:${tab}`} hidden={activeTab!==tab}>{renderTab(tab)}</div>)}
-          </div>
-        </div>
-      </div>
-    </main>
+    <AccountSignedIn
+      key={subject}
+      sessionBinding={auth.session?.binding ?? ""}
+      activeTab={activeTab}
+      visitedTabs={visitedTabs}
+      orderMemory={openOrder.memory}
+      addressDraft={ownDraft?.value ?? null}
+      onAddressDraftChange={(value) => setAddressDraft(value && { owner: subject, value })}
+    />
   );
 }

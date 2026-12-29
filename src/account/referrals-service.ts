@@ -1,5 +1,6 @@
 import type { Invitee, Paged, Referrals } from "@/types";
 import { accountApi, AccountApiError } from "./account-api.ts";
+import { readPages } from "./read-pages.ts";
 import { isReferralCode, normalizeReferralCode } from "./referral-presentation.ts";
 
 type JsonRecord = Record<string, unknown>;
@@ -54,7 +55,6 @@ function mapInvitee(value: unknown): Invitee {
   return {
     id: requiredString(item.id),
     name: requiredString(item.name),
-    status: "recorded",
     date: requiredString(item.referred_at),
   };
 }
@@ -63,7 +63,6 @@ export async function getReferralsPage({
   cursor,
 }: {
   cursor?: string | null;
-  limit?: number;
 }): Promise<Paged<Invitee>> {
   const page = pageFromCursor(cursor);
   const payload = await accountApi(`invited-users?page=${page}`);
@@ -75,21 +74,21 @@ export async function getReferralsPage({
   return {
     items: payload.data.map(mapInvitee),
     nextCursor: currentPage * pageSize < total ? String(currentPage + 1) : null,
-    total,
   };
 }
 
-export async function getReferrals(): Promise<Referrals> {
+/** The first page of the people invited, or as many pages as `shown` already has. */
+export async function getReferrals(shown?: Referrals | null): Promise<Referrals> {
   const [summaryPayload, invited] = await Promise.all([
     accountApi("account"),
-    getReferralsPage({ cursor: "1" }),
+    readPages((cursor) => getReferralsPage({ cursor }), shown?.invitees?.length),
   ]);
   const summary = mapSummary(summaryPayload);
   return {
     ...summary,
     invitees: invited.items,
     pagination: {
-      invitees: { nextCursor: invited.nextCursor, total: invited.total },
+      invitees: { nextCursor: invited.nextCursor },
     },
   };
 }

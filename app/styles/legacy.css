@@ -1,0 +1,20 @@
+/* Old website styles. app.css orders their layer below Mantine's, so new components win. */
+@import "./00-foundation-and-store.css" layer(legacy);
+@import "./10-account-and-responsive.css" layer(legacy);
+@import "./20-history-and-catalog.css" layer(legacy);
+@import "./40-form-controls-and-chips.css" layer(legacy);
+@import "./50-date-range-and-actions.css" layer(legacy);
+@import "./60-data-states.css" layer(legacy);
+@import "./17-bank-transfer.css" layer(legacy);
+@import "./81-store-commerce.css" layer(legacy);
+@import "./90-coupon.css" layer(legacy);
+@import "./96-account-benefits.css" layer(legacy);
+@import "./99-local-fonts.css" layer(legacy);
+@import "./06-auth.css" layer(legacy);
+@import "./07-brand-and-footer.css" layer(legacy);
+@import "./08-home.css" layer(legacy);
+@import "./09-editorial.css" layer(legacy);
+@import "./10-knowledge.css" layer(legacy);
+@import "./03-overlays.css" layer(legacy);
+@import "./13-csa.css" layer(legacy);
+@import "./15-csa-public-flow.css" layer(legacy);

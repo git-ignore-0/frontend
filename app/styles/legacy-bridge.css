@@ -1,0 +1,12 @@
+/* The old colour variables take the Figma values, so legacy screens change colour only. */
+:root {
+  --bg: var(--nfv-page);
+  --paper: var(--nfv-surface);
+  --ink: var(--nfv-ink);
+  --muted: var(--nfv-muted);
+  --line: var(--nfv-border);
+  --green: var(--nfv-primary);
+  --green2: var(--nfv-hover);
+  --soft: var(--nfv-soft);
+  --error: var(--nfv-error);
+}

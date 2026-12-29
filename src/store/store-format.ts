@@ -33,10 +33,12 @@ export function formatStorePurchaseWeight(grams: number, locale: StoreLocale) {
 }
 
 export function storeWeightAvailability(bounds: StorePurchaseBounds, available: number, locale: StoreLocale) {
-  const copy=STORE_COPY[locale],min=formatStorePurchaseWeight(bounds.min,locale);
+  const copy=STORE_COPY[locale];
   if(available===0)return copy.outOfStock;
-  if(bounds.max===0)return copy.weightBelowMinimum.replace("{min}",min);
-  return copy.weightRange.replace("{min}",min).replace("{max}",formatStorePurchaseWeight(bounds.max,locale));
+  if(bounds.max===0)return copy.weightBelowMinimum.replace("{min}",formatStorePurchaseWeight(bounds.min,locale));
+  return copy.weightRange
+    .replace("{min}",formatStoreWeightInput(bounds.min,locale))
+    .replace("{max}",formatStoreWeightInput(bounds.max,locale));
 }
 
 export function storeWeightQuantityError(quantity: number, bounds: StorePurchaseBounds, locale: StoreLocale) {

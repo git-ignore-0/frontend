@@ -1,0 +1,45 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item + .item {
+  border-top: 1px solid var(--nfv-border);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  min-height: 2.5rem;
+}
+
+.summaryText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.subtotalLabel {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-label);
+}
+
+.status {
+  color: var(--nfv-error);
+  font: var(--nfv-font-micro);
+}
+
+.subtotal {
+  flex: none;
+  color: var(--nfv-primary);
+  font: var(--nfv-font-heading);
+}
+
+/* Figma Locked 58:4639. */
+.continue[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}

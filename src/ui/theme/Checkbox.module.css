@@ -1,0 +1,18 @@
+.input:not(:checked) {
+  border-color: var(--nfv-border);
+}
+
+.input:disabled {
+  border-color: var(--nfv-border);
+  background: var(--nfv-disabled);
+}
+
+.label {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+  letter-spacing: normal;
+}
+
+.label[data-disabled] {
+  color: var(--nfv-muted);
+}

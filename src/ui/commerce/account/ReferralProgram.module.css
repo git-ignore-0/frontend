@@ -1,0 +1,106 @@
+/* Figma Referral program 379:18035, steps 404:22070 and conditions 404:22088. */
+.program {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-lg);
+  border-radius: var(--mantine-radius-md);
+  background: var(--nfv-soft);
+  color: var(--nfv-ink);
+  overflow-wrap: anywhere;
+}
+
+/* The shared card with more room. Tagged, so that these win over it in any stylesheet order. */
+section.steps,
+section.conditions {
+  padding: var(--mantine-spacing-lg);
+}
+
+section.steps {
+  gap: var(--mantine-spacing-md);
+}
+
+.line {
+  margin: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reward,
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+}
+
+.reward dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.points,
+.number,
+.code {
+  color: var(--nfv-primary);
+}
+
+.points {
+  flex: none;
+  width: 5.5rem;
+}
+
+.number {
+  flex: none;
+  width: 1.5rem;
+}
+
+.stepText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-2);
+  min-width: 0;
+}
+
+.codeLine {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-lg);
+}
+
+.code {
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--mantine-spacing-sm);
+}
+
+.numbered {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  list-style: decimal;
+}
+
+@container nfv (max-width: 767px) {
+  .codeLine {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--mantine-spacing-sm);
+  }
+
+  .actions > * {
+    flex: 1;
+  }
+}

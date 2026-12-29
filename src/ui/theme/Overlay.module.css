@@ -1,0 +1,20 @@
+/* How every dialog, sheet and drawer scrolls: the body does, below a header that stays. The box itself
+   must not: its round corners would not cut its own scroll bar. */
+.content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.content > * {
+  flex: none;
+}
+
+/* Positioned, so that what is out of the flow scrolls with the rest. */
+.content > .body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

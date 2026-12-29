@@ -4,10 +4,8 @@ import {test} from "node:test";
 
 const source=path=>readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
 const data=source("src/data/main-navigation.ts");
-const main=source("src/components/navigation/MainNavigation.tsx");
-const drawer=source("src/components/navigation/MobileNavDrawer.tsx");
-const header=source("src/components/navigation/SiteHeader.tsx");
-const styles=source("app/styles/05-main-navigation.css");
+const header=source("src/shell/SiteHeader.tsx");
+const headerItems=source("src/data/header-navigation.ts");
 
 test("v62 has six permanent destinations and a settings-driven Forum destination",()=>{
   const ids=[...data.matchAll(/\{id:"(home|about|workshops|csa|tracker|store|forum)"/g)].map(match=>match[1]);
@@ -22,35 +20,24 @@ test("v62 has six permanent destinations and a settings-driven Forum destination
   assert.doesNotMatch(data,/MAIN_NAV_SHORTCUTS|featured:true/);
 });
 
-test("desktop and drawer share a link component; only drawer includes Account",()=>{
-  assert.match(main,/export function MainNavLink/);
-  assert.match(main,/mainNavigationItems\(settings\)\.map\(item=><MainNavLink/);
-  assert.match(main,/item=\{MAIN_NAV_ACCOUNT\}/);
-  assert.doesNotMatch(main,/MAIN_NAV_SHORTCUTS|Truy cập nhanh|Khám phá NFV/);
-  assert.match(main,/href=\{href\}/);
-  assert.match(main,/target=\{item\.external\?"_blank"/);
-  assert.match(main,/rel=\{item\.external\?"noopener noreferrer"/);
-  assert.match(main,/aria-current=\{active\?"page"/);
-  assert.match(main,/event\.metaKey\|\|event\.ctrlKey/);
+// Link markup, modified clicks and the menu's responsive close are tested on CommerceHeader (ui-2c, ui-2f).
+test("header bar and menu share the same items; only the menu includes Account",()=>{
+  assert.match(header,/items=\{headerNavItems\(publicItems, ui\.locale\)\}/);
+  assert.match(header,/headerNavItems\(\[MAIN_NAV_ACCOUNT\], ui\.locale\)/);
+  assert.match(headerItems,/resolveMainNavHref\(item, locale\)/);
+  assert.doesNotMatch(header,/MAIN_NAV_SHORTCUTS|Truy cập nhanh|Khám phá NFV/);
   assert.doesNotMatch(header,/mobile-global-nav|Chương trình CSA/);
   assert.doesNotMatch(source("app/styles/10-account-and-responsive.css"),/mobile-global-nav/);
 });
 
-test("Menu uses the shared modal panel and retains responsive close",()=>{
+test("Legacy dialogs keep the shared modal rules",()=>{
   const shell=source("src/components/overlays/OverlayPrimitives.tsx");
   const keyboard=source("src/components/overlays/useOverlayDialog.ts");
-  assert.match(drawer,/<SideDrawer/);
-  assert.match(shell,/className="nfv-mobile-nav-panel nfv-unified-panel"/);
   assert.match(shell,/aria-modal="true"/);
   assert.match(keyboard,/event.key==="Escape"/);
   assert.match(keyboard,/event.key==="Tab"/);
   assert.match(keyboard,/activePanels/);
   assert.match(keyboard,/target.focus\(\)/);
-  assert.match(drawer,/media.addEventListener\("change"/);
-  assert.match(styles,/@media \(max-width: 1279px\)/);
-  assert.match(styles,/\.main-nav \{ display: none; \}/);
-  assert.match(styles,/\.nfv-menu-trigger \{ display: inline-flex; \}/);
-  assert.match(header,/aria-expanded=\{menuOpen\}/);
 });
 
 test("Store, CSA and Account are direct-entry Next routes",()=>{
@@ -63,11 +50,10 @@ test("Store, CSA and Account are direct-entry Next routes",()=>{
   assert.match(source("app/account/[locale]/page.tsx"),/initialPage="account"/);
 });
 
-test("package metadata matches lockfile and navigation CSS is included",()=>{
+test("package metadata matches lockfile",()=>{
   const pkg=JSON.parse(source("package.json"));
   const lock=JSON.parse(source("package-lock.json"));
   assert.equal(pkg.name,"natural-farming-vietnam-frontend");
   assert.equal(pkg.name,lock.name);
   assert.equal(pkg.version,lock.version);
-  assert.match(source("app/layout.tsx"),/05-main-navigation\.css/);
 });

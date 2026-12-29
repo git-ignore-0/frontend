@@ -1,0 +1,10 @@
+/* The Figma header's text placeholder, stacked by the header's brand slot. */
+.name {
+  color: var(--nfv-primary);
+  font: var(--nfv-font-label);
+}
+
+.country {
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+}

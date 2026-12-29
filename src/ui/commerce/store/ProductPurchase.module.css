@@ -1,0 +1,164 @@
+/* Figma ProductDetail "Product purchase": a column, `md` apart; the controls row is the field then
+   the add button. The price row and the line amount row centre their two texts. */
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+}
+
+.root > * {
+  max-width: 100%;
+}
+
+.badge {
+  padding: var(--mantine-spacing-xs) var(--nfv-space-6);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-soft);
+  color: var(--nfv-primary);
+  font: var(--nfv-font-product-badge);
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+
+.title {
+  margin: 0;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-title);
+  overflow-wrap: anywhere;
+}
+
+.subtitle,
+.location {
+  margin: 0;
+  color: var(--nfv-muted);
+  font: var(--nfv-font-body);
+  overflow-wrap: anywhere;
+}
+
+.location {
+  font: var(--nfv-font-caption);
+}
+
+.price,
+.amount {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+}
+
+.priceValue {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-detail-price);
+}
+
+.unit {
+  color: var(--nfv-muted);
+  font: var(--nfv-font-body);
+}
+
+.text,
+.notice {
+  margin: 0;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  color: var(--nfv-muted);
+}
+
+/* The column aligns its items to the start; the divider spans it. */
+.divider {
+  align-self: stretch;
+}
+
+.purchase,
+.suppliers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  align-self: stretch;
+}
+
+.label {
+  margin: 0;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-label);
+}
+
+.supplierName {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+  overflow-wrap: anywhere;
+}
+
+/* The button goes under the field when the column is too narrow for both. */
+.buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-sm);
+}
+
+/* QuantitySelector and WeightInput bring their own width. */
+.control {
+  flex: none;
+}
+
+.add {
+  flex: none;
+  width: 15rem;
+}
+
+.bound {
+  margin: 0;
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+}
+
+.bound[data-tone="error"] {
+  color: var(--nfv-error);
+}
+
+.amount .label {
+  color: var(--nfv-muted);
+}
+
+.amountValue {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-subheading);
+}
+
+.supplierList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.supplierList li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nfv-space-2);
+}
+
+@container nfv (max-width: 767px) {
+  .priceValue {
+    font: var(--nfv-font-detail-price-narrow);
+  }
+
+  .add {
+    flex: 1;
+    width: auto;
+  }
+}

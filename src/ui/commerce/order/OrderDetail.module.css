@@ -1,0 +1,206 @@
+/* Figma Orders · Detail 162:5519: columns of 592 and 400, 16 apart. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 592fr) minmax(0, 400fr);
+  align-items: start;
+  gap: var(--mantine-spacing-lg);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  min-width: 0;
+}
+
+/* The page of a visitor without the account frame: 1008 centred. */
+.page {
+  max-width: 63rem;
+  margin-inline: auto;
+}
+
+.back {
+  margin-bottom: var(--mantine-spacing-lg);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  margin-bottom: var(--mantine-spacing-lg);
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-heading);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.heading[data-named] .title {
+  font: var(--nfv-font-compact-heading);
+}
+
+.title:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+.card.card {
+  padding-inline: var(--mantine-spacing-lg);
+}
+
+.card[data-tone="status"] h3 {
+  color: var(--nfv-primary);
+}
+
+.card[data-tone="cancelled"] h3 {
+  color: var(--nfv-error);
+}
+
+/* Figma draws the payment status as a badge without a surface. */
+.status {
+  flex: none;
+  padding-inline: var(--mantine-spacing-sm);
+  color: var(--nfv-muted);
+}
+
+.status[data-tone="warning"] {
+  color: var(--nfv-warning);
+}
+
+.status[data-tone="success"] {
+  color: var(--nfv-primary);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-md);
+  min-height: 1.5rem;
+}
+
+.row dt {
+  min-width: 0;
+}
+
+.row dd {
+  flex: none;
+  max-width: 60%;
+  margin: 0;
+  text-align: right;
+}
+
+/* Figma Checkout 289:17305: a line of its own, at the left. */
+.row:has(.caption) {
+  flex-wrap: wrap;
+}
+
+.row .caption {
+  flex-basis: 100%;
+  max-width: none;
+  color: var(--nfv-primary);
+  text-align: left;
+}
+
+/* A `dl` may not hold an empty element, so the divider is a border. */
+.row[data-divided] {
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px solid var(--nfv-border);
+}
+
+.notice {
+  padding: var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-soft);
+}
+
+.noteText {
+  white-space: pre-wrap;
+}
+
+.products {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.products > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+.products > li + li {
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px solid var(--nfv-border);
+}
+
+.points {
+  color: var(--nfv-primary);
+}
+
+.link {
+  align-self: flex-start;
+  color: var(--nfv-primary);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+}
+
+.actions > * {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+
+/* One column: the status moves up below the delivery. */
+@container nfv (max-width: 767px) {
+  .layout {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--mantine-spacing-md);
+  }
+
+  .column {
+    display: contents;
+  }
+
+  .layout [data-slot="delivery"] {
+    order: -2;
+  }
+
+  .layout [data-slot="status"] {
+    order: -1;
+  }
+
+  .title {
+    font: var(--nfv-font-subheading);
+  }
+}

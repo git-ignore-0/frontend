@@ -18,7 +18,7 @@ export default async function Page({params}: Props) {
   const {locale} = await params;
   if (locale !== "vi" && locale !== "en") notFound();
 
-  return <NFVApp initialPage="order-share" initialLocale={locale}>
-    <main className="main-content"><SharedStoreOrderEntry locale={locale}/></main>
+  return <NFVApp initialPage="order-share" initialLocale={locale} childScreen="order-share">
+    <SharedStoreOrderEntry locale={locale}/>
   </NFVApp>;
 }

@@ -32,4 +32,4 @@
 @container bank-transfer (max-width:430px){
  .bank-transfer .csa-transfer-row{grid-template-columns:minmax(0,1fr);gap:4px}
 }
-.bank-transfer :is(.csa-copy-button,.icon-btn):focus-visible{outline:2px solid var(--nfv-control-focus);outline-offset:2px}
+.bank-transfer .csa-copy-button:focus-visible{outline:2px solid var(--nfv-control-focus);outline-offset:2px}

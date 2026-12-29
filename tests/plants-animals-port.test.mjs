@@ -13,8 +13,8 @@ test('Plants and Animals have one screen and a valid VI/EN direct route each',()
     assert.match(read(`app/${name}/[locale]/page.tsx`),/locale!=="vi"&&locale!=="en"/);
   }
   const shell=read('app/NFVClientApp.tsx');
-  assert.match(shell,/ui\.page==="plants"\?<PlantsPage\/>/);
-  assert.match(shell,/ui\.page==="animals"\?<AnimalsPage\/>/);
+  assert.match(shell,/plants:\(\)=><PlantsPage\/>/);
+  assert.match(shell,/animals:\(\)=><AnimalsPage\/>/);
 });
 
 test('link resolvers serve Plants and Animals locally and preserve Workshop detail external links',()=>{

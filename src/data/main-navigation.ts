@@ -1,6 +1,7 @@
 import type {AccountTab,Locale,Screen} from "@/types";
 import type {PublicSiteSettings} from "@/types/site-settings";
 import {SITE_ORIGIN} from "@/config/site-brand";
+import {accountOrderHref} from "@/lib/account-navigation";
 
 export type MainNavId = "home" | "about" | "workshops" | "csa" | "tracker" | "testimonials" | "store" | "forum" | "account" | "plants" | "animals";
 
@@ -9,22 +10,21 @@ export type MainNavItem = {
   id: MainNavId;
   label: Record<Locale,string>;
   path: string;
-  icon: string;
   screen?: Extract<Screen,"home"|"about"|"workshops"|"plants"|"animals"|"tracker"|"testimonials"|"store"|"csa"|"account">;
   external?: boolean;
 };
 
 export const MAIN_NAV_ITEMS: readonly MainNavItem[] = [
-  {id:"home",label:{vi:"Trang chủ",en:"Home"},path:"/{locale}",icon:"home",screen:"home"},
-  {id:"about",label:{vi:"Về chúng tôi",en:"About us"},path:"/about/{locale}",icon:"info",screen:"about"},
-  {id:"workshops",label:{vi:"Workshop",en:"Workshops"},path:"/workshops/{locale}",icon:"clock",screen:"workshops"},
-  {id:"csa",label:{vi:"CSA",en:"CSA"},path:"/csa/{locale}",icon:"leaf",screen:"csa"},
-  {id:"tracker",label:{vi:"Theo dõi nông trại",en:"Farm tracker"},path:"/tracker/{locale}",icon:"pin",screen:"tracker"},
-  {id:"store",label:{vi:"Cửa hàng",en:"Store"},path:"/store/{locale}",icon:"bag",screen:"store"}
+  {id:"home",label:{vi:"Trang chủ",en:"Home"},path:"/{locale}",screen:"home"},
+  {id:"about",label:{vi:"Về chúng tôi",en:"About us"},path:"/about/{locale}",screen:"about"},
+  {id:"workshops",label:{vi:"Workshop",en:"Workshops"},path:"/workshops/{locale}",screen:"workshops"},
+  {id:"csa",label:{vi:"CSA",en:"CSA"},path:"/csa/{locale}",screen:"csa"},
+  {id:"tracker",label:{vi:"Theo dõi nông trại",en:"Farm tracker"},path:"/tracker/{locale}",screen:"tracker"},
+  {id:"store",label:{vi:"Cửa hàng",en:"Store"},path:"/store/{locale}",screen:"store"}
 ];
 
 const FORUM_NAV_ITEM:Omit<MainNavItem,"path">={
-  id:"forum",label:{vi:"Diễn đàn",en:"Forum"},icon:"share",external:true
+  id:"forum",label:{vi:"Diễn đàn",en:"Forum"},external:true
 };
 
 /** Forum is public only while its enabled link is present in site settings. */
@@ -35,7 +35,7 @@ export function mainNavigationItems(settings:PublicSiteSettings|null):readonly M
 
 /** Account is available in the compact drawer without changing public destinations. */
 export const MAIN_NAV_ACCOUNT: MainNavItem = {
-  id:"account",label:{vi:"Tài khoản",en:"Account"},path:"/account/{locale}",icon:"user",screen:"account"
+  id:"account",label:{vi:"Tài khoản",en:"Account"},path:"/account/{locale}",screen:"account"
 };
 
 export function mainNavHref(item:MainNavItem,locale:Locale):string {
@@ -54,8 +54,8 @@ export function resolveMainNavHref(item:MainNavItem,locale:Locale):string {
 }
 
 export function navigationItemForPage(page:Screen):MainNavItem|undefined {
-  if(page==="testimonials")return {id:"testimonials",label:{vi:"Lời chứng",en:"Stories"},path:"/testimonials/{locale}",icon:"message",screen:"testimonials"};
-  if(page==="plants"||page==="animals")return {id:page as MainNavId,label:{vi:page==="plants"?"Cây trồng":"Vật nuôi",en:page==="plants"?"Plants":"Animals"},path:`/${page}/{locale}`,icon:"leaf",screen:page};
+  if(page==="testimonials")return {id:"testimonials",label:{vi:"Lời chứng",en:"Stories"},path:"/testimonials/{locale}",screen:"testimonials"};
+  if(page==="plants"||page==="animals")return {id:page as MainNavId,label:{vi:page==="plants"?"Cây trồng":"Vật nuôi",en:page==="plants"?"Plants":"Animals"},path:`/${page}/{locale}`,screen:page};
   return page==="account" ? MAIN_NAV_ACCOUNT : MAIN_NAV_ITEMS.find(item=>item.screen===page);
 }
 
@@ -63,7 +63,7 @@ export function navigationHrefForPage(page:Screen,locale:Locale,accountTab?:Acco
   if(page==="csa-round-selection"&&resourceId)return `/account/csa-rounds/${resourceId}/${locale}`;
   if(page==="csa-request"&&resourceId)return `/account/csa-requests/${resourceId}/${locale}`;
   if(page==="checkout")return `/store/checkout/${locale}`;
-  if(page==="order-detail"&&resourceId)return `/store/orders/${resourceId}/${locale}${accountTab==="csa"?"?from=csa":""}`;
+  if(page==="order-detail"&&resourceId)return accountOrderHref(locale,resourceId,accountTab);
   const item=navigationItemForPage(page);
   if(!item)return null;
   const href=mainNavHref(item,locale);
@@ -74,7 +74,7 @@ export function activeMainNavId(page:Screen):MainNavId|null {
   if(page==="home")return "home";
   if(page==="about")return "about";
   if(page==="workshops")return "workshops";
-  if(page==="store"||page==="product")return "store";
+  if(page==="store"||page==="product"||page==="checkout"||page==="order-share")return "store";
   if(page==="tracker")return "tracker";
   if(page==="csa")return "csa";
   if(page==="account"||page==="order-detail"||page==="csa-round-selection"||page==="csa-request")return "account";
@@ -95,7 +95,8 @@ export function localScreenFromPath(pathname:string):Screen|null {
   if(/^\/store\/(vi|en)\/?$/.test(pathname))return "store";
   if(/^\/store\/checkout\/(vi|en)\/?$/.test(pathname))return "checkout";
   if(/^\/store\/orders\/share\/(vi|en)\/?$/.test(pathname))return "order-share";
-  if(/^\/store\/orders\/[0-9a-f-]+\/(vi|en)\/?$/i.test(pathname))return "order-detail";
+  // An order is a view of the account page.
+  if(/^\/store\/orders\/[0-9a-f-]+\/(vi|en)\/?$/i.test(pathname))return "account";
   if(/^\/csa\/(vi|en)\/?$/.test(pathname))return "csa";
   if(/^\/account\/(vi|en)\/?$/.test(pathname))return "account";
   return null;

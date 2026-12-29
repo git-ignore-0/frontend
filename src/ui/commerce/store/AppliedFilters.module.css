@@ -1,0 +1,10 @@
+.root {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+}
+
+/* A long label is cut inside its chip instead of widening the page. */
+.chip {
+  max-width: 100%;
+}

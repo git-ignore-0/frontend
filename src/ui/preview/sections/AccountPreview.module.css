@@ -1,0 +1,7 @@
+/* 12 padding leaves the 366 width of the Figma Narrow frames. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  padding: var(--mantine-spacing-md);
+}

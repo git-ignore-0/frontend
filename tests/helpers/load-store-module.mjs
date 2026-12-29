@@ -22,10 +22,12 @@ export function loadStoreModule(url){
 
 export function loadStoreDependency(name){
  if(name==="../state/cart-persistence")return loadStoreModule(new URL("state/cart-persistence.ts",src));
- const match=/^(?:@\/store\/|\.\.?\/(?:store\/)?)(store-contract|store-quantity|store-limits|store-format|cart-checkout)(?:\.ts)?$/.exec(name);
+ const match=/^(?:@\/store\/|\.\.?\/(?:store\/)?)(store-contract|store-quantity|store-limits|store-format|store-request|cart-checkout|store-product-detail|store-product-offer)(?:\.ts)?$/.exec(name);
  if(match)return loadStoreModule(new URL(`store/${match[1]}.ts`,src));
  if(name==="./store-order-model")return loadStoreModule(new URL("store/store-order-model.ts",src));
  if(name==="@/lib/payment-presentation"||name==="../lib/payment-presentation")return loadStoreModule(new URL("lib/payment-presentation.ts",src));
+ if(name==="@/lib/price-range")return loadStoreModule(new URL("lib/price-range.ts",src));
+ if(name==="@/lib/weight-draft")return loadStoreModule(new URL("lib/weight-draft.ts",src));
  if(name==="../lib/format")return loadStoreModule(new URL("lib/format.ts",src));
  return undefined;
 }

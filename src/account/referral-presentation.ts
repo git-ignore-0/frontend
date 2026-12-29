@@ -17,13 +17,3 @@ export function referralErrorCopyKey(code: string): string {
   if (code === "referrer_already_assigned") return "ref.alreadyReferred";
   return "ref.attachErrorDesc";
 }
-
-export function referralInvitePresentation(
-  invite: {name?: string; label?: string; maskedName?: string},
-  formattedDate: string,
-): {title: string; meta: string} {
-  return {
-    title: invite.name||invite.label||invite.maskedName||"—",
-    meta: formattedDate,
-  };
-}

@@ -1,0 +1,19 @@
+/* No `container` on .root or .main: containment would trap legacy `position: fixed` UI. */
+.root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--nfv-z-header);
+  container: nfv / inline-size;
+}
+
+/* Takes the spare height, so a short page still ends at the bottom of the viewport. */
+.main {
+  flex: 1;
+  min-width: 0;
+}

@@ -1,0 +1,112 @@
+/* Figma StoreFilters 45:2104: a sidebar-wide card, `md` between its parts; below 1280 it is the
+   bare, fluid Mobile layout. */
+.root[data-state] {
+  gap: var(--mantine-spacing-md);
+  width: var(--nfv-sidebar-width);
+}
+
+.divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--nfv-border);
+}
+
+.price {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+/* 34 high; the track ends at the thumb centres, `--nfv-space-9` from each side. */
+.slider {
+  justify-content: center;
+  height: 2.125rem;
+  padding-inline: var(--nfv-space-9);
+}
+
+.track {
+  --slider-track-bg: var(--nfv-disabled);
+}
+
+.track::before {
+  inset-inline: 0;
+}
+
+.thumb {
+  border-width: 2px;
+}
+
+.bounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+/* Compact control height, `--nfv-space-10` padding, Caption text. Colours come from the TextInput
+   theme. */
+.field .wrapper {
+  --input-height-sm: var(--nfv-control-compact);
+  --input-padding-inline-start: var(--nfv-space-10);
+  --input-padding-inline-end: var(--nfv-space-10);
+}
+
+/* The larger text of touch screens (the TextInput theme) needs the room for the highest price. */
+@media (pointer: coarse) {
+  .field .wrapper {
+    --input-padding-inline-start: var(--mantine-spacing-sm);
+    --input-padding-inline-end: var(--mantine-spacing-sm);
+  }
+}
+
+.field .input {
+  font: var(--nfv-font-caption);
+}
+
+/* An untouched bound. */
+.unset .input {
+  color: var(--nfv-muted);
+}
+
+.field .label {
+  margin-bottom: var(--mantine-spacing-xs);
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+}
+
+.error {
+  margin: 0;
+  color: var(--nfv-error);
+  font: var(--nfv-font-caption);
+}
+
+/* Out of the flow, so an empty message takes no gap. */
+.error:empty {
+  position: absolute;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+/* Mobile wherever the card does not fit: below 1280 the Store shows the filters in a sheet. */
+@container nfv (max-width: 1279px) {
+  .root[data-state] {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .title,
+  .actions {
+    display: none;
+  }
+
+  .field .wrapper {
+    --input-height-sm: var(--nfv-control-default);
+  }
+}

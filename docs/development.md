@@ -67,9 +67,9 @@ Prettier covers new files and existing formatted files. The [ignore list](../.pr
 
 Migrate one small group of related files at a time. Start with tests that compare JSX or CSS text. Check the rendered DOM, events or parsed structure before formatting the files. Run the affected tests before and after formatting, then add the migrated paths to [the format policy test](../tests/format-policy.test.mjs).
 
-The first group covers Tracker cards and dialogs, the CSA packages hook and their related checks. Continue with these groups in order, splitting each by feature.
+The first group covers the Tracker screen and its copy, the CSA packages hook and their related checks. Continue with these groups in order, splitting each by feature.
 
-1. Finish Tracker models, copy and routing, then migrate the remaining CSA catalog views.
+1. Finish Tracker models and routing, then migrate the remaining CSA catalog views.
 2. Cover overlays, navigation, testimonials and workshops, including keyboard interaction.
 3. Migrate account and checkout flows alongside session, voucher and retry tests.
 4. Migrate Store, cart and order flows alongside price, stock and recovery tests.

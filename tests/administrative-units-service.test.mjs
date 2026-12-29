@@ -21,8 +21,8 @@ test("concurrent address resolutions share requests within the same locale and p
     const otherProvince=getAdministrativeWards("77","vi");
     assert.equal(calls.length,5);
     release();
-    assert.deepEqual(await first,{provinceName:"66",wardName:"1"});
-    assert.deepEqual(await second,{provinceName:"66",wardName:"2"});
+    assert.deepEqual(await first,{provinceName:null,wardName:null});
+    assert.deepEqual(await second,{provinceName:null,wardName:null});
     await Promise.all([otherLocale,otherProvince]);
     await getAdministrativeWards("66","vi");
     assert.equal(calls.filter(([path,locale])=>path.endsWith("province=66")&&locale==="vi").length,2);

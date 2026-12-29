@@ -1,0 +1,17 @@
+/* Figma: the control sits `--nfv-space-2` inside the row above the grid and `xs` inside the one
+   under it, the text `sm` before the icon. The rows follow the control tokens. */
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-height: calc(var(--nfv-control-compact) + 2 * var(--nfv-space-2));
+}
+
+.root[data-at="end"] {
+  justify-content: center;
+  min-height: calc(var(--nfv-control-default) + 2 * var(--mantine-spacing-xs));
+}
+
+.loading {
+  width: 10rem;
+}

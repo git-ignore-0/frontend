@@ -67,14 +67,13 @@ type BankTransferViewOptions = {
   total?: {label: string; value: string};
   labels: BankTransferLabels;
   busy?: boolean;
-  appearance?: "csa" | "store";
   isViewCurrent?: () => boolean;
 };
 
 type CopyField = "account" | "content";
 
 function BankTransferDetails({
-  bankName, accountNumber, accountName, transferContent, amount, total, labels, busy, appearance, isViewCurrent,
+  bankName, accountNumber, accountName, transferContent, amount, total, labels, busy, isViewCurrent,
 }: BankTransferViewOptions & Pick<BankTransferPresentation<string>,
   "bankName" | "accountNumber" | "accountName" | "transferContent" | "amount"
 >) {
@@ -97,7 +96,7 @@ function BankTransferDetails({
     return (
       <button
         type="button"
-        className={appearance === "store" ? "icon-btn" : "csa-copy-button"}
+        className="csa-copy-button"
         aria-label={label}
         title={copied === kind ? labels.copied : label}
         disabled={Boolean(busy) || !value.trim()}
@@ -110,8 +109,7 @@ function BankTransferDetails({
 
   return (
     <div className="csa-payment-information">
-      {/* A Store order already shows its total right above, and the QR amount is validated to equal it. */}
-      {appearance !== "store" && <div className="csa-payment-primary"><span>{labels.amount}</span><strong>{amount}</strong></div>}
+      <div className="csa-payment-primary"><span>{labels.amount}</span><strong>{amount}</strong></div>
       {total && <div className="csa-payment-total"><span>{total.label}</span><strong>{total.value}</strong></div>}
       <dl className="csa-transfer-details">
         <div className="csa-transfer-row"><dt>{labels.bank}</dt><dd><strong>{bankName}</strong></dd></div>

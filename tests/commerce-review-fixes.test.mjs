@@ -1,4 +1,5 @@
 import {loadStoreDependency} from "./helpers/load-store-module.mjs";
+import {loadAppModule} from "./helpers/load-ui-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -245,34 +246,21 @@ test("stored checkout validation rejects incomplete or malformed strict contract
 });
 
 test("guest recipient fields enforce the name limit and forward phone entry state to Store validation",()=>{
- const model=module("src/account/shipping-address-model.ts");
- const fields=module("src/components/account/ShippingAddressFields.tsx",name=>{
-  if(name==="react/jsx-runtime")return jsx;
-  if(name==="@/account/shipping-address-model")return model;
-  if(name==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
-  return {FormField:"FormField",FormInput:"FormInput",FormSelect:"FormSelect"};
- });
- const shared=module("src/components/account/GuestBuyerFields.tsx",name=>name==="react/jsx-runtime"?jsx:name==="@/account/shipping-address-model"?model:name==="@/components/account/ShippingAddressFields"?fields:{copyText:(_locale,key)=>key});
- const props={locale:"vi",value:{name:"a".repeat(180),phone:"0901234567",provinceCode:"66",wardCode:"1",address:"Số 12"},areas:[{code:"66",name:"Tỉnh",wards:[{code:"1",name:"Phường",shippingFeeVnd:"0"}]}],loading:false,error:false,onChange(){},onRetry(){}};
- const guest=shared.GuestBuyerFields({...props,submitted:true});
- const nested=nodes(guest).find(n=>n.type===fields.ShippingAddressFields);
- const inputs=nodes(fields.ShippingAddressFields(nested.props));
- const name=inputs.find(n=>n.type==="FormInput"&&n.props.name==="name");
- assert.equal(name.props.maxLength,150);assert.equal(name.props["aria-invalid"],true);
- assert.equal(inputs.find(n=>n.type==="PhoneInput").props.required,true);
- let draft={...props.value,name:"An"};
- const phone=()=>{
-  const form=shared.GuestBuyerFields({...props,value:draft,submitted:false,onChange:value=>{draft=value}});
-  const shipping=nodes(form).find(n=>n.type===fields.ShippingAddressFields);
-  return nodes(fields.ShippingAddressFields(shipping.props)).find(n=>n.type==="PhoneInput").props;
- };
+ const {reviewGuestBuyer}=loadAppModule("src/account/shipping-address-model.ts");
+ const areas=[{code:"66",name:"Tỉnh",wards:[{code:"1",name:"Phường",shippingFeeVnd:"0"}]}];
+ const {CheckoutDelivery}=loadAppModule("src/screens/store/checkout/CheckoutDelivery.tsx",{stubs:{"@/ui/commerce/checkout/GuestBuyerForm":{GuestBuyerForm:"GuestBuyerForm"},"@/hooks/useTitleFocus":{useTitleFocus:()=>undefined}}});
+ const guestBuyer=tree=>{const {type,props}=nodes(tree).find(node=>node.type?.name==="GuestBuyer");return type(props);};
+ let draft={name:"a".repeat(180),phone:"0901234567",provinceCode:"66",wardCode:"1",address:"Số 12"};
+ const form=(guestSubmitted=false)=>guestBuyer(CheckoutDelivery({guestFormRef:null,checkout:{locale:"vi",authenticated:false,areas,guest:draft,guestReview:reviewGuestBuyer(draft,areas),guestSubmitted,delivery:{},setGuest:next=>{draft=next(draft)}}})).props;
+ assert.equal(form(true).nameMaxLength,150);assert.equal(form(true).errors.name,true);assert.equal(form().errors.name,false);
+ form().onChange({name:"An"});
  for(const entry of ["rejected","composing"]){
-  phone().onChange({value:"0901234567",entry});
-  assert.equal(draft.phone,"0901234567");assert.equal(draft.phoneEntry,entry);
-  assert.equal(model.reviewGuestBuyer(draft,props.areas).complete,false);
+  form().onChange({phone:{value:"0901234567",entry}});
+  assert.equal(draft.phone,"0901234567");assert.equal(draft.phoneEntry,entry);assert.equal(draft.name,"An");
+  assert.equal(reviewGuestBuyer(draft,areas).complete,false);
  }
- phone().onChange({value:"0901234567",entry:"ready"});
- const accepted=model.reviewGuestBuyer(draft,props.areas);
+ form().onChange({phone:{value:"0901234567",entry:"ready"}});
+ const accepted=reviewGuestBuyer(draft,areas);
  assert.equal(accepted.value.phone,"+84901234567");assert.equal("phoneEntry" in accepted.value,false);
 });
 

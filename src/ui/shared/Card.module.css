@@ -1,0 +1,36 @@
+/* The card shell shared by the account, checkout and CSA components; text styles are in Text. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--nfv-card-padding);
+  border: 1px solid var(--nfv-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--nfv-surface);
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The account details and forms, Figma 149:4604: more room inside. */
+.large {
+  gap: var(--mantine-spacing-lg);
+  padding: var(--mantine-spacing-lg);
+}
+
+/* Figma draws some cards with the product card's shadow in place of the border. The second selector
+   keeps this independent of the rule order. */
+.card.raised {
+  border: 0;
+  box-shadow: var(--nfv-shadow-card);
+}
+
+/* A border, not a 1px box: browsers draw every border equally thick, but round the height of a box by
+   where it lies when the screen is scaled. */
+.divider {
+  flex: none;
+  border-top: 1px solid var(--nfv-border);
+}

@@ -1,0 +1,22 @@
+/* The parts inside the account dialogs (Figma GiftModal 379:20431, ReferralShareDialog 379:21508). */
+
+/* It takes the focus only while its buttons are disabled. */
+.body:focus {
+  outline: none;
+}
+
+.message {
+  margin: 0 0 var(--mantine-spacing-md);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+}
+
+/* Figma 379:21508 sets every label as far from its field as the fields from each other. */
+.fields label,
+.label {
+  margin: 0 0 var(--mantine-spacing-md);
+  color: var(--nfv-ink);
+}

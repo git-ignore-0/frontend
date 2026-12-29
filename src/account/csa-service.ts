@@ -118,9 +118,9 @@ export function getCsaOverview(locale:Locale,{fresh=false}:{fresh?:boolean}={}):
   return pending;
 }
 
-export async function getCSA(locale:Locale,{overviewOnly=false}:{overviewOnly?:boolean}={}):Promise<CSAOverview>{
+export async function getCSA(locale:Locale):Promise<CSAOverview>{
   const overview=await getCsaOverview(locale);
-  if(overviewOnly||!overview.active&&!overview.frozen)return overview;
+  if(!overview.active&&!overview.frozen)return overview;
   const usagePromise=getCsaUsagePage({locale,cursor:"1"});
   const membership=async(current:CSA,isActive:boolean):Promise<CSA>=>{
     const membershipId=string(current.id);

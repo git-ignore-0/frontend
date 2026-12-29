@@ -1,0 +1,76 @@
+/* Figma OrderTimeline 8:590: 16 markers, 24 event pitch, no surface of its own. */
+.root {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+.item {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  min-height: 1.5rem;
+}
+
+.item:last-child {
+  min-height: 1.125rem;
+}
+
+.rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 1rem;
+}
+
+.marker {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--nfv-primary);
+  color: var(--mantine-color-white);
+}
+
+/* Grows with a wrapped label: 8 under a one-line event. */
+.connector {
+  flex: 1;
+  width: 1px;
+  background: var(--nfv-border);
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  min-height: 1.125rem;
+}
+
+.label {
+  min-width: 0;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-caption);
+  overflow-wrap: anywhere;
+}
+
+.time {
+  flex: none;
+  color: var(--nfv-muted);
+  font: var(--nfv-font-micro);
+}
+
+.item[data-state="cancelled"] .marker {
+  background: var(--nfv-error);
+}
+
+.item[data-state="cancelled"] .label {
+  color: var(--nfv-error);
+}

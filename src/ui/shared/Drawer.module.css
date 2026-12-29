@@ -1,0 +1,19 @@
+/* Shared by the drawers of `src/ui`. They are portalled outside every container, so they have one
+   look at every width. */
+
+/* The close button gives the row its height when it is taller. */
+.header {
+  box-sizing: border-box;
+  min-height: var(--nfv-header-height-drawer);
+  padding-inline: var(--nfv-drawer-gutter);
+}
+
+.title {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-heading);
+  letter-spacing: normal;
+}
+
+.body {
+  padding-inline: var(--nfv-drawer-gutter);
+}

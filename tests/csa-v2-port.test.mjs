@@ -47,7 +47,7 @@ test('Scoped CSA stylesheet preserves V2 responsive structure and V62 tokens',()
  assert.match(css,/var\(--bg\)/);
  assert.match(css,/\.csa-v2-package-action\{[^}]*order:6/);
  assert.match(css,/prefers-reduced-motion/);
- assert.match(read('app/layout.tsx'),/13-csa\.css/);
+ assert.match(read('app/styles/legacy.css'),/13-csa\.css/);
 });
 test('Public package data validates payloads and cancels obsolete requests',()=>{
  assert.match(read('src/screens/csa/csa-packages-model.ts'),/parseCsaPackages/);

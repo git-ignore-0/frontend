@@ -1,10 +1,4 @@
 /** Public Farm Tracker data and growth milestones. No placeholder signup figures. */
-export type MilestoneKey =
-  | "seedPlanted"
-  | "gettingStarted"
-  | "providingForFamily"
-  | "communityLeader";
-
 export type FarmImage = {
   id: string;
   url: string;
@@ -34,8 +28,6 @@ export const MILESTONES = [
   { key: "providingForFamily", minimum: 20, icon: "harvest" },
   { key: "communityLeader", minimum: 30, icon: "people" },
 ] as const;
-
-export type MilestoneIcon = (typeof MILESTONES)[number]["icon"];
 
 export function normalizeCount(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;

@@ -1,0 +1,83 @@
+/* Figma: breadcrumb, overview and description `xl` apart (Narrow `lg`). */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xl);
+}
+
+.breadcrumb {
+  flex-wrap: wrap;
+  row-gap: var(--mantine-spacing-xs);
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+}
+
+/* Mantine sets line-height 1 on each item; Figma keeps the Caption line. */
+.item,
+.separator {
+  line-height: inherit;
+}
+
+.separator {
+  margin-inline: var(--nfv-space-6);
+  color: var(--nfv-muted);
+}
+
+.link {
+  color: var(--nfv-muted);
+  text-decoration: none;
+}
+
+.link:hover {
+  color: var(--nfv-primary);
+}
+
+/* A long product name wraps instead of running off a narrow screen. */
+.current {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Figma: the 520 gallery and the purchase column `--nfv-space-40` apart on Wide. */
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 32.5rem) minmax(0, 1fr);
+  gap: var(--nfv-space-40);
+  align-items: start;
+}
+
+.gallery {
+  min-width: 0;
+}
+
+/* Figma: the description column is 900 wide. */
+.description {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  max-width: 56.25rem;
+}
+
+.descriptionTitle {
+  margin: 0;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-subheading);
+}
+
+/* Halves, so the purchase column keeps room for its field and button. */
+@container nfv (max-width: 1279px) {
+  .overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mantine-spacing-lg);
+  }
+}
+
+@container nfv (max-width: 767px) {
+  .root {
+    gap: var(--mantine-spacing-lg);
+  }
+
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

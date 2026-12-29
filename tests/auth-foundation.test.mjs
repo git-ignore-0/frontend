@@ -1,3 +1,4 @@
+import {assertLogoutForms} from "./helpers/account-page.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync,existsSync} from "node:fs";
@@ -75,9 +76,8 @@ test("v1 delegates identity to the Core OAuth BFF and never renders local login/
   const provider=read("src/auth/AuthProvider.tsx"),gate=read("src/components/auth/AuthGate.tsx");
   const buttons=read("src/components/auth/GuestAuthActions.tsx"),guest=read("src/components/auth/AuthEntry.tsx");
   assert.match(app,/<AuthProvider><NFVProvider/);
-  assert.match(app,/ui\.page==="account"\?<Account\/>/);
+  assert.match(app,/account:\(\)=><Account\/>/);
   assert.doesNotMatch(app,/<AuthGate><Account\/><\/AuthGate>/);
-  assert.match(app,/<AuthGate><OrderDetail\/><\/AuthGate>/);
   assert.doesNotMatch(app,/AuthForm|mode="login"|mode="register"/);
   assert.ok(!existsSync(new URL("../src/components/auth/AuthForm.tsx",import.meta.url)));
   assert.match(provider,/"checking"/);
@@ -181,14 +181,13 @@ test("silent auth refresh recognizes an unchanged session",()=>{
   `);
 });
 
-test("OAuth entry and logout are same-origin native navigation",()=>{
-  const header=read("src/components/navigation/SiteHeader.tsx"),nav=read("src/components/navigation/MainNavigation.tsx");
-  const logout=read("src/components/auth/LogoutButton.tsx");
-  assert.match(header,/onClick=\{\(\)=>navigate\("account"\)\}/);
-  assert.match(nav,/status==="authenticated"\?<MainNavLink item=\{MAIN_NAV_ACCOUNT\}/);
-  assert.match(nav,/<GuestAuthActions locale=\{ui.locale\} variant="drawer"\/>/);
-  assert.match(logout,/<form method="post" action=\{siteLogoutHref\(ui.locale\)\}>/);
-  assert.doesNotMatch(logout,/externalSiteAccountHref/);
+test("OAuth entry and logout are same-origin native navigation",async t=>{
+  const header=read("src/shell/SiteHeader.tsx");
+  assert.match(header,/onAccount=\{\(\) => navigate\("account"\)\}/);
+  assert.match(header,/status === "authenticated" \? headerNavItems\(\[MAIN_NAV_ACCOUNT\], ui\.locale\)/);
+  assert.match(header,/status === "guest" \|\| status === "expired" \?/);
+  assert.match(header,/<GuestAuthActions locale=\{ui\.locale\} variant="drawer" \/>/);
+  await assertLogoutForms(t);
   assert.match(read("app/login/[locale]/page.tsx"),/redirect\(siteAuthHref\("login"/);
   assert.match(read("app/register/[locale]/page.tsx"),/redirect\(siteAuthHref\("register"/);
 });

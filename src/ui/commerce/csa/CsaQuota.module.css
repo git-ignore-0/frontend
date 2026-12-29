@@ -1,0 +1,82 @@
+/* Figma CsaQuota 7:353: a 132 high card, taller when labels wrap. Fluid width. */
+.root[data-state] {
+  gap: var(--mantine-spacing-md);
+  min-height: 8.25rem;
+}
+
+.root[data-state="incomplete"] {
+  gap: var(--nfv-space-9);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  min-height: 1.25rem;
+}
+
+.track {
+  display: flex;
+  flex: none;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 0.25rem;
+  background: var(--nfv-disabled);
+}
+
+.segment[data-segment="remaining"],
+.metric[data-part="remaining"] .dot {
+  background: var(--nfv-quota-available);
+}
+
+.segment[data-segment="reserved"],
+.metric[data-part="reserved"] .dot {
+  background: var(--nfv-quota-reserved);
+}
+
+.segment[data-segment="used"],
+.metric[data-part="used"] .dot {
+  background: var(--nfv-quota-used);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+}
+
+/* A label that wraps in one column keeps the three values on one line. */
+.metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--nfv-space-3);
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+.dot {
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+}
+
+.value {
+  margin: 0;
+}
+
+.metric[data-part="remaining"] .value {
+  color: var(--nfv-primary);
+}
+
+.metric[data-part="remaining"] .value[data-empty] {
+  color: var(--nfv-ink);
+}

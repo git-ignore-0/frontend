@@ -34,7 +34,7 @@ test("redemption statuses and backend failures have explicit localized presentat
     import assert from 'node:assert/strict';
     const presentation=await import(${JSON.stringify(presentationUrl)});
     const copy=await import(${JSON.stringify(copyUrl)});
-    assert.deepEqual(presentation.redemptionStatus('contacted'),{copyKey:'rewards.statusContacted',tone:'pending'});
+    assert.deepEqual(presentation.redemptionStatus('contacted'),{copyKey:'rewards.statusContacted',tone:'warning'});
     assert.deepEqual(presentation.redemptionStatus('rejected'),{copyKey:'rewards.statusRejected',tone:'error'});
     assert.equal(presentation.redemptionErrorCopyKey('insufficient_points'),'rewards.errorInsufficient');
     assert.equal(presentation.redemptionErrorCopyKey('reward_inactive'),'rewards.errorUnavailable');
@@ -44,19 +44,22 @@ test("redemption statuses and backend failures have explicit localized presentat
   `);
 });
 
-test("successful redemption updates balance and total without duplicating an idempotent replay", () => {
+test("successful redemption updates the balance without duplicating an idempotent replay", () => {
   run(`
     import assert from 'node:assert/strict';
     const state=await import(${JSON.stringify(stateUrl)});
-    const initial={balance:250,gifts:[],history:[],redemptions:[],pagination:{redemptions:{nextCursor:null,total:0}}};
+    const initial={balance:250,gifts:[],history:[],redemptions:[],pagination:{redemptions:{nextCursor:'2'}}};
     const redemption={id:'redeem-1',date:'2026-10-23T00:00:00Z',giftName:'Gift',points:100,status:'pending'};
     const created=state.applyRedemptionResult(initial,{balance:150,redemption});
     assert.equal(created.balance,150);
     assert.deepEqual(created.redemptions,[redemption]);
-    assert.equal(created.pagination.redemptions.total,1);
+    assert.deepEqual(created.pagination,initial.pagination);
     const replayed=state.applyRedemptionResult(created,{balance:150,redemption});
     assert.deepEqual(replayed.redemptions,[redemption]);
-    assert.equal(replayed.pagination.redemptions.total,1);
+    const point=(id)=>({id,date:'2026-10-23T00:00:00Z',description:id,points:-100});
+    const known={...created,history:[point('b'),point('a')]};
+    assert.deepEqual(state.addLatestPoints(known,[point('c'),point('b')]).history.map(({id})=>id),['c','b','a']);
+    assert.equal(state.addLatestPoints(null,[point('c')]),null);
   `);
 });
 

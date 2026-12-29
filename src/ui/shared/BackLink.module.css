@@ -1,0 +1,15 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 1.5rem;
+  color: var(--nfv-primary);
+  font: var(--nfv-font-label);
+  letter-spacing: normal;
+  text-decoration: none;
+}
+
+.root:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}

@@ -1,0 +1,14 @@
+.root {
+  display: inline-flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: center;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* The young plant under the grown tree. */
+.child {
+  margin-right: -0.64em;
+  font-size: 0.42em;
+}

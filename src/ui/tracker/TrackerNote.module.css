@@ -1,0 +1,13 @@
+.note {
+  margin: 0;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  border-radius: var(--mantine-radius-md);
+  background: var(--nfv-soft);
+  color: var(--nfv-ink);
+  text-align: center;
+}
+
+.noteTitle {
+  color: var(--nfv-primary);
+  font-weight: var(--mantine-font-weight-bold);
+}

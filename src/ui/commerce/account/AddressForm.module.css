@@ -1,0 +1,20 @@
+.bare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+}
+
+.actions {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+}
+
+.bare .actions {
+  justify-content: flex-end;
+}
+
+@container nfv (max-width: 767px) {
+  .actions > * {
+    flex: 1;
+  }
+}

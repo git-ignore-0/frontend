@@ -1,4 +1,5 @@
 import {loadStoreModule,loadStoreDependency} from "./helpers/load-store-module.mjs";
+import {orderLookupStub} from "./helpers/order-lookup-stub.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -6,15 +7,14 @@ import test from "node:test";
 import vm from "node:vm";
 
 const require=createRequire(import.meta.url),ts=require("typescript");
-const source=readFileSync(new URL("../src/screens/AccountOrders.tsx",import.meta.url),"utf8");
+const source=readFileSync(new URL("../src/screens/account/OrderLookup.tsx",import.meta.url),"utf8");
 const element=(type,props,key)=>typeof type==="function"?type(props):({type,props,key});
 const jsx={jsx:element,jsxs:element};
-const statuses=["pending_review","preparing","pending_delivery","shipping","delivered","completed","cancelled"];
 const all=tree=>!tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(all)];
 const label=node=>[node.props?.children].flat(Infinity).filter(value=>typeof value==="string").join("");
 const order=(id,status="pending_review")=>({id,referenceCode:id,status,paymentStatus:"unconfirmed",source:"customer",placedAt:"2026-10-31T00:00:00Z",createdAt:"2026-10-31T00:00:00Z",totalVnd:100000,lines:[{id:"line-1",name:id,quantity:1,unitSize:"1.000",unitLabel:"kg",imageUrl:"https://example.com/produce.webp"}]});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-const {AccountApiError,isPublicAccessDenied}=loadStoreModule(new URL("../src/account/account-api.ts",import.meta.url));
+const {AccountApiError}=loadStoreModule(new URL("../src/account/account-api.ts",import.meta.url));
 
 function hookHarness(){
   let cursor=0,states=[],dependencies=[],effects=[],cleanups=[];
@@ -26,48 +26,34 @@ function hookHarness(){
   return {react,render(component){cursor=0;return component()},flush(){const pending=effects;effects=[];for(const {index,effect} of pending){cleanups[index]?.();cleanups[index]=effect()}},dispose(){cleanups.forEach(cleanup=>cleanup?.())}};
 }
 
-function viewHarness(getStoreOrders,storage,{screen="OrdersView",services={},locale="vi",props}={}){
+function viewHarness({services={},locale="vi",props}={}){
   const hooks=hookHarness(),exports={};
-  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,console,Date,AbortController,...(storage?{window:{sessionStorage:storage,addEventListener(){},removeEventListener(){},matchMedia:()=>({matches:false})},document:{visibilityState:"visible"}}:{}),require:name=>{
-    if(name==="@/store/store-delivery"){const exp={};vm.runInNewContext(ts.transpileModule(readFileSync("src/store/store-delivery.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,Intl,Date});return exp;}
-    if(name==="@/lib/date-format"){const exp={};vm.runInNewContext(ts.transpileModule(readFileSync("src/lib/date-format.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,Intl,Date});return exp;}
-    if(name==="@/store/store-order-presentation")return loadStoreModule(new URL("../src/store/store-order-presentation.ts",import.meta.url));
-    if(name==="@/store/use-buy-again")return {useBuyAgain:()=>({start(){},busy:null,error:""})};
-    if(name==="@/account/orders-view-state"){
-      const view={};vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../src/account/orders-view-state.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:view,window:storage?{sessionStorage:storage}:undefined});return view;
-    }
+  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,console,AbortController,require:name=>{
     if(name==="react")return hooks.react;
     if(name==="react/jsx-runtime")return jsx;
-    if(name==="@/store/use-store-session")return {useStoreSession:()=>task=>task()};
-    if(name==="@/auth/AuthProvider")return {useAuth:()=>({status:"authenticated",session:{subject:"test-user"}})};
-    if(name==="@/components/account/ListPaginationFooter"){
-      const footer={};vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../src/components/account/ListPaginationFooter.tsx",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports:footer,require:id=>id==="react/jsx-runtime"?jsx:{Button:"Button"}});return footer;
-    }
-    if(name==="@/components/store/StorePrimitives")return {StoreSection:"StoreSection"};
-    if(name==="@/state/NFVContext")return {useNFV:()=>({ui:{locale},navigate(){}})};
-    if(name==="@/store/store-order-service")return {getStoreOrders,currentLookupStoreOrder:async()=>{throw Error()},lookupStoreOrder:async()=>{throw Error()},...services};
-    if(name==="@/screens/store/StoreOrderDetail")return {StoreOrderDetail:"StoreOrderDetail",STORE_STATUS:Object.fromEntries(statuses.map(value=>[value,{vi:value,en:value}])),PAYMENT_STATUS:{unconfirmed:{vi:"Chưa xác nhận",en:"Unconfirmed"}}};
-    if(name==="@/components/UI")return {Button:"Button",DataState:"DataState",FormInput:"FormInput",Status:"Status",Photo:"Photo",Tabs:({items,value,onChange})=>jsx.jsxs("div",{children:items.map(item=>jsx.jsx("button",{children:item.label,onClick:()=>onChange(item.value),"aria-pressed":value===item.value}))})};
-    if(name==="@/store/store-format")return {formatUnitSize:value=>String(Number(value))};
-    if(name==="@/lib/format")return {money:value=>String(value)};
-    if(name==="@/account/account-api")return {AccountApiError,isPublicAccessDenied};
-    if(name==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
+    if(name==="@/ui/commerce/order/OrderLookupForm")return orderLookupStub(jsx);
+    if(name.endsWith(".module.css"))return {default:{}};
+    if(name==="@/state/NFVContext")return {useNFV:()=>({ui:{locale}})};
+    if(name==="@/store/store-order-service")return {currentLookupStoreOrder:async()=>{throw Error()},lookupStoreOrder:async()=>{throw Error()},...services};
+    if(name==="@/screens/store/StoreOrderDetail")return {StoreOrderDetail:"StoreOrderDetail"};
+    if(name==="@/screens/store/PageUpgrade")return {PageUpgrade:"PageUpgrade"};
+    if(name==="@/account/account-api")return {AccountApiError};
     if(name==="@/lib/phone-number")return loadStoreModule(new URL("../src/lib/phone-number.ts",import.meta.url));
+    if(name.startsWith("@/data/")||name==="@/lib/account-navigation")return loadStoreModule(new URL(`../src/${name.slice(2)}.ts`,import.meta.url));
     return loadStoreDependency(name)??{};
   }});
   let tree;
-  const render=()=>tree=hooks.render(()=>exports[screen](props));
+  const render=()=>tree=hooks.render(()=>exports.OrderLookup(props??{}));
   const settle=async()=>{hooks.flush();await tick();render()};
   const button=text=>all(tree).find(node=>(node.type==="button"||node.type==="Button")&&label(node)===text);
-  const dataState=()=>all(tree).find(node=>node.type==="DataState");
-  return {render,settle,button,dataState,get tree(){return tree},dispose:hooks.dispose};
+  return {render,settle,button,get tree(){return tree},dispose:hooks.dispose};
 }
 
 test("the lookup switches between the guest shell and standalone detail, with focus following explicit actions",async()=>{
   for(const [locale,returnLabel,submitLabel] of [["vi","Tra cứu đơn hàng khác","Tra cứu"],["en","Look up another order","Look up"]]){
     const calls=[],focus=[];
     const welcome=jsx.jsx("section",{children:[jsx.jsx("h1",{children:"Account"}),jsx.jsx("a",{href:"/api/auth/login",children:"Sign in"})]});
-    const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",locale,props:{children:welcome},services:{
+    const h=viewHarness({locale,props:{children:welcome},services:{
       currentLookupStoreOrder:async()=>{calls.push("restore");return null},
       lookupStoreOrder:async(reference,phone)=>{calls.push([reference,phone]);return order("SO-2")},
     }});
@@ -88,10 +74,10 @@ test("the lookup switches between the guest shell and standalone detail, with fo
       assert.equal(h.button(submitLabel).props.disabled,false);
       await form().props.onSubmit({preventDefault(){}});h.render();
       assert.equal(h.tree.type,"StoreOrderDetail");
-      assert.equal(h.tree.props.returnTo.label,returnLabel);
+      assert.equal(h.tree.props.back.label,returnLabel);
       assert.ok(all(h.tree).every(node=>node!==welcome&&node.type!=="form"));
       h.tree.props.headingRef({focus:({preventScroll})=>focus.push(["heading",preventScroll]),scrollIntoView:({block})=>focus.push(["heading-scroll",block])});
-      h.tree.props.returnTo.onClick();h.render();
+      h.tree.props.back.onClick({preventDefault(){}});h.render();
       assert.ok(all(h.tree).includes(welcome));
       assert.equal(input("guestOrderReference").value," SO-2 ");
       assert.equal(input("guestOrderPhone").state.value,"0901234567");
@@ -108,7 +94,7 @@ test("a restored lookup hands off its seed, and reopening the same order creates
   const restored=order("SO-1","pending_review"),lookedUp={...restored,status:"delivered"};
   const calls=[];
   const welcome=jsx.jsx("h1",{children:"Account"});
-  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",props:{children:welcome},services:{
+  const h=viewHarness({props:{children:welcome},services:{
     currentLookupStoreOrder:async()=>{calls.push("restore");return restored},
     lookupStoreOrder:async()=>{calls.push("lookup");return lookedUp},
   }});
@@ -127,7 +113,7 @@ test("a restored lookup hands off its seed, and reopening the same order creates
     assert.equal(detail().props.initialOrder,undefined);
     assert.equal(detail().props.access.entryId,first.props.access.entryId);
 
-    first.props.returnTo.onClick();h.render();
+    first.props.back.onClick({preventDefault(){}});h.render();
     assert.ok(all(h.tree).includes(welcome));
     input("guestOrderReference").onChange({target:{value:"SO-1"}});
     input("guestOrderPhone").onChange({value:"0901234567",entry:"ready"});h.render();
@@ -160,7 +146,7 @@ test("passive lookup retirement hands off focus only from the replaced Detail",a
   ])await t.test(name,async()=>{
     const calls=[],focus=[];
     const welcome=jsx.jsx("a",{href:"/api/auth/login",children:"Sign in"});
-    const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",props:{children:welcome},services:{
+    const h=viewHarness({props:{children:welcome},services:{
       currentLookupStoreOrder:async()=>{calls.push("restore");return null},
       lookupStoreOrder:async(reference,phone)=>{calls.push([reference,phone]);return order("SO-2")},
     }});
@@ -200,11 +186,12 @@ test("cookie restoration hands off focus only when the departing guest entry own
   for(const entryOwnsFocus of [true,false]){
     const focus=[];
     let restore;
-    const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+    const h=viewHarness({services:{
       currentLookupStoreOrder:()=>new Promise(resolve=>{restore=resolve}),
     }});
     try{
-      const entry=h.render();
+      h.render();
+      const entry=all(h.tree).find(node=>node.type==="main");
       const activeElement={};
       entry.props.ref.current={ownerDocument:{activeElement},contains:node=>node===activeElement&&entryOwnsFocus};
       const settling=h.settle();
@@ -217,7 +204,7 @@ test("cookie restoration hands off focus only when the departing guest entry own
 
 test("invalid lookup inputs cannot send a request",async()=>{
   let calls=0;
-  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+  const h=viewHarness({services:{
     currentLookupStoreOrder:async()=>null,
     lookupStoreOrder:async()=>{calls++;return order("SO-2")},
   }});
@@ -240,7 +227,7 @@ test("lookup failures leave the form and the appropriate feedback visible",async
     [new AccountApiError("rate_limited",429),"Bạn đã thử quá nhiều lần. Vui lòng chờ rồi thử lại."],
     [new AccountApiError("network_error",0),"Không thể tải đơn hàng"],
   ]){
-    const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+    const h=viewHarness({services:{
       currentLookupStoreOrder:async()=>null,
       lookupStoreOrder:async()=>{throw error},
     }});
@@ -263,7 +250,7 @@ test("lookup failures leave the form and the appropriate feedback visible",async
 test("manual lookup aborts a pending restoration and keeps the accepted result if it resolves anyway",async()=>{
   const lookedUp=order("SO-2"),restored=order("SO-1");
   let signal,finishRestore;
-  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+  const h=viewHarness({services:{
     currentLookupStoreOrder:pendingSignal=>{signal=pendingSignal;return new Promise(resolve=>{finishRestore=resolve})},
     lookupStoreOrder:async()=>lookedUp,
   }});
@@ -283,7 +270,7 @@ test("manual lookup aborts a pending restoration and keeps the accepted result i
 
 test("a manual submission clears a restoration accepted before the form was replaced",async()=>{
   let finishRestore,finishLookup;
-  const h=viewHarness(undefined,undefined,{screen:"GuestOrderLookup",services:{
+  const h=viewHarness({services:{
     currentLookupStoreOrder:()=>new Promise(resolve=>{finishRestore=resolve}),
     lookupStoreOrder:()=>new Promise(resolve=>{finishLookup=resolve}),
   }});
@@ -299,176 +286,4 @@ test("a manual submission clears a restoration accepted before the form was repl
     finishLookup(order("SO-2"));await submitting;h.render();
     assert.equal(all(h.tree).find(node=>node.type==="StoreOrderDetail").props.access.orderId,"SO-2");
   }finally{h.dispose()}
-});
-
-test("clicking All again on page one preserves ready data and does not start a phantom request",async()=>{
-  const calls=[],h=viewHarness(async input=>{calls.push(input);return {items:[],meta:{total:0}}});
-  h.render();await h.settle();
-  assert.equal(h.dataState().props.title,"Chưa có đơn hàng");
-  h.button("Tất cả").props.onClick();
-  h.render();h.hooks?.flush?.();await tick();h.render();
-  assert.equal(h.dataState().props.title,"Chưa có đơn hàng");
-  assert.equal(calls.length,1);
-  h.dispose();
-});
-
-test("account order cards show the placed date, an admin marker and the delivery date",async()=>{
-  const admin={...order("admin-order","delivered"),source:"admin",deliveryDate:"2026-10-04"};
-  const regular={...order("regular","delivered"),deliveryDate:"2026-10-04"};
-  const h=viewHarness(async()=>({items:[admin,regular],meta:{total:2}}));
-  h.render();await h.settle();
-  const cards=all(h.tree).filter(node=>node.type==="article");
-  const dates=card=>all(card).filter(node=>node.props?.className==="store-order-date").map(label);
-  assert.deepEqual(dates(cards[0]),["Đặt ngày  · Admin tạo","Ngày giao hàng: 04/10/2026"]);
-  assert.deepEqual(dates(cards[1]),["Đặt ngày ","Ngày giao hàng: 04/10/2026"]);
-  assert.equal(all(cards[0]).find(node=>node.type==="time").props.dateTime,admin.placedAt);
-  h.dispose();
-});
-
-test("clicking the selected status again preserves the ready list without another request",async()=>{
-  const calls=[],h=viewHarness(async input=>{calls.push({...input});return {items:[order(`page-${input.page}`,input.status)],meta:{total:60}}});
-  h.render();await h.settle();
-  h.button('Chờ xác nhận').props.onClick();h.render();await h.settle();
-  const afterSelect=calls.length;
-  h.button('Chờ xác nhận').props.onClick();h.render();await tick();h.render();
-  assert.equal(calls.length,afterSelect);
-  assert.equal(h.dataState(),undefined);
-  assert.ok(all(h.tree).some(n=>n.props?.className==="store-order-id"&&label(n)==="page-1"));
-  h.dispose();
-});
-
-test("changing status from page two resets the server query to page one",async()=>{
-  const calls=[],h=viewHarness(async input=>{calls.push({...input});return {items:[order(`page-${input.page}`,input.status)],meta:{total:60}}});
-  h.render();await h.settle();
-  h.button('Chờ xác nhận').props.onClick();h.render();await h.settle();
-  h.button("Xem thêm 20 mục").props.onClick();h.render();await h.settle();
-  assert.deepEqual(calls.at(-1),{page:2,status:"pending_review"});
-  h.button("Đã sẵn sàng").props.onClick();h.render();await h.settle();
-  assert.deepEqual(calls.at(-1),{page:1,status:"pending_delivery"});
-  h.dispose();
-});
-
-test("failed order request exposes a retry that performs a new request",async()=>{
-  let calls=0;
-  const h=viewHarness(async()=>{calls++;if(calls===1)throw Error("offline");return {items:[],meta:{total:0}}});
-  h.render();await h.settle();
-  assert.equal(h.dataState().props.title,"Không thể tải đơn hàng");
-  h.dataState().props.action.onClick();h.render();await tick();h.render();
-  assert.equal(calls,2);
-  assert.equal(h.dataState().props.title,"Chưa có đơn hàng");
-  h.dispose();
-});
-
-test("an older page response cannot overwrite the newer filter response",async()=>{
-  const pending=[];
-  const h=viewHarness(input=>new Promise(resolve=>pending.push({input:{...input},resolve})));
-  h.render();const initialSettling=h.settle();
-  pending.shift().resolve({items:[order("initial")],meta:{total:60}});await initialSettling;
-  h.button("Xem thêm 20 mục").props.onClick();h.render();const oldSettling=h.settle();
-  const old=pending.shift();
-  h.button('Chờ xác nhận').props.onClick();h.render();const freshSettling=h.settle();
-  const fresh=pending.shift();
-  fresh.resolve({items:[order("fresh","pending_review")],meta:{total:1}});await freshSettling;
-  old.resolve({items:[order("stale")],meta:{total:60}});await oldSettling;h.render();
-  assert.ok(all(h.tree).some(n=>n.props?.className==="store-order-id"&&label(n)==="fresh"));
-  assert.ok(!all(h.tree).some(n=>n.props?.className==="store-order-id"&&label(n)==="stale"));
-  h.dispose();
-});
-
-
-test("order cards preview the first two products and count remaining lines regardless of quantity",async()=>{
- for(const [locale,count,label] of [["vi",2,undefined],["vi",3,"+1 sản phẩm khác"],["vi",10,"+8 sản phẩm khác"],["en",3,"+1 more product"],["en",10,"+8 more products"]]){
-  const item=order("SO-1");
-  item.lines=Array.from({length:count},(_,i)=>({...item.lines[0],id:String(i),name:`Product ${i+1}`,quantity:4}));
-  const h=viewHarness(async()=>({items:[item],meta:{total:1}}),undefined,{locale});
-  try{
-   h.render();await h.settle();
-   const card=all(h.tree).find(n=>n.type==="article");
-   assert.deepEqual(all(card).filter(n=>n.type==="Photo").map(n=>n.props.alt),["Product 1","Product 2"]);
-   assert.equal(all(card).find(n=>n.props.className==="store-order-more")?.props.children,label);
-  }finally{h.dispose()}
- }
-});
-
-test("order cards leave out lines removed while preparing",async()=>{
- const item=order("SO-1");
- item.lines=[{...item.lines[0],id:"0",name:"Removed",quantity:0},...[1,2,3].map(i=>({...item.lines[0],id:String(i),name:`Product ${i}`}))];
- const h=viewHarness(async()=>({items:[item],meta:{total:1}}));
- try{
-  h.render();await h.settle();
-  const card=all(h.tree).find(n=>n.type==="article");
-  assert.deepEqual(all(card).filter(n=>n.type==="Photo").map(n=>n.props.alt),["Product 1","Product 2"]);
-  assert.equal(all(card).find(n=>n.props.className==="store-order-more")?.props.children,"+1 sản phẩm khác");
- }finally{h.dispose()}
-});
-
-test("order cards link to detail with identity, product preview and payment, without action buttons",async()=>{
- const h=viewHarness(async()=>({items:[order("SO-1","pending_review")],meta:{total:1}}));
- h.render();await h.settle();
- const card=all(h.tree).find(n=>n.type==="article");
- const link=all(card).find(n=>n.type==="a");
- assert.equal(link.props.href,"/store/orders/SO-1/vi");
- const sections=link.props.children;
- assert.deepEqual(Array.from(sections,n=>n.props.className),["store-order-top","store-order-body","store-order-footer"]);
- assert.equal(all(card).find(n=>n.type==="Photo").props.src,"https://example.com/produce.webp");
- assert.ok(all(card).some(n=>n.type==="span"&&[n.props.children].flat().join("")==="1 × 1 kg"));
- assert.equal(all(card).filter(n=>n.type==="Button").length,0);
- assert.equal(link.props["aria-label"],"Xem chi tiết SO-1");
- h.dispose();
-});
-
-
-test("load more appends orders, keeps the list visible and retries the failed page",async()=>{
- const calls=[];let fail=true;
- const h=viewHarness(async input=>{calls.push(input.page);if(input.page===2&&fail)throw Error("offline");return {items:[order(`page-${input.page}`)],meta:{total:60}}});
- h.render();await h.settle();
- h.button("Xem thêm 20 mục").props.onClick();h.render();await h.settle();
- assert.ok(all(h.tree).some(n=>n.type==="article"));
- assert.ok(h.button("Thử lại"));
- fail=false;h.button("Thử lại").props.onClick();h.render();await h.settle();
- assert.deepEqual(calls,[1,2,2]);
- assert.equal(all(h.tree).filter(n=>n.type==="article").length,2);
- h.dispose();
-});
-
-test("complete All data filters immediately without requests or a loading state",async()=>{
- const calls=[],h=viewHarness(async input=>{calls.push({...input});return {items:[order("pending","pending_review"),order("done","delivered")],meta:{total:2}}});
- h.render();await h.settle();
- h.button('Chờ xác nhận').props.onClick();h.render();
- assert.equal(h.dataState(),undefined);
- assert.deepEqual(all(h.tree).filter(n=>n.props?.className==="store-order-id").map(label),["pending"]);
- await h.settle();assert.equal(calls.length,1);
- h.button("Đã hủy").props.onClick();h.render();await h.settle();
- assert.equal(h.dataState().props.title,"Chưa có đơn hàng");assert.equal(calls.length,1);
- h.button("Tất cả").props.onClick();h.render();await h.settle();
- assert.equal(all(h.tree).filter(n=>n.type==="article").length,2);assert.equal(calls.length,1);
- h.dispose();
-});
-
-test("partial All data fetches a new filter once and reuses both cached lists",async()=>{
- const calls=[],h=viewHarness(async input=>{calls.push({...input});return {items:[order(input.status??"all",input.status??"delivered")],meta:{total:60}}});
- h.render();await h.settle();
- h.button('Chờ xác nhận').props.onClick();h.render();await h.settle();
- assert.equal(calls.length,2);
- h.button("Tất cả").props.onClick();h.render();assert.equal(h.dataState(),undefined);await h.settle();
- h.button('Chờ xác nhận').props.onClick();h.render();assert.equal(h.dataState(),undefined);await h.settle();
- assert.equal(calls.length,2);
- h.dispose();
-});
-
-test('returning from detail restores the selected filter and reloads every previously loaded page',async()=>{
- const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
- const calls=[],get=async input=>{calls.push({...input});return {items:[order(`page-${input.page}`,input.status??'pending_review')],meta:{total:60}}};
- let h=viewHarness(get,storage);h.render();await h.settle();h.button('Chờ xác nhận').props.onClick();h.render();await h.settle();
- h.button('Xem thêm 20 mục').props.onClick();h.render();await h.settle();await h.settle();h.dispose();calls.length=0;
- h=viewHarness(get,storage);h.render();for(let i=0;i<5;i++)await h.settle();
- assert.deepEqual(calls,[{page:1,status:'pending_review'},{page:2,status:'pending_review'}]);
- assert.deepEqual(all(h.tree).filter(n=>n.props?.className==='store-order-id').map(label),['page-1','page-2']);h.dispose();
-});
-
-test('completed is a server filter and each card shows one status badge',async()=>{
- const calls=[],h=viewHarness(async input=>{calls.push(input);return {items:[order('done','completed'),order('paid','delivered'),order('stopped','cancelled')],meta:{page:1,pageSize:20,total:40}}});
- h.render();await h.settle();
- assert.deepEqual(all(h.tree).filter(n=>n.type==='Status').map(n=>[n.props.label,n.props.status]),[['Đã giao và thanh toán xong','confirmed'],['Đã giao, chờ xác nhận thanh toán','confirmed'],['Đơn đã hủy','cancelled']]);
- h.button('Hoàn thành').props.onClick();h.render();await h.settle();assert.deepEqual({...calls.at(-1)},{page:1,status:'completed'});h.dispose();
 });

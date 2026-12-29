@@ -553,3 +553,75 @@ for(const readType of ["initial","background"]){
   });
  }
 }
+
+async function uncertainCancel(){
+ const h=harness(retail);h.connect();await tick();
+ const cancellation=h.controller.submit(h.state().scope,"cancel");
+ h.writes[0].reject(new AccountApiError("upstream_unavailable",502));await cancellation;
+ assert.equal(h.state().mutation.status,"uncertain");
+ return h;
+}
+const preparing={...retail,status:"preparing",allowedActions:[]};
+const cancelled={...retail,status:"cancelled",allowedActions:[]};
+async function read(h,order){
+ const done=h.controller.refresh(h.state().scope);h.reads.at(-1).resolve(order);await done;
+}
+
+test("a read that finds the order cancelled settles an unanswered cancel, any other keeps it",async()=>{
+ const h=await uncertainCancel(),{intent}=h.state().mutation;
+ await read(h,retail);
+ assert.equal(h.state().mutation.intent,intent);
+ await read(h,cancelled);
+ assert.equal(h.state().mutation.status,"idle");
+ assert.equal(h.state().mutation.failure,null);
+ h.disconnect();
+});
+
+test("a refused cancel says the order changed until the customer reads it again",async()=>{
+ const h=harness(retail);h.connect();await tick();
+ const cancellation=h.controller.submit(h.state().scope,"cancel");
+ h.writes[0].reject(new AccountApiError("store_order_state_conflict",409));await cancellation;
+ // The reason survives a failed read, and shows with the order that is read at last.
+ h.reads.at(-1).reject(new AccountApiError("upstream_unavailable",502));await tick();
+ const retry=h.controller.retry(h.state().scope);h.reads.at(-1).resolve(preparing);await retry;
+ assert.equal(h.state().mutation.failure,"changed");
+ // The poll and the window focus do not take it away.
+ await read(h,preparing);
+ assert.equal(h.state().mutation.failure,"changed");
+ const again=h.controller.retry(h.state().scope);h.reads.at(-1).resolve(preparing);await again;
+ assert.equal(h.state().mutation.failure,null);
+ h.disconnect();
+});
+
+test("a cancel refused because the order is cancelled already is no failure",async()=>{
+ const h=harness(retail);h.connect();await tick();
+ const cancellation=h.controller.submit(h.state().scope,"cancel");
+ h.writes[0].reject(new AccountApiError("store_order_state_conflict",409));await cancellation;
+ h.reads.at(-1).resolve(cancelled);await tick();
+ assert.equal(h.state().mutation.failure,null);
+ h.disconnect();
+});
+
+test("reconciling replaces a read that may be older than the change",async()=>{
+ const h=harness(retail);h.connect();await tick();
+ const old=h.controller.refresh(h.state().scope);
+ const fresh=h.controller.reconcile(h.state().scope);
+ assert.equal(h.reads.length,2);
+ assert.equal(h.reads[0].signal.aborted,true);
+ h.reads[0].resolve(retail);await old;
+ h.reads[1].resolve(preparing);await fresh;
+ assert.equal(h.state().resource.snapshot.order.status,"preparing");
+ assert.equal(h.state().mutation.failure,"changed");
+ h.disconnect();
+});
+
+test("a retry replaces a read that may be older than what was just done",async()=>{
+ const h=harness(retail);h.connect();await tick();
+ const old=h.controller.refresh(h.state().scope),fresh=h.controller.retry(h.state().scope);
+ assert.equal(h.reads.length,2);
+ assert.equal(h.reads[0].signal.aborted,true);
+ h.reads[0].resolve(retail);await old;
+ h.reads[1].resolve(preparing);await fresh;
+ assert.equal(h.state().resource.snapshot.order.status,"preparing");
+ h.disconnect();
+});

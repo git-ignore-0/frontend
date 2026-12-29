@@ -1,0 +1,68 @@
+/* Out of the flow: the photo fills the column, as high as the text beside it, and never sets it. */
+.main {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-in;
+}
+
+.picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 150ms ease;
+}
+
+.main:hover .picture,
+.thumbnail:hover .picture {
+  opacity: 0.88;
+}
+
+/* Inside the edge: the media and the row of thumbnails cut off what lies outside. */
+.main:focus-visible,
+.thumbnail:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: -2px;
+}
+
+.name {
+  margin: 0;
+  letter-spacing: normal;
+}
+
+.text {
+  margin: 0;
+}
+
+.description {
+  white-space: pre-line;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin-top: var(--mantine-spacing-sm);
+}
+
+.photosHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-md);
+}
+
+.thumbnails {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  overflow-x: auto;
+}
+
+.thumbnail {
+  flex: none;
+  overflow: hidden;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-soft);
+  cursor: zoom-in;
+}

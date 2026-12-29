@@ -9,4 +9,6 @@ export const formatAddress = (a: {detail?: string; ward?: string; city?: string}
 export function dateLabel(date?: string | number | null): string {
   return formatDate(date);
 }
-export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+/** A number of points, with the typographic minus. */
+export const formatPoints = (value: number, locale: "vi" | "en") =>
+  `${value < 0 ? "−" : ""}${Math.abs(value).toLocaleString(locale === "en" ? "en-US" : "vi-VN")}`;

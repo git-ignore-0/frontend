@@ -1,0 +1,76 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+
+/* Focus moved here scrolls it clear of the sticky header. */
+.title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--nfv-font-heading);
+  scroll-margin-top: calc(var(--nfv-header-height) + var(--mantine-spacing-lg));
+}
+
+.status {
+  position: relative;
+  flex: none;
+}
+
+/* Figma Sorting progress 104:5612: the text `--nfv-space-6` after the loader. */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--nfv-space-6);
+}
+
+.sort {
+  display: none;
+}
+
+/* Figma draws plain Caption text; the padding only grows the touch target, not the row. */
+.sortButton {
+  margin-block: calc(-1 * var(--mantine-spacing-xs));
+  padding-block: var(--mantine-spacing-xs);
+}
+
+.sortButton:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+@container nfv (max-width: 1279px) {
+  .title {
+    font: var(--nfv-font-label);
+  }
+
+  /* Out of sight but still there: `display: none` would silence the live region and drop the
+     sort trigger's focus. */
+  .count,
+  .parked {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sort {
+    display: block;
+  }
+}
+
+@container nfv (max-width: 767px) {
+  .title {
+    scroll-margin-top: calc(var(--nfv-header-height-narrow) + var(--mantine-spacing-lg));
+  }
+}

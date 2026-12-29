@@ -1,0 +1,36 @@
+/* Spoken only: it names the group and takes no line. */
+.label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+/* The large control height, for touch. */
+.row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--nfv-control-large);
+  padding: 0 var(--mantine-spacing-sm) 0 var(--nfv-option-inset);
+  border-radius: var(--mantine-radius-sm);
+  background: transparent;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+  letter-spacing: normal;
+  text-align: left;
+}
+
+.row[data-selected] {
+  background: var(--nfv-soft);
+}

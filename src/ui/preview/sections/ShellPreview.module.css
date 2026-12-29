@@ -1,0 +1,25 @@
+.content {
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+  justify-items: start;
+}
+
+.title {
+  margin: 0;
+  color: var(--nfv-ink);
+  font: var(--nfv-font-heading);
+}
+
+.text {
+  margin: 0;
+  color: var(--nfv-muted);
+  font: var(--nfv-font-body);
+}
+
+/* The toasts of ToastRegion, held still inside the frame. As wide as the region. */
+.toasts {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  width: 100%;
+  max-width: var(--nfv-toast-width);
+}

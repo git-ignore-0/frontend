@@ -1,4 +1,5 @@
 import {loadStoreModule,loadStoreDependency,unitCartLine as legacyUnitCartLine,unitProductV2} from "./helpers/load-store-module.mjs";
+import {orderLookupStub} from "./helpers/order-lookup-stub.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -8,17 +9,17 @@ import vm from "node:vm";
 const require=createRequire(import.meta.url),ts=require("typescript");
 const compile=path=>ts.transpileModule(readFileSync(path,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const jsx={jsx:(type,props,key)=>({type,props,key}),jsxs:(type,props,key)=>({type,props,key})};
-const nodes=t=>!t||typeof t!=="object"?[]:typeof t.type==="function"?nodes(t.type(t.props)):[t,...[t.props?.children].flat(Infinity).flatMap(nodes)];
+const nodes=t=>!t||typeof t!=="object"?[]:typeof t.type==="function"?nodes(t.type(t.props)):[t,...[t.props?.children,...SLOTS.map(slot=>t.props?.[slot])].flat(Infinity).flatMap(nodes)];
+// Where the pages of an order and of the checkout put their parts besides `children`.
+const SLOTS=["notice","delivery","main","status","side","action","actions"];
 // These Foundation primitives are string stubs in this harness; include the
 // visible props that their real renderers display alongside children.
 const text=t=>nodes(t).flatMap(n=>[
- ...(n.type==="DataState"?[n.props.title,n.props.description]:n.type==="StoreSection"||n.type==="StorePageHeading"?[n.props.title]:n.type==="StoreProductRow"?[n.props.name]:[]),
+ ...(n.type==="DataState"?[n.props.title,n.props.description]:n.type==="CheckoutIssue"?[n.props.message]:n.type==="CsaChoice"?[n.props.label]:n.type==="DeliveryDateSelector"?[n.props.error]:n.type==="CheckoutRecipient"?[n.props.contact,n.props.address]:n.type==="CheckoutPage"||n.type==="CheckoutLayout"||n.type==="CheckoutCard"?[n.props.title]:n.type==="ProductRow"?[n.props.name,n.props.quantityText]:n.type==="OrderHeading"||n.type==="OrderSection"?[n.props.title,n.props.badge?.label]:n.type==="OrderRows"?n.props.rows.flatMap(row=>[row.label,row.value]):[]),
  ...[n.props?.children].flat(Infinity),
 ]).filter(v=>typeof v==="string").join(" ");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
-const uiNames=["Button","DataState","FormInput","FormSelect","Icon","MoneyLine","Photo","Quantity","Tabs","Status"];
-const primitives=Object.fromEntries(["StoreSection","StorePageHeading","StoreProductRow"].map(k=>[k,k]));
 class ApiError extends Error{constructor(statusOrCode,statusOrContext,context){
  const code=typeof statusOrCode==="string"?statusOrCode:statusOrCode===409?"store_requote_required":"request_failed";
  super(code);this.code=code;
@@ -40,13 +41,24 @@ const detailResponse=(value=product)=>({ok:true,status:200,json:async()=>({data:
  category:{id:OTHER_PRODUCT_ID,slug:"rau",name:"Rau"},primary_image:null,suppliers:[],
  requested_locale:"vi",content_locale:"vi",available_locales:["vi"],is_fallback:false,...unitProductV2(value),
 }})});
-const statusCard=tree=>nodes(tree).find(n=>n.type==="StoreOrderStatusCard").props;
-const isCancelled=tree=>statusCard(tree).view.tone==="cancelled";
-const paymentValue=tree=>nodes(tree).find(n=>n.type==="MoneyLine"&&n.props.label==="Thanh toán")?.props.value;
+const section=(tree,match)=>nodes(tree).find(n=>n.type==="OrderSection"&&match(n.props))?.props;
+const statusTitle=tree=>section(tree,props=>props.tone)?.title;
+const isCancelled=tree=>section(tree,props=>props.tone)?.tone==="cancelled";
+const paymentValue=tree=>section(tree,props=>props.badge)?.badge.label;
+const heading=tree=>nodes(tree).find(n=>n.type==="OrderHeading")?.props.title;
+/** Presses "Hủy đơn" and confirms, as the customer does. */
+const cancelOrder=async r=>{
+ const button=nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
+ assert.ok(!button.props.disabled);
+ button.props.onClick();r.render();
+ const dialog=nodes(r.tree).find(n=>n.type==="CancelOrderDialog");
+ assert.equal(dialog.props.opened,true);
+ dialog.props.onConfirm();await r.settle();
+};
 const order=(id="A",overrides={})=>({source:"customer",allowedActions:(overrides.status??"pending_review")==="pending_review"?["cancel"]:[],orderedSubtotalVnd:overrides.subtotalVnd??0,orderedTotalVnd:overrides.totalVnd??0,confirmedAt:null,preparedAt:null,shippingAt:null,paymentMethod:null,placedAt:overrides.createdAt??"2026-11-01T00:00:00Z",id,referenceCode:id,status:"pending_review",paymentStatus:"not_required",locale:"vi",lines:[],shippingAddress:{provinceCode:"66",wardCode:"1",recipientName:"Khách thử",phoneNumber:"0901234567",address:"12 Đường thử"},subtotalVnd:0,shippingFeeVnd:0,totalVnd:0,serverTime:"2026-11-01T00:00:00Z",createdAt:"2026-11-01T00:00:00Z",...overrides});
 
-function runtime(path,{services={},context={},auth={status:"guest",session:null},mobileAccount=false,storage=new Map(),onNavigate=()=>{},onReplace=onNavigate,search="",searchState={value:search},fetcher=async()=>{throw Error("offline")},clock=performance,resizeObserver}={}){
- let cursor=0,states=[],deps=[],effects=[],cleanups=[],tree;const timers=new Map(),listeners=new Map(),document={visibilityState:"visible",cookie:""};let timerId=0;
+function runtime(path,{services={},context={},auth={status:"guest",session:null},storage=new Map(),onNavigate=()=>{},onReplace=onNavigate,search="",searchState={value:search},fetcher=async()=>{throw Error("offline")},clock=performance,resizeObserver}={}){
+ let cursor=0,states=[],deps=[],effects=[],cleanups=[],tree;const timers=new Map(),listeners=new Map(),document={visibilityState:"visible",cookie:"",addEventListener:(name,fn)=>{if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn)},removeEventListener:(name,fn)=>listeners.get(name)?.delete(fn)};let timerId=0;
  const HTMLElement=class HTMLElement{};
  const react={
   useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==="function"?initial():initial;return [states[i],v=>states[i]=typeof v==="function"?v(states[i]):v]},
@@ -56,26 +68,31 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   useEffect(fn,next){const i=cursor++;if(!deps[i]||next.some((v,j)=>v!==deps[i][j])){deps[i]=next;effects.push({i,fn})}},
  };
  react.useLayoutEffect=react.useEffect;
+ react.useEffectEvent=callback=>callback;
  context.ui??={locale:"vi"};
  if(context.data&&!context.data.profile)context.data.profile={name:"Core member",phone:guest.phone,email:null};
  const location={pathname:path.endsWith("Checkout.tsx")?`/store/checkout/${context.ui.locale}`:`/account/${context.ui.locale}`,get search(){return searchState.value},assign:onNavigate};
  let pageSessionModule;
- const load=(file,extra={})=>{if(file==="src/auth/public-session-context.ts"&&pageSessionModule)return pageSessionModule;const exports={};vm.runInNewContext(compile(file),{exports,ResizeObserver:resizeObserver,AbortController,Date,Intl,performance:clock,crypto,URL,URLSearchParams,console,queueMicrotask,document,HTMLElement,fetch:fetcher,window:{setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay,once:true,createdAt:clock.now()});return id},clearTimeout:id=>timers.delete(id),location,history:{state:null,replaceState(_state,_unused,href){const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;}},matchMedia:()=>({matches:mobileAccount}),addEventListener:(name,fn)=>{if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn)},removeEventListener:(name,fn)=>listeners.get(name)?.delete(fn),setInterval:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id},clearInterval:id=>timers.delete(id),sessionStorage:{get length(){return storage.size},key:index=>[...storage.keys()][index]??null,getItem:key=>storage.get(key)??(key==="nfv_store_checkout_guest_v1"?JSON.stringify(guest):null),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}},require:name=>{
+ const load=(file,extra={})=>{if(file==="src/auth/public-session-context.ts"&&pageSessionModule)return pageSessionModule;const exports={};vm.runInNewContext(compile(file),{exports,ResizeObserver:resizeObserver,AbortController,Date,Intl,performance:clock,crypto,URL,URLSearchParams,console,queueMicrotask,document,HTMLElement,fetch:fetcher,window:{setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay,once:true,createdAt:clock.now()});return id},clearTimeout:id=>timers.delete(id),location,history:{state:null,replaceState(_state,_unused,href){const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;}},matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>{if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn)},removeEventListener:(name,fn)=>listeners.get(name)?.delete(fn),setInterval:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id},clearInterval:id=>timers.delete(id),sessionStorage:{get length(){return storage.size},key:index=>[...storage.keys()][index]??null,getItem:key=>storage.get(key)??(key==="nfv_store_checkout_guest_v1"?JSON.stringify(guest):null),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}},require:name=>{
   if(name in extra)return extra[name];
   if(name==="@/auth/public-session-context"||name==="../auth/public-session-context.ts")return load("src/auth/public-session-context.ts");
   if(name==="@/lib/phone-number"||name.endsWith("/phone-number.ts"))return load("src/lib/phone-number.ts");
-  if(name==="@/components/PhoneInput")return {PhoneInput:"PhoneInput"};
-  if(name==="@/components/DiscountCodeField")return load("src/components/DiscountCodeField.tsx");
   if(name==="@/store/use-store-voucher")return load("src/store/use-store-voucher.ts");
   if(name==="@/lib/voucher-copy")return load("src/lib/voucher-copy.ts");
-  if(name==="@/components/account/ShippingAddressRequiredDialog")return {ShippingAddressRequiredDialog:"ShippingAddressRequiredDialog"};
+  if(name==="@/screens/account/AddressEditor")return {AddressEditor:"AddressEditor"};
+  if(name==="@/hooks/useSupportedShippingAreas")return {forgetShippingAreas:services.forgetShippingAreas??(()=>{}),readShippingAreas:services.getSupportedShippingAreas??(async()=>[{code:"66",wards:[{code:"1"}]}])};
+  if(name==="@/hooks/useTitleFocus")return {useTitleFocus:()=>undefined};
+  if(name.startsWith("@/screens/store/checkout/"))return load(`src/${name.slice(2)}.tsx`);
+  if(name==="@/data/address-copy")return load("src/data/address-copy.ts");
+  if(name==="@/store/use-checkout")return load("src/store/use-checkout.ts");
+  if(/^@\/store\/(checkout-quote|use-buy-again-source|use-checkout-(address|continuation|guest))$/.test(name))return load(`src/${name.slice(2)}.ts`);
+  if(name==="@/store/placed-order")return {rememberPlacedOrder:services.rememberPlacedOrder??(()=>{}),placedOrder:()=>null,forgetPlacedOrder:()=>false};
+  if(name==="@/data/checkout-copy")return load("src/data/checkout-copy.ts");
   if(name==="@/store/use-checkout-delivery")return load("src/store/use-checkout-delivery.ts");
-  if(name==="@/components/store/StoreDeliveryDates")return load("src/components/store/StoreDeliveryDates.tsx");
   if(name==="@/store/store-delivery"||name==="./store-delivery.ts"||name==="../store/store-delivery.ts")return load("src/store/store-delivery.ts");
   if(name==="@/account/checkout-continuation")return load("src/account/checkout-continuation.ts");
   if(name==="../lib/csa-navigation.ts")return load("src/lib/csa-navigation.ts");
   if(name==="@/data/checkout-continuation-copy")return load("src/data/checkout-continuation-copy.ts");
-  if(name==="@/account/orders-view-state")return load("src/account/orders-view-state.ts");
   if(name==="@/lib/date-format")return load("src/lib/date-format.ts");
   if(name==="@/data/account-copy")return load("src/data/account-copy.ts");
   if(name==="./store-limits"||name==="@/store/store-limits"||name==="../store/store-limits.ts")return load("src/store/store-limits.ts");
@@ -91,19 +108,25 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/auth/AuthProvider")return {useAuth:()=>auth};
   if(name==="@/state/NFVContext")return {useNFV:()=>context};
   if(name==="next/navigation")return {useRouter:()=>({push:onNavigate,replace:onReplace}),useSearchParams:()=>new URLSearchParams(searchState.value)};
-  if(name==="@/components/UI")return Object.fromEntries(uiNames.map(k=>[k,k]));
-  if(name==="@/components/account/ListPaginationFooter")return load("src/components/account/ListPaginationFooter.tsx");
-  if(name==="@/components/store/StorePrimitives")return {...load("src/components/store/StorePrimitives.tsx"),...primitives};
-  if(name==="@/components/store/StoreOrderStatusCard")return {StoreOrderStatusCard:"StoreOrderStatusCard"};
-  if(name==="@/components/overlays/OverlayPrimitives")return {ResponsiveDialog:"ResponsiveDialog",SideDrawer:"SideDrawer"};
-  if(name==="@/components/store/StoreWeightInput")return {StoreWeightInput:"StoreWeightInput"};
-  if(name==="@/components/BankTransferPanel")return {BankTransferPanel:"BankTransferPanel"};
+  if(name==="@/screens/store/OrderDetailView")return load("src/screens/store/OrderDetailView.tsx");
+  if(name==="@/screens/store/CancelOrderDialog")return {CancelOrderDialog:"CancelOrderDialog"};
+  if(name==="@/screens/store/ReturnRequest")return {ReturnRequest:"ReturnRequest"};
+  if(name==="@/data/phone-copy")return load("src/data/phone-copy.ts");
+  if(name==="@/screens/store/PageUpgrade")return load("src/screens/store/PageUpgrade.tsx");
+  if(name==="@/data/order-copy")return load("src/data/order-copy.ts");
+  if(name==="@/lib/account-navigation")return load("src/lib/account-navigation.ts");
+  if(name==="@/data/account-navigation")return load("src/data/account-navigation.ts");
+  if(name==="@/lib/csa-navigation")return load("src/lib/csa-navigation.ts");
+  if(name==="@mantine/core")return {Button:"Button",Group:"Group",Stack:"Stack"};
+  if(name==="@mantine/hooks")return {useMergedRef:()=>()=>{}};
+  if(name.endsWith(".module.css"))return {default:{}};
+  if(name.startsWith("@/ui/"))return new Proxy({},{get:(_target,key)=>key==="IssueButton"?"Button":key});
   if(name==="@/store/use-store-session")return load("src/store/use-store-session.ts");
   if(name==="@/auth/site-auth")return load("src/auth/site-auth.ts");
   if(name==="@/auth/auth-service")return {isUnauthorized:error=>error?.status===401};
   if(name==="@/store/store-order-service")return services;
   if(name==="@/store/checkout-intent")return load("src/store/checkout-intent.ts");
-  if(name.endsWith("/csa-units.ts"))return load("src/lib/csa-units.ts");
+  if(/\/csa-units(\.ts)?$/.test(name))return load("src/lib/csa-units.ts");
   if(name==="@/store/store-quote")return load("src/store/store-quote.ts");
   if(name==="@/store/store-order-presentation"||name==="./store-order-presentation")return load("src/store/store-order-presentation.ts");
   if(name==="@/store/use-order-detail")return load("src/store/use-order-detail.ts");
@@ -115,17 +138,15 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/store/store-format")return loadStoreDependency(name);
   if(name==="@/store/cart-product-refresh")return load("src/store/cart-product-refresh.ts");
   if(name==="@/store/store-model"||name==="./store-model")return load("src/store/store-model.ts");
-  if(name==="@/account/shipping-service")return {getSupportedShippingAreas:services.getSupportedShippingAreas??(async()=>[{code:"66",wards:[{code:"1"}]}])};
   if(name==="@/account/administrative-units-service")return {resolveAdministrativeAddressNames:services.resolveAdministrativeAddressNames??(async()=>({provinceName:"Tỉnh thử",wardName:"Phường thử"}))};
   if(name==="@/account/shipping-address-model")return load("src/account/shipping-address-model.ts");
-  if(name==="@/components/account/GuestBuyerFields")return {GuestBuyerFields:"GuestBuyerFields"};
   if(name==="@/account/account-api")return {AccountApiError:ApiError,isPublicAccessDenied:error=>error instanceof ApiError&&error.status===403&&error.code!=="invalid_origin"};
   if(name==="@/hooks/useSiteSettings")return {useSiteSettings:()=>null};
   if(name==="@/lib/contact-settings")return {contactPresentation:()=>({})};
-  if(name==="@/lib/format")return {money:String};
+  if(name==="@/lib/format")return {money:String,dateLabel:String};
   return loadStoreDependency(name)??{};
  }});if(file==="src/auth/public-session-context.ts")pageSessionModule=exports;return exports};
- const exports=load(path,path.endsWith("AccountOrders.tsx")?{"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail",STORE_STATUS:Object.fromEntries(["pending_review","pending_delivery","delivered","completed","cancelled"].map(s=>[s,{vi:s}])),PAYMENT_STATUS:{not_required:{vi:"Không cần thanh toán"}}}}:{});
+ const exports=load(path,path.endsWith("OrderLookup.tsx")?{"@/ui/commerce/order/OrderLookupForm":orderLookupStub(jsx),"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail"}}:{});
  let component,props;
  const render=(name=component,next=props)=>{component=name;props=next;cursor=0;return tree=exports[name](next)};
  const flush=()=>{const pending=effects;effects=[];for(const {i,fn}of pending){cleanups[i]?.();cleanups[i]=fn()}};
@@ -133,21 +154,11 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
  return {auth,context,render,flush,document,HTMLElement,dispatch,get sessionContext(){return load("src/auth/public-session-context.ts")},get productVerification(){return load("src/store/cart-product-refresh.ts")},pageShow:(persisted=true)=>dispatch("pageshow",{persisted}),setHref:href=>{const next=new URL(href,"https://site.test");location.pathname=next.pathname;searchState.value=next.search;},get href(){return location.pathname+location.search},fireDueTimers:()=>{for(const [id,timer] of [...timers])if(timer.once&&timer.createdAt+timer.delay<=clock.now()){timers.delete(id);timer.fn()}},fireInterval:delay=>{for(const timer of [...timers.values()])if(timer.delay===delay){if(timer.once)timers.delete([...timers].find(([,v])=>v===timer)?.[0]);timer.fn()}},focus:()=>{for(const fn of [...(listeners.get("focus")??[])])fn()},async settle(){for(let i=0;i<8;i++){flush();await tick();render()}},get tree(){return tree},dispose(){cleanups.forEach(fn=>fn?.())}};
 }
 
-test("changing authenticated owner hides old orders immediately and loads the new owner's list",async()=>{
- const auth={status:"authenticated",session:{subject:"A"}},pending=deferred();let count=0;
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async()=>++count===1?{items:[order()],meta:{total:1}}:pending.promise}});
- r.render("OrdersView");await r.settle();assert.ok(text(r.tree).includes("A"));
- auth.session={subject:"B"};r.render();assert.ok(!nodes(r.tree).some(n=>n.type==="article"));
- r.flush();pending.resolve({items:[order("B")],meta:{total:1}});await r.settle();
- assert.ok(text(r.tree).includes("B"));assert.ok(!nodes(r.tree).some(n=>n.props?.children==="A"));r.dispose();
-});
-
 test("guest lookup blocks unsafe retained digits and ignores a slow restore after a newer lookup succeeds",async()=>{
- const calls=[],old=deferred(),r=runtime("src/screens/AccountOrders.tsx",{context:{ui:{locale:"vi"}},services:{currentLookupStoreOrder:()=>old.promise,lookupStoreOrder:async(...args)=>{calls.push(args);return order("NEW")}}});
+ const calls=[],old=deferred(),r=runtime("src/screens/account/OrderLookup.tsx",{context:{ui:{locale:"vi"}},services:{currentLookupStoreOrder:()=>old.promise,lookupStoreOrder:async(...args)=>{calls.push(args);return order("NEW")}}});
  const phone=()=>nodes(r.tree).find(n=>n.props?.id==="guestOrderPhone").props;
- r.render("GuestOrderLookup");r.flush();
+ r.render("OrderLookup",{});r.flush();
  nodes(r.tree).find(n=>n.props?.id==="guestOrderReference").props.onChange({target:{value:"NEW"}});
- assert.equal(phone().mode,"historical-lookup");
  for(const entry of ["rejected","composing"]){
   phone().onChange({value:guest.phone,entry});r.render();
   assert.equal(nodes(r.tree).find(n=>n.type==="Button"&&n.props.type==="submit").props.disabled,true);
@@ -162,14 +173,14 @@ test("guest lookup blocks unsafe retained digits and ignores a slow restore afte
 
 test("guest lookup locks both inputs until failure and retries with the new reference and phone",async()=>{
  const pending=deferred(),calls=[];
- const r=runtime("src/screens/AccountOrders.tsx",{services:{
+ const r=runtime("src/screens/account/OrderLookup.tsx",{services:{
   currentLookupStoreOrder:async()=>null,
   lookupStoreOrder:(...args)=>{calls.push(args);return calls.length===1?pending.promise:Promise.resolve(order(args[0]));},
  }});
  const input=id=>nodes(r.tree).find(node=>node.props?.id===id).props;
  const edit=(id,value)=>input(id).onChange(id==="guestOrderPhone"?{value,entry:"ready"}:{target:{value}});
  const submit=()=>nodes(r.tree).find(node=>node.type==="form").props.onSubmit({preventDefault(){}});
- r.render("GuestOrderLookup");await r.settle();
+ r.render("OrderLookup",{});await r.settle();
  edit("guestOrderReference","first");edit("guestOrderPhone",guest.phone);r.render();
  const first=submit();r.render();
  assert.equal(input("guestOrderReference").disabled,true);
@@ -190,8 +201,10 @@ test("guest lookup locks both inputs until failure and retries with the new refe
  assert.deepEqual(calls,[["FIRST","+84901234567"],["RETRY","+842412345678"]]);
  const detail=nodes(r.tree).find(node=>node.type==="Detail");
  assert.equal(detail.props.access.orderId,"RETRY");
- assert.equal(detail.props.returnTo.label,"Tra cứu đơn hàng khác");
- detail.props.returnTo.onClick();r.render();
+ assert.equal(detail.props.back.label,"Tra cứu đơn hàng khác");
+ let prevented=false;
+ detail.props.back.onClick({preventDefault(){prevented=true}});r.render();
+ assert.ok(prevented);
  assert.equal(input("guestOrderReference").disabled,false);
  assert.equal(input("guestOrderPhone").disabled,false);
  r.dispose();
@@ -200,7 +213,7 @@ test("guest lookup locks both inputs until failure and retries with the new refe
 test("return to lookup drops the Detail entry and aborts its pending read without restoring again",async()=>{
  const pending=deferred();let restores=0,reads=0,posts=0,readSignal;
  const chrome={type:"h1",props:{children:"Guest account"}};
- const shell=runtime("src/screens/AccountOrders.tsx",{services:{
+ const shell=runtime("src/screens/account/OrderLookup.tsx",{services:{
   currentLookupStoreOrder:async()=>{restores++;return order()},
   lookupStoreOrder:async()=>{posts++;return order()},
  }});
@@ -208,15 +221,15 @@ test("return to lookup drops the Detail entry and aborts its pending read withou
   currentLookupStoreOrder:signal=>{reads++;readSignal=signal;return pending.promise},
  }});
  try{
-  shell.render("GuestOrderLookup",{children:chrome});await shell.settle();
+  shell.render("OrderLookup",{children:chrome});await shell.settle();
   const initial=nodes(shell.tree).find(node=>node.type==="Detail");
   assert.equal(shell.tree,initial);
   detail.render("StoreOrderDetail",initial.props);await detail.settle();
   assert.equal(reads,0);
   detail.focus();await detail.settle();
   assert.equal(reads,1);
-  const entry=nodes(detail.tree).find(node=>node.type==="StorePageHeading");
-  entry.props.parent.onClick();shell.render();
+  const page=nodes(detail.tree).find(node=>node.type==="OrderPage");
+  page.props.back.onClick({preventDefault(){}});shell.render();
   assert.ok(nodes(shell.tree).some(node=>node.type==="form"));
   detail.dispose();
   assert.equal(readSignal.aborted,true);
@@ -229,22 +242,22 @@ test("return to lookup drops the Detail entry and aborts its pending read withou
  }finally{detail.dispose();shell.dispose()}
 });
 
-test("copy order reference remains guarded by the current shared Detail view",async()=>{
- const copies=[],snapshot=order("A",{referenceCode:"SO-001"});
+test("a copy that fails after the order left the screen says nothing",async()=>{
+ const toasts=[],snapshot=order("A",{referenceCode:"SO-001"});
  const detail=runtime("src/screens/store/StoreOrderDetail.tsx",{context:{
-  copyToClipboard:async(value,isCurrent)=>{copies.push({value,isCurrent});return true;},
+  toast:(...args)=>toasts.push(args),
  }});
  try{
   detail.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"en",initialOrder:snapshot});
   await detail.settle();
-  const copyButton=nodes(detail.tree).find(node=>node.type==="StorePageHeading").props.titleAction;
-  assert.equal(copyButton.type,"button");
-  assert.equal(copyButton.props["aria-label"],"Copy order code");
-  copyButton.props.onClick();
-  assert.equal(copies[0].value,"SO-001");
-  assert.equal(copies[0].isCurrent(),true);
+  const copy=nodes(detail.tree).find(node=>node.type==="CopyActionIcon").props;
+  assert.equal(copy.label,"Copy order code");
+  assert.equal(copy.value,"SO-001");
+  copy.onCopyError();
+  assert.equal(toasts.length,1);
   detail.dispose();
-  assert.equal(copies[0].isCurrent(),false);
+  copy.onCopyError();
+  assert.equal(toasts.length,1);
  }finally{detail.dispose()}
 });
 
@@ -252,6 +265,8 @@ function checkout(options={}){
  const context={data:{authenticated:false,storeProducts:{[PRODUCT_ID]:{...product}}},ui:{locale:"vi",cart:{[PRODUCT_ID]:unitCartLine(1)},applyCSA:{},cartProductState:{[PRODUCT_ID]:"ready"},cartProductNotice:{},accountFetchState:{}},storeAvailability:{},cartHydrated:true,accountSessionKey:"guest",refreshResource:async()=>{},retryCartProduct(){},acknowledgeCartProduct(){},updateCart(){},...options.context};
  context.markCartProductsUnavailable=ids=>{for(const id of ids)if(context.ui.cart[id])context.ui.cartProductState[id]="unavailable"};
  context.patch=update=>Object.assign(context.ui,update);context.setUI=update=>Object.assign(context.ui,typeof update==="function"?update(context.ui):update);
+ // What Core says of a saved address, unless the test does.
+ if(context.data.shippingAddress)context.data.shippingAddress={isSupported:true,shippingFeeVnd:"30000",...context.data.shippingAddress};
  let buyAgainProducts=[],serverFee=30000;
  const defaultQuote=async input=>{
   const lines=input.lines.map(line=>{
@@ -263,7 +278,7 @@ function checkout(options={}){
     expected_available_quantity:p.available_quantity,expected_quota_quantity:quotaQuantity,sale_mode,price_basis_quantity,cash_subtotal_vnd};
   });
   const subtotal=lines.reduce((sum,line)=>sum+line.cash_subtotal_vnd,0);
-  const fee=serverFee;
+  const fee=input.guest?serverFee:Number(context.data.shippingAddress.shippingFeeVnd);
   return {deliveryDate:input.delivery_date,shippingDiscountReason:null,subtotalVnd:subtotal,shippingFeeVnd:fee,totalVnd:subtotal+fee,shippingAddressUpdatedAt:input.guest?null:context.data.shippingAddress?.updatedAt,shippingAddressVersion:input.guest?undefined:context.data.shippingAddress?.shippingAddressVersion,lines};
  };
  const storage=options.storage??new Map();
@@ -308,10 +323,24 @@ function checkout(options={}){
   }));
  };
  const settle=r.settle;
- r.settle=async()=>{await settle();if(options.autoSelect!==false){const radio=nodes(r.tree).find(n=>n.type==="input"&&n.props.name==="store-delivery-date");if(radio&&!nodes(r.tree).some(n=>n.type==="input"&&n.props.name==="store-delivery-date"&&n.props.checked)){radio.props.onChange();r.render();await settle();}}};
+ r.settle=async()=>{await settle();if(options.autoSelect!==false){const days=deliveryDates(r);if(days&&!days.dates.some(day=>day.value===days.value)){days.onChange(days.dates[0].value);r.render();await settle();}}};
  return r;
 }
-const confirm=r=>nodes(r.tree).find(n=>n.type==="Button"&&/Tiếp tục|Kiểm tra lại đơn/.test(text(n)));
+const confirm=r=>nodes(r.tree).find(n=>n.type==="Button"&&/Đặt hàng|Kiểm tra lại đơn/.test(text(n)));
+const deliveryDates=r=>nodes(r.tree).find(n=>n.type==="DeliveryDateSelector")?.props;
+const guestForm=r=>nodes(r.tree).find(n=>n.type==="GuestBuyerForm")?.props;
+/** Types into the guest form, in the shape of the saved draft. */
+const fillGuest=(r,{phone,phoneEntry="ready",...change})=>guestForm(r).onChange({...change,...(phone!==undefined&&{phone:{value:phone,entry:phoneEntry}})});
+/** What the guest form holds, in the shape of the saved draft. */
+const guestValue=r=>{const {phone,...value}=guestForm(r).value;return {...value,phone:phone.value,phoneEntry:phone.entry}};
+const checkoutRow=(r,label)=>nodes(r.tree).filter(n=>n.type==="OrderRows").flatMap(n=>n.props.rows).find(row=>row.label===label);
+const csaChoice=r=>nodes(r.tree).find(n=>n.type==="CsaChoice")?.props;
+const issues=(r,message=/./)=>nodes(r.tree).filter(n=>n.type==="CheckoutIssue"&&message.test(n.props.message));
+/** The button, or the button-like link, of the first issue with this message. */
+const issueAction=(r,message,label="Thử lại")=>nodes(issues(r,message)[0]).find(n=>n.type==="Button"&&text(n).trim()===label)?.props;
+const addressEditor=r=>nodes(r.tree).find(n=>n.type==="AddressEditor")?.props;
+const isLoading=r=>nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="loading");
+const linkTo=(r,href)=>nodes(r.tree).find(n=>n.props?.href?.startsWith(href));
 
 test("sale configuration requote requires acknowledgement and preserves exact guarded replay",async()=>{
  const sent=[],storage=new Map(),changed={...product,unit_size:"0.500",sale_configuration_fingerprint:NEXT_SALE_FINGERPRINT};
@@ -371,23 +400,23 @@ test("a late quote cannot authorize checkout after the buyer's sale configuratio
 
 test("checkout waits for cart hydration before deciding that the cart is empty",()=>{
  const r=checkout({context:{cartHydrated:false,ui:{locale:"vi",cart:{},applyCSA:{},cartProductState:{},cartProductNotice:{},accountFetchState:{}}}});
- r.render("Checkout");const state=nodes(r.tree).find(n=>n.type==="DataState");assert.equal(state.props.kind,"loading");r.dispose();
+ r.render("Checkout");assert.ok(isLoading(r));r.dispose();
 });
 
 test("checkout hides the transfer total while shipping is unresolved",()=>{
- const r=checkout();r.render("Checkout");assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="loading"));r.flush();r.render();assert.ok(!nodes(r.tree).some(n=>n.type==="MoneyLine"&&n.props.label==="Tổng đơn hàng"));r.dispose();
+ const r=checkout();r.render("Checkout");assert.ok(isLoading(r));r.flush();r.render();assert.ok(!checkoutRow(r,"Tổng đơn hàng"));r.dispose();
 });
 
 test("checkout exposes product refresh failure with a working retry",async()=>{
  let retried=false;const r=checkout();r.context.ui.cartProductState[PRODUCT_ID]="error";r.context.retryCartProduct=()=>{retried=true};
  r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);
- const retry=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.kind==="error");assert.ok(retry);retry.props.action.onClick();assert.ok(retried);r.dispose();
+ const retry=issueAction(r);assert.ok(retry);retry.onClick();assert.ok(retried);r.dispose();
 });
 
 test("retry after a failed requote reloads product data before allowing confirmation",async()=>{
  let requests=0;const r=checkout({fetcher:async()=>{if(++requests===1)throw Error("offline");return detailResponse({...product,retail_price_vnd:50000})},services:{createStoreCheckout:async()=>{throw new ApiError(409,{reason:"price_changed"})}}});
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await tick();r.render();
- const retry=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.kind==="error");assert.ok(retry);retry.props.action.onClick();await r.settle();
+ const retry=issueAction(r);assert.ok(retry);retry.onClick();await r.settle();
  assert.equal(r.context.data.storeProducts[PRODUCT_ID].retail_price_vnd,50000);
  const accept=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới"));assert.equal(accept.props.disabled,false);accept.props.onClick();r.render();assert.equal(confirm(r).props.disabled,false);r.dispose();
 });
@@ -461,12 +490,11 @@ test("a discontinued basket item discovered during quote can be removed before a
   await confirm(r).props.onClick();await r.settle();
   assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,1);
   assert.equal(r.context.ui.cartProductState[PRODUCT_ID],"unavailable");
-  const unavailable=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Sản phẩm không còn bán");
   assert.equal(confirm(r).props.disabled,true);
   await confirm(r).props.onClick();
   assert.equal(quotes,1);
   assert.equal(submits,0);
-  unavailable.props.action.onClick();await r.settle();
+  issueAction(r,/^Sản phẩm không còn bán$/,"Xóa").onClick();await r.settle();
   assert.equal(r.context.ui.cart[PRODUCT_ID],undefined);
   assert.equal(confirm(r),undefined);
  }finally{r.dispose()}
@@ -554,8 +582,8 @@ test("checkout keeps an invalid detail response retryable when the alternate slu
  try{
   r.render("Checkout");await r.settle();
   await confirm(r).props.onClick();await r.settle();
-  const error=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Chưa thể tải dữ liệu checkout.");
-  assert.equal(error?.props.action?.label,"Thử lại");
+  const error=issues(r,/^Chưa thể tải dữ liệu checkout/)[0];
+  assert.ok(error);assert.ok(issueAction(r,/^Chưa thể tải dữ liệu checkout/));
   assert.equal(r.context.ui.cartProductState[PRODUCT_ID],"ready");
   assert.equal(r.context.data.storeProducts[PRODUCT_ID].retail_price_vnd,40000);
   assert.equal(confirm(r).props.disabled,true);
@@ -584,7 +612,7 @@ test("checkout keeps a known discontinued item removable when another product re
  r.context.ui.cart[other.id]=unitCartLine(1);
  r.context.ui.cartProductState[other.id]="ready";
  r.context.updateCart=(id,delta)=>{if(r.context.ui.cart[id].quantity+delta===0)delete r.context.ui.cart[id]};
- const loadFailure=()=>nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Chưa thể tải dữ liệu checkout.");
+ const loadFailure=()=>issues(r,/^Chưa thể tải dữ liệu checkout/)[0];
  try{
   r.render("Checkout");await r.settle();
   await confirm(r).props.onClick();await r.settle();
@@ -592,14 +620,14 @@ test("checkout keeps a known discontinued item removable when another product re
   assert.equal(r.context.ui.cartProductState[other.id],"ready");
   discontinued.resolve({ok:false,status:404});await r.settle();
 
-  const unavailable=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Sản phẩm không còn bán");
-  assert.equal(unavailable?.props.action?.label,"Xóa");
-  unavailable.props.action.onClick();await r.settle();
+  const unavailable=issues(r,/^Sản phẩm không còn bán$/)[0];
+  assert.ok(unavailable);
+  issueAction(r,/^Sản phẩm không còn bán$/,"Xóa").onClick();await r.settle();
   assert.equal(confirm(r).props.disabled,true);
   assert.equal(created.length,0);
 
   offline=false;
-  loadFailure().props.action.onClick();await r.settle();
+  issueAction(r,/^Chưa thể tải dữ liệu checkout/).onClick();await r.settle();
   assert.equal(reads.filter(url=>url.includes("/rau?")).length,1);
   assert.equal(confirm(r).props.disabled,true);
   const accept=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới"));
@@ -633,9 +661,9 @@ test("a late 404 from a failed requote cannot override a newer retry or start a 
  try{
   r.render("Checkout");await r.settle();
   await confirm(r).props.onClick();await r.settle();
-  const retry=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Chưa thể tải dữ liệu checkout.");
+  const retry=issues(r,/^Chưa thể tải dữ liệu checkout/)[0];
   offline=false;
-  retry.props.action.onClick();await r.settle();
+  assert.ok(retry);issueAction(r,/^Chưa thể tải dữ liệu checkout/).onClick();await r.settle();
   assert.equal(r.context.data.storeProducts[PRODUCT_ID].retail_price_vnd,50000);
 
   late.resolve({ok:false,status:404});await r.settle();
@@ -671,13 +699,6 @@ test("an unsupported shipping result is explained and cannot be submitted",async
  r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/chưa được hỗ trợ giao hàng/);r.dispose();
 });
 
-test("a delayed order-list response from the previous owner cannot replace the new list",async()=>{
- const old=deferred(),fresh=deferred(),auth={status:"authenticated",session:{subject:"A"}};let calls=0;
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:()=>++calls===1?old.promise:fresh.promise}});
- r.render("OrdersView");r.flush();auth.session={subject:"B"};r.render();r.flush();fresh.resolve({items:[order("NEW")],meta:{total:1}});await r.settle();
- old.resolve({items:[order("OLD")],meta:{total:1}});await r.settle();assert.ok(nodes(r.tree).some(n=>n.props?.children==="NEW"));assert.ok(!nodes(r.tree).some(n=>n.props?.children==="OLD"));r.dispose();
-});
-
 test("checkout rejects duplicate clicks synchronously and retains its key for a network retry",async()=>{
  const pending=deferred(),payloads=[];const r=checkout({services:{createStoreCheckout:payload=>{payloads.push(payload);return pending.promise}}});
  r.render("Checkout");await r.settle();const button=confirm(r);button.props.onClick();button.props.onClick();await tick();assert.equal(payloads.length,1);
@@ -693,27 +714,27 @@ test("checkout does not publish a previous session's completed order or clear it
 
 test("changing checkout owner hides the old address and waits for the new owner's quota",async()=>{
  const pending=deferred(),auth={status:"authenticated",session:{subject:"A"}};let requests=0;
- const address={name:"Owner A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true};
+ const address={name:"Owner A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true,shippingFeeVnd:"30000"};
  const r=checkout({auth,context:{accountSessionKey:"A",data:{authenticated:true,shippingAddress:address,storeProducts:{[PRODUCT_ID]:{...product,csa_quota_group:{id:"g",cost:1}}}}},services:{getStoreQuota:()=>++requests===1?Promise.resolve({active:true,products:[{productId:"g",availableUnits:1}]}):pending.promise}});
  r.context.ui.accountFetchState.address="ready";r.context.ui.applyCSA={[PRODUCT_ID]:true};r.render("Checkout");await r.settle();
- assert.equal(nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label==="Tổng đơn hàng").props.value,"30000");
+ assert.equal(checkoutRow(r,"Tổng đơn hàng").value,"30000");
  auth.session={subject:"B"};r.render();assert.ok(!text(r.tree).includes("Owner A"));r.flush();assert.equal(r.context.ui.applyCSA[PRODUCT_ID],undefined);
  r.context.accountSessionKey="B";r.context.data.shippingAddress={...address,name:"Owner B"};r.render();
- assert.ok(!nodes(r.tree).some(n=>n.type==="MoneyLine"&&n.props.label==="Tổng đơn hàng"));
- assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="loading"));
- pending.resolve({active:false,products:[]});await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label==="Tổng đơn hàng").props.value,"70000");r.dispose();
+ assert.ok(!checkoutRow(r,"Tổng đơn hàng"));
+ assert.ok(isLoading(r));
+ pending.resolve({active:false,products:[]});await r.settle();assert.equal(checkoutRow(r,"Tổng đơn hàng").value,"70000");r.dispose();
 });
 
 test("returning to Store Checkout with the same account keeps the selected CSA quota",async()=>{
  const auth={status:"authenticated",session:{subject:"A"},lastConfirmedSubject:"A"};
- const address={name:"Owner A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true};
+ const address={name:"Owner A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true,shippingFeeVnd:"30000"};
  const sent=[];
  const r=checkout({auth,context:{accountSessionKey:"A",data:{authenticated:true,shippingAddress:address,storeProducts:{[PRODUCT_ID]:{...product,csa_quota_group:{id:"g",cost:1}}}}},services:{getStoreQuota:async()=>({active:true,products:[{productId:"g",availableUnits:1}]}),createStoreCheckout:async payload=>{sent.push(payload);return order()}}});
- const quotaCheckbox=()=>nodes(nodes(r.tree).find(node=>node.type==="StoreProductRow")?.props.actions).find(node=>node.type==="input"&&node.props.type==="checkbox");
+ const quotaCheckbox=()=>csaChoice(r);
  r.context.ui.accountFetchState.address="ready";
  r.render("Checkout");await r.settle();
- quotaCheckbox().props.onChange({target:{checked:true}});r.render();await r.settle();
- assert.equal(quotaCheckbox().props.checked,true);
+ quotaCheckbox().onChange(true);r.render();await r.settle();
+ assert.equal(quotaCheckbox().checked,true);
 
  Object.assign(auth,{status:"checking",session:null});
  r.render();await r.settle();
@@ -721,20 +742,20 @@ test("returning to Store Checkout with the same account keeps the selected CSA q
  assert.equal(confirm(r),undefined);
  Object.assign(auth,{status:"authenticated",session:{subject:"A"}});
  r.render();await r.settle();
- assert.equal(quotaCheckbox().props.checked,true);
+ assert.equal(quotaCheckbox().checked,true);
 
  // The context drops account data after a failed check. A retry for A still restores the draft.
  Object.assign(auth,{status:"checking",session:null});r.render();await r.settle();
  auth.status="error";r.render();r.flush();
  r.context.accountSessionKey="error";r.context.ui.applyCSA={};r.context.data.shippingAddress=null;
  r.render();await r.settle();
- assert.ok(nodes(r.tree).some(node=>node.type==="DataState"&&node.props.kind==="error"));
+ assert.ok(nodes(r.tree).some(node=>node.type==="DataState"&&node.props.state==="error"));
  assert.equal(confirm(r),undefined);
  auth.status="checking";r.render();r.flush();
  Object.assign(auth,{status:"authenticated",session:{subject:"A"}});
  r.context.accountSessionKey="A";r.context.data.shippingAddress=address;
  r.render();await r.settle();
- assert.equal(quotaCheckbox().props.checked,true);
+ assert.equal(quotaCheckbox().checked,true);
  assert.equal(sent.length,0);
  await confirm(r).props.onClick();
  assert.equal(sent.length,1);
@@ -797,11 +818,11 @@ test("checkout refreshes and reconfirms changed contact with the same saved addr
 });
 
 test("a slow requote cannot overwrite shipping resolved for the updated saved address",async()=>{
- const products=deferred();const r=addressCheckout({fetcher:()=>products.promise,services:{createStoreCheckout:async()=>{throw new ApiError(409,{reason:"shipping_address_changed"})},getShippingQuote:async province=>({supported:true,shippingFeeVnd:province==="77"?50000:30000})}});
- r.context.refreshResource=async()=>{r.context.data.shippingAddress={...r.context.data.shippingAddress,provinceCode:"77",wardCode:"2",updatedAt:"2026-11-02T00:00:00Z"}};
+ const products=deferred();const r=addressCheckout({fetcher:()=>products.promise,services:{createStoreCheckout:async()=>{throw new ApiError(409,{reason:"shipping_address_changed"})}}});
+ r.context.refreshResource=async()=>{r.context.data.shippingAddress={...r.context.data.shippingAddress,provinceCode:"77",wardCode:"2",shippingFeeVnd:"50000",updatedAt:"2026-11-02T00:00:00Z"}};
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await tick();await r.settle();
  products.resolve(detailResponse(product));await r.settle();
- assert.equal(nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label==="Tổng đơn hàng").props.value,"90000");
+ assert.equal(checkoutRow(r,"Tổng đơn hàng").value,"90000");
  assert.equal(nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới")).props.disabled,false);r.dispose();
 });
 
@@ -809,7 +830,7 @@ test("a failed saved-address refresh cannot publish or accept a final requote",a
  const r=addressCheckout({fetcher:async()=>detailResponse(product),services:{createStoreCheckout:async()=>{throw new ApiError(409,{reason:"shipping_address_changed"})}}});
  r.context.refreshResource=async()=>{r.context.ui.accountFetchState.address="error"};
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await tick();await r.settle();
- assert.equal(nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label==="Tổng đơn hàng").props.value,"—");
+ assert.equal(checkoutRow(r,"Tổng đơn hàng").value,"—");
  assert.equal(nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới")).props.disabled,true);r.dispose();
 });
 
@@ -819,10 +840,11 @@ test("order core preserves a verified snapshot on generic 404 and retires it on 
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:order()});await r.settle();
   r.focus();await r.settle();
-  assert.ok(nodes(r.tree).some(n=>n.type==="StorePageHeading"));
+  assert.equal(heading(r.tree),"Đơn A");
   reason=new ApiError("store_order_not_found",404);
   r.focus();await r.settle();
-  assert.ok(!nodes(r.tree).some(n=>n.type==="StorePageHeading"));
+  assert.equal(heading(r.tree),"Đơn hàng");
+  assert.doesNotMatch(text(r.tree),/Khách thử/);
  }finally{r.dispose()}
 });
 
@@ -839,7 +861,7 @@ test("order core aborts a stale read and never expires the same session for an o
   assert.equal(signal?.aborted,true);
   pending.reject(new ApiError(401));await r.settle();
   assert.equal(expireCalls,0);
-  assert.match(text(r.tree),/Đơn hàng B/);
+  assert.match(text(r.tree),/Đơn B/);
  }finally{r.dispose()}
 });
 
@@ -848,7 +870,7 @@ test("order core rejects a response with a different order id before presenting 
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
   assert.doesNotMatch(text(r.tree),/OTHER/);
-  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="error"));
+  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="error"));
  }finally{r.dispose()}
 });
 
@@ -867,12 +889,12 @@ test("lookup consumes its seed once, ignores account verification and retires on
   assert.equal(reads,0);
   auth.status="checking";auth.session=null;
   r.render("StoreOrderDetail",{...props,initialOrder:undefined});await r.settle();
-  assert.match(text(r.tree),/Đơn hàng A/);
+  assert.match(text(r.tree),/Đơn A/);
   r.focus();await r.settle();
   assert.equal(reads,1);
   assert.equal(retired,1);
   assert.equal(expired,0);
-  assert.doesNotMatch(text(r.tree),/Đơn hàng A|OTHER/);
+  assert.doesNotMatch(text(r.tree),/Đơn A|OTHER/);
   r.focus();r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
  }finally{r.dispose()}
@@ -888,7 +910,7 @@ test("a retired lookup reports whether its Detail owned focus before the DOM was
    r.render("StoreOrderDetail",{access:{mode:"lookup",orderId:"A",entryId:1},locale:"vi",initialOrder:order(),onRetired:ownedFocus=>retirements.push(ownedFocus)});
    await r.settle();
    assert.equal(reads,0);
-   assert.match(text(r.tree),/Đơn hàng A/);
+   assert.match(text(r.tree),/Đơn A/);
    const ready=r.tree,control={},body={},document={body,activeElement:body};
    const detach=ready.props.ref?.({
     ownerDocument:document,contains:element=>element===control,
@@ -900,7 +922,7 @@ test("a retired lookup reports whether its Detail owned focus before the DOM was
    pending.reject(new ApiError("lookup_session_changed",404));await tick();
    const retired=r.render();
    assert.deepEqual(retirements,[]);
-   assert.doesNotMatch(text(retired),/Đơn hàng A/);
+   assert.doesNotMatch(text(retired),/Đơn A/);
    assert.notEqual(retired.key,ready.key,"the old DOM root must detach before its children are removed");
    detach();
    document.activeElement=body;
@@ -925,7 +947,7 @@ test("order refresh stays single-flight with stable address inputs and backs off
   r.focus();r.fireInterval(30000);r.focus();await r.settle();
   assert.equal(reads,1);
   pending.reject(new ApiError("throttled",429));await r.settle();
-  assert.match(text(r.tree),/Đơn hàng A/);
+  assert.match(text(r.tree),/Đơn A/);
   r.focus();r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
   elapsed=30000;r.fireInterval(30000);await r.settle();
@@ -944,15 +966,15 @@ test("an old mutation cannot unlock or overwrite a pending mutation on the next 
  const cancel=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:a});await r.settle();
-  cancel().props.onClick();await r.settle();
+  await cancelOrder(r);
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"B"},locale:"vi"});await r.settle();
-  const click=cancel().props.onClick;
+  const click=nodes(r.tree).find(n=>n.type==="CancelOrderDialog").props.onConfirm;
   click();await r.settle();
   pendingA.resolve({...a,status:"cancelled"});await r.settle();
   click();await r.settle();
   assert.deepEqual(sent,["A","B"]);
-  assert.match(text(r.tree),/Đơn hàng B/);
-  assert.equal(cancel().props.disabled,true);
+  assert.match(text(r.tree),/Đơn B/);
+  assert.equal(cancel().props.loading,true);
   pendingB.resolve({...b,status:"cancelled"});await r.settle();
   assert.ok(isCancelled(r.tree));
  }finally{pendingA.resolve(a);pendingB.resolve(b);r.dispose()}
@@ -966,8 +988,8 @@ test("order contract upgrade clears the current presentation and stops backgroun
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:order()});await r.settle();
   r.focus();await r.settle();
-  assert.doesNotMatch(text(r.tree),/Đơn hàng A/);
-  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.action));
+  assert.doesNotMatch(text(r.tree),/Đơn A/);
+  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.onAction));
   r.focus();r.fireInterval(30000);await r.settle();
   assert.equal(reads,1);
  }finally{r.dispose()}
@@ -983,11 +1005,11 @@ test("retirement invalidates a buffered read and removes mutation recovery",asyn
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
   r.focus();await r.settle();
-  recoveryCancel(r.tree).props.onClick();await r.settle();
+  await cancelOrder(r);
   assert.equal(posts,1);
   assert.equal(signal.aborted,true);
   pending.resolve(item);await r.settle();
-  assert.ok(!nodes(r.tree).some(n=>n.type==="StorePageHeading"||n.type==="ResponsiveDialog"));
+  assert.ok(!nodes(r.tree).some(n=>n.type==="Button"||n.type==="CancelOrderDialog"));
  }finally{r.dispose()}
 });
 
@@ -1036,30 +1058,44 @@ test("order detail hides a private snapshot immediately when the session changes
  const auth={status:"authenticated",session:{subject:"A"}},pending=deferred();
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{auth,services:{getStoreOrder:()=>pending.promise}});
  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:order()});await r.settle();
- auth.status="guest";auth.session=null;r.render();assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="loading"));
- r.flush();pending.reject(Error("not found"));await r.settle();assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="error"));r.dispose();
+ auth.status="guest";auth.session=null;r.render();assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="loading"));
+ r.flush();pending.reject(Error("not found"));await r.settle();assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="error"));r.dispose();
 });
 
 test("guest Store continue uses the shared validation and reveals missing fields without creating an order",async()=>{
  let submitted=0;
  const r=checkout({services:{createStoreCheckout:async()=>{submitted++;return order()}}});
  r.render("Checkout");await r.settle();
- let fields=nodes(r.tree).find(n=>n.type==="GuestBuyerFields");
- assert.equal(fields.props.submitted,false);
- fields.props.onChange({...guest,phone:"123",wardCode:"999"});r.render();await r.settle();
- assert.equal(confirm(r).props.disabled,true);
+ assert.equal(guestForm(r).message,undefined);
+ fillGuest(r,{...guest,phone:"123",wardCode:"999"});r.render();await r.settle();
+ assert.equal(confirm(r).props.disabled,false,"the press is what says which details are missing");
  await confirm(r).props.onClick();r.render();
- fields=nodes(r.tree).find(n=>n.type==="GuestBuyerFields");
- assert.equal(fields.props.submitted,true);
+ const form=guestForm(r);
+ assert.match(form.message,/đầy đủ họ tên/);
+ assert.equal(form.errors.wardCode,true);assert.equal(form.phoneMissing,true);assert.equal(form.errors.name,false);
  assert.equal(submitted,0);
  r.dispose();
+});
+
+test("missing guest details open the button only when nothing else blocks the order",async()=>{
+ const incomplete=async(change,options={})=>{
+  const r=checkout(options);r.render("Checkout");await r.settle();
+  fillGuest(r,{name:""});r.render();await r.settle();
+  assert.equal(confirm(r).props.disabled,options.autoSelect===false);
+  await change(r);r.render();
+  const {disabled}=confirm(r).props;r.dispose();return disabled;
+ };
+ assert.equal(await incomplete(()=>{},{autoSelect:false}),true,"no delivery date");
+ assert.equal(await incomplete(r=>{r.context.ui.cartProductNotice[PRODUCT_ID]="price_changed"}),true,"a price to review");
+ assert.equal(await incomplete(r=>{r.context.ui.cartProductState[PRODUCT_ID]="unavailable"}),true,"a product that is gone");
+ assert.equal(await incomplete(r=>{nodes(r.tree).find(n=>n.type==="OrderNoteField").props.onChange("a".repeat(121))}),true,"a note that is too long");
 });
 
 test("valid guest Store submit sends the same normalized address review used by CSA",async()=>{
  let sent;
  const r=checkout({services:{createStoreCheckout:async payload=>{sent=payload;return order()}}});
  r.render("Checkout");await r.settle();
- nodes(r.tree).find(n=>n.type==="GuestBuyerFields").props.onChange({...guest,name:"  Khách thử  ",phone:"0901234567",address:"  12 Đường thử  "});
+ fillGuest(r,{...guest,name:"  Khách thử  ",phone:"0901234567",address:"  12 Đường thử  "});
  r.render();await r.settle();await confirm(r).props.onClick();
  assert.equal(sent.guest.recipient_name,"Khách thử");
  assert.equal(sent.guest.phone_number,"+84901234567");
@@ -1074,17 +1110,16 @@ test("guest Store restores a legacy canonical draft and keeps newer invalid inpu
  const storage=new Map([[key,JSON.stringify({...guest,phone})]]);
  let submitted=0;
  const options={storage,services:{createStoreCheckout:async()=>{submitted++;return order()}}};
- const fields=r=>nodes(r.tree).find(n=>n.type==="GuestBuyerFields").props;
  const initial=checkout(options);
  initial.render("Checkout");await initial.settle();
- assert.equal(fields(initial).value.phone,"0901234567");
- fields(initial).onChange({...fields(initial).value,phone});
+ assert.equal(guestValue(initial).phone,"0901234567");
+ fillGuest(initial,{...guestValue(initial),phone,phoneEntry:"ready"});
  initial.render();await initial.settle();initial.dispose();
 
  const restored=checkout(options);
  restored.render("Checkout");await restored.settle();
- assert.equal(fields(restored).value.phone,phone);
- assert.equal(confirm(restored).props.disabled,true);
+ assert.equal(guestValue(restored).phone,phone);
+ assert.equal(confirm(restored).props.disabled,false);
  await confirm(restored).props.onClick();
  assert.equal(submitted,0);
  restored.dispose();
@@ -1094,8 +1129,7 @@ test("guest Store still restores a legacy draft with whitespace inside the phone
  const storage=new Map([["nfv_store_checkout_guest_v1",JSON.stringify({...guest,phone:"+84\t901-234-567"})]]);
  const r=checkout({storage});
  r.render("Checkout");await r.settle();
- const fields=nodes(r.tree).find(n=>n.type==="GuestBuyerFields").props;
- assert.equal(fields.value.phone,guest.phone);
+ assert.equal(guestValue(r).phone,guest.phone);
  r.dispose();
 });
 
@@ -1111,7 +1145,7 @@ test("an unknown checkout result replays its original payload after the product 
  next.context.ui.cartProductState[PRODUCT_ID]="unavailable";
  next.render("Checkout");await next.settle();
  assert.match(text(next.tree),/Chưa xác định/);
- assert.equal(nodes(next.tree).find(n=>n.type==="MoneyLine").props.value,"70000");
+ assert.equal(checkoutRow(next,"Tổng đơn hàng").value,"70000");
  await confirm(next).props.onClick();await tick();
  assert.deepEqual(JSON.parse(JSON.stringify(payloads[1])),JSON.parse(JSON.stringify(payloads[0])));
  assert.ok(payloads[0].idempotency_key);
@@ -1136,7 +1170,7 @@ test("checkout does not send an order when durable attempt storage is unavailabl
  const r=checkout({storage,services:{createStoreCheckout:async()=>{calls++;return order()},storeOrderHref:()=>"/store/orders/A/vi"}});
  r.render("Checkout");await r.settle();await confirm(r).props.onClick();await tick();r.render();
  assert.equal(calls,0);assert.equal(confirm(r).props.disabled,true);
- assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.action));r.dispose();
+ assert.ok(issueAction(r));r.dispose();
 });
 
 test("guest auth errors block checkout without changing the outstanding guest attempt",async()=>{
@@ -1144,7 +1178,7 @@ test("guest auth errors block checkout without changing the outstanding guest at
  const r=checkout({storage,auth,services:{createStoreCheckout:async payload=>{payloads.push(payload);throw new ApiError(0)}}});
  r.render("Checkout");await r.settle();await confirm(r).props.onClick();await tick();r.render();
  auth.status="error";r.context.accountSessionKey="error";r.render();r.flush();
- assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="error"));
+ assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="error"));
  assert.equal(confirm(r),undefined);assert.equal(payloads.length,1);
  auth.status="guest";r.context.accountSessionKey="guest";r.render();await r.settle();
  assert.match(text(r.tree),/Chưa xác định/);await confirm(r).props.onClick();await tick();
@@ -1172,8 +1206,8 @@ test("corrupt intents are not sent or discarded and offer safe order lookup",asy
   const r=checkout({storage,services:{createStoreCheckout:async()=>{calls++;throw new ApiError(400)}}});
   r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);
   await confirm(r).props.onClick();assert.equal(calls,0);assert.equal(storage.get(key),raw);
-  assert.ok(nodes(r.tree).some(n=>n.type==="a"&&n.props.href==="/account/vi?tab=orders"));
-  nodes(r.tree).find(n=>n.type==="DataState"&&n.props.action).props.action.onClick();await r.settle();
+  assert.ok(linkTo(r,"/account/vi?tab=orders"));
+  issueAction(r,/khôi phục/).onClick();await r.settle();
   assert.equal(confirm(r).props.disabled,true);assert.equal(storage.get(key),raw);r.dispose();
  }
 });
@@ -1194,9 +1228,9 @@ test("order status revalidates in the background and on focus without hiding the
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{calls++;return calls===2?pending.promise:current}}});
  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
  r.fireInterval(30000);r.render();assert.equal(calls,2);
- assert.ok(nodes(r.tree).some(n=>n.type==="StorePageHeading"));
+ assert.equal(heading(r.tree),"Đơn A");
  current=order("A",{status:"pending_delivery",preparedAt:"2026-11-01T01:00:00Z"});pending.resolve(current);await r.settle();
- assert.equal(statusCard(r.tree).view.stages.find(stage=>stage.state==="current").label,"Chuẩn bị");
+ assert.equal(statusTitle(r.tree),"Đã chốt hàng");
  current=order("A",{status:"completed",paymentStatus:"received",paymentMethod:"cash"});r.focus();await r.settle();
  assert.equal(paymentValue(r.tree),"Đã thanh toán");
  const before=calls;r.fireInterval(30000);await r.settle();assert.equal(calls,before);
@@ -1234,63 +1268,9 @@ test("legacy carts over 50 products show a cart limit and can recover by removin
  let calls=0;const r=checkout({services:{createStoreCheckout:async()=>{calls++;return order()},storeOrderHref:()=>"/store/orders/A/vi"}});
  const products=Array.from({length:51},(_,i)=>({...product,id:`${String(i+1).padStart(8,"0")}-1111-4111-8111-111111111111`,slug:`p-${i}`}));
  r.context.data.storeProducts=Object.fromEntries(products.map(p=>[p.id,p]));r.context.ui.cart=Object.fromEntries(products.map(p=>[p.id,unitCartLine(1)]));r.context.ui.cartProductState=Object.fromEntries(products.map(p=>[p.id,"ready"]));
- r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/50/);assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&/khôi phục/.test(n.props.title)));assert.equal(calls,0);
+ r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/50/);assert.equal(issues(r,/khôi phục/).length,0);assert.equal(calls,0);
  delete r.context.ui.cart[products[50].id];r.render();await r.settle();assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();assert.equal(calls,1);r.dispose();
 });
-
-test("orders revalidate on tab re-entry and focus without hiding the snapshot",async()=>{
- let calls=0,current=order("A",{status:"pending_review"});const pending=deferred();
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async()=>{calls++;return calls===2?pending.promise:{items:[current],meta:{total:1}}}}});
- r.render("OrdersView",{active:true});await r.settle();assert.equal(calls,1);
- r.render(undefined,{active:false});await r.settle();r.focus();assert.equal(calls,1);
- r.render(undefined,{active:true});r.flush();assert.equal(calls,2);r.render();assert.ok(nodes(r.tree).some(n=>n.type==="article"));
- current=order("A",{status:"pending_delivery"});pending.resolve({items:[current],meta:{total:1}});await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Số lượng và tổng tiền đã chốt");
- current=order("A",{status:"delivered"});r.focus();await r.settle();assert.equal(calls,3);assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã giao, chờ xác nhận thanh toán");r.dispose();
-});
-
-test("failed order-list refresh preserves its snapshot and exposes a working retry",async()=>{
- let fail=false,calls=0;
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async()=>{calls++;if(fail)throw Error("offline");return {items:[order("A",{status:calls===1?"pending_review":"pending_delivery"})],meta:{total:1}}}}});
- r.render("OrdersView");await r.settle();fail=true;r.focus();await r.settle();
- assert.ok(nodes(r.tree).some(n=>n.type==="article"));assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã gửi đơn, chờ NFV xác nhận");
- const warning=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.kind==="error");assert.ok(warning);assert.ok(warning.props.action);
- fail=false;warning.props.action.onClick();await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Số lượng và tổng tiền đã chốt");assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="error"));r.dispose();
-});
-
-test("order-list refresh reloads all loaded pages and publishes them together",async()=>{
- const calls=[],second=deferred();let refresh=false;
- const result=page=>({items:Array.from({length:20},(_,i)=>order(`order-${(page-1)*20+i}`,{status:refresh?"pending_delivery":"pending_review"})),meta:{total:40}});
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async input=>{calls.push(input.page);return refresh&&input.page===2?second.promise:result(input.page)}}});
- r.render("OrdersView");await r.settle();nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xem thêm")).props.onClick();await r.settle();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);
- refresh=true;r.focus();await tick();r.render();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Đã gửi đơn, chờ NFV xác nhận");
- second.resolve(result(2));await r.settle();assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,40);assert.ok(nodes(r.tree).filter(n=>n.type==="Status").every(n=>n.props.label==="Số lượng và tổng tiền đã chốt"));assert.deepEqual(calls,[1,2,1,2]);r.dispose();
-});
-
-test("an old background list refresh cannot overwrite a newer filter result",async()=>{
- const old=deferred();let calls=0;
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async input=>{calls++;if(calls===2)return old.promise;return {items:[order(input.status?"fresh":"initial",{status:input.status??"pending_review"})],meta:{total:40}}}}});
- r.render("OrdersView");await r.settle();r.focus();assert.equal(calls,2);
- nodes(r.tree).find(n=>n.type==="Tabs").props.onChange("pending_delivery");await r.settle();assert.equal(calls,3);
- old.resolve({items:[order("stale")],meta:{total:1}});await r.settle();assert.ok(text(r.tree).includes("fresh"));assert.ok(!text(r.tree).includes("stale"));r.dispose();
-});
-
-test("focus refresh also updates a filter derived from complete All data",async()=>{
- const calls=[];let refreshed=false;
- const r=runtime("src/screens/AccountOrders.tsx",{auth:{status:"authenticated",session:{subject:"A"}},context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async input=>{calls.push({...input});return refreshed?{items:[],meta:{total:0}}:{items:[order("pending",{status:"pending_review"}),order("done",{status:"delivered"})],meta:{total:2}}}}});
- r.render("OrdersView");await r.settle();nodes(r.tree).find(n=>n.type==="Tabs").props.onChange("pending_review");await r.settle();assert.equal(calls.length,1);assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,1);
- refreshed=true;r.focus();await r.settle();assert.equal(calls.length,2);assert.equal(calls[1].status,"pending_review");assert.equal(nodes(r.tree).filter(n=>n.type==="article").length,0);r.dispose();
-});
-
-
-test("mobile Account hub re-entry refreshes orders while the hidden hub does not fetch on focus",async()=>{
- let calls=0;
- const context={ui:{locale:"vi",accountHubOpen:false},navigate(){}};
- const r=runtime("src/screens/AccountOrders.tsx",{mobileAccount:true,auth:{status:"authenticated",session:{subject:"A"}},context,services:{getStoreOrders:async()=>{calls++;return {items:[order("A",{status:calls===1?"pending_review":"pending_delivery"})],meta:{total:1}}}}});
- r.render("OrdersView",{active:true});await r.settle();assert.equal(calls,1);
- context.ui.accountHubOpen=true;r.render();r.flush();r.focus();await r.settle();assert.equal(calls,1);
- context.ui.accountHubOpen=false;r.render();await r.settle();assert.equal(calls,2);assert.equal(nodes(r.tree).find(n=>n.type==="Status").props.label,"Số lượng và tổng tiền đã chốt");r.dispose();
-});
-
 
 test("member checkout submits only verified lines after removal and requote confirmation",async()=>{
  const other="22222222-2222-4222-8222-222222222222",payloads=[],fetched=[];const failure=new ApiError(400);failure.code="store_product_changed";
@@ -1299,7 +1279,7 @@ test("member checkout submits only verified lines after removal and requote conf
  r.context.updateCart=(id,delta)=>{r.context.ui.cart[id].quantity+=delta;if(r.context.ui.cart[id].quantity<=0)delete r.context.ui.cart[id]};
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await r.settle();
  assert.equal(fetched.length,2);assert.equal(r.context.ui.cartProductState[PRODUCT_ID],"unavailable");assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,1);assert.equal(r.context.data.storeProducts[other].retail_price_vnd,50000);assert.equal(confirm(r).props.disabled,true);
- nodes(r.tree).find(n=>n.type==="DataState"&&n.props.title==="Sản phẩm không còn bán").props.action.onClick();r.render();await r.settle();
+ issueAction(r,/^Sản phẩm không còn bán$/,"Xóa").onClick();r.render();await r.settle();
  await confirm(r).props.onClick();
  assert.equal(payloads.length,1);
  const accept=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới"));assert.equal(accept.props.disabled,false);accept.props.onClick();r.render();confirm(r).props.onClick();await tick();
@@ -1310,7 +1290,7 @@ test("unsupported area rejection refreshes guest choices and permits a supported
  let areasCalls=0;const payloads=[],shippingCalls=[],failure=new ApiError(400);failure.code="store_shipping_area_unsupported";
  const r=checkout({fetcher:async()=>detailResponse(product),services:{getSupportedShippingAreas:async()=>[{code:"66",name:"Province",wards:[{code:++areasCalls===1?"1":"2",name:"Ward",shippingFeeVnd:"40000"}]}],getShippingQuote:async(_province,ward)=>{shippingCalls.push(ward);return ward==="2"?{supported:true,shippingFeeVnd:40000}:shippingCalls.length===1?{supported:true,shippingFeeVnd:30000}:{supported:false,shippingFeeVnd:null}},createStoreCheckout:async payload=>{payloads.push(payload);if(payloads.length===1)throw failure;return order()},storeOrderHref:()=>"/store/orders/A/vi"}});
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await r.settle();assert.equal(areasCalls,2);assert.equal(shippingCalls.length,2);assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/Khu vực này chưa được hỗ trợ/);
- const fields=nodes(r.tree).find(n=>n.type==="GuestBuyerFields");assert.equal(fields.props.areas[0].wards[0].code,"2");fields.props.onChange({...guest,wardCode:"2"});await r.settle();
+ assert.equal(guestForm(r).wards[0].code,"2");fillGuest(r,{...guest,wardCode:"2"});await r.settle();
  const accept=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới"));assert.equal(accept.props.disabled,false);accept.props.onClick();r.render();confirm(r).props.onClick();await tick();
  assert.equal(payloads.length,2);assert.equal(payloads[1].guest.ward_code,"2");assert.equal(payloads[1].expected_shipping_fee_vnd,40000);assert.notEqual(payloads[1].idempotency_key,payloads[0].idempotency_key);r.dispose();
 });
@@ -1321,20 +1301,25 @@ test("address rejection reloads the member address and does not replay its obsol
   const r=addressCheckout({fetcher:async()=>detailResponse(product),services:{createStoreCheckout:async()=>{mutations++;throw failure}}});
   r.context.refreshResource=async resource=>{assert.equal(resource,"address");refreshes++;r.context.data.shippingAddress=null};
   r.render("Checkout");await r.settle();confirm(r).props.onClick();await r.settle();assert.equal(refreshes,1);assert.ok(!text(r.tree).includes("Chưa xác định được kết quả"));
-  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&n.props.title.includes("bổ sung địa chỉ")));
-  const correction=confirm(r);
-  assert.equal(correction.props.disabled,false);
-  correction.props.onClick();r.render();
-  assert.ok(nodes(r.tree).some(n=>n.type==="ShippingAddressRequiredDialog"));
+  assert.ok(issues(r,/thêm địa chỉ giao hàng/).length);assert.ok(addressEditor(r));
+  assert.equal(confirm(r).props.disabled,true);
   assert.equal(mutations,1);r.dispose();
  }
+});
+
+test("an area refused by Core is not offered again by the member's address form",async()=>{
+ const failure=new ApiError(400);failure.code="store_shipping_area_unsupported";let forgotten=0;
+ const r=addressCheckout({fetcher:async()=>detailResponse(product),services:{forgetShippingAreas:()=>{forgotten++},createStoreCheckout:async()=>{throw failure}}});
+ r.context.refreshResource=async()=>{assert.equal(forgotten,1,"before the form can open");r.context.data.shippingAddress={...r.context.data.shippingAddress,isSupported:false,shippingFeeVnd:null}};
+ r.render("Checkout");await r.settle();assert.equal(forgotten,0);confirm(r).props.onClick();await r.settle();
+ assert.equal(forgotten,1);assert.ok(addressEditor(r));r.dispose();
 });
 
 test("a failed resource refresh after product rejection stays blocked until retry succeeds",async()=>{
  let fail=true,gets=0;const failure=new ApiError(400);failure.code="store_product_changed";
  const r=checkout({fetcher:async()=>{gets++;if(fail)throw Error("offline");return detailResponse({...product,retail_price_vnd:50000})},services:{createStoreCheckout:async()=>{throw failure}}});
  r.render("Checkout");await r.settle();confirm(r).props.onClick();await r.settle();assert.equal(confirm(r).props.disabled,true);
- const retry=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.kind==="error"&&n.props.title.includes("checkout"));assert.ok(retry);fail=false;retry.props.action.onClick();await r.settle();
+ const retry=issueAction(r,/checkout/);assert.ok(retry);fail=false;retry.onClick();await r.settle();
  assert.equal(gets,2);assert.equal(r.context.data.storeProducts[PRODUCT_ID].retail_price_vnd,50000);const accept=nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới"));assert.equal(accept.props.disabled,false);r.dispose();
 });
 
@@ -1345,7 +1330,7 @@ test("Store checkout expires the current session on 401 and preserves its owner-
  r.context.ui.accountFetchState.address="ready";
  r.render("Checkout");await r.settle();await confirm(r).props.onClick();await r.settle();
  assert.equal(expired,1);assert.ok(storage.has("nfv_store_checkout_intent_v1:A"));
- const login=nodes(r.tree).find(n=>n.type==="a"&&n.props.href?.startsWith("/api/auth/login"));assert.ok(login);
+ const login=linkTo(r,"/api/auth/login");assert.ok(login);
  assert.equal(new URL(login.props.href,"https://site.test").searchParams.get("returnTo"),"/store/checkout/vi");
  auth.status="authenticated";auth.session={subject:"A"};r.context.accountSessionKey="A";r.render();await r.settle();
  assert.match(text(r.tree),/Chưa xác định/);r.dispose();
@@ -1357,27 +1342,12 @@ test("a Store quota 401 expires the current session",async()=>{
  r.render("Checkout");await r.settle();assert.equal(expired,1);r.dispose();
 });
 
-test("a Store order-list 401 from an older owner cannot expire the replacement session",async()=>{
- const pending=deferred();let expired=0,calls=0;
- const auth={status:"authenticated",session:{subject:"A"},expire(){expired++}};
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:()=>++calls===1?pending.promise:Promise.resolve({items:[],meta:{total:0}})}});
- r.render("OrdersView");r.flush();auth.session={subject:"B"};r.render();await r.settle();
- pending.reject(new ApiError(401));await r.settle();assert.equal(expired,0);r.dispose();
-});
-
-test("a current Store order-list 401 expires its owner",async()=>{
- let expired=0;const auth={status:"authenticated",session:{subject:"A"},expire(){expired++}};
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:async()=>{throw new ApiError(401)}}});
- r.render("OrdersView");await r.settle();assert.equal(expired,1);r.dispose();
-});
-
-
 test("an expired checkout stays blocked after guest reload and resumes only for its original account",async()=>{
  const storage=new Map();const auth={status:"authenticated",session:{subject:"A"},expire(){auth.status="expired";auth.session=null}};
  const r=checkout({storage,auth,context:{accountSessionKey:"A",data:{authenticated:true,storeProducts:{[PRODUCT_ID]:product},shippingAddress:{name:"A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true}}},services:{createStoreCheckout:async()=>{throw new ApiError(401)}}});
  r.context.ui.accountFetchState.address="ready";r.render("Checkout");await r.settle();await confirm(r).props.onClick();await r.settle();r.dispose();
  let calls=0;const restored=checkout({storage,services:{createStoreCheckout:async()=>{calls++;return order()}}});
- restored.render("Checkout");await restored.settle();assert.ok(!confirm(restored));assert.ok(nodes(restored.tree).some(n=>n.type==="a"&&n.props.href?.startsWith("/api/auth/login")));
+ restored.render("Checkout");await restored.settle();assert.ok(!confirm(restored));assert.ok(linkTo(restored,"/api/auth/login"));
  restored.auth.status="authenticated";restored.auth.session={subject:"B"};restored.context.accountSessionKey="B";restored.render();await restored.settle();assert.ok(!confirm(restored));assert.equal(calls,0);
  restored.auth.session={subject:"A"};restored.context.accountSessionKey="A";restored.render();await restored.settle();assert.ok(confirm(restored));assert.equal(calls,0);await confirm(restored).props.onClick();await restored.settle();assert.equal(calls,1);assert.equal(storage.has("nfv_store_checkout_intent_v1:A"),false);assert.equal(storage.has("nfv_store_checkout_reauth_v1"),false);restored.dispose();
 });
@@ -1389,8 +1359,8 @@ test("a failed session check offers retry while a member checkout is unresolved"
  r.context.ui.accountFetchState.address="ready";
  r.render("Checkout");await r.settle();await confirm(r).props.onClick();await r.settle();
  auth.status="error";auth.session=null;r.context.accountSessionKey="error";r.render();await r.settle();
- const retry=nodes(r.tree).find(node=>node.type==="DataState"&&node.props.kind==="error")?.props.action;
- assert.ok(retry);retry.onClick();
+ const retry=nodes(r.tree).find(node=>node.type==="DataState"&&node.props.state==="error")?.props.onAction;
+ assert.ok(retry);retry();
  assert.equal(retries,1);assert.equal(posts,1);assert.ok(storage.has("nfv_store_checkout_intent_v1:A"));
  r.dispose();
 });
@@ -1406,18 +1376,11 @@ test("direct Store order detail hides the order and retries auth after a failed 
  assert.doesNotMatch(text(r.tree),/PRIVATE-A/);
  auth.status="error";r.render();await r.settle();
  assert.doesNotMatch(text(r.tree),/PRIVATE-A/);
- const retry=nodes(r.tree).find(node=>node.type==="DataState"&&node.props.kind==="error")?.props.action;
- assert.ok(retry);retry.onClick();
+ const retry=nodes(r.tree).find(node=>node.type==="DataState"&&node.props.state==="error")?.props.onAction;
+ assert.ok(retry);retry();
  assert.equal(retries,1);assert.equal(reads,1);
  r.dispose();
 });
-
-test("a reauthenticated session for the same owner ignores a 401 from the older session",async()=>{
- const pending=deferred();let expired=0,calls=0;const auth={status:"authenticated",session:{subject:"A"},expire(){expired++}};
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:()=>++calls===1?pending.promise:Promise.resolve({items:[],meta:{total:0}})}});
- r.render("OrdersView");r.flush();auth.session={subject:"A"};r.render();pending.reject(new ApiError(401));await r.settle();assert.equal(expired,0);r.dispose();
-});
-
 
 test("Store detail expires only OAuth owners on 401, never a guest authority",async()=>{
  for(const authenticated of [false,true]){
@@ -1425,13 +1388,6 @@ test("Store detail expires only OAuth owners on 401, never a guest authority",as
   const r=runtime("src/screens/store/StoreOrderDetail.tsx",{auth,context:{copyToClipboard:async()=>true},services:{getStoreOrder:async()=>{throw new ApiError(401)}}});
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();assert.equal(expired,authenticated?1:0);r.dispose();
  }
-});
-
-
-test("an unmounted Store screen cannot expire a later session with a late 401",async()=>{
- const pending=deferred();let expired=0;const auth={status:"authenticated",session:{subject:"A"},expire(){expired++}};
- const r=runtime("src/screens/AccountOrders.tsx",{auth,context:{ui:{locale:"vi"},navigate(){}},services:{getStoreOrders:()=>pending.promise}});
- r.render("OrdersView");r.flush();r.dispose();pending.reject(new ApiError(401));await tick();assert.equal(expired,0);
 });
 
 
@@ -1448,7 +1404,7 @@ test("unresolved guest checkout blocks a fresh member checkout across login and 
 
 test("unresolved member checkout survives logout and account switching without a 401",async()=>{
  const storage=new Map(),payloads=[],auth={status:"authenticated",session:{subject:"A"}};
- const address={name:"Owner A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true};
+ const address={name:"Owner A",phone:guest.phone,provinceCode:"66",wardCode:"1",detail:guest.address,updatedAt:"2026-11-01T00:00:00Z",shippingAddressVersion:ADDRESS_VERSION,isSupported:true,shippingFeeVnd:"30000"};
  const r=checkout({storage,auth,context:{accountSessionKey:"A",data:{authenticated:true,storeProducts:{[PRODUCT_ID]:product},shippingAddress:address}},services:{createStoreCheckout:async payload=>{payloads.push(payload);if(payloads.length===1)throw new ApiError(0);return order()},storeOrderHref:()=>"/store/orders/A/vi"}});
  r.context.ui.accountFetchState.address="ready";r.render("Checkout");await r.settle();await confirm(r).props.onClick();await r.settle();
  for(const next of [null,"B"]){auth.status=next?"authenticated":"guest";auth.session=next?{subject:next}:null;r.context.accountSessionKey=next??"guest";r.render();await r.settle();assert.equal(confirm(r),undefined);assert.ok(!text(r.tree).includes("Owner A"));}
@@ -1476,7 +1432,7 @@ test("buy again reload prepares current data; completion leaves cart and CSA cho
  let sent;const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}})]]);
  const r=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{sent=payload;return order("new")},storeOrderHref:()=>"/new"}});
  r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,false);
- assert.ok(nodes(r.tree).some(n=>n.type==="StoreProductRow"&&n.props.name==="Fresh name"));
+ assert.ok(nodes(r.tree).some(n=>n.type==="ProductRow"&&n.props.name==="Fresh name"));
  await confirm(r).props.onClick();await tick();
  assert.equal(sent.lines[0].quantity,2);assert.equal(sent.lines[0].expected_unit_price_vnd,50000);assert.equal(sent.lines[0].use_quota,false);
  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
@@ -1497,7 +1453,7 @@ test("buy again discontinued, insufficient stock, and technical errors block che
   let submits=0;
   const r=buyAgainCheckout({services:{prepareBuyAgain:async()=>{if(reason==="offline")throw Error("offline");return [{productId:PRODUCT_ID,quantity:10,name:"Rau",reason,product:reason==="unavailable"?null:{...product,available_quantity:6}}]},createStoreCheckout:async()=>{submits++;return order()}}});
   r.render("Checkout");await r.settle();assert.equal(confirm(r).props.disabled,true);
-  assert.ok(nodes(r.tree).some(n=>n.type==="DataState"&&message.test(n.props.title)));
+  assert.ok(issues(r,message).length);
   await confirm(r).props.onClick();
   assert.equal(submits,0);
   assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);r.dispose();
@@ -1537,41 +1493,26 @@ test("shared buy again refuses a new prepare when a checkout result is unresolve
 });
 
 
-test("clicking an order card opens detail without preparing buy again and preserves modified link clicks",async()=>{
- const nav=[],context={ui:{locale:"vi",accountTab:"orders",accountHubOpen:false},navigate:(...args)=>nav.push(args)};
- const r=runtime("src/screens/AccountOrders.tsx",{context,auth:{status:"authenticated",session:{subject:"A"}},services:{getStoreOrders:async()=>({items:[order(SOURCE_ORDER,{status:"delivered"})],meta:{total:1}}),prepareBuyAgain:async()=>{throw Error("must_not_prepare")}}});
- r.render("OrdersView");await r.settle();const link=nodes(r.tree).find(n=>n.type==="a"&&n.props.className==="store-order-card-link");
- assert.equal(link.props.href,`/store/orders/${SOURCE_ORDER}/vi`);assert.ok(!nodes(r.tree).some(n=>n.type==="Button"&&/Mua lại|Xem chi tiết/.test(text(n))));
- let prevented=false;link.props.onClick({button:0,ctrlKey:true,preventDefault(){prevented=true}});assert.equal(nav.length,0);assert.equal(prevented,false);
- link.props.onClick({button:0,preventDefault(){prevented=true}});assert.equal(prevented,true);assert.equal(nav[0][0],"order-detail");assert.equal(nav[0][1].productId,SOURCE_ORDER);r.dispose();
-});
-
-test("order history and detail keep the purchased snapshot when the product is no longer sold",async()=>{
+test("order detail keeps the purchased snapshot when the product is no longer sold",async()=>{
  const line={id:"line",productId:PRODUCT_ID,name:"Rau mồng tơi cũ",quantity:2,unitSize:"0.500",unitLabel:"kg",unitPriceVnd:25000,quotaQuantity:0,cashQuantity:2,cashSubtotalVnd:50000,orderedQuantity:2,orderedQuotaQuantity:0,orderedCashQuantity:2,orderedCashSubtotalVnd:50000};
  const snapshot=order(SOURCE_ORDER,{referenceCode:"SO-OLD",status:"delivered",paymentStatus:"received",canBuyAgain:true,createdAt:"2025-01-14T08:00:00Z",lines:[line],subtotalVnd:50000,totalVnd:50000});
  const auth={status:"authenticated",session:{subject:"A"}};
  const context={data:{storeProducts:{}},ui:{locale:"vi"},navigate(){}};
  const redirects=[];
- const history=runtime("src/screens/AccountOrders.tsx",{auth,context,services:{getStoreOrders:async()=>({items:[snapshot],meta:{total:1}})}});
  const detail=runtime("src/screens/store/StoreOrderDetail.tsx",{auth,context,onNavigate:href=>redirects.push(href),services:{
   getStoreOrder:async id=>{assert.equal(id,SOURCE_ORDER);return snapshot},
   prepareBuyAgain:async()=>[{productId:PRODUCT_ID,quantity:line.quantity,name:line.name,reason:"unavailable",product:null}],
  }});
  try{
-  history.render("OrdersView");await history.settle();
-  const card=nodes(history.tree).find(node=>node.type==="article");
-  assert.match(text(card),/SO-OLD.*Rau mồng tơi cũ.*50000/);
-  assert.equal(nodes(card).find(node=>node.type==="a").props.href,`/store/orders/${SOURCE_ORDER}/vi`);
-
   detail.render("StoreOrderDetail",{access:{mode:"owner",orderId:SOURCE_ORDER},locale:"vi"});await detail.settle();
-  const purchasedRow=()=>nodes(detail.tree).find(node=>node.type==="StoreProductRow"&&node.props.name===line.name);
-  assert.equal(purchasedRow().props.amount,"50000");
+  const purchasedRow=()=>nodes(detail.tree).find(node=>node.type==="ProductRow"&&node.props.name===line.name);
+  assert.equal(purchasedRow().props.amountText,"50000");
   const buyAgain=nodes(detail.tree).find(node=>node.type==="Button"&&text(node).includes("Mua lại"));
   await buyAgain.props.onClick();await detail.settle();
   assert.match(text(detail.tree),/Rau mồng tơi cũ không còn được bán/);
-  assert.equal(purchasedRow().props.amount,"50000");
+  assert.equal(purchasedRow().props.amountText,"50000");
   assert.deepEqual(redirects,[]);
- }finally{history.dispose();detail.dispose()}
+ }finally{detail.dispose()}
 });
 
 for(const result of ["success","unauthorized"]){
@@ -1598,16 +1539,16 @@ for(const result of ["success","unauthorized"]){
    assert.equal(storage.size,0);
    assert.equal(expired,0);
    await detail.settle();
-   assert.ok(!nodes(detail.tree).some(node=>node.type==="StorePageHeading"));
+   assert.equal(heading(detail.tree),"Đơn hàng");
   }finally{prepare.resolve([]);detail.dispose()}
  });
 }
 
 test("changing checkout source marker returns to the untouched regular cart",async()=>{
  const searchState={value:"?source=buy-again"},r=buyAgainCheckout({searchState});
- r.render("Checkout");await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="StoreProductRow").props.name,"Fresh name");
+ r.render("Checkout");await r.settle();assert.equal(nodes(r.tree).find(n=>n.type==="ProductRow").props.name,"Fresh name");
  searchState.value="";r.render();await r.settle();
- assert.equal(nodes(r.tree).find(n=>n.type==="StoreProductRow").props.name,"Rau");
+ assert.equal(nodes(r.tree).find(n=>n.type==="ProductRow").props.name,"Rau");
  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);r.dispose();
 });
 
@@ -1620,7 +1561,7 @@ test("an unresolved cart intent owns recovery source even with a buy again query
  const r=buyAgainCheckout({storage,fetcher:async()=>detailResponse({...product,retail_price_vnd:50000}),services:{prepareBuyAgain:async()=>{prepares++;throw Error("wrong_source")},createStoreCheckout:async()=>{throw new ApiError(409,{reason:"price_changed"})}}});
  r.render("Checkout");await r.settle();assert.match(text(r.tree),/Chưa xác định/);
  await confirm(r).props.onClick();await r.settle();assert.equal(prepares,0);
- assert.equal(nodes(r.tree).find(n=>n.type==="StoreProductRow").props.name,"Rau");
+ assert.equal(nodes(r.tree).find(n=>n.type==="ProductRow").props.name,"Rau");
  assert.equal(nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới")).props.disabled,false);
  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);r.dispose();
 });
@@ -1642,14 +1583,23 @@ test("successful buy again replaces checkout history entry so Back returns to th
  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);r.dispose();
 });
 
+test("a placed order takes the place of the checkout in the history and is handed to its page",async()=>{
+ const pushed=[],replaced=[],handed=[],placed=order("new");
+ const r=checkout({onNavigate:href=>pushed.push(href),onReplace:href=>{assert.equal(handed.length,1);replaced.push(href)},services:{
+  createStoreCheckout:async()=>placed,storeOrderHref:()=>"/store/orders/new/vi",rememberPlacedOrder:(...args)=>handed.push(args)}});
+ r.render("Checkout");await r.settle();await confirm(r).props.onClick();await tick();
+ assert.deepEqual(replaced,["/store/orders/new/vi"]);assert.deepEqual(pushed,[]);
+ assert.deepEqual(handed,[[placed,"guest"]]);r.dispose();
+});
+
 test("returning to an already completed buy again URL shows an ended session without retries or cart checkout",async()=>{
  const storage=new Map();let prepares=0,creates=0;
  const r=buyAgainCheckout({storage,services:{prepareBuyAgain:async()=>{prepares++;throw Error("must_not_prepare")},createStoreCheckout:async()=>{creates++;return order("duplicate")}}});
  r.render("Checkout");await r.settle();
  const state=nodes(r.tree).find(n=>n.type==="DataState"&&/Phiên mua lại/.test(n.props.title));
- assert.ok(state);assert.equal(state.props.kind,"empty");
- assert.equal(state.props.action.label,"Đơn hàng của tôi");assert.equal(confirm(r),undefined);
- assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&/Chưa thể kiểm tra sản phẩm/.test(n.props.title)));
+ assert.ok(state);assert.equal(state.props.state,"empty");
+ assert.ok(nodes(r.tree).some(n=>n.type==="Button"&&text(n).trim()==="Đơn hàng của tôi"));assert.equal(confirm(r),undefined);
+ assert.equal(issues(r,/Chưa thể kiểm tra sản phẩm/).length,0);
  assert.equal(prepares,0);assert.equal(creates,0);assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);r.dispose();
 });
 
@@ -1677,13 +1627,13 @@ test("buy again sign-in preserves checkout source before any order was submitted
  const storage=new Map([["nfv_store_buy_again_v1",JSON.stringify({owner:"A",orderId:SOURCE_ORDER,sessionId:SOURCE_SESSION,products:{[PRODUCT_ID]:unitCartLine(2)}})]]);
  const expired=buyAgainCheckout({storage,auth:{status:"expired",session:null},context:{accountSessionKey:"guest"}});
  expired.render("Checkout");await expired.settle();
- const login=nodes(expired.tree).find(n=>n.type==="a"&&n.props.href?.startsWith("/api/auth/login"));
+ const login=linkTo(expired,"/api/auth/login");
  assert.ok(login);
  const returnTo=new URL(login.props.href,"https://example.test").searchParams.get("returnTo");
  assert.equal(returnTo,"/store/checkout/vi?source=buy-again");expired.dispose();
  const resumed=buyAgainCheckout({storage,searchState:{value:new URL(returnTo,"https://example.test").search},services:{createStoreCheckout:async()=>order("new")}});
  resumed.render("Checkout");await resumed.settle();
- assert.ok(nodes(resumed.tree).some(n=>n.type==="StoreProductRow"&&n.props.name==="Fresh name"));
+ assert.ok(nodes(resumed.tree).some(n=>n.type==="ProductRow"&&n.props.name==="Fresh name"));
  assert.equal(resumed.context.ui.cart[PRODUCT_ID]?.quantity,7);resumed.dispose();
 });
 
@@ -1695,12 +1645,12 @@ test("successful buy again stays locked while order navigation is pending",async
  const originalSubmit=confirm(r).props.onClick;
  await originalSubmit();await r.settle();
  // Next navigation may not unmount checkout immediately after the API succeeds.
- assert.equal(confirm(r).props.disabled,true);
+ assert.equal(confirm(r),undefined);
  await originalSubmit();await r.settle();
  assert.equal(payloads.length,1);assert.deepEqual(navigated,["/new"]);
  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);
  r.context.ui.locale="en";r.render();await r.settle();
- if(confirm(r))assert.equal(confirm(r).props.disabled,true);
+ assert.equal(confirm(r),undefined);
  await originalSubmit();assert.equal(payloads.length,1);r.dispose();
 });
 
@@ -1711,7 +1661,7 @@ test("successful buy again recovery cannot submit a new order before navigation"
  const next=buyAgainCheckout({storage,services:{createStoreCheckout:async payload=>{payloads.push(payload);return order("new")},storeOrderHref:()=>"/new"}});
  next.render("Checkout");await next.settle();
  const replay=confirm(next).props.onClick;await replay();await next.settle();
- assert.equal(confirm(next).props.disabled,true);await replay();
+ assert.equal(confirm(next),undefined);await replay();
  assert.equal(payloads.length,2);assert.equal(JSON.stringify(payloads[0]),JSON.stringify(payloads[1]));next.dispose();
 });
 
@@ -1728,9 +1678,10 @@ test('frozen checkout is a definite rejection and leaves no pending order recove
  }finally{r.dispose()}
 });
 
-const dateInputs=r=>nodes(r.tree).filter(n=>n.type==='input'&&n.props.name==='store-delivery-date');
+/** The delivery dates as radio buttons. */
+const dateInputs=r=>{const days=deliveryDates(r);return (days?.dates??[]).map(day=>({note:day.note,props:{value:day.value,checked:day.value===days.value,disabled:days.disabled,onChange:()=>days.onChange(day.value)}}));};
 const chooseDate=async(r,index)=>{dateInputs(r)[index].props.onChange();r.render();await r.settle();};
-const checkoutTotal=r=>nodes(r.tree).find(n=>n.type==='MoneyLine'&&n.props.label==='Tổng đơn hàng')?.props.value;
+const checkoutTotal=r=>checkoutRow(r,'Tổng đơn hàng')?.value;
 function authoritativeQuote(input,{fee=17000,subtotal=40000}={}){
  return {deliveryDate:input.delivery_date,shippingDiscountReason:fee===0?'csa_companion_delivery':null,subtotalVnd:subtotal,shippingFeeVnd:fee,totalVnd:subtotal+fee,shippingAddressUpdatedAt:input.guest?null:'2026-11-01T00:00:00Z',shippingAddressVersion:input.guest?undefined:ADDRESS_VERSION,lines:input.lines.map(line=>({product_id:line.product_id,quantity:line.quantity,use_quota:line.use_quota,expected_unit_price_vnd:40000,expected_available_quantity:10,expected_quota_quantity:0}))};
 }
@@ -1738,7 +1689,7 @@ test('Buy Again explains an order line above the Store limit even when current s
  const r=buyAgainCheckout({services:{prepareBuyAgain:async()=>[{productId:PRODUCT_ID,quantity:1000,name:"Rau",reason:null,product:{...product,available_quantity:1500}}]}});
  try{
   r.render('Checkout');await r.settle();
-  const messages=nodes(r.tree).filter(n=>n.type==="DataState").map(n=>n.props.title);
+  const messages=issues(r).map(n=>n.props.message);
   assert.ok(messages.some(message=>/999.*1[.,]?000/.test(message)));
   assert.equal(confirm(r).props.disabled,true);
   assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);
@@ -1770,7 +1721,7 @@ test('new checkout selects days locally and only Continue quotes the chosen day'
   getStoreQuote:async input=>{requests.push(input);return authoritativeQuote(input,{fee:input.delivery_date==='2026-11-04'?0:30000})},createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
  try{
   r.render('Checkout');await r.settle();assert.equal(dateInputs(r).length,8);assert.ok(dateInputs(r).every(n=>!n.props.checked));assert.equal(confirm(r).props.disabled,true);assert.equal(checkoutTotal(r),'—');
-  await chooseDate(r,3);assert.equal(checkoutTotal(r),'40000');assert.equal(nodes(r.tree).find(n=>n.type==='MoneyLine'&&n.props.label==='Phí giao').props.value,'Miễn phí giao kèm CSA');
+  await chooseDate(r,3);assert.equal(checkoutTotal(r),'40000');assert.equal(checkoutRow(r,'Phí giao hàng').value,'Miễn phí');assert.equal(checkoutRow(r,'Phí giao hàng').caption,'Giao kèm đợt CSA');
   await chooseDate(r,4);assert.equal(checkoutTotal(r),'70000');assert.equal(requests.length,0);assert.equal(confirm(r).props.loading,false);
   await confirm(r).props.onClick();assert.equal(requests.length,1);assert.equal(sent[0].delivery_date,'2026-11-05');assert.equal(sent[0].expected_shipping_fee_vnd,30000);assert.equal(sent[0].expected_total_vnd,70000);
  }finally{r.dispose()}
@@ -1788,7 +1739,7 @@ test('quote failure on Continue keeps the local estimate and retries without an 
  const r=checkout({storage,services:{getStoreQuote:async input=>{if(++reads===1)throw Error('offline');return authoritativeQuote(input,{fee:30000})},createStoreCheckout:async p=>{sent.push(p);return order()},storeOrderHref:()=>'/done'}});
  try{
   r.render('Checkout');await r.settle();assert.equal(reads,0);assert.equal(checkoutTotal(r),'70000');await confirm(r).props.onClick();r.render();
-  assert.equal(checkoutTotal(r),'70000');assert.equal(sent.length,0);assert.equal(storage.has('nfv_store_checkout_intent_v1:guest'),false);assert.equal(confirm(r).props.disabled,false);assert.ok(nodes(r.tree).some(n=>n.type==='DataState'&&n.props.title.includes('Chưa thể tính đơn hàng')));
+  assert.equal(checkoutTotal(r),'70000');assert.equal(sent.length,0);assert.equal(storage.has('nfv_store_checkout_intent_v1:guest'),false);assert.equal(confirm(r).props.disabled,false);assert.ok(issues(r,/Chưa thể tính đơn hàng/).length);
   await confirm(r).props.onClick();assert.equal(sent.length,1);assert.equal(reads,2);
  }finally{r.dispose()}
 });
@@ -1799,7 +1750,7 @@ test('midnight calendar refresh preserves invalid selection and requires explici
 test('guarded missing-date intent is retained and cannot silently create another order',async()=>{
  const storage=new Map(),sent=[];const first=checkout({storage,services:{createStoreCheckout:async payload=>{sent.push(payload);throw Error('offline')}}});first.render('Checkout');await first.settle();await confirm(first).props.onClick();first.dispose();
  const key=[...storage.keys()].find(key=>key.startsWith('nfv_store_checkout_intent_v1:')),legacy=JSON.parse(storage.get(key));delete legacy.payload.delivery_date;storage.set(key,JSON.stringify(legacy));const before=storage.get(key);
- const resumed=checkout({storage,services:{getStoreQuote:async()=>{throw Error('must not quote legacy')},createStoreCheckout:async()=>{throw Error('must not submit legacy')}}});resumed.render('Checkout');await resumed.settle();assert.ok(nodes(resumed.tree).some(n=>n.type==='DataState'&&n.props.title.includes('Không thể khôi phục')));assert.equal(storage.get(key),before);assert.equal(sent.length,1);assert.equal(confirm(resumed).props.disabled,true);resumed.dispose();
+ const resumed=checkout({storage,services:{getStoreQuote:async()=>{throw Error('must not quote legacy')},createStoreCheckout:async()=>{throw Error('must not submit legacy')}}});resumed.render('Checkout');await resumed.settle();assert.ok(issues(resumed,/Không thể khôi phục/).length);assert.equal(storage.get(key),before);assert.equal(sent.length,1);assert.equal(confirm(resumed).props.disabled,true);resumed.dispose();
 });
 test("a historical v1 checkout without a delivery date replays its original request",async()=>{
  const storage=new Map(),sent=[],key="nfv_store_checkout_intent_v1:guest";
@@ -1856,12 +1807,12 @@ test('invalid delivery day is a definite service rejection but schema validation
 test('calendar badges follow BE and missing or failed calendar blocks submission without inventing dates',async()=>{
  let reads=0;const r=checkout({autoSelect:false,services:{getStoreDeliveryDates:async()=>{if(++reads===1)throw Error('offline');return {serverTime:'2026-11-01T00:00:00Z',dates:Array.from({length:8},(_,i)=>({date:`2026-11-0${i+1}`,freeShipping:i===6}))}}}});
  r.render('Checkout');await r.settle();assert.equal(dateInputs(r).length,0);assert.equal(confirm(r).props.disabled,true);
- const failed=nodes(r.tree).find(n=>n.type==='DataState'&&n.props.title==='Chưa thể tải ngày giao.');assert.ok(failed);failed.props.action.onClick();await r.settle();assert.equal(dateInputs(r).length,8);assert.equal(nodes(r.tree).filter(n=>n.type==='small'&&text(n)==='Miễn phí').length,1);assert.equal(dateInputs(r)[6].props.checked,false);r.dispose();
+ const failed=issueAction(r,/^Chưa thể tải ngày giao\.$/);assert.ok(failed);failed.onClick();await r.settle();assert.equal(dateInputs(r).length,8);assert.equal(dateInputs(r).filter(day=>day.note==='Miễn phí').length,1);assert.equal(dateInputs(r)[6].props.checked,false);r.dispose();
 });
 test('guest address edits stay local and unmount discards an in-flight Continue quote',async()=>{
  let calls=0,submits=0;const late=deferred();const r=checkout({autoSelect:false,services:{getStoreQuote:()=>{calls++;return late.promise},createStoreCheckout:async()=>{submits++;return order()}}});
- r.render('Checkout');await r.settle();nodes(r.tree).find(n=>n.type==='GuestBuyerFields').props.onChange({...guest,phone:''});r.render();await chooseDate(r,0);assert.equal(calls,0);assert.equal(confirm(r).props.disabled,true);
- nodes(r.tree).find(n=>n.type==='GuestBuyerFields').props.onChange(guest);r.render();await r.settle();assert.equal(calls,0);
+ r.render('Checkout');await r.settle();fillGuest(r,{...guest,phone:''});r.render();await chooseDate(r,0);assert.equal(calls,0);assert.equal(confirm(r).props.disabled,false);
+ fillGuest(r,guest);r.render();await r.settle();assert.equal(calls,0);
  const action=confirm(r).props.onClick();assert.equal(calls,1);r.dispose();late.resolve(authoritativeQuote({delivery_date:DELIVERY_DATE,guest:{},lines:[{product_id:PRODUCT_ID,quantity:1,use_quota:false}]}));await action;assert.equal(submits,0);
 });
 test('BE rejects an outdated day on Continue and refreshes the calendar without a retry loop',async()=>{
@@ -1873,7 +1824,7 @@ test('BE rejects an outdated day on Continue and refreshes the calendar without 
  }finally{r.dispose()}
 });
 test('date selection, recipient and global cart controls are locked while the checkout is unresolved',async()=>{
- const late=deferred();const r=checkout({services:{createStoreCheckout:()=>late.promise}});r.render('Checkout');await r.settle();const submit=confirm(r).props.onClick();r.render();r.flush();assert.equal(r.context.ui.checkoutLocked,true);assert.ok(nodes(r.tree).some(n=>n.type==='fieldset'&&n.props.disabled===true));assert.equal(dateInputs(r)[0].props.checked,true);late.reject(Error('offline'));await submit;r.render();await r.settle();assert.equal(r.context.ui.checkoutLocked,true);r.dispose();assert.equal(r.context.ui.checkoutLocked,false);
+ const late=deferred();const r=checkout({services:{createStoreCheckout:()=>late.promise}});r.render('Checkout');await r.settle();const submit=confirm(r).props.onClick();r.render();r.flush();assert.equal(r.context.ui.checkoutLocked,true);assert.equal(guestForm(r).disabled,true);assert.equal(dateInputs(r)[0].props.disabled,true);assert.equal(dateInputs(r)[0].props.checked,true);late.reject(Error('offline'));await submit;r.render();await r.settle();assert.equal(r.context.ui.checkoutLocked,true);r.dispose();assert.equal(r.context.ui.checkoutLocked,false);
 });
 
 test('member address editing is disabled during checkout and restored after definite rejection',async()=>{
@@ -1899,6 +1850,11 @@ function continuationStorage(draft={},returnTo='/store/checkout/vi'){
  return new Map([[CONTINUATION_KEY,JSON.stringify({version:1,id:CONTINUATION_ID,owner:CONTINUATION_OWNER,createdAt:Date.now(),returnTo,draft:{kind:'store',mode:'cart',buyAgainSessionId:null,deliveryDate:'2026-11-03',quota:{},...draft}})]]);
 }
 const continuationAuth=subject=>({status:'authenticated',session:{subject},lastConfirmedSubject:subject});
+/** An old account without a phone number: the one trip checkout still makes to the account. */
+const withoutPhone=r=>{r.context.data.shippingAddress.phone='';return r};
+const addPhone=r=>nodes(r.tree).find(node=>node.type==='Button'&&text(node).trim()==='Thêm số điện thoại')?.props;
+/** The saved checkout the account page will return to. */
+const tripResume=href=>new URL(new URL(href,'https://site.test').searchParams.get('returnTo'),'https://site.test').searchParams.get('resume');
 
 test('restored delivery outside the current calendar is retained as invalid without auto submission',async()=>{
  let submits=0,quotes=0;
@@ -1910,23 +1866,21 @@ test('restored delivery outside the current calendar is retained as invalid with
  }finally{r.dispose()}
 });
 
-test('address action stores choices and a safe return URL while storage failure keeps checkout in place',async()=>{
+test('the trip to add a phone number stores the choices, and a storage failure keeps checkout in place',async()=>{
  const storage=new Map(),navigations=[];
- const r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href)});
+ const r=withoutPhone(memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href)}));
  try{
-  r.render('Checkout');await r.settle();
-  nodes(r.tree).find(node=>node.type==='Button'&&text(node).trim()==='Sửa địa chỉ').props.onClick();
+  r.render('Checkout');await r.settle();addPhone(r).onClick();
   assert.equal(navigations.length,1);
-  const saved=JSON.parse(storage.get(CONTINUATION_KEY)),target=new URL(navigations[0],'https://site.test');
-  assert.equal(target.pathname,'/account/vi');assert.equal(target.searchParams.get('tab'),'address');
-  assert.equal(target.searchParams.get('checkout'),saved.id);assert.equal(saved.owner,CONTINUATION_OWNER);
+  const saved=JSON.parse(storage.get(CONTINUATION_KEY));
+  assert.equal(tripResume(navigations[0]),saved.id);assert.equal(saved.owner,CONTINUATION_OWNER);
   assert.equal(saved.draft.deliveryDate,DELIVERY_DATE);
  }finally{r.dispose()}
  const broken=new Map(),next=[];
- const failure=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage:broken,onNavigate:href=>next.push(href)});
+ const failure=withoutPhone(memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage:broken,onNavigate:href=>next.push(href)}));
  try{
   failure.render('Checkout');await failure.settle();broken.set=()=>{throw Error('blocked storage')};
-  nodes(failure.tree).find(node=>node.type==='Button'&&text(node).trim()==='Sửa địa chỉ').props.onClick();failure.render();
+  addPhone(failure).onClick();failure.render();
   assert.equal(next.length,0);assert.match(text(failure.tree),/Không thể giữ các lựa chọn/);
   assert.equal(failure.context.ui.cart[PRODUCT_ID]?.quantity,1);
  }finally{failure.dispose()}
@@ -1969,14 +1923,14 @@ test('local date and CSA edits update the estimate without any quote until Conti
   getStoreQuote:input=>{quotes.push(input);return pending.promise},createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done',
  }});
  r.context.data.storeProducts[PRODUCT_ID]={...product,csa_quota_group:{id:'g',cost:1}};
- const checkbox=()=>nodes(nodes(r.tree).find(n=>n.type==='StoreProductRow')?.props.actions).find(n=>n.type==='input');
+ const checkbox=()=>csaChoice(r);
  try{
   r.render('Checkout');await r.settle();await chooseDate(r,0);assert.equal(checkoutTotal(r),'70000');
   await chooseDate(r,1);assert.equal(checkoutTotal(r),'40000');
-  checkbox().props.onChange({target:{checked:true}});r.render();await r.settle();assert.equal(checkoutTotal(r),'0');
+  checkbox().onChange(true);r.render();await r.settle();assert.equal(checkoutTotal(r),'0');
   assert.equal(quotes.length,0);assert.equal(confirm(r).props.disabled,false);assert.equal(confirm(r).props.loading,false);
   confirm(r).props.onClick();confirm(r).props.onClick();r.render();assert.equal(quotes.length,1);assert.equal(sent.length,0);assert.equal(confirm(r).props.loading,true);
-  assert.equal(checkbox().props.disabled,true);assert.ok(nodes(r.tree).some(n=>n.type==='fieldset'&&n.props.disabled));
+  assert.equal(checkbox().disabled,true);assert.equal(dateInputs(r)[0].props.disabled,true);
   const response=authoritativeQuote(quotes[0],{fee:0,subtotal:0});response.lines[0].expected_quota_quantity=1;
   pending.resolve(response);await r.settle();assert.equal(sent.length,1);assert.equal(sent[0].delivery_date,'2026-11-02');assert.equal(sent[0].lines[0].expected_quota_quantity,1);
  }finally{r.dispose()}
@@ -2029,7 +1983,7 @@ test("order retry presents the same cancellation key after a same-owner session 
  const button=label=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)===label);
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"ORDER"},locale:"vi",initialOrder:snapshot});await r.settle();
-  button("Hủy đơn").props.onClick();await r.settle();
+  await cancelOrder(r);
   assert.ok(button("Thử lại"));
   assert.equal(keys.length,1);
   Object.assign(auth,{status:"checking",session:null});r.render();await r.settle();
@@ -2057,14 +2011,14 @@ test("a cancellation response from the previous owner cannot publish or replace 
  const button=label=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)===label);
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:first.id},locale:"vi",initialOrder:first});await r.settle();
-  button("Hủy đơn").props.onClick();await r.settle();
+  await cancelOrder(r);
   assert.equal(keys.length,1);
   Object.assign(auth,{status:"checking",session:null});r.render();r.flush();
-  assert.equal(nodes(r.tree).find(n=>n.type==="StorePageHeading"),undefined);
+  assert.equal(heading(r.tree),"Đơn hàng");
   Object.assign(auth,{status:"authenticated",session:{subject:"B"},lastConfirmedSubject:"B"});
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:next.id},locale:"vi"});await r.settle();
   pending.reject(new ApiError(0));await r.settle();
-  assert.match(nodes(r.tree).find(n=>n.type==="StorePageHeading").props.title,/NEXT-ORDER/);
+  assert.equal(heading(r.tree),"Đơn NEXT-ORDER");
   assert.equal(button("Thử lại"),undefined);
   assert.equal(button("Hủy đơn")?.props.disabled,false);
   assert.equal(keys.length,1);
@@ -2076,8 +2030,8 @@ test("order conflict refresh clears mutation busy and permits the next allowed a
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{gets++;return refreshed.promise},cancelStoreOrder:async()=>{if(++calls===1)throw new ApiError(409);return {...item,status:"cancelled",allowedActions:[]}}}});
  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
  const cancel=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
- const mutation=cancel().props.onClick();await r.settle();assert.equal(gets,1);assert.equal(cancel().props.disabled,true);refreshed.resolve(item);await mutation;await r.settle();assert.equal(cancel().props.disabled,false);
- await cancel().props.onClick();await r.settle();assert.equal(calls,2);assert.equal(cancel(),undefined);r.dispose();
+ await cancelOrder(r);assert.equal(gets,1);assert.equal(cancel().props.disabled,true);refreshed.resolve(item);await r.settle();assert.equal(cancel().props.disabled,false);
+ await cancelOrder(r);assert.equal(calls,2);assert.equal(cancel(),undefined);r.dispose();
 });
 
 test("timeline follows actual timestamps, payment included",async()=>{
@@ -2086,9 +2040,8 @@ test("timeline follows actual timestamps, payment included",async()=>{
  const r=runtime("src/screens/store/StoreOrderDetail.tsx");
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
-  const timeline=statusCard(r.tree).timeline;
-  assert.equal(timeline.map(entry=>entry.time).join(),[item.createdAt,item.confirmedAt,item.paymentReceivedAt,item.deliveredAt].join());
-  assert.equal(timeline[2].key,"paymentReceived");
+  const {events}=nodes(r.tree).find(n=>n.type==="OrderTimeline").props;
+  assert.equal(events.map(event=>event.timeText).join(),"2026-11-01T00:03:00Z · 07:03,2026-11-01T00:02:00Z · 07:02,2026-11-01T00:01:00Z · 07:01,"+item.createdAt+" · 07:00");
  }finally{r.dispose()}
 });
 
@@ -2097,7 +2050,7 @@ test("cancelling before confirmation shows the cancelled state without refund ac
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{cancelStoreOrder:async()=>({...item,status:"cancelled",allowedActions:[]})}});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
-  nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn").props.onClick();await r.settle();
+  await cancelOrder(r);
   assert.ok(isCancelled(r.tree));
   assert.equal(nodes(r.tree).some(n=>n.type==="Button"&&/hoàn tiền/.test(text(n))),false);
  }finally{r.dispose()}
@@ -2105,7 +2058,7 @@ test("cancelling before confirmation shows the cancelled state without refund ac
 
 const recoveryOrder=()=>order("A",{status:"pending_review",paymentStatus:"unconfirmed",totalVnd:40000});
 const recoveryCancel=tree=>nodes(tree).find(n=>n.type==="Button"&&text(n)==="Hủy đơn");
-const recoveryRead=tree=>nodes(tree).find(n=>n.type==="DataState"&&n.props.kind==="error");
+const recoveryRead=tree=>nodes(tree).find(n=>n.type==="DataState"&&n.props.state==="errorInline");
 
 test("failed focus refresh disables cancellation until an explicit GET recovery",async()=>{
  const item=recoveryOrder(),pending=deferred();let reads=0,posts=0;
@@ -2113,9 +2066,9 @@ test("failed focus refresh disables cancellation until an explicit GET recovery"
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();r.focus();await r.settle();
   assert.equal(recoveryCancel(r.tree).props.disabled,true);assert.equal(posts,0);
-  recoveryRead(r.tree).props.action.onClick();r.render();assert.equal(recoveryCancel(r.tree).props.disabled,true);
+  recoveryRead(r.tree).props.onAction();r.render();assert.equal(recoveryCancel(r.tree).props.disabled,true);
   pending.resolve(item);await r.settle();assert.equal(posts,0);assert.equal(recoveryCancel(r.tree).props.disabled,false);
-  recoveryCancel(r.tree).props.onClick();await r.settle();assert.equal(posts,1);
+  await cancelOrder(r);assert.equal(posts,1);
  }finally{pending.resolve(item);r.dispose()}
 });
 
@@ -2124,11 +2077,11 @@ test("unknown cancellation preserves intent across failed GET recovery",async()=
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:()=>++reads===1?Promise.reject(Error("offline")):read.promise,cancelStoreOrder:async(id,key)=>{calls.push([id,key]);if(calls.length===1)throw new ApiError(0);return replay.promise}}});
  const retry=()=>nodes(r.tree).find(n=>n.type==="Button"&&text(n)==="Thử lại");
  try{
-  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();recoveryCancel(r.tree).props.onClick();await r.settle();
+  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();await cancelOrder(r);
   assert.equal(calls.length,1);assert.match(text(r.tree),/chưa rõ|unknown/i);
   r.focus();await r.settle();assert.equal(retry().props.disabled,true);
-  const error=recoveryRead(r.tree);assert.ok(error);error.props.action.onClick();r.render();assert.equal(retry().props.disabled,true);
-  read.resolve({...item,status:"cancelled"});await r.settle();assert.equal(calls.length,1);assert.equal(retry().props.disabled,false);
+  const error=recoveryRead(r.tree);assert.ok(error);error.props.onAction();r.render();assert.equal(retry().props.disabled,true);
+  read.resolve(item);await r.settle();assert.equal(calls.length,1);assert.equal(retry().props.disabled,false);
   const click=retry().props.onClick;click();click();await r.settle();assert.equal(calls.length,2);assert.deepEqual(calls[1],calls[0]);assert.equal(calls[0][0],"A");assert.match(calls[0][1],/^[0-9a-f-]{36}$/);
   replay.resolve({...item,status:"cancelled"});await r.settle();assert.equal(retry(),undefined);
  }finally{read.resolve(item);replay.resolve(item);r.dispose()}
@@ -2138,9 +2091,9 @@ test("GET recovery cannot reuse a saved cancel action after cancellation becomes
  const item=recoveryOrder();let reads=0,posts=0;
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>{if(++reads===1)throw Error("offline");return {...item,status:"pending_delivery",allowedActions:[]}},cancelStoreOrder:async()=>{posts++;return item}}});
  try{
-  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();const savedCancel=recoveryCancel(r.tree);
-  r.focus();await r.settle();const recovery=recoveryRead(r.tree);assert.ok(recovery,"detail must expose GET recovery");recovery.props.action.onClick();await r.settle();
-  assert.equal(recoveryCancel(r.tree),undefined);savedCancel.props.onClick();await r.settle();assert.equal(posts,0);
+  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();const savedCancel=nodes(r.tree).find(n=>n.type==="CancelOrderDialog");
+  r.focus();await r.settle();const recovery=recoveryRead(r.tree);assert.ok(recovery,"detail must expose GET recovery");recovery.props.onAction();await r.settle();
+  assert.equal(recoveryCancel(r.tree),undefined);savedCancel.props.onConfirm();await r.settle();assert.equal(posts,0);
   assert.equal(recoveryCancel(r.tree),undefined);
  }finally{r.dispose()}
 });
@@ -2150,21 +2103,20 @@ test("direct order detail keeps one centered loader until address names settle",
  const names=deferred(),r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>order(),resolveAdministrativeAddressNames:()=>names.promise}});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
-  assert.ok(nodes(r.tree).some(n=>n.props?.className==="order-detail-initial-loading"));
-  assert.equal(nodes(r.tree).filter(n=>n.type==="DataState"&&n.props.kind==="loading").length,1);
-  assert.ok(!nodes(r.tree).some(n=>n.props?.className==="store-order-flow"));
+  assert.equal(nodes(r.tree).filter(n=>n.type==="DataState"&&n.props.state==="loading").length,1);
+  assert.ok(!nodes(r.tree).some(n=>n.type==="OrderDetailLayout"));
   names.resolve({provinceName:"Tỉnh thử",wardName:"Phường thử"});await r.settle();
   assert.ok(text(r.tree).includes("12 Đường thử, Phường thử, Tỉnh thử"));
-  assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="loading"));
+  assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="loading"));
  }finally{r.dispose()}
 });
 
-test("order address lookup failure leaves the loader and uses snapshot codes",async()=>{
+test("order address lookup failure leaves the loader and hides the codes",async()=>{
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{services:{getStoreOrder:async()=>order(),resolveAdministrativeAddressNames:async()=>{throw Error("offline")}}});
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi"});await r.settle();
-  assert.ok(text(r.tree).includes("12 Đường thử, 1, 66"));
-  assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.kind==="loading"));
+  assert.ok(text(r.tree).includes("12 Đường thử"));assert.ok(!text(r.tree).includes("12 Đường thử,"));
+  assert.ok(!nodes(r.tree).some(n=>n.type==="DataState"&&n.props.state==="loading"));
  }finally{r.dispose()}
 });
 
@@ -2176,28 +2128,10 @@ test("checkout exposes product retry while delivery calendar is still pending",a
  r.context.retryCartProduct=()=>{retries++};
  try{
   r.render("Checkout");await r.settle();
-  const error=nodes(r.tree).find(n=>n.type==="DataState"&&n.props.kind==="error"&&n.props.action);
-  assert.ok(error,"pending calendar must not hide product recovery");
-  error.props.action.onClick();assert.equal(retries,1);
+  const retry=issueAction(r,/^Chưa thể làm mới sản phẩm$/);
+  assert.ok(retry,"pending calendar must not hide product recovery");
+  retry.onClick();assert.equal(retries,1);
   assert.equal(confirm(r).props.disabled,true);
- }finally{r.dispose()}
-});
-
-test("order history expansion never pins the whole order flow height",async()=>{
- const observers=[];
- class Observer{constructor(callback){this.callback=callback}observe(element){observers.push({element,callback:this.callback})}disconnect(){}}
- const r=runtime("src/screens/store/StoreOrderDetail.tsx",{resizeObserver:Observer});
- let naturalHeight=600;
- const flow={style:{minHeight:""},getBoundingClientRect:()=>({width:700,height:Math.max(naturalHeight,parseFloat(flow.style.minHeight)||0)})};
- try{
-  r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:order()});
-  const node=nodes(r.tree).find(n=>n.props?.className==="store-order-flow");
-  if(node.props.ref)node.props.ref.current=flow;
-  r.flush();await r.settle();
-  naturalHeight=1000;observers.forEach(o=>o.callback());
-  naturalHeight=600;observers.forEach(o=>o.callback());
-  assert.equal(flow.style.minHeight,"","history should shrink with its content");
-  assert.equal(flow.getBoundingClientRect().height,600);
  }finally{r.dispose()}
 });
 
@@ -2208,8 +2142,8 @@ for(const status of ['guest','expired'])for(const source of ['', 'buy-again'])te
  const r=checkout({storage,search,auth:{status,session:null},autoSelect:false,services:{getStoreQuote:async()=>{quotes++;throw Error('private quote must not run')},prepareBuyAgain:async()=>{prepares++;return []},createStoreCheckout:async()=>{creates++;return order()}}});
  try{
   r.render('Checkout');await r.settle();
-  assert.equal(nodes(r.tree).some(node=>node.type==='GuestBuyerFields'),false);assert.equal(confirm(r),undefined);
-  const login=nodes(r.tree).find(node=>node.type==='a'&&node.props.href?.startsWith('/api/auth/login?'));
+  assert.equal(!!guestForm(r),false);assert.equal(confirm(r),undefined);
+  const login=linkTo(r,'/api/auth/login?');
   assert.ok(login);assert.equal(new URL(login.props.href,'https://site.test').searchParams.get('returnTo'),'/store/checkout/vi'+search);
   assert.equal(dateInputs(r).some(node=>node.props.checked),false);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],undefined);
   assert.equal(quotes,0);assert.equal(creates,0);assert.equal(prepares,0);assert.equal(storage.has(CONTINUATION_KEY),true);
@@ -2223,8 +2157,8 @@ test('a page bound to a member cannot become guest checkout after its session re
   assert.equal(session.verifyPageSession(CONTINUATION_OWNER,session.browserSessionEpoch()),true);
   session.retirePageSession();
   r.render('Checkout');await r.settle();
-  assert.equal(nodes(r.tree).some(node=>node.type==='GuestBuyerFields'),false);assert.equal(confirm(r),undefined);
-  assert.ok(nodes(r.tree).some(node=>node.type==='a'&&node.props.href?.startsWith('/api/auth/login?')));assert.equal(creates,0);
+  assert.equal(!!guestForm(r),false);assert.equal(confirm(r),undefined);
+  assert.ok(linkTo(r,'/api/auth/login?'));assert.equal(creates,0);
  }finally{r.dispose()}
 });
 
@@ -2242,7 +2176,7 @@ test('fresh guest checkout remains available without a member resume boundary',a
  const storage=new Map(),sent=[];
  const r=checkout({storage,services:{createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
  try{
-  r.render('Checkout');await r.settle();assert.ok(nodes(r.tree).some(node=>node.type==='GuestBuyerFields'));
+  r.render('Checkout');await r.settle();assert.ok(!!guestForm(r));
   assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();assert.equal(sent.length,1);assert.ok(sent[0].guest);
  }finally{r.dispose()}
 });
@@ -2270,21 +2204,20 @@ test('bare member checkout does not adopt a stale editable continuation',async()
  }finally{r.dispose()}
 });
 
-const addressEdit=r=>nodes(r.tree).find(node=>node.type==='Button'&&text(node).trim()==='Sửa địa chỉ');
-test('BFCache return supports repeated address edits with fresh nonce and persists later selections',async()=>{
- const storage=new Map(),navigated=[],sent=[];let rechecks=0;
- const r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,onNavigate:href=>navigated.push(href),services:{getStoreQuote:async input=>authoritativeQuote(input,{fee:30000}),createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
- r.context.retryCartProduct=()=>{rechecks++};
+const addressEdit=r=>nodes(r.tree).find(node=>node.type==='Button'&&text(node).trim()==='Sửa địa chỉ')?.props;
+test('BFCache return supports repeated trips to the account with fresh nonce and persists later selections',async()=>{
+ const storage=new Map(),navigated=[],sent=[];
+ const r=withoutPhone(memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,onNavigate:href=>navigated.push(href),services:{getStoreQuote:async input=>authoritativeQuote(input,{fee:30000}),createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}}));
  try{
-  r.render('Checkout');await r.settle();await chooseDate(r,1);addressEdit(r).props.onClick();
+  r.render('Checkout');await r.settle();await chooseDate(r,1);addPhone(r).onClick();
   const first=JSON.parse(storage.get(CONTINUATION_KEY));assert.equal(new URL(r.href,'https://site.test').searchParams.get('resume'),first.id);
-  assert.equal(new URL(navigated[0],'https://site.test').searchParams.get('checkout'),first.id);
-  r.pageShow();r.render();await r.settle();assert.equal(rechecks,1);assert.equal(dateInputs(r).find(node=>node.props.checked).props.value,'2026-11-02');assert.equal(sent.length,0);
+  assert.equal(tripResume(navigated[0]),first.id);
+  r.pageShow();r.render();await r.settle();assert.equal(dateInputs(r).find(node=>node.props.checked).props.value,'2026-11-02');assert.equal(sent.length,0);
   await chooseDate(r,3);assert.equal(JSON.parse(storage.get(CONTINUATION_KEY)).draft.deliveryDate,'2026-11-04');
-  addressEdit(r).props.onClick();const second=JSON.parse(storage.get(CONTINUATION_KEY));
-  assert.notEqual(second.id,first.id);assert.equal(new URL(navigated[1],'https://site.test').searchParams.get('checkout'),second.id);
-  r.context.data.shippingAddress={...r.context.data.shippingAddress,detail:'Updated in Account'};
-  r.pageShow();r.render();await r.settle();assert.equal(rechecks,2);
+  addPhone(r).onClick();const second=JSON.parse(storage.get(CONTINUATION_KEY));
+  assert.notEqual(second.id,first.id);assert.equal(tripResume(navigated[1]),second.id);
+  r.context.data.shippingAddress={...r.context.data.shippingAddress,phone:guest.phone};
+  r.pageShow();r.render();await r.settle();
   assert.equal(new URL(r.href,'https://site.test').searchParams.get('resume'),second.id);assert.equal(dateInputs(r).find(node=>node.props.checked).props.value,'2026-11-04');
   await chooseDate(r,4);assert.equal(JSON.parse(storage.get(CONTINUATION_KEY)).id,second.id);assert.equal(JSON.parse(storage.get(CONTINUATION_KEY)).draft.deliveryDate,'2026-11-05');
   await confirm(r).props.onClick();await r.settle();assert.equal(sent.length,1);assert.equal(storage.has(CONTINUATION_KEY),false);assert.equal(new URL(r.href,'https://site.test').searchParams.has('resume'),false);
@@ -2340,8 +2273,8 @@ for(const invalidation of ['expired','replaced','malformed'])test(`submission re
   assert.equal(storage.has('nfv_store_checkout_pending_owner_v1'),false);
   assert.match(text(r.tree),/đã hết hạn hoặc được thay thế/);assert.equal(confirm(r),undefined);assert.equal(r.href,'/store/checkout/vi');
   if(invalidation==='replaced')assert.equal(storage.get(CONTINUATION_KEY),replacement);
-  const restart=nodes(r.tree).find(node=>node.type==='DataState'&&node.props.action?.label==='Kiểm tra lại lựa chọn');
-  assert.ok(restart);restart.props.action.onClick();r.render();await r.settle();
+  const restart=nodes(r.tree).find(node=>node.type==='Button'&&text(node).trim()==='Kiểm tra lại lựa chọn');
+  assert.ok(restart);restart.props.onClick();r.render();await r.settle();
   assert.equal(r.href,'/store/checkout/vi');assert.ok(confirm(r));assert.equal(sent.length,0);assert.equal(quotes.length,1);
  }finally{r.dispose()}
 });
@@ -2355,31 +2288,31 @@ for(const failure of ['offline','unavailable','insufficient_stock'])test(`invali
  }});
  try{
   r.render('Checkout');await r.settle();assert.ok(prepares>0);assert.equal(confirm(r).props.disabled,true);
-  const restart=nodes(r.tree).find(node=>node.type==='a'&&text(node).trim()==='Đơn hàng của tôi');
+  const restart=nodes(r.tree).find(node=>node.type==='Button'&&text(node).trim()==='Đơn hàng của tôi');
   assert.ok(restart);assert.equal(restart.props.href,'/account/vi?tab=orders');
-  assert.ok(nodes(r.tree).some(node=>node.type==='DataState'&&node.props.kind==='error'));
+  assert.ok(issues(r).length);
   await confirm(r).props.onClick();assert.equal(creates,0);assert.equal(quotes,0);
   assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,7);assert.equal(r.context.ui.applyCSA[PRODUCT_ID],true);
   assert.equal([...storage.keys()].some(key=>key.startsWith('nfv_store_checkout_intent_v1:')),false);
  }finally{r.dispose()}
 });
 
-for(const cta of ['address','profile'])for(const invalidation of ['replaced','expired','malformed','wrong-owner','wrong-route'])test(`FE-R10 ${cta} CTA rejects ${invalidation} continuation before any render`,async()=>{
+for(const invalidation of ['replaced','expired','malformed','wrong-owner','wrong-route'])test(`FE-R10 the account trip rejects ${invalidation} continuation before any render`,async()=>{
  const storage=continuationStorage(),navigations=[],orders=[];
  const r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,autoSelect:false,search:'?resume='+CONTINUATION_ID,onNavigate:href=>navigations.push(href),services:{createStoreCheckout:async payload=>{orders.push(payload);return order()}}});
- if(cta==='profile')r.context.data.shippingAddress.phone='';
+ withoutPhone(r);
  try{
   r.render('Checkout');await r.settle();
-  const edit=cta==='address'?addressEdit(r):nodes(r.tree).find(node=>node.type==='Button'&&text(node).trim()==='Thêm số điện thoại');
-  assert.ok(edit);const captured=edit.props.onClick,saved=JSON.parse(storage.get(CONTINUATION_KEY));
+  const edit=addPhone(r);
+  assert.ok(edit);const captured=edit.onClick,saved=JSON.parse(storage.get(CONTINUATION_KEY));
   const replacement=invalidation==='malformed'?'invalid JSON':JSON.stringify({...saved,...(invalidation==='replaced'?{id:CONTINUATION_OTHER}:invalidation==='expired'?{createdAt:Date.now()-30*60*1000}:invalidation==='wrong-owner'?{owner:CONTINUATION_OTHER}:{returnTo:'/store/checkout/en?source=buy-again',draft:{...saved.draft,mode:'buy-again',buyAgainSessionId:SOURCE_SESSION,buyAgainOrderId:SOURCE_ORDER}})});
   storage.set(CONTINUATION_KEY,replacement);
   captured();
   assert.equal(navigations.length,0);assert.equal(orders.length,0);
   if(!['expired','malformed'].includes(invalidation))assert.equal(storage.get(CONTINUATION_KEY),replacement);
   assert.equal([...storage.keys()].some(key=>key.startsWith('nfv_store_checkout_intent_v1:')),false);
-  r.render();await r.settle();const feedback=nodes(r.tree).find(node=>node.type==='DataState'&&node.props.kind==='error');
-  assert.match(feedback.props.title,/đã hết hạn hoặc được thay thế/);assert.equal(typeof feedback.props.action.onClick,'function');
+  r.render();await r.settle();const feedback=nodes(r.tree).find(node=>node.type==='DataState'&&node.props.state==='error');
+  assert.match(feedback.props.description,/đã hết hạn hoặc được thay thế/);assert.ok(nodes(r.tree).some(node=>node.type==='Button'&&text(node).trim()==='Kiểm tra lại lựa chọn'));
   assert.equal(r.href,'/store/checkout/vi');
  }finally{r.dispose()}
 });
@@ -2427,229 +2360,204 @@ test('FE-R11 failed submitted-intent persistence keeps the editable continuation
  }finally{r.dispose()}
 });
 
-test('member Continue with a confirmed missing address opens the shared dialog without quote or order IO',async()=>{
- const quotes=[],orders=[],navigations=[];
- const r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href),services:{getStoreQuote:async input=>{quotes.push(input);throw Error('must not quote')},createStoreCheckout:async input=>{orders.push(input);throw Error('must not submit')}}});
- r.context.data.shippingAddress=null;r.context.data.profile={name:'Core member',phone:guest.phone,email:null};
+const NEW_VERSION='c'.repeat(64);
+/** What the editor does once the account has the new address. */
+const saveAddress=(r,change={})=>{
+ r.context.data.shippingAddress={name:'Khách thử',phone:guest.phone,provinceCode:'77',wardCode:'2',detail:'5 Đường mới',updatedAt:'2026-11-02T00:00:00Z',shippingAddressVersion:NEW_VERSION,isSupported:true,shippingFeeVnd:'50000',...change};
+ addressEditor(r).onSaved();r.render();
+};
+const withoutAddress=r=>{r.context.data.shippingAddress=null;return r};
+/** A member checkout that collects every order and navigation. */
+const watchedCheckout=(services={},options={})=>{
+ const orders=[],navigations=[];
+ const r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href),...options,services:{
+  createStoreCheckout:async payload=>{orders.push(payload);return order()},storeOrderHref:()=>'/done',...services,
+ }});
+ return {r,orders,navigations};
+};
+test('a member edits the address in the card, and the order waits until it is saved',async()=>{
+ const {r,orders,navigations}=watchedCheckout();
  try{
-  r.render('Checkout');await r.settle();assert.equal(confirm(r).props.disabled,false);
-  assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
-  confirm(r).props.onClick();r.render();r.flush();const dialog=nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog');assert.ok(dialog);
-  assert.equal(quotes.length,0);assert.equal(orders.length,0);assert.equal(navigations.length,0);
-  dialog.props.onClose();await r.settle();assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
-  confirm(r).props.onClick();r.render();r.flush();nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();
-  assert.match(navigations[0],/^\/account\/vi\?tab=address&checkout=/);assert.equal(quotes.length,0);assert.equal(orders.length,0);
+  r.render('Checkout');await r.settle();await chooseDate(r,2);
+  assert.equal(addressEditor(r),undefined);assert.equal(confirm(r).props.disabled,false);
+  addressEdit(r).onClick();r.render();r.flush();
+  const {provinceCode,wardCode,address}=addressEditor(r).value;
+  assert.deepEqual([provinceCode,wardCode,address],['66','1',guest.address]);
+  assert.equal(addressEditor(r).blocked,false);assert.equal(addressEditor(r).isNew,false);
+  assert.equal(addressEdit(r),undefined);
+  assert.equal(confirm(r).props.disabled,true);assert.match(text(r.tree),/Lưu địa chỉ giao hàng trước khi đặt hàng/);
+  await confirm(r).props.onClick();await r.settle();assert.equal(orders.length,0);
+  addressEditor(r).onChange({...addressEditor(r).value,address:'Chưa lưu'});r.render();
+  assert.equal(addressEditor(r).value.address,'Chưa lưu');assert.equal(addressEditor(r).initial.address,guest.address);
+  addressEditor(r).onCancel();r.render();await r.settle();
+  assert.equal(addressEditor(r),undefined);assert.equal(confirm(r).props.disabled,false);
+  addressEdit(r).onClick();r.render();assert.equal(addressEditor(r).value.address,guest.address,'cancelling drops the typed text');
+  assert.equal(navigations.length,0);
  }finally{r.dispose()}
 });
-test('loading or failed member address cannot open the shared prerequisite dialog',async()=>{
+test('saving the address prices the order for it and keeps the date and the note',async()=>{
+ const {r,orders,navigations}=watchedCheckout();
+ const noteField=()=>nodes(r.tree).find(n=>n.type==='OrderNoteField').props;
+ try{
+  r.render('Checkout');await r.settle();await chooseDate(r,2);noteField().onChange('Gọi trước');r.render();
+  assert.equal(checkoutRow(r,'Tổng đơn hàng').value,'70000');
+  addressEdit(r).onClick();r.render();saveAddress(r);await r.settle();
+  assert.equal(addressEditor(r),undefined);assert.equal(checkoutRow(r,'Tổng đơn hàng').value,'90000');
+  assert.equal(dateInputs(r).find(node=>node.props.checked).props.value,'2026-11-03');
+  assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();await r.settle();
+  assert.equal(orders.length,1);assert.equal(orders[0].shipping_address_version,NEW_VERSION);
+  assert.equal(orders[0].expected_shipping_fee_vnd,50000);assert.equal(orders[0].customer_note,'Gọi trước');
+  assert.equal(orders[0].delivery_date,'2026-11-03');assert.equal(navigations.filter(href=>href.startsWith('/account')).length,0);
+ }finally{r.dispose()}
+});
+test('no quote is asked for an address that is about to change',async()=>{
+ const quotes=[],{r}=watchedCheckout({getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input,{fee:30000})}});
+ const code=()=>nodes(r.tree).find(n=>n.type==='VoucherField').props;
+ try{
+  r.render('Checkout');await r.settle();
+  code().onChange('GIAM');r.render();assert.equal(code().canApply,true);
+  addressEdit(r).onClick();r.render();assert.equal(code().canApply,false);
+  await r.settle();assert.equal(quotes.length,0);
+ }finally{r.dispose()}
+});
+for(const [problem,change] of [['missing',null],['unsupported',{isSupported:false,shippingFeeVnd:null}],['incomplete',{detail:' '}]])test(`a member with a ${problem} address starts in the form and cannot order before saving`,async()=>{
+ const {r,orders,navigations}=watchedCheckout();
+ r.context.data.shippingAddress=change&&{...r.context.data.shippingAddress,...change};
+ try{
+  r.render('Checkout');await r.settle();
+  assert.ok(addressEditor(r));assert.equal(addressEditor(r).isNew,problem==='missing');
+  assert.equal(addressEditor(r).onCancel,undefined);assert.equal(addressEdit(r),undefined);
+  assert.equal(issues(r,/thêm địa chỉ giao hàng/).length,problem==='missing'?1:0);
+  assert.equal(issues(r,/chưa được hỗ trợ/).length,problem==='unsupported'?1:0);
+  assert.equal(confirm(r).props.disabled,true);await confirm(r).props.onClick();assert.equal(orders.length,0);
+  saveAddress(r);await r.settle();
+  assert.equal(addressEditor(r),undefined);assert.equal(confirm(r).props.disabled,false);
+  await confirm(r).props.onClick();assert.equal(orders.length,1);
+  assert.equal(navigations.filter(href=>href.startsWith('/account')).length,0);
+ }finally{r.dispose()}
+});
+test('the saved address already tells the delivery fee, so only a guest asks for it',async()=>{
+ const asked=[],reads=[],getShippingQuote=async(...area)=>{asked.push(area);return {supported:true,shippingFeeVnd:30000}};
+ const {r}=watchedCheckout({getShippingQuote,createStoreCheckout:async()=>{throw new ApiError('store_requote_required',409,{reason:'total_changed'})}},{fetcher:async()=>detailResponse(product)});
+ r.context.data.shippingAddress.shippingFeeVnd='45000';
+ r.context.refreshResource=async resource=>{reads.push(resource);r.context.data.shippingAddress={...r.context.data.shippingAddress,shippingFeeVnd:'50000'}};
+ try{
+  r.render('Checkout');await r.settle();
+  assert.equal(checkoutRow(r,'Tổng đơn hàng').value,'85000');
+  await confirm(r).props.onClick();await r.settle();
+  assert.deepEqual(reads,['address'],'a new price check reads the fee again');
+  assert.equal(checkoutRow(r,'Tổng đơn hàng').value,'90000');
+  assert.deepEqual(asked,[]);
+ }finally{r.dispose()}
+ const visitor=checkout({services:{getShippingQuote}});
+ try{visitor.render('Checkout');await visitor.settle();assert.deepEqual(asked,[['66','1']])}finally{visitor.dispose()}
+});
+test('typed text outlives a failed save, which reads the address again',async()=>{
+ const {r}=watchedCheckout();const reads=[];r.context.refreshResource=async resource=>{reads.push(resource)};
+ withoutAddress(r);
+ try{
+  r.render('Checkout');await r.settle();
+  addressEditor(r).onChange({...addressEditor(r).value,address:'5 Đường mới'});r.render();
+  for(const state of ['loading','error']){
+   r.context.ui.accountFetchState.address=state;r.render();await r.settle();
+   assert.equal(addressEditor(r).value.address,'5 Đường mới');assert.equal(addressEditor(r).blocked,true);
+  }
+  issueAction(r,/Chưa thể tải địa chỉ/).onClick();assert.deepEqual(reads,['address']);
+  r.context.ui.accountFetchState.address='ready';r.render();await r.settle();
+  assert.equal(addressEditor(r).value.address,'5 Đường mới');assert.equal(addressEditor(r).blocked,false);
+ }finally{r.dispose()}
+});
+test('a failure left by another page is not shown as this address',async()=>{
+ const {r}=watchedCheckout();withoutAddress(r);r.context.ui.error='offline';
+ try{r.render('Checkout');await r.settle();assert.equal(r.context.ui.error,'')}finally{r.dispose()}
+});
+test('a loading or unreadable address opens no form',async()=>{
  for(const state of ['loading','error']){
-  const r=memberCheckout();r.context.data.shippingAddress=null;r.context.data.profile={name:'Core member',phone:guest.phone,email:null};r.context.ui.accountFetchState.address=state;
+  const {r,orders}=watchedCheckout();withoutAddress(r).context.ui.accountFetchState.address=state;
   try{
    r.render('Checkout');await r.settle();const action=confirm(r);if(action){assert.equal(action.props.disabled,true);await action.props.onClick();r.render()}
-   assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+   assert.equal(addressEditor(r),undefined);assert.equal(orders.length,0);
   }finally{r.dispose()}
  }
 });
-test('confirmed address prerequisite cannot bypass invalid cart',async()=>{
- const r=memberCheckout();r.context.data.shippingAddress=null;r.context.data.profile={name:'Core member',phone:guest.phone,email:null};
- r.context.ui.cartProductState[PRODUCT_ID]='unavailable';
- try{
-  r.render('Checkout');await r.settle();assert.equal(confirm(r).props.disabled,true);await confirm(r).props.onClick();r.render();
-  assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
- }finally{r.dispose()}
-});
-test('missing User contact without ShippingAddress retains the Core correction path',async()=>{
- const navigations=[],r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href)});
- r.context.data.shippingAddress=null;r.context.data.profile={name:'Core member',phone:'',email:null};
+test('an account without a phone number is sent to add it, not to the address form',async()=>{
+ const {r,navigations}=watchedCheckout();withoutAddress(r).context.data.profile={name:'Core member',phone:'',email:null};
  try{
   r.render('Checkout');await r.settle();assert.equal(confirm(r).props.disabled,true);
-  const correction=nodes(r.tree).find(node=>node.type==='DataState'&&/Số điện thoại|điện thoại/.test(node.props.title??''));assert.ok(correction);
-  correction.props.action.onClick();assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
+  assert.equal(addressEditor(r),undefined);addPhone(r).onClick();
   assert.match(navigations[0],/^\/api\/auth\/account\?/);
  }finally{r.dispose()}
 });
-
-const explicitMissingAddress=r=>nodes(r.tree).find(node=>node.type==='DataState'&&/bổ sung địa chỉ giao hàng/.test(node.props.title??''));
-for(const problem of ['unavailable','revalidation','quote-loading','quote-error']){
- test(`C01 explicit address correction remains usable with unrelated ${problem}`,async()=>{
-  const quota=deferred(),navigations=[],quotes=[],orders=[];let quotaReads=0;
-  const r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href),services:{getStoreQuota:async()=>++quotaReads===1?{active:false,products:[]}:problem==='quote-error'?Promise.reject(Error('offline')):quota.promise,getStoreQuote:async input=>{quotes.push(input);throw Error('no checkout quote')},createStoreCheckout:async input=>{orders.push(input);throw Error('no order')}}});
-  r.context.data.shippingAddress=null;
-  try{
-   r.render('Checkout');await r.settle();
-   if(problem==='unavailable')r.context.ui.cartProductState[PRODUCT_ID]='unavailable';
-   if(problem==='revalidation')r.context.ui.cartProductNotice[PRODUCT_ID]='price_changed';
-   if(problem.startsWith('quote'))r.auth.session={...r.auth.session};
-   r.render();await r.settle();
-   const explicit=nodes(r.tree).find(node=>node.type==='DataState'&&/bổ sung địa chỉ giao hàng|Add a delivery address/.test(node.props.title??''));
-   assert.ok(explicit);assert.equal(typeof explicit.props.action?.onClick,'function');
-   assert.equal(confirm(r).props.disabled,true);explicit.props.action.onClick();r.render();
-   const dialog=nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog');assert.ok(dialog);
-   assert.equal(quotes.length,0);assert.equal(orders.length,0);assert.equal(navigations.length,0);
-   r.context.ui.cartProductState[PRODUCT_ID]='unavailable';r.render();await r.settle();
-   assert.ok(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),'cart changes must not close an explicit dialog');
-   nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();
-   assert.match(navigations[0],/^\/account\/(vi|en)\?tab=address&checkout=/);
-   assert.equal(quotes.length,0);assert.equal(orders.length,0);
-  }finally{quota.resolve({active:false,products:[]});r.dispose()}
- });
-}
-test('C01 unavailable cart cannot submit but explicit address action uses owner continuation and returns safely',async()=>{
- const storage=new Map(),navigations=[],r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href)});
- r.context.data.shippingAddress=null;r.context.ui.cartProductState[PRODUCT_ID]='unavailable';
+for(const problem of ['unavailable','revalidation','quote-loading','quote-error'])test(`the address form stays usable with unrelated ${problem}`,async()=>{
+ const quota=deferred();let quotaReads=0;
+ const {r,orders}=watchedCheckout({getStoreQuota:async()=>++quotaReads===1?{active:false,products:[]}:problem==='quote-error'?Promise.reject(Error('offline')):quota.promise});
+ withoutAddress(r);
  try{
-  r.render('Checkout');await r.settle();assert.equal(confirm(r).props.disabled,true);
-  await confirm(r).props.onClick();assert.equal(navigations.length,0);
-  explicitMissingAddress(r).props.action.onClick();r.render();r.flush();nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog').props.onEditAddress();
-  const saved=JSON.parse(storage.get(CONTINUATION_KEY));assert.equal(saved.owner,CONTINUATION_OWNER);assert.equal(saved.draft.kind,'store');assert.equal(saved.returnTo,'/store/checkout/vi');
-  assert.equal(new URL(navigations[0],'https://site.test').searchParams.get('checkout'),saved.id);
-  assert.equal(r.context.ui.cart[PRODUCT_ID]?.quantity,1);
+  r.render('Checkout');await r.settle();
+  if(problem==='unavailable')r.context.ui.cartProductState[PRODUCT_ID]='unavailable';
+  if(problem==='revalidation')r.context.ui.cartProductNotice[PRODUCT_ID]='price_changed';
+  if(problem.startsWith('quote'))r.auth.session={...r.auth.session};
+  r.render();await r.settle();
+  assert.ok(addressEditor(r));assert.equal(addressEditor(r).blocked,false);
+  assert.equal(confirm(r).props.disabled,true);await confirm(r).props.onClick();assert.equal(orders.length,0);
+ }finally{quota.resolve({active:false,products:[]});r.dispose()}
+});
+test('typed address text is not shown to another account',async()=>{
+ const {r}=watchedCheckout();
+ try{
+  r.render('Checkout');await r.settle();addressEdit(r).onClick();r.render();
+  addressEditor(r).onChange({...addressEditor(r).value,address:'Riêng tư'});r.render();
+  r.auth.session={subject:CONTINUATION_OTHER};r.auth.lastConfirmedSubject=CONTINUATION_OTHER;r.context.accountSessionKey=CONTINUATION_OTHER;
+  r.render();await r.settle();assert.ok(addressEdit(r));assert.equal(addressEditor(r),undefined);
  }finally{r.dispose()}
 });
-test('C01 explicit address action and dialog retire on owner change without submitting or navigating',async()=>{
- const navigations=[],r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),onNavigate:href=>navigations.push(href)});
- r.context.data.shippingAddress=null;
- try{
-  r.render('Checkout');await r.settle();const captured=explicitMissingAddress(r).props.action.onClick;captured();r.render();
-  const dialog=nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog');assert.ok(dialog);
-  r.auth.session={subject:CONTINUATION_OTHER};r.context.accountSessionKey=CONTINUATION_OTHER;r.render();r.flush();
-  captured();dialog.props.onEditAddress();r.render();
-  assert.equal(navigations.length,0);assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
- }finally{r.dispose()}
-});
-test('C01 unresolved submitted order keeps priority over explicit address correction',async()=>{
+test('an unresolved submitted order keeps priority over the address form',async()=>{
  const late=deferred(),r=memberCheckout({services:{createStoreCheckout:()=>late.promise}});
  try{
   r.render('Checkout');await r.settle();const submission=confirm(r).props.onClick();r.render();r.flush();
   r.context.data.shippingAddress=null;late.reject(Error('lost order response'));await submission;await r.settle();
-  assert.equal(explicitMissingAddress(r),undefined);assert.equal(nodes(r.tree).some(node=>node.type==='ShippingAddressRequiredDialog'),false);
-  assert.match(text(r.tree),/Kiểm tra đơn đã gửi/);
+  assert.equal(addressEditor(r),undefined);assert.match(text(r.tree),/Kiểm tra đơn đã gửi/);
  }finally{late.reject(Error('lost order response'));r.dispose()}
 });
 
-test('Store retires an address prompt and its captured edit when address readiness changes',async()=>{
- const storage=new Map(),navigations=[],quotes=[],orders=[],r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href),services:{getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input,{fee:30000})},createStoreCheckout:async input=>{orders.push(input);return order()}}});
- const dialog=()=>storeAddressPrompt(r);
- const address=r.context.data.shippingAddress;
- r.context.data.shippingAddress=null;
- try{
-  r.render('Checkout');await r.settle();
-  for(const next of ['loading','error','valid','missing version','missing Core contact']){
-   confirm(r).props.onClick();r.render();r.flush();assert.ok(dialog());
-   const edit=dialog().props.onEditAddress;
-   if(next==='valid')r.context.data.shippingAddress=address;
-   else if(next==='missing version')r.context.data.shippingAddress={...address,isSupported:false,shippingAddressVersion:undefined};
-   else if(next==='missing Core contact')r.context.data.profile.phone='';
-   else r.context.ui.accountFetchState.address=next;
-   await r.settle();assert.equal(dialog(),undefined);edit();
-   assert.equal(navigations.length,0);assert.equal(storage.has(CONTINUATION_KEY),false);
-   r.context.data.shippingAddress=null;r.context.data.profile.phone=guest.phone;
-   r.context.ui.accountFetchState.address='ready';await r.settle();
-   assert.equal(dialog(),undefined);edit();assert.equal(navigations.length,0);
-  }
-  r.context.data.shippingAddress=address;await r.settle();
-  addressEdit(r).props.onClick();assert.equal(navigations.length,1);
-  const saved=JSON.parse(storage.get(CONTINUATION_KEY));
-  assert.equal(saved.owner,CONTINUATION_OWNER);assert.equal(saved.returnTo,'/store/checkout/vi');
-  assert.equal(navigations[0],`/account/vi?tab=address&checkout=${saved.id}`);
-  assert.equal(quotes.length,0);assert.equal(orders.length,0);
- }finally{r.dispose()}
-});
-
-const storeAddressPrompt=r=>nodes(r.tree).find(node=>node.type==='ShippingAddressRequiredDialog');
-
-test('Store cancel retires only its own address prompt and the next edit uses the latest owner draft',async()=>{
- const storage=new Map(),navigations=[],r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href)});
- r.context.data.shippingAddress=null;
- try{
-  r.render('Checkout');await r.settle();
-  const trigger=new r.HTMLElement();r.document.activeElement=trigger;
-  confirm(r).props.onClick();r.render();r.flush();
-  const first=storeAddressPrompt(r).props;assert.equal(first.returnRef.current,trigger);
-  first.onClose();first.onEditAddress();assert.equal(storage.has(CONTINUATION_KEY),false);
-  await r.settle();assert.equal(storeAddressPrompt(r),undefined);
-  explicitMissingAddress(r).props.action.onClick();r.render();r.flush();
-  const second=storeAddressPrompt(r).props;
-  first.onClose();first.onEditAddress();await r.settle();
-  assert.ok(storeAddressPrompt(r));assert.equal(navigations.length,0);
-  await chooseDate(r,4);
-  second.onEditAddress();second.onEditAddress();
-  assert.equal(navigations.length,1);
-  const saved=JSON.parse(storage.get(CONTINUATION_KEY));
-  assert.equal(saved.owner,CONTINUATION_OWNER);assert.equal(saved.draft.deliveryDate,'2026-11-05');
-  assert.equal(navigations[0],`/account/vi?tab=address&checkout=${saved.id}`);
- }finally{r.dispose()}
-});
-
-test('Store address prompt returns to visible retry when its continuation cannot be saved',async()=>{
- const storage=new Map(),navigations=[],r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href)});
- r.context.data.shippingAddress=null;
- try{
-  r.render('Checkout');await r.settle();
-  const set=storage.set.bind(storage);
-  storage.set=(key,value)=>{if(key===CONTINUATION_KEY)throw Error('blocked continuation');return set(key,value);};
-  explicitMissingAddress(r).props.action.onClick();r.render();r.flush();
-  const edit=storeAddressPrompt(r).props.onEditAddress;edit();await r.settle();
-  assert.equal(storeAddressPrompt(r),undefined);assert.match(text(r.tree),/Không thể giữ các lựa chọn/);
-  assert.equal(navigations.length,0);assert.equal(storage.has(CONTINUATION_KEY),false);
-  storage.set=set;
-  explicitMissingAddress(r).props.action.onClick();r.render();r.flush();
-  edit();assert.equal(navigations.length,0);
-  storeAddressPrompt(r).props.onEditAddress();assert.equal(navigations.length,1);
-  assert.equal(JSON.parse(storage.get(CONTINUATION_KEY)).owner,CONTINUATION_OWNER);
- }finally{r.dispose()}
-});
-
-for(const event of ['same-owner refresh','binding change','retired cookie','pagehide','pageshow','popstate','new route'])test(`Store address prompt rejects captured edits after ${event}`,async()=>{
+for(const event of ['same-owner refresh','binding change','retired cookie','new route'])test(`the account trip rejects a captured press after ${event}`,async()=>{
  const storage=new Map(),navigations=[],auth=continuationAuth(CONTINUATION_OWNER);
  auth.session.binding=CONTINUATION_OWNER;
- const r=memberCheckout({auth,storage,onNavigate:href=>navigations.push(href)});
- r.context.data.shippingAddress=null;
+ const r=withoutPhone(memberCheckout({auth,storage,onNavigate:href=>navigations.push(href)}));
  try{
   const session=r.sessionContext;
   assert.equal(session.verifyPageSession(auth.session.binding,session.browserSessionEpoch()),true);
-  r.render('Checkout');await r.settle();explicitMissingAddress(r).props.action.onClick();r.render();r.flush();
-  const edit=storeAddressPrompt(r).props.onEditAddress;
-  if(event==='pagehide'||event==='popstate')r.dispatch(event,{});
-  else if(event==='pageshow')r.pageShow();
-  else if(event==='binding change'){auth.session={...auth.session,binding:CONTINUATION_OTHER};r.render();r.flush();}
+  r.render('Checkout');await r.settle();const press=addPhone(r).onClick;
+  if(event==='binding change'){auth.session={...auth.session,binding:CONTINUATION_OTHER};r.render();r.flush();}
   else if(event==='retired cookie')r.document.cookie=`nfv_public_context_revoked_${auth.session.binding}=1`;
   else if(event==='new route')r.setHref('/store/checkout/vi?source=buy-again');
   else{auth.status='checking';r.render();r.flush();}
-  edit();assert.equal(navigations.length,0);assert.equal(storage.has(CONTINUATION_KEY),false);
-  if(event==='same-owner refresh')auth.status='authenticated';
-  if(event==='retired cookie')auth.status='expired';
-  await r.settle();assert.equal(storeAddressPrompt(r),undefined);
-  edit();assert.equal(navigations.length,0);
+  press();assert.equal(navigations.length,0);assert.equal(storage.has(CONTINUATION_KEY),false);
  }finally{r.dispose()}
 });
 
-test('Store prompt gives newly saved order evidence priority before writing an address continuation',async()=>{
- const storage=new Map(),navigations=[],quotes=[],orders=[],r=memberCheckout({auth:continuationAuth(CONTINUATION_OWNER),storage,onNavigate:href=>navigations.push(href),services:{getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input,{fee:30000})},createStoreCheckout:async input=>{orders.push(input);return order()}}});
- r.context.data.shippingAddress=null;
+test('a newly saved order goes before the account trip',async()=>{
+ const storage=new Map(),{r,orders,navigations}=watchedCheckout({},{storage});withoutPhone(r);
  const pendingKey='nfv_store_checkout_intent_v1:'+CONTINUATION_OWNER;
  const pending=JSON.stringify({owner:CONTINUATION_OWNER,payload:{delivery_date:DELIVERY_DATE,locale:'vi',idempotency_key:CONTINUATION_ID,lines:[{product_id:PRODUCT_ID,quantity:1,use_quota:false,expected_unit_price_vnd:40000,expected_available_quantity:10,expected_quota_quantity:0}],expected_shipping_fee_vnd:30000,expected_total_vnd:70000,shipping_address_updated_at:'2026-11-01T00:00:00Z',shipping_address_version:ADDRESS_VERSION}});
  try{
-  r.render('Checkout');await r.settle();explicitMissingAddress(r).props.action.onClick();r.render();r.flush();
-  const edit=storeAddressPrompt(r).props.onEditAddress;storage.set(pendingKey,pending);
-  edit();edit();await r.settle();
+  r.render('Checkout');await r.settle();const press=addPhone(r).onClick;storage.set(pendingKey,pending);
+  press();press();await r.settle();
   assert.equal(navigations.length,0);assert.equal(storage.has(CONTINUATION_KEY),false);
-  assert.equal(storage.get(pendingKey),pending);assert.equal(storeAddressPrompt(r),undefined);
-  assert.match(text(r.tree),/Kiểm tra đơn đã gửi/);assert.equal(quotes.length,0);assert.equal(orders.length,0);
+  assert.equal(storage.get(pendingKey),pending);assert.match(text(r.tree),/Kiểm tra đơn đã gửi/);assert.equal(orders.length,0);
  }finally{r.dispose()}
 });
 
 test('new Store guest checkout blocks contact-only numbers and sends the approved domestic mobile canonically',async()=>{
  const sent=[],quotes=[],r=checkout({services:{getStoreQuote:async input=>{quotes.push(input);return authoritativeQuote(input,{fee:30000})},createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
- const fields=()=>nodes(r.tree).find(node=>node.type==='GuestBuyerFields').props;
  try{
   r.render('Checkout');await r.settle();
   for(const phone of ['02412345678','0612345678','090123456','09012345678']){
-   fields().onChange({...fields().value,phone,phoneEntry:'ready'});await r.settle();
-   assert.equal(confirm(r).props.disabled,true);await confirm(r).props.onClick();
+   fillGuest(r,{...guestValue(r),phone,phoneEntry:'ready'});await r.settle();
+   assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();
    assert.equal(quotes.length,0);assert.equal(sent.length,0);
   }
-  fields().onChange({...fields().value,phone:'0312345678',phoneEntry:'ready'});await r.settle();
+  fillGuest(r,{...guestValue(r),phone:'0312345678',phoneEntry:'ready'});await r.settle();
   assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();
   const expected={recipient_name:guest.name,phone_number:'+84312345678',province_code:guest.provinceCode,ward_code:guest.wardCode,address:guest.address};
   assert.equal(quotes.length,1);assert.equal(sent.length,1);
@@ -2661,11 +2569,10 @@ test('new Store guest checkout blocks contact-only numbers and sends the approve
 test('Store guest draft reload blocks unfinished IME entry and lets a new valid entry replace it',async()=>{
  const storage=new Map([['nfv_store_checkout_guest_v1',JSON.stringify({...guest,phoneInput:'local',phoneEntry:'composing'})]]);
  const sent=[],r=checkout({storage,services:{createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>'/done'}});
- const fields=()=>nodes(r.tree).find(node=>node.type==='GuestBuyerFields').props;
  try{
-  r.render('Checkout');await r.settle();assert.equal(fields().value.phoneEntry,'rejected');assert.equal(confirm(r).props.disabled,true);
+  r.render('Checkout');await r.settle();assert.equal(guestValue(r).phoneEntry,'rejected');assert.equal(confirm(r).props.disabled,false);
   await confirm(r).props.onClick();assert.equal(sent.length,0);
-  fields().onChange({...fields().value,phone:'0912345678',phoneEntry:'ready'});await r.settle();
+  fillGuest(r,{...guestValue(r),phone:'0912345678',phoneEntry:'ready'});await r.settle();
   assert.equal(confirm(r).props.disabled,false);await confirm(r).props.onClick();assert.equal(sent.length,1);
   assert.equal(sent[0].guest.phone_number,'+84912345678');
  }finally{r.dispose()}
@@ -2688,9 +2595,9 @@ test("mixed checkout sends 535 grams, rounds once and replays the same v2 reques
   attempts.push({body,version});throw new ApiError("network_error",0);
  }}});
  addMixed(first);first.render("Checkout");await first.settle();
- const fishRow=nodes(first.tree).find(node=>node.type==="StoreProductRow"&&node.props.name==="Cá");
- assert.match(fishRow.props.meta,/0,535 kg × 180500\/kg/);
- assert.equal(fishRow.props.amount,"96568");
+ const fishRow=nodes(first.tree).find(node=>node.type==="ProductRow"&&node.props.name==="Cá");
+ assert.match(fishRow.props.quantityText,/0,535 kg × 180500\/kg/);
+ assert.equal(fishRow.props.amountText,"96568");
  await confirm(first).props.onClick();
  assert.equal(attempts.length,1);
  assert.equal(attempts[0].version,2);
@@ -2731,9 +2638,7 @@ test("changed stock keeps 2 kg in the draft and blocks new checkout at a 1.5 kg 
  assert.match(text(r.tree),/Bạn chọn 2 kg\. Hiện có thể đặt tối đa 1,5 kg/);
  assert.equal(confirm(r).props.disabled,true);
  r.context.setCartWeight=(id,quantity)=>{r.context.ui.cart[id]={...r.context.ui.cart[id],saleMode:"weight",quantity};};
- r.context.patch({cartOpen:true});
- nodes(r.render("CartDrawer")).find(node=>node.type==="StoreWeightInput").props.onChange("1,5");
- r.context.patch({cartOpen:false});
+ r.context.setCartWeight(OTHER_PRODUCT_ID,1500);
  r.render("Checkout");await r.settle();
  const accept=nodes(r.tree).find(node=>node.type==="Button"&&text(node).includes("Xác nhận thông tin mới"));
  assert.equal(accept.props.disabled,false);
@@ -2745,61 +2650,21 @@ test("changed stock keeps 2 kg in the draft and blocks new checkout at a 1.5 kg 
  r.dispose();
 });
 
-test("cart keeps an invalid weight edit uncommitted and lets the buyer correct it in place",()=>{
- const r=checkout();
- r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
- r.context.ui.cartOpen=true;
- r.context.ui.cart={[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535,saleConfigurationFingerprint:SALE_FINGERPRINT}};
- r.context.ui.cartProductState={[OTHER_PRODUCT_ID]:"ready"};
- let proceeded=0;
- r.context.setCartWeight=(id,quantity)=>{r.context.ui.cart[id]={...r.context.ui.cart[id],saleMode:"weight",quantity};};
- r.context.beginCheckout=()=>proceeded++;
- const render=()=>nodes(r.render("CartDrawer"));
- const input=tree=>tree.find(node=>node.type==="StoreWeightInput");
- const button=tree=>tree.find(node=>node.type==="Button"&&node.props["aria-label"]==="Tiến hành đặt hàng");
- let tree=render();
- assert.equal(input(tree).props.value,"0,535");
- assert.equal(button(tree).props.disabled,false);
- input(tree).props.onChange("0,05");tree=render();
- assert.equal(input(tree).props.value,"0,05");
- assert.equal(input(tree).props.invalid,true);
- assert.equal(input(tree).props.error,undefined);
- assert.ok(!tree.some(node=>node.type==="Button"&&text(node).includes("Bỏ thay đổi khối lượng")));
- assert.equal(button(tree).props.disabled,true);
- assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,535);
- assert.equal(proceeded,0);
- for(const invalid of ["0,5359","2,001"]){
-  input(tree).props.onChange(invalid);tree=render();
-  assert.equal(input(tree).props.value,invalid);
-  assert.equal(input(tree).props.invalid,true);
-  assert.equal(button(tree).props.disabled,true);
-  assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,535);
- }
- assert.ok(tree.some(node=>node.props.role==="status"&&text(node).includes("2,001 kg")));
- input(tree).props.onChange("1,25");tree=render();
- assert.equal(input(tree).props.invalid,false);
- assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,1250);
- assert.equal(button(tree).props.disabled,false);
-});
-
 test("closing the cart with an invalid weight edit cannot submit the old quantity from checkout",async()=>{
  let quotes=0;
  const r=checkout({services:{getStoreQuote:async()=>{quotes++;throw Error("must validate draft first");}}});
  r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
  r.context.ui.cart={[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535,saleConfigurationFingerprint:SALE_FINGERPRINT}};
  r.context.ui.cartProductState={[OTHER_PRODUCT_ID]:"ready"};
- r.context.ui.cartOpen=true;
- const drawer=nodes(r.render("CartDrawer"));
- drawer.find(node=>node.type==="StoreWeightInput").props.onChange("0,5359");
- r.context.patch({cartOpen:false});
+ r.context.ui.cartWeightDrafts={[OTHER_PRODUCT_ID]:{value:"0,5359",locale:"vi"}};
  r.render("Checkout");await r.settle();
  assert.equal(confirm(r).props.disabled,true);
- const row=nodes(r.tree).find(node=>node.type==="StoreProductRow");
- assert.equal(row.props.amount,"—");
- assert.doesNotMatch(row.props.meta,/0,535/);
- const edit=nodes(row).find(node=>node.type==="DataState"&&node.props.action?.label==="Giỏ đi chợ");
+ const row=nodes(r.tree).find(node=>node.type==="ProductRow");
+ assert.equal(row.props.amountText,"—");
+ assert.doesNotMatch(row.props.quantityText,/0,535/);
+ const edit=issueAction(r,/./,"Giỏ đi chợ");
  assert.ok(edit);
- edit.props.action.onClick();
+ edit.onClick();
  assert.equal(r.context.ui.cartOpen,true);
  await confirm(r).props.onClick();
  assert.equal(quotes,0);
@@ -2809,37 +2674,7 @@ test("closing the cart with an invalid weight edit cannot submit the old quantit
  r.dispose();
 });
 
-test("switching languages translates the decimal separator of a pending cart edit",()=>{
- const r=checkout();
- Object.assign(r.context.ui,{locale:"en",cartOpen:true,cart:{[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:535,saleConfigurationFingerprint:SALE_FINGERPRINT}},
-  cartProductState:{[OTHER_PRODUCT_ID]:"ready"},cartWeightDrafts:{[OTHER_PRODUCT_ID]:{value:"0,05",locale:"vi"}}});
- r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
- r.context.setCartWeight=(id,quantity)=>{r.context.ui.cart[id]={...r.context.ui.cart[id],saleMode:"weight",quantity};};
- const input=()=>nodes(r.render("CartDrawer")).find(node=>node.type==="StoreWeightInput");
- assert.equal(input().props.value,"0.05");
- assert.equal(input().props.invalid,true);
- input().props.onChange("0.5");
- assert.equal(input().props.invalid,false);
- assert.equal(r.context.ui.cart[OTHER_PRODUCT_ID].quantity,500);
- r.dispose();
-});
-
-test("cart loading reserves the wrapped stock warning from the verified snapshot",()=>{
- const r=checkout();
- Object.assign(r.context.ui,{cartOpen:true,cart:{[OTHER_PRODUCT_ID]:{saleMode:"weight",quantity:2000,saleConfigurationFingerprint:SALE_FINGERPRINT}},cartProductState:{[OTHER_PRODUCT_ID]:"ready"}});
- r.context.data.storeProducts={[OTHER_PRODUCT_ID]:weightedFish};
- r.context.storeAvailability={[OTHER_PRODUCT_ID]:1500};
- const warning="Bạn chọn 2 kg. Hiện có thể đặt tối đa 1,5 kg.";
- const spans=()=>nodes(r.render("CartDrawer")).filter(node=>node.type==="span");
- assert.ok(spans().some(span=>span.props.role==="status"&&text(span)===warning));
- r.context.ui.cartProductState[OTHER_PRODUCT_ID]="loading";
- const loading=spans();
- assert.ok(loading.some(span=>span.props.role==="status"&&text(span)==="Đang làm mới sản phẩm…"));
- assert.ok(loading.some(span=>span.props.className==="cart-availability-space"&&span.props["aria-hidden"]&&text(span)===warning));
- r.dispose();
-});
-
-test("cart and checkout allow a safe cash subtotal when CSA covers the amount above the safe integer limit",async()=>{
+test("checkout allows a safe cash subtotal when CSA covers the amount above the safe integer limit",async()=>{
  const writes=[];
  const r=memberCheckout({services:{getStoreQuota:async()=>({active:true,products:[{productId:QUOTA_GROUP_ID,availableUnits:2}]}),
   createStoreCheckout:async body=>{writes.push(body);return order();},storeOrderHref:()=>"/done"}});
@@ -2851,11 +2686,7 @@ test("cart and checkout allow a safe cash subtotal when CSA covers the amount ab
   quantities[id]={saleMode:"weight",quantity:grams,saleConfigurationFingerprint:SALE_FINGERPRINT};
  }
  r.context.data.storeProducts=Object.fromEntries(products.map(item=>[item.id,item]));
- Object.assign(r.context.ui,{cartOpen:true,cart:quantities,cartProductState:Object.fromEntries(products.map(item=>[item.id,"ready"]))});
- const cart=nodes(r.render("CartDrawer"));
- assert.equal(cart.find(node=>node.type==="Button"&&node.props["aria-label"]==="Tiến hành đặt hàng").props.disabled,false);
- assert.equal(cart.find(node=>node.type==="MoneyLine"&&node.props.label==="Tiền hàng").props.value,"9007199999999999");
- r.context.ui.cartOpen=false;
+ Object.assign(r.context.ui,{cart:quantities,cartProductState:Object.fromEntries(products.map(item=>[item.id,"ready"]))});
  r.render("Checkout");await r.settle();
  assert.equal(checkoutTotal(r),"—");
  r.context.patch({applyCSA:{[PRODUCT_ID]:true}});
@@ -2976,8 +2807,8 @@ test("Share Detail renders a Store parent, coalesces focus/poll and uses the gen
  try{
   const props={access:{mode:"share",entryId:1,token:credential,isCurrent:()=>true},locale:"en"};
   r.render("StoreOrderDetail",props);
-  assert.ok(nodes(r.tree).some(node=>node.type==="DataState"&&node.props.kind==="loading"));
-  assert.equal(nodes(r.tree).find(node=>node.type==="StorePageHeading")?.props.parent.href,"/store/en");
+  assert.ok(nodes(r.tree).some(node=>node.type==="DataState"&&node.props.state==="loading"));
+  assert.equal(nodes(r.tree).find(node=>node.type==="OrderPage")?.props.back.href,"/store/en");
   await r.settle();
   assert.equal(reads,1);
   assert.match(text(r.tree),/Order CHECK-1|CSA round/);
@@ -2993,8 +2824,8 @@ test("Share Detail renders a Store parent, coalesces focus/poll and uses the gen
   r.pageShow();r.focus();r.focus();r.fireInterval(30000);await r.settle();assert.equal(reads,2);
   next.reject(Object.assign(new ApiError("store_order_not_found",404),{source:"backend"}));await r.settle();
   assert.doesNotMatch(text(r.tree),/CHECK-1/);
-  assert.match(text(r.tree),/Order unavailable This share link is invalid or no longer available/);
-  assert.equal(nodes(r.tree).find(node=>node.type==="StorePageHeading")?.props.parent.href,"/store/en");
+  assert.match(text(r.tree),/Order unavailable|This share link is invalid or no longer available/);
+  assert.equal(nodes(r.tree).find(node=>node.type==="OrderPage")?.props.back.href,"/store/en");
   elapsed=70000;r.focus();r.fireInterval(30000);await r.settle();
   assert.equal(reads,2);
  }finally{r.dispose()}
@@ -3013,9 +2844,9 @@ test("Share retries transient failures and only retires on confirmed backend den
    await r.settle();
    const feedback=nodes(r.tree).find(node=>node.type==="DataState");
    assert.equal(feedback.props.title,"Order could not be loaded");
-   assert.equal(feedback.props.action.label,"Try again");
+   assert.equal(feedback.props.actionLabel,"Try again");
    assert.equal(reads,i+1);
-   feedback.props.action.onClick();
+   feedback.props.onAction();
   }
   await r.settle();assert.match(text(r.tree),/SHARED-1/);
   elapsed=29999;r.focus();await r.settle();assert.equal(reads,5);
@@ -3042,18 +2873,17 @@ for(const [status,hasPolling] of [["completed",false],["cancelled",false],["deli
 }
 
 test("Share keeps address and order-code clipboard ownership across A → B → A while resolutions are pending",async()=>{
- const a="a".repeat(64),b="b".repeat(64),reads=[],addresses=[],copies=[];
+ const a="a".repeat(64),b="b".repeat(64),reads=[],addresses=[],toasts=[];
  const pendingAddress=()=>{const request=deferred();addresses.push(request);return request.promise};
  const snapshot=order("A",{paymentStatus:"unconfirmed",totalVnd:40000});
  let current=1;
  const r=runtime("src/screens/store/StoreOrderDetail.tsx",{context:{
-  copyToClipboard:async(value,isCurrent)=>{copies.push({value,isCurrent});return true},
+  toast:(...args)=>toasts.push(args),
  },services:{
   lookupSharedStoreOrder:async token=>{reads.push(token);return token===a?snapshot:order("B")},
   resolveAdministrativeAddressNames:pendingAddress,
  }});
  const render=(token,entryId)=>r.render("StoreOrderDetail",{access:{mode:"share",token,entryId,isCurrent:()=>current===entryId},locale:"vi"});
- const heading=()=>nodes(r.tree).find(node=>node.type==="StorePageHeading");
  try{
   render(a,1);await r.settle();
   assert.equal(addresses.length,1);
@@ -3064,15 +2894,17 @@ test("Share keeps address and order-code clipboard ownership across A → B → 
   addresses[1].resolve({provinceName:"OBSOLETE-B",wardName:"OBSOLETE-B"});
   addresses[0].reject(Error("offline"));await r.settle();
   assert.doesNotMatch(text(r.tree),/OBSOLETE|Đơn hàng B/);
-  assert.equal(heading().props.title,"Đơn hàng");
+  assert.equal(heading(r.tree),"Đơn hàng");
   addresses[2].resolve({provinceName:"CURRENT-PROVINCE",wardName:"CURRENT-WARD"});await r.settle();
   assert.match(text(r.tree),/CURRENT-WARD, CURRENT-PROVINCE/);
-  assert.equal(heading().props.title,"Đơn hàng A");
-  heading().props.titleAction.props.onClick();
-  assert.equal(copies[0].value,"A");
-  assert.equal(copies[0].isCurrent(),true);
+  assert.equal(heading(r.tree),"Đơn A");
+  const copy=nodes(r.tree).find(node=>node.type==="CopyActionIcon").props;
+  assert.equal(copy.value,"A");
+  copy.onCopyError();
+  assert.equal(toasts.length,1);
   current=4;
-  assert.equal(copies[0].isCurrent(),false);
+  copy.onCopyError();
+  assert.equal(toasts.length,1);
   assert.deepEqual(reads,[a,b,a]);
  }finally{r.dispose()}
 });
@@ -3091,12 +2923,12 @@ function codeCheckout(options={}){
   createStoreCheckout:async payload=>{sent.push(payload);if(options.create)return options.create(payload,sent.length);return order()},storeOrderHref:()=>"/done"}});
  return {r,asked,sent};
 }
-const codeField=r=>nodes(r.tree).find(n=>n.props?.id==="storeDiscountCode").props;
-const money=(r,label)=>nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label===label)?.props.value;
-const alerts=r=>nodes(r.tree).filter(n=>n.props?.role==="alert").map(n=>[n.props.children].flat().join(""));
+const codeField=r=>nodes(r.tree).find(n=>n.type==="VoucherField").props;
+const money=(r,label)=>checkoutRow(r,label)?.value;
+const alerts=r=>[codeField(r).error,...issues(r).map(n=>n.props.message),...nodes(r.tree).filter(n=>n.type==="ErrorText").map(n=>n.props.children)].filter(Boolean);
 async function applyCode(r,code="SALE10"){
- codeField(r).onChange({target:{value:code}});r.render();
- nodes(r.tree).find(n=>n.type==="Button"&&text(n).trim()==="Áp dụng").props.onClick();
+ codeField(r).onChange(code);r.render();
+ codeField(r).onApply();
  r.render();await r.settle();
 }
 
@@ -3182,7 +3014,7 @@ test("guests see a sign-in link instead of a usable code field",async()=>{
  try{
   r.render("Checkout");await r.settle();
   assert.equal(codeField(r).disabled,true);
-  assert.ok(nodes(r.tree).some(n=>n.type==="a"&&n.props.href?.startsWith("/api/auth/login")&&n.props.children==="Đăng nhập để dùng mã giảm giá."));
+  assert.match(codeField(r).signIn.href,/^\/api\/auth\/login/);assert.equal(codeField(r).signIn.label,"Đăng nhập để dùng mã giảm giá.");
  }finally{r.dispose()}
 });
 
@@ -3203,51 +3035,33 @@ async function orderDetail(overrides){
  await detail.settle();
  return detail;
 }
-const summaryLine=(r,start)=>nodes(r.tree).find(n=>n.type==="MoneyLine"&&n.props.label.startsWith(start))?.props;
+const summaryLine=(r,start)=>nodes(r.tree).filter(n=>n.type==="OrderRows").flatMap(n=>n.props.rows).find(row=>row.label.startsWith(start));
+const adjustment=r=>nodes(r.tree).find(n=>n.type==="OrderNotice");
 const discounted={couponCode:"SALE10",couponTerms:{type:"percent",percent:10},discountVnd:4000,orderedDiscountVnd:4000,subtotalVnd:40000,orderedSubtotalVnd:40000,totalVnd:36000,orderedTotalVnd:36000};
 
 test("order detail has a discount line only for an order with a code",async()=>{
  const without=await orderDetail({couponCode:null,discountVnd:0,orderedDiscountVnd:0}),withCode=await orderDetail(discounted);
  try{
   assert.equal(summaryLine(without,"Discount"),undefined);
-  assert.equal(summaryLine(withCode,"Discount").label,"Discount (10%)");
-  assert.match(text(withCode.tree),/Code\s*:\s*SALE10/);
-  assert.equal(summaryLine(withCode,"Discount").value,"−4000");
+  assert.equal(summaryLine(withCode,"Discount SALE10 (10%)").value,"−4.000đ");
  }finally{without.dispose();withCode.dispose()}
-});
-
-test("a 64-character code stays outside the discount amount row",async()=>{
- const couponCode="A".repeat(64);
- const r=await orderDetail({...discounted,couponCode});
- try{
-  assert.equal(summaryLine(r,"Discount").label,"Discount (10%)");
-  assert.equal(summaryLine(r,"Discount").value,"−4000");
-  const caption=nodes(r.tree).find(n=>n.props?.className==="store-summary-code");
-  assert.ok(text(caption).includes(couponCode));
- }finally{r.dispose()}
 });
 
 test("the preparation notice compares order totals without repeating the voucher",async()=>{
  const changed={...discounted,discountVnd:3000,subtotalVnd:30000,totalVnd:27000};
  const r=await orderDetail(changed);
  try{
-  assert.equal(summaryLine(r,"Items subtotal").value,"30000");
-  assert.equal(summaryLine(r,"Discount").value,"−3000");
-  const note=nodes(r.tree).find(n=>n.props?.className==="store-order-adjustment");
-  assert.match(text(note),/decreased from 36000 to 27000/);
-  assert.doesNotMatch(text(note),/SALE10|Discount|→/);
+  assert.equal(summaryLine(r,"Discount").value,"−3.000đ");
+  assert.match(text(adjustment(r)),/36000 → 27000/);
+  assert.doesNotMatch(text(adjustment(r)),/SALE10|Discount/);
  }finally{r.dispose()}
 });
 
 test("a discount that absorbs a shortage adjusts the goods without claiming the total changed",async()=>{
  const r=await orderDetail({couponCode:"ALL",couponTerms:{type:"fixed",amountVnd:"40000"},discountVnd:30000,orderedDiscountVnd:40000,subtotalVnd:30000,orderedSubtotalVnd:40000,totalVnd:0,orderedTotalVnd:0});
  try{
-  assert.equal(summaryLine(r,"Adjusted at confirmation"),undefined);
-  assert.equal(summaryLine(r,"Items subtotal").value,"30000");
-  const note=nodes(r.tree).find(n=>n.props?.className==="store-order-adjustment");
-  assert.equal(note,undefined);
-  assert.equal(summaryLine(r,"Discount").label,"Discount (40.000đ)");
-  assert.equal(summaryLine(r,"Discount").value,"−30000");
+  assert.equal(adjustment(r),undefined);
+  assert.equal(summaryLine(r,"Discount ALL (40.000đ)").value,"−30.000đ");
  }finally{r.dispose()}
 });
 
@@ -3282,9 +3096,8 @@ test("applying the same code retries a failed quote once without placing an orde
   r.render("Checkout");await r.settle();
   await applyCode(r);
   assert.equal(asked.length,1);
-  const apply=nodes(r.tree).find(n=>n.type==="Button"&&text(n).trim()==="Áp dụng");
-  assert.equal(apply.props.disabled,false);
-  apply.props.onClick();r.render();await r.settle();
+  assert.equal(codeField(r).disabled,false);assert.equal(codeField(r).loading,false);assert.equal(codeField(r).canApply,true);
+  codeField(r).onApply();r.render();await r.settle();
   assert.equal(asked.length,2);
   assert.deepEqual(asked[0],asked[1]);
   assert.equal(money(r,"Tổng đơn hàng"),"66000");
@@ -3315,4 +3128,111 @@ test("a restored checkout keeps the discount through a stock requote",async()=>{
   assert.equal(sent[1].expected_total_vnd,66000);
   assert.notEqual(sent[1].idempotency_key,sent[0].idempotency_key);
  }finally{r.dispose()}
+});
+
+// Loading state and the number of reads. The window comes back after more than a minute.
+const calendarOf=(first=1,free=false)=>({serverTime:`2026-11-0${first}T00:00:00Z`,dates:Array.from({length:8},(_,i)=>({date:`2026-11-${String(first+i).padStart(2,"0")}`,freeShipping:free}))});
+/** A checkout whose first calendar read answers at once and whose later ones answer with `next`. */
+function returningCheckout(create,next,services={}){
+ let now=0,reads=0;
+ const r=create({clock:{now:()=>now},services:{getStoreDeliveryDates:async()=>++reads===1?calendarOf():next(),...services}});
+ return {r,get reads(){return reads},comeBackAfter(elapsed){now+=elapsed;r.dispatch("focus",{});r.render();r.flush()}};
+}
+
+test("an order pressed while the delivery days are read again is still sent",async()=>{
+ const later=deferred(),quoted=deferred(),sent=[];
+ const page=returningCheckout(checkout,()=>later.promise,{
+  getStoreQuote:async input=>{await quoted.promise;return authoritativeQuote(input,{fee:30000})},
+  createStoreCheckout:async payload=>{sent.push(payload);return order()},storeOrderHref:()=>"/done"}),{r}=page;
+ try{
+  r.render("Checkout");await r.settle();page.comeBackAfter(60_000);assert.equal(page.reads,2);
+  const pressed=confirm(r).props.onClick();r.render();r.flush();
+  // The server time always moves on.
+  later.resolve({...calendarOf(),serverTime:"2026-11-01T00:01:00Z"});await tick();r.render();r.flush();
+  quoted.resolve();await pressed;
+  assert.equal(sent.length,1);
+ }finally{r.dispose()}
+});
+
+test("an order stopped because its delivery day changed says so",async()=>{
+ const later=deferred(),quoted=deferred(),sent=[];
+ const page=returningCheckout(checkout,()=>later.promise,{
+  getStoreQuote:async input=>{await quoted.promise;return authoritativeQuote(input,{fee:30000})},
+  createStoreCheckout:async payload=>{sent.push(payload);return order()}}),{r}=page;
+ try{
+  r.render("Checkout");await r.settle();page.comeBackAfter(60_000);
+  const pressed=confirm(r).props.onClick();r.render();r.flush();
+  later.resolve(calendarOf(1,true));await tick();r.render();r.flush();
+  quoted.resolve();await pressed;r.render();await r.settle();
+  assert.equal(sent.length,0);
+  assert.ok(alerts(r).some(message=>/vừa thay đổi/.test(message)));
+  assert.equal(confirm(r).props.disabled,false);
+ }finally{r.dispose()}
+});
+
+test("a placed order keeps the checkout loading instead of showing an empty cart",async()=>{
+ const r=checkout({services:{createStoreCheckout:async()=>order(),storeOrderHref:()=>"/done"}});
+ try{
+  r.render("Checkout");await r.settle();await confirm(r).props.onClick();r.render();await r.settle();
+  assert.equal(r.context.ui.cart[PRODUCT_ID],undefined);
+  assert.doesNotMatch(text(r.tree),/Chiếc giỏ đang trống/);
+  assert.equal(nodes(r.tree).find(n=>n.type==="DataState")?.props.state,"loading");
+ }finally{r.dispose()}
+});
+
+test("coming back keeps a discounted total on screen and asks for no new quote",async()=>{
+ const later=deferred(),asked=[];
+ const page=returningCheckout(addressCheckout,()=>later.promise,{
+  getStoreQuote:async input=>{asked.push(input);return discountQuote(input)}}),{r}=page;
+ try{
+  r.render("Checkout");await r.settle();await applyCode(r);assert.equal(asked.length,1);
+  const steady=()=>{assert.equal(money(r,"Tổng đơn hàng"),"66000");assert.equal(confirm(r).props.disabled,false)};
+  steady();page.comeBackAfter(60_000);r.render();steady();
+  later.resolve({...calendarOf(),serverTime:"2026-11-01T00:01:00Z"});await r.settle();steady();
+  assert.equal(asked.length,1);
+ }finally{r.dispose()}
+});
+
+test("a failed read behind the page keeps the delivery days and the next return tries again",async()=>{
+ const page=returningCheckout(checkout,async()=>{throw Error("offline")}),{r}=page;
+ try{
+  r.render("Checkout");await r.settle();page.comeBackAfter(60_000);await r.settle();
+  assert.equal(page.reads,2);assert.equal(dateInputs(r).length,8);
+  assert.equal(issues(r,/Chưa thể tải ngày giao/).length,0);
+  assert.equal(confirm(r).props.disabled,false);
+  page.comeBackAfter(1);await r.settle();assert.equal(page.reads,3);
+ }finally{r.dispose()}
+});
+
+test("every state of the checkout leads back: to the store, or to the orders when buying again",async()=>{
+ const back=r=>nodes(r.tree).find(n=>["CheckoutLayout","CheckoutPage"].includes(n.type)).props.back;
+ const store={label:"Cửa hàng",href:"/store/vi"},orders={label:"Đơn hàng của tôi",href:"/account/vi?tab=orders"};
+ const cart=checkout(),again=buyAgainCheckout();
+ try{
+  for(const [r,expected] of [[cart,store],[again,orders]]){
+   r.render("Checkout");assert.equal(confirm(r),undefined);assert.deepEqual({...back(r)},expected);
+   await r.settle();assert.ok(confirm(r));assert.deepEqual({...back(r)},expected);
+  }
+  cart.context.ui.cart={};cart.render();assert.match(text(cart.tree),/Chiếc giỏ đang trống/);assert.deepEqual({...back(cart)},store);
+ }finally{cart.dispose();again.dispose()}
+});
+
+test("the delivery days are read again only after a minute",async()=>{
+ const page=returningCheckout(checkout,async()=>calendarOf()),{r}=page;
+ try{
+  r.render("Checkout");await r.settle();
+  page.comeBackAfter(59_999);await r.settle();assert.equal(page.reads,1);
+  page.comeBackAfter(1);await r.settle();assert.equal(page.reads,2);
+  page.comeBackAfter(1);await r.settle();assert.equal(page.reads,2);
+ }finally{r.dispose()}
+});
+
+test("each buyer reads only its own data: the areas for a guest, the quota for a member",async()=>{
+ for(const [create,expected] of [[checkout,["areas"]],[addressCheckout,["quota"]]]){
+  const read=[];
+  const r=create({services:{
+   getSupportedShippingAreas:async()=>{read.push("areas");return [{code:"66",wards:[{code:"1"}]}]},
+   getStoreQuota:async()=>{read.push("quota");return {active:false,products:[]}}}});
+  try{r.render("Checkout");await r.settle();assert.deepEqual(read,expected);assert.equal(confirm(r).props.disabled,false)}finally{r.dispose()}
+ }
 });

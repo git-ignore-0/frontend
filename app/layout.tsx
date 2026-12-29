@@ -1,36 +1,48 @@
 import type { Metadata, Viewport } from "next";
 import {headers} from "next/headers";
+import {ColorSchemeScript, mantineHtmlProps} from "@mantine/core";
 import {SITE_ORIGIN} from "@/config/site-brand";
+import {NfvMantineProvider} from "@/ui/foundation/NfvMantineProvider";
+// Declares the cascade layer order, so it must stay the first stylesheet.
+import "./styles/app.css";
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/noto-sans/wght.css";
 import "@fontsource-variable/noto-serif/wght.css";
-import "./styles/00-foundation-and-store.css";
-import "./styles/10-account-and-responsive.css";
-import "./styles/20-history-and-catalog.css";
-import "./styles/30-account-navigation.css";
-import "./styles/40-form-controls-and-chips.css";
-import "./styles/50-date-range-and-actions.css";
-import "./styles/60-data-states.css";
-import "./styles/80-checkout-flow.css";
-import "./styles/17-bank-transfer.css";
-import "./styles/81-store-commerce.css";
-import "./styles/90-coupon.css";
-import "./styles/95-category-hierarchy.css";
-import "./styles/96-account-benefits.css";
-import "./styles/99-local-fonts.css";
-import "./styles/05-main-navigation.css";
-import "./styles/06-auth.css";
-import "./styles/07-brand-and-footer.css";
-import "./styles/08-home.css";
-import "./styles/09-editorial.css";
-import "./styles/09-workshops.css";
-import "./styles/10-knowledge.css";
-import "./styles/11-tracker.css";
-import "./styles/03-overlays.css";
-import "./styles/12-testimonials.css";
-import "./styles/13-csa.css";
-import "./styles/15-csa-public-flow.css";
-import "./styles/16-notifications.css";
+import "@mantine/core/styles/default-css-variables.layer.css";
+import "@mantine/core/styles/global.layer.css";
+import "@mantine/core/styles/ScrollArea.layer.css";
+import "@mantine/core/styles/UnstyledButton.layer.css";
+import "@mantine/core/styles/Paper.layer.css";
+import "@mantine/core/styles/Overlay.layer.css";
+import "@mantine/core/styles/Loader.layer.css";
+import "@mantine/core/styles/ActionIcon.layer.css";
+import "@mantine/core/styles/CloseButton.layer.css";
+import "@mantine/core/styles/ModalBase.layer.css";
+import "@mantine/core/styles/Button.layer.css";
+import "@mantine/core/styles/Input.layer.css";
+import "@mantine/core/styles/Popover.layer.css";
+import "@mantine/core/styles/Combobox.layer.css";
+import "@mantine/core/styles/Group.layer.css";
+import "@mantine/core/styles/Stack.layer.css";
+import "@mantine/core/styles/Divider.layer.css";
+import "@mantine/core/styles/Breadcrumbs.layer.css";
+import "@mantine/core/styles/NumberInput.layer.css";
+import "@mantine/core/styles/InlineInput.layer.css";
+import "@mantine/core/styles/Checkbox.layer.css";
+import "@mantine/core/styles/Slider.layer.css";
+import "@mantine/core/styles/Badge.layer.css";
+import "@mantine/core/styles/Radio.layer.css";
+import "@mantine/core/styles/RadioIndicator.layer.css";
+import "@mantine/core/styles/Switch.layer.css";
+import "@mantine/core/styles/Drawer.layer.css";
+import "@mantine/core/styles/Modal.layer.css";
+import "@mantine/core/styles/Image.layer.css";
+import "@mantine/core/styles/ThemeIcon.layer.css";
+import "@mantine/core/styles/Skeleton.layer.css";
+import "@mantine/core/styles/Progress.layer.css";
+import "@mantine/core/styles/Tooltip.layer.css";
+import "@mantine/core/styles/Notification.layer.css";
+import "@mantine/core/styles/VisuallyHidden.layer.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_ORIGIN),
@@ -41,5 +53,8 @@ export const viewport: Viewport = { themeColor: "#f7f6ef" };
 
 export default async function RootLayout({ children }: Readonly<{children: React.ReactNode}>) {
   const locale=(await headers()).get("x-nfv-locale")==="en"?"en":"vi";
-  return <html lang={locale}><body>{children}</body></html>;
+  return <html lang={locale} {...mantineHtmlProps}>
+    <head><ColorSchemeScript forceColorScheme="light"/></head>
+    <body><NfvMantineProvider>{children}</NfvMantineProvider></body>
+  </html>;
 }

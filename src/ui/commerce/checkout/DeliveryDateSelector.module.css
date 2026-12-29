@@ -1,0 +1,76 @@
+/* Figma Checkout 289:17305: eight equal cells 8 apart; narrow has two rows of four. */
+.dates {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.option {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  cursor: pointer;
+}
+
+/* Hidden but focusable. */
+.input {
+  position: absolute;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nfv-space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  padding-block: var(--mantine-spacing-sm);
+  border: 1px solid var(--nfv-border);
+  border-radius: var(--mantine-radius-sm);
+  text-align: center;
+}
+
+/* Always as high as one line, so every cell is. */
+.note {
+  min-height: 0.875rem;
+  color: var(--nfv-primary);
+}
+
+/* Figma draws 1.5; the shadow adds the half without moving the text. */
+.input:checked + .cell {
+  border-color: var(--nfv-primary);
+  background: var(--nfv-soft);
+  box-shadow: inset 0 0 0 0.5px var(--nfv-primary);
+}
+
+.input:checked + .cell .date {
+  color: var(--nfv-primary);
+}
+
+.option:has(.input:disabled) {
+  cursor: not-allowed;
+}
+
+/* The chosen date stays readable while the dates are locked. */
+.input:disabled:not(:checked) + .cell {
+  background: var(--nfv-disabled);
+}
+
+.input:disabled:not(:checked) + .cell .date {
+  color: var(--nfv-muted);
+}
+
+.input:focus-visible + .cell {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+@container nfv (max-width: 767px) {
+  .dates {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: var(--mantine-spacing-md);
+  }
+}

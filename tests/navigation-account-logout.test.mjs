@@ -1,57 +1,33 @@
+import {assertLogoutForms} from "./helpers/account-page.mjs";
 import assert from "node:assert/strict";
 import {existsSync,readFileSync} from "node:fs";
 import {test} from "node:test";
 
 const source=path=>readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
-const nav=source("src/components/navigation/MainNavigation.tsx");
-const drawer=source("src/components/navigation/MobileNavDrawer.tsx");
+const header=source("src/shell/SiteHeader.tsx");
 const data=source("src/data/main-navigation.ts");
 const context=source("src/state/NFVContext.tsx");
-const account=source("src/screens/Account.tsx");
-const profile=source("src/screens/AccountProfile.tsx");
-const logout=source("src/components/auth/LogoutButton.tsx");
 
-test("drawer shows only site links, Account and language selector",()=>{
-  assert.match(nav,/mainNavigationItems\(settings\)\.map/);
-  assert.match(nav,/item=\{MAIN_NAV_ACCOUNT\}/);
-  assert.doesNotMatch(nav,/shortcut|Quick access|Truy cập nhanh|Khám phá NFV/);
-  assert.doesNotMatch(drawer,/nfv-mobile-nav-shortcuts/);
-  assert.match(drawer,/<LocaleToggle variant="drawer"\/>/);
+// The menu's markup (links, then menuItems, then the language row) is tested on CommerceHeader in ui-2c.
+test("menu shows only site links, Account and language selector",()=>{
+  assert.match(header,/headerNavItems\(publicItems, ui\.locale\)/);
+  assert.match(header,/headerNavItems\(\[MAIN_NAV_ACCOUNT\], ui\.locale\)/);
+  assert.doesNotMatch(header,/shortcut|Quick access|Truy cập nhanh|Khám phá NFV/);
+  assert.match(header,/onLocaleChange=\{switchLocale\}/);
   assert.match(data,/path:"\/account\/\{locale\}"/);
   assert.match(context,/navigationHrefForPage\(page,ui\.locale,opts\?\.tab,opts\?\.productId\)/);
   assert.match(data,/page==="account"\s*\?\s*MAIN_NAV_ACCOUNT/);
   assert.ok(existsSync(new URL("../app/account/[locale]/page.tsx",import.meta.url)));
 });
 
-test("the single logout UI uses the local BFF POST route on the same origin",()=>{
-  assert.match(account,/<LogoutButton variant="hub"\/>/);
-  assert.match(account,/<LogoutButton variant="sidebar"\/>/);
-  assert.doesNotMatch(account,/AccountLogout/);
-  assert.match(logout,/export function LogoutButton/);
-  const button=source("src/components/auth/LogoutButton.tsx");
-  assert.match(button,/method="post" action=\{siteLogoutHref\(ui.locale\)\}/);
-  assert.doesNotMatch(button,/externalSiteAccountHref/);
-  assert.doesNotMatch(button,/await signOut|auth\.logout|window\.NFV_BACKEND/);
+test("both logout forms post the session to the local BFF route on the same origin",async t=>{
+  for(const locale of ["vi","en"])await assertLogoutForms(t,locale);
 });
 
 test("private state is invalidated on session loss, with stale responses blocked",()=>{
   assert.match(context,/if\(auth.status!=="authenticated"\)/);
-  assert.match(context,/orders:\[\],csa:null,rewards:null,referrals:null/);
+  assert.match(context,/shippingAddress:null,csa:null,rewards:null,referrals:null/);
   assert.match(context,/recipient:\{\.\.\.recipientEmpty\}/);
   assert.match(context,/epoch===authEpoch\.current/);
   assert.match(context,/if\(!current\(\)\)return;/);
-});
-
-test("Store orders use the shared Store surface and spacing tokens",()=>{
-  assert.match(source("src/screens/AccountOrders.tsx"),/className="store-order-list"/);
-  assert.match(source("src/screens/AccountOrders.tsx"),/<StoreSection title=\{copy.title\}/);
-  const css=source("app/styles/81-store-commerce.css");
-  assert.match(css,/\.store-order-list\{[^}]*gap:var\(--store-content-gap\)[^}]*margin-top:var\(--store-content-gap\)/);
-});
-
-test("profile is read-only and delegates editing to the Core account form",()=>{
-  assert.match(profile,/siteAccountHref\(ui\.locale,`\/account\/\$\{ui\.locale\}\?tab=profile`\)/);
-  assert.match(profile,/<ActionLink[^>]*href=\{editHref\}/);
-  assert.match(profile,/profileBirthDate\(p\.dateOfBirth,ui\.locale\)/);
-  assert.doesNotMatch(profile,/ProfileEditor|accountProfileForm|saveProfile|profileEditing/);
 });

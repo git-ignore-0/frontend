@@ -2,14 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
+import {loadAppModule} from './helpers/load-ui-module.mjs';
 
-/** Exercise the real TypeScript URL resolver without needing Next.js dependencies. */
-const raw=readFileSync(new URL('../src/data/main-navigation.ts',import.meta.url),'utf8');
-const compiled=stripTypeScriptTypes(raw.replace(
-  'import {SITE_ORIGIN} from "@/config/site-brand";',
-  'const SITE_ORIGIN = "https://v2.example";'
-));
-const nav=await import(`data:text/javascript,${encodeURIComponent(compiled)}`);
+const nav=loadAppModule("src/data/main-navigation.ts",{stubs:{"@/config/site-brand":{SITE_ORIGIN:"https://v2.example"}}});
 
 async function loadBrowserNavigation(){
   try {
@@ -117,9 +112,9 @@ test('locale navigation preserves the selected CSA package query and hash',async
 });
 
 test('links are resolved by a shared function and obsolete wrappers are removed',()=>{
-  const main=readFileSync(new URL('../src/components/navigation/MainNavigation.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/data/header-navigation.ts',import.meta.url),'utf8');
   const footer=readFileSync(new URL('../src/data/footer-navigation.ts',import.meta.url),'utf8');
-  assert.match(main,/resolveMainNavHref\(item,ui\.locale\)/);
+  assert.match(main,/resolveMainNavHref\(item, locale\)/);
   assert.match(footer,/resolveMainNavHref\(shared,locale\)/);
   assert.equal(existsSync(new URL('../src/components/Shell.tsx',import.meta.url)),false);
   assert.equal(existsSync(new URL('../src/components/account/AccountLogout.tsx',import.meta.url)),false);

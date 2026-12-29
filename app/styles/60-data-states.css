@@ -10,8 +10,6 @@
 .nfv-data-state-skeleton{height:37px;border-radius:3px;background:#e9eee7;position:relative;overflow:hidden}
 .nfv-data-state-skeleton:nth-child(2){width:92%}.nfv-data-state-skeleton:nth-child(3){width:83%}
 @media(prefers-reduced-motion:no-preference){.nfv-data-state--loading .nfv-data-state-skeleton{animation:nfv-skeleton-pulse 1.6s ease-in-out infinite alternate}@keyframes nfv-skeleton-pulse{to{opacity:.58}}}
-/* Preserve previously designed cart-drawer vertical centering. Layout changes, not component scaling. */
-.drawer-body .nfv-data-state{border:0;background:transparent;width:100%;margin:auto}
 @media(max-width:380px){.nfv-data-state{padding-inline:13px}.nfv-data-state--compact{padding-inline:10px}}
 
 /* Keep the shared loading state visually centered in all layouts. */

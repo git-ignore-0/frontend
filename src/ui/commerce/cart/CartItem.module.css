@@ -1,0 +1,152 @@
+/* Figma CartItem 7:155: a flat row of fixed height, so no state moves the lines below it. */
+.root {
+  display: flex;
+  gap: var(--mantine-spacing-md);
+  box-sizing: border-box;
+  height: 6rem;
+  padding-block: var(--nfv-space-6);
+  font-family: var(--mantine-font-family);
+  letter-spacing: normal;
+}
+
+/* Figma Cart Checking 58:2813, Locked 58:4639. A line that reloads shows its own progress. */
+.root[data-locked] {
+  opacity: var(--nfv-opacity-busy);
+}
+
+.image {
+  width: 5.25rem;
+  height: 5.25rem;
+}
+
+.details {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nfv-space-2);
+  min-width: 0;
+}
+
+/* As high as a Body line. */
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  min-height: 1.1875rem;
+}
+
+.name,
+.meta {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-label);
+}
+
+.remove {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+  cursor: pointer;
+}
+
+/* A larger hit area that does not move the row. */
+.remove::after {
+  position: absolute;
+  inset: -6px -8px;
+  content: "";
+}
+
+.remove[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.remove:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+.info {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nfv-space-5);
+  min-height: 1.25rem;
+  color: var(--nfv-muted);
+  font: var(--nfv-font-caption);
+}
+
+.price {
+  flex: none;
+}
+
+.root[data-state="weightInvalid"] .meta {
+  color: var(--nfv-error);
+}
+
+.message {
+  min-height: 1.25rem;
+  margin: 0;
+  color: var(--nfv-warning);
+  font: var(--nfv-font-label);
+  font-weight: var(--mantine-font-weight-regular);
+}
+
+.root[data-state="refreshError"] .message {
+  color: var(--nfv-error);
+}
+
+.root[data-state="unavailable"] .message {
+  min-height: 0;
+  color: var(--nfv-error);
+  font: var(--nfv-font-caption);
+}
+
+.actions,
+.ended {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  min-height: 2.5rem;
+}
+
+/* Figma: the control starts the row; the total and the reload button end it. */
+.control {
+  align-self: flex-start;
+}
+
+/* Unavailable has no middle line: the caption sits at the bottom of the row. */
+.ended {
+  min-height: 1.5rem;
+  margin-top: auto;
+}
+
+.reload {
+  flex: none;
+  width: 8.5rem;
+}
+
+.total,
+.dash {
+  font: var(--nfv-font-label);
+  text-align: right;
+}
+
+.total {
+  color: var(--nfv-primary);
+}
+
+.dash {
+  color: var(--nfv-muted);
+}

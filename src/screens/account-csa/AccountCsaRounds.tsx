@@ -16,13 +16,13 @@ import styles from './csa-rounds.module.css';
 type SelectionState = {selection?: CsaSelection | null; error?: unknown; loading: boolean; receivedAt?: number};
 type RoundsPage = {items: CsaRound[]; total: number; pageSize: number; receivedAt: number; epoch: number; key: string};
 
-export function AccountCsaRounds() {
+/** `active`: the pane is on screen. Behind another tab or the hub it requests nothing. */
+export function AccountCsaRounds({active: activePane}: {active: boolean}) {
   const {data, ui, accountSessionKey} = useNFV();
   const auth = useAuth();
   const request = useStoreSession();
   const owner = auth.session?.subject;
   const ready = auth.status === 'authenticated' && !!owner && accountSessionKey === owner;
-  const activePane = ui.page === 'account' && ui.accountTab === 'csa' && !(ui.accountHubOpen && typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches);
   const c = csaRoundsCopy(ui.locale);
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState(false);

@@ -7,20 +7,19 @@ test('guest Account stays inside the shared app shell before the shared footer',
   const root=file('app/NFVClientApp.tsx');
   const gate=file('src/components/auth/AuthGate.tsx');
   const entry=file('src/components/auth/AuthEntry.tsx');
-  assert.match(root,/nfv-app--full-height/);
-  assert.match(root,/ui\.page==="account"\|\|ui\.page==="order-detail"\|\|ui\.page==="checkout"/);
-  assert.doesNotMatch(root,/ui\.page==="home"\?" nfv-app--full-height"/);
-  assert.match(root,/ui\.page==="account"\?<Account\/>/);
+  const shell=root.slice(root.indexOf('<AppShell'),root.indexOf('</AppShell>'));
+  assert.match(shell,/footer=\{<SiteFooter\/>\}/);
+  // Every screen of the SCREENS table, Account included, renders inside the shell.
+  assert.match(shell,/\(SCREENS\[screen\]\?\?SCREENS\.store\)\(ui\.locale\)/);
+  assert.match(root,/account:\(\)=><Account\/>/);
   assert.doesNotMatch(root,/<AuthGate><Account\/><\/AuthGate>/);
-  assert.ok(root.indexOf('<SiteFooter/>')>root.indexOf('ui.page==="account"'));
   assert.match(gate,/auth\.status==="guest"\|\|auth\.status==="expired"/);
   assert.match(entry,/<main className="main-content nfv-auth-page">/);
 });
 
-test('short pages push footer down; viewport fallback and dynamic height supported',()=>{
-  const css=file('app/styles/07-brand-and-footer.css');
-  assert.match(css,/\.nfv-app--full-height\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*min-height:\s*100vh;[^}]*min-height:\s*100dvh;/);
-  assert.match(css,/\.nfv-app--full-height\s*>\s*\.nfv-site-footer\s*\{\s*margin-top:\s*auto;/);
-  assert.doesNotMatch(css,/\.nfv-site-footer\s*\{[^}]*position:\s*(fixed|sticky)/);
+// AppShell keeps the footer at the bottom of a short page for every screen (tested in ui-2b).
+test('short pages push footer down on every screen',()=>{
+  const root=file('app/NFVClientApp.tsx');
+  assert.doesNotMatch(root,/nfv-app--full-height/);
   assert.doesNotMatch(file('app/styles/06-auth.css'),/min-height:\s*calc\(/);
 });

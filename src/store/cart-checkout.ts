@@ -3,7 +3,7 @@ import {parseStoreWeightKg,type StoreSaleMode} from "./store-quantity";
 type CartSaleConfigurationReview =
  | {kind:"sale_configuration_changed";fingerprint?:string}
  | {kind:"sale_mode_changed"};
-type StoreCartLine = {
+export type StoreCartLine = {
  saleMode:StoreSaleMode;
  quantity:number;
  saleConfigurationFingerprint?:string;

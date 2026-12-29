@@ -1,0 +1,196 @@
+/* The hidden title is positioned: it stays inside the section. */
+.section {
+  position: relative;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--mantine-spacing-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container nfv (max-width: 1279px) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container nfv (max-width: 767px) {
+  .list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mantine-spacing-md);
+  }
+}
+
+/* The button's target covers the card. */
+.root {
+  position: relative;
+}
+
+.root:hover {
+  box-shadow: var(--nfv-shadow-card-hover);
+}
+
+.root.root[data-layout="row"] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+}
+
+.root.root[data-layout="feature"] {
+  flex-direction: row;
+  grid-column: 1 / -1;
+  gap: var(--mantine-spacing-lg);
+}
+
+.media {
+  position: relative;
+  flex: none;
+}
+
+/* Hardly higher than one line of a quote with its footer, so a short quote leaves no hole beside
+   it. A longer one makes the picture as high as the text. */
+.root[data-layout="feature"] .media {
+  width: 13.75rem;
+  aspect-ratio: 16 / 10;
+}
+
+.picture {
+  aspect-ratio: 16 / 10;
+}
+
+.root[data-layout="row"] .picture {
+  width: 4.5rem;
+  aspect-ratio: 1;
+}
+
+.root[data-layout="feature"] .picture {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+}
+
+.mark {
+  display: flex;
+  color: var(--nfv-primary);
+}
+
+.tag {
+  position: absolute;
+  top: var(--nfv-space-6);
+  left: var(--nfv-space-6);
+  max-width: calc(100% - 2 * var(--nfv-space-6));
+}
+
+/* The badges have nearly the colour of the empty field. */
+.media:not(:has(img)) .tag {
+  background: var(--nfv-surface);
+}
+
+.copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+.root[data-layout="row"] .copy {
+  gap: var(--mantine-spacing-xs);
+}
+
+.person {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--nfv-space-2);
+}
+
+.name,
+.nameButton,
+.root[data-layout="row"] .byline {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  margin: 0;
+  letter-spacing: normal;
+}
+
+.nameButton {
+  display: block;
+  max-width: 100%;
+  font: inherit;
+}
+
+.byline,
+.quote {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.root[data-layout="row"] .byline {
+  display: block;
+}
+
+.root[data-layout="card"] .quote {
+  -webkit-line-clamp: 3;
+}
+
+.root[data-layout="feature"] .copy {
+  gap: var(--mantine-spacing-md);
+}
+
+/* In the middle of the room above the footer. */
+.root[data-layout="feature"] .quote {
+  margin-block: auto;
+  color: var(--nfv-primary);
+  font: var(--nfv-font-heading);
+  -webkit-line-clamp: 5;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-md);
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px solid var(--nfv-border);
+}
+
+/* The buttons of a row line up. The target covers the card, not the button, so the button may
+   neither hold nor clip it; the doubled selector beats Mantine's own button. */
+.open.open {
+  position: static;
+  flex: none;
+  align-self: flex-end;
+  overflow: visible;
+  margin-top: auto;
+}
+
+/* Mantine moves a pressed button: the target would shrink to it, and a press beside it be lost. */
+.open.open:active {
+  transform: none;
+}
+
+@container nfv (max-width: 767px) {
+  .root.root[data-layout="feature"] {
+    flex-direction: column;
+    gap: var(--mantine-spacing-md);
+  }
+
+  .root[data-layout="feature"] .media {
+    width: auto;
+  }
+
+  .root[data-layout="feature"] .quote {
+    font: var(--nfv-font-subheading);
+  }
+}

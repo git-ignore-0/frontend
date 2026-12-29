@@ -56,6 +56,17 @@ test("shipping service maps the owner's saved address and keeps a disabled area 
   assert.deepEqual(calls,['/api/account/shipping-address','/api/account/administrative-provinces','/api/account/administrative-wards?province=66']);
 `));
 
+test("the names of a saved address are read together, and known names are not read again",()=>run(`
+  import assert from 'node:assert/strict';const {getShippingAddress}=await import(${JSON.stringify(serviceUrl)});const calls=[],waiting=[];
+  const address={id:'address-1',recipient_name:'An',phone_number:'+84901234567',province_code:'66',ward_code:'22015',address:'Số 12',is_supported:true,shipping_fee_vnd:'30000',updated_at:'2026-10-28T00:00:00Z'};
+  globalThis.fetch=async path=>{calls.push(path);if(path.endsWith('/shipping-address'))return Response.json({data:address});
+    await new Promise(resolve=>{waiting.push(resolve)});return Response.json({data:path.includes('provinces')?[{code:'66',name:'Đắk Lắk'}]:[{code:'22015',name:'Phường Tuy Hoà'}]})};
+  const first=getShippingAddress('vi');await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(waiting.length,2);waiting.forEach(resolve=>resolve());
+  assert.equal((await first).ward,'Phường Tuy Hoà');assert.equal(calls.length,3);
+  assert.equal((await getShippingAddress('vi')).city,'Đắk Lắk');assert.equal(calls.length,4);
+`));
+
 test("shipping service saves one address with codes and never sends a client shipping fee",()=>run(`
   import assert from 'node:assert/strict';const service=await import(${JSON.stringify(serviceUrl)});let submitted;
   globalThis.fetch=async (path,options)=>{submitted={path,method:options.method,body:JSON.parse(options.body)};return new Response(JSON.stringify({data:{id:'address-1',recipient_name:'Nguyễn Văn An',phone_number:'+84901234567',province_code:'66',ward_code:'22015',address:'Số 12',is_supported:true,shipping_fee_vnd:'30000',created_at:'2026-10-28T00:00:00Z',updated_at:'2026-10-28T00:00:00Z',shipping_address_version:'b'.repeat(64)}}),{status:200,headers:{'Content-Type':'application/json'}})};
@@ -72,15 +83,12 @@ test("the account can read an address saved by CMS before entering recipient det
 `));
 
 test("CSA uses canonical Account address continuation and Store keeps the shared guest fields",()=>{
-  const account=source("src/screens/AccountProfile.tsx");
   const csa=source("src/screens/account-csa/AccountCsaPackageSelection.tsx");
   const context=source("src/state/NFVContext.tsx");
   const types=source("src/types.ts");
-  const accountCss=source("app/styles/10-account-and-responsive.css");
-  assert.match(account,/ShippingAddressFields/);
   assert.match(csa,/ShippingAddressRequiredDialog/);
   assert.doesNotMatch(csa,/GuestBuyerFields|useSupportedShippingAreas/);
-  assert.match(source("src/screens/Checkout.tsx"),/GuestBuyerFields/);
+  assert.match(source("src/screens/store/checkout/CheckoutDelivery.tsx"),/<GuestBuyerForm/);
   assert.doesNotMatch(csa,/getAdministrativeProvinces|getAdministrativeWards/);
   assert.doesNotMatch(csa,/shippingFeeVnd/);
   assert.match(csa,/checkoutAddressHref\(saved\)/);
@@ -89,18 +97,17 @@ test("CSA uses canonical Account address continuation and Store keeps the shared
   assert.match(context,/safe<Address\|null>\("getAddress"/);
   assert.doesNotMatch(context,/if\(method==="getAddress"\)return await shippingService/);
   assert.match(types,/shippingAddress: Address \| null/);
-  assert.match(account,/const address=data\.shippingAddress/);
   assert.match(csa,/const address=data\.shippingAddress\?\?undefined/);
   assert.match(csa,/AccountCsaAccountStep[^>]+address=\{address\}/);
-  assert.match(account,/accountFetchState\.address/);
-  assert.match(account,/isSupported===false/);
-  assert.match(accountCss,/\.acc-form-grid \.acc-wide\{grid-column:1\/-1\}/);
 });
 
 test("service-backed Account resources are loaded without requiring the legacy browser bridge",()=>run(`
   import assert from 'node:assert/strict';
   const state=await import(${JSON.stringify(new URL("../src/state/initial-state.ts",import.meta.url).href)});
-  assert.deepEqual(state.ACCOUNT_SERVICE_RESOURCES,["csa","rewards","referrals"]);
+  const shown=(page,accountTab="orders",accountSubView=null)=>state.shownBenefit({page,accountTab,accountSubView});
+  assert.deepEqual(["orders","profile","address","csa","rewards","redeem","referrals"].map(tab=>shown("account",tab)),[null,null,null,"csa","rewards","rewards","referrals"]);
+  assert.equal(shown("account","csa",{kind:"order",orderId:"a1"}),null);assert.equal(shown("account","redeem",{kind:"history"}),"rewards");
+  assert.equal(shown("csa-round-selection"),"csa");assert.equal(shown("checkout","csa"),null);
 `));
 
 const continuationUrl=new URL("../src/account/checkout-continuation.ts",import.meta.url).href;

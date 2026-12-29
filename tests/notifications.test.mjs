@@ -24,26 +24,20 @@ test("shared clipboard notification is emitted after success and consistently re
 });
 
 test("all copy entry points delegate to the shared method without inline feedback",()=>{
- for(const path of ["src/components/BankTransferPanel.tsx","src/screens/AccountBenefits.tsx","src/components/account/ReferralShareDialog.tsx"]){
+ for(const path of ["src/components/BankTransferPanel.tsx","src/screens/account/ReferralsTab.tsx","src/screens/account/ReferralShare.tsx"]){
   assert.match(read(path),/copyToClipboard/);
-  assert.doesNotMatch(read(path),/copyTextToClipboard|clipboard\.writeText|CopyFeedback|referral-share-feedback|bank-transfer-copy-feedback/);
+  assert.doesNotMatch(read(path),/copyTextToClipboard|clipboard\.writeText|CopyFeedback|bank-transfer-copy-feedback/);
  }
  const context=read("src/state/NFVContext.tsx");
  assert.match(context,/copyWithFeedback\(value,ui.locale,toast,isCurrent\)/);
  assert.match(context,/\[ui.toast,ui.toastSequence,patch\]/);
 });
 
-test("one portal toast sits top-right above dialogs with a live region and tone-aware icon",()=>{
- const jsx={jsx:(type,props,key)=>({type,props,key}),jsxs:(type,props,key)=>({type,props,key})},exports={},body={};
- vm.runInNewContext(compile("src/components/Toast.tsx"),{exports,document:{body},require:name=>name==="react"?{useSyncExternalStore:(_subscribe,getClient)=>getClient()}:name==="react/jsx-runtime"?jsx:name==="react-dom"?{createPortal:(tree,target)=>({tree,target})}:{Icon:"Icon"}});
- const {tree,target}=exports.Toast({message:"Copied",tone:"error",sequence:2});
- assert.equal(target,body);assert.equal(tree.props.role,"status");
- assert.equal(tree.props["aria-live"],"polite");
- assert.equal(tree.props.children.props["data-tone"],"error");
- assert.equal(tree.props.children.props.children[0].props.name,"alert");
- assert.equal(tree.props.children.key,2);
- const css=read("app/styles/16-notifications.css");
- assert.match(css,/position:fixed;top:/);assert.match(css,/right:/);assert.match(css,/z-index:200/);
+// The region itself (portal into body, live region before the first toast, same text twice) is tested in ui-2d.
+test("one toast region is wired to the app toast state",()=>{
+ const app=read("app/NFVClientApp.tsx");
+ assert.equal(app.match(/<ToastRegion /g)?.length,1);
+ assert.match(app,/<ToastRegion message=\{ui\.toast\} tone=\{ui\.toastTone\} sequence=\{ui\.toastSequence\}/);
  assert.doesNotMatch(read("app/styles/00-foundation-and-store.css"),/\.toast\{/);
 });
 

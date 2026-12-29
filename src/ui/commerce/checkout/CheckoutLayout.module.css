@@ -1,0 +1,66 @@
+/* Figma Checkout 289:16238: 1008 centred, everything 16 apart, 12 when narrow. */
+.page {
+  max-width: 63rem;
+  margin-inline: auto;
+}
+
+.back {
+  margin-bottom: var(--mantine-spacing-md);
+}
+
+.title {
+  margin: 0 0 var(--mantine-spacing-lg);
+  color: var(--nfv-ink);
+  font: var(--nfv-font-heading);
+  letter-spacing: normal;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 592fr) minmax(0, 400fr);
+  align-items: start;
+  gap: var(--mantine-spacing-lg);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  top: calc(var(--nfv-header-height) + var(--mantine-spacing-lg));
+  min-width: 0;
+}
+
+.card.card {
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-lg);
+}
+
+.card.close {
+  gap: var(--mantine-spacing-sm);
+  padding-block: var(--mantine-spacing-md);
+}
+
+@container nfv (max-width: 767px) {
+  .title {
+    margin-bottom: var(--mantine-spacing-md);
+    font: var(--nfv-font-subheading);
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mantine-spacing-md);
+  }
+
+  .main {
+    gap: var(--mantine-spacing-md);
+  }
+
+  .side {
+    position: static;
+  }
+}

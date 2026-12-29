@@ -11,10 +11,9 @@ test('the buyer may cancel a retail order only when Core allows it',()=>{
  assert.deepEqual({...p.storeOrderActions({...o,csa:{}})},{cancel:false,buyAgain:false});
 });
 test('every order status has one label and tone',()=>{
- assert.deepEqual(statuses.map(status=>p.storeOrderStatusLabel(status,'vi')),['Đã gửi đơn, chờ NFV xác nhận','NFV đã xác nhận và đang chuẩn bị hàng','Số lượng và tổng tiền đã chốt','Hàng đang được giao','Đã giao, chờ xác nhận thanh toán','Đã giao và thanh toán xong','Đơn đã hủy']);
  assert.equal(new Set(statuses.map(status=>p.storeOrderStatusLabel(status,'en'))).size,7);
- assert.deepEqual(statuses.map(status=>p.storeOrderStatusTabLabel(status,'vi')),['Chờ xác nhận','Đang chuẩn bị','Đã sẵn sàng','Đang giao','Chờ thanh toán','Hoàn thành','Đã hủy']);
- assert.deepEqual(statuses.map(p.storeOrderStatusTone),['pending','confirmed','confirmed','confirmed','confirmed','confirmed','cancelled']);
+ assert.deepEqual(statuses.map(status=>p.storeOrderStatusLabel(status,'vi')),['Chờ xác nhận','Đang chuẩn bị','Đã sẵn sàng','Đang giao','Chờ thanh toán','Hoàn thành','Đã hủy']);
+ assert.deepEqual([...statuses,'returned'].map(p.storeOrderBadgeTone),['warning','success','success','success','warning','success','neutral','neutral']);
 });
 test('finalized lines retain their ordered quantity and amount',()=>{
  const line={saleMode:'unit',unitPriceVnd:45000,quantity:2,orderedQuantity:3,cashSubtotalVnd:90000,orderedCashSubtotalVnd:135000,unitSize:'1.000',unitLabel:'kg'};
@@ -51,18 +50,24 @@ test('cancellation sends only the idempotency key',async()=>{
  for(const name of ['reportStoreTransfer','requestStoreRefund','reportSharedStoreTransfer'])assert.equal(service[name],undefined);
 });
 
-test("payment summary distinguishes estimates, final amounts, zero, paid and cancelled orders",()=>{
- const base={status:"preparing",paymentStatus:"unconfirmed",totalVnd:30000,preparedAt:null};
- const final={...base,status:"pending_delivery",preparedAt:"2026-11-02T02:00:00Z"};
- assert.equal(p.storeOrderTotalLabel(base,"vi"),"Tạm tính");
- assert.equal(p.storeOrderTotalLabel(final,"vi"),"Tổng thanh toán");
- assert.equal(p.storeOrderTotalLabel({...final,totalVnd:0},"vi"),"Không cần thanh toán");
- assert.equal(p.storeOrderTotalLabel({...final,paymentStatus:"received"},"vi"),"Tổng đơn hàng · Đã thanh toán");
- assert.equal(p.storeOrderTotalLabel({...base,status:"cancelled",totalVnd:0},"vi"),"Tổng đơn hàng · Đã hủy");
+test("the payment status stands beside the summary, except on a cancelled order nobody paid",()=>{
+ const label=(status,paymentStatus)=>p.storePaymentStatusView({status,paymentStatus},"vi")?.label;
+ assert.equal(label("preparing","unconfirmed"),"Chưa thanh toán");
+ assert.equal(label("completed","received"),"Đã thanh toán");
+ assert.equal(label("pending_review","not_required"),"Không cần thanh toán");
+ assert.equal(label("cancelled","refunded"),"Đã hoàn tiền");
+ assert.equal(label("cancelled","unconfirmed"),undefined);
+ assert.equal(label("cancelled","not_required"),undefined);
+});
+test('the total is named by whether the order is cancelled, estimated or finalized',()=>{
+ const base={status:'preparing',preparedAt:null},final={status:'completed',preparedAt:'2026-11-02T02:00:00Z'};
+ for(const [order,vi,en] of [[base,'Tạm tính tổng','Estimated total'],[final,'Tổng đơn hàng','Order total'],[{...final,status:'returned'},'Tổng đơn hàng','Order total'],[{...base,status:'cancelled'},'Giá trị đơn đã hủy','Cancelled order value'],[{...final,status:'cancelled'},'Giá trị đơn đã hủy','Cancelled order value']]){
+  assert.equal(p.storeOrderTotalLabel(order,'vi'),vi);assert.equal(p.storeOrderTotalLabel(order,'en'),en);
+ }
 });
 test('a returned order has its own wording, filter and refund note',()=>{
  assert.equal(p.storeOrderStatusLabel('returned','vi'),'Trả hàng');
- assert.equal(p.storeOrderStatusTabLabel('returned','en'),'Returned');
+ assert.equal(p.storeOrderStatusLabel('returned','en'),'Returned');
  assert.equal(b.storeOrderQueryAllowed(new URL('https://site.test?status=returned'),'orders'),true);
  assert.equal(p.storeReturnNote({returnRequest:null},'vi'),null);
  assert.equal(p.storeReturnNote({returnRequest:{status:'pending'}},'vi'),'Chờ xác nhận trả hàng');

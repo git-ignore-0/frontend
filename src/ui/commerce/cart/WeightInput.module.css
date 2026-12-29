@@ -1,0 +1,32 @@
+/* Figma WeightInput 7:57: 136 wide field of default control height, 12 padding, 4 gap. Colours come from the TextInput theme. */
+.root {
+  display: inline-block;
+}
+
+.wrapper {
+  width: 8.5rem;
+}
+
+/* Body text; the TextInput theme uses Label text. */
+.root .input {
+  font: var(--nfv-font-body);
+}
+
+/* The section ends inside the field's border, so `--nfv-space-11` puts the unit `md` from the
+   edge. `.root` wins over the theme's icon section padding. */
+.root .section[data-position="right"] {
+  justify-content: flex-end;
+  box-sizing: border-box;
+  padding-inline-end: var(--nfv-space-11);
+}
+
+.unit {
+  color: var(--nfv-muted);
+  font: var(--nfv-font-label);
+  letter-spacing: normal;
+}
+
+/* Caption 4px below the field. */
+.root .error {
+  margin-top: var(--mantine-spacing-xs);
+}

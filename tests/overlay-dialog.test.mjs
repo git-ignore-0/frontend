@@ -32,10 +32,11 @@ function load(file, imports = {}, extra = "") {
   return exports;
 }
 
-function setup(t) {
-  const dom = new JSDOM(
-    '<div class="nfv-app"><button id="opener">Open</button><aside></aside><main></main></div>',
-  );
+function setup(
+  t,
+  html = '<div class="nfv-app"><button id="opener">Open</button><aside></aside><main></main></div>',
+) {
+  const dom = new JSDOM(html);
   globalThis.window = dom.window;
   globalThis.document = window.document;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -139,33 +140,27 @@ test("only the top panel handles keys and the last close restores focus and back
   assert.equal(press("Escape"), false);
 });
 
-test("GiftModal respects the current redemption lock when Escape is pressed", async (t) => {
-  const { press, render, useOverlayDialog } = setup(t);
-  const changes = [];
-  const context = {
-    data: { rewards: { gifts: [{ id: "gift" }] } },
-    ui: { locale: "vi", giftIntent: { giftId: "gift", phase: "confirm" }, busyKeys: [] },
-    patch: (change) => changes.push(change),
-  };
-  const { GiftModal } = load(
-    "screens/AccountBenefits.tsx",
-    {
-      "@/state/NFVContext": { useNFV: () => context },
-      "@/components/overlays/useOverlayDialog": { useOverlayDialog },
-      "@/components/overlays/OverlayPrimitives": { IconButton: () => null },
-      "@/components/UI": { Button: () => null, Icon: () => null, localized: () => "Gift" },
-      "@/data/account-copy": { copyText: (_, key) => key },
-    },
-    "\nexport { GiftModal };",
+test("a dialog in the shell content makes the header, footer and overlays inert, not the page", async (t) => {
+  const { Panel, render } = setup(
+    t,
+    '<div class="nfv-app"><div id="shell"><header></header><main></main><footer></footer></div>' +
+      '<div id="overlays"><button id="launcher">Stories</button></div></div>',
   );
-  await render(h(GiftModal));
-  context.ui = { ...context.ui, busyKeys: ["gift:redeem"] };
-  await render(h(GiftModal));
-  assert.ok(press("Escape"));
-  assert.deepEqual(changes, []);
-  context.ui = { ...context.ui, busyKeys: [] };
-  await render(h(GiftModal));
-  assert.ok(press("Escape"));
-  assert.equal(changes.length, 1);
-  assert.equal(changes[0].giftIntent, null);
+  const inert = () =>
+    Object.fromEntries(
+      ["#shell", "header", "main", "footer", "#overlays"].map((selector) => [
+        selector,
+        document.querySelector(selector).inert === true,
+      ]),
+    );
+  await render(h(Panel, { onClose() {} }, h("button", null, "Close")));
+  assert.deepEqual(inert(), {
+    "#shell": false,
+    header: true,
+    main: false,
+    footer: true,
+    "#overlays": true,
+  });
+  await render(null);
+  assert.deepEqual(Object.values(inert()), [false, false, false, false, false]);
 });

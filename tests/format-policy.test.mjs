@@ -17,13 +17,26 @@ test("Prettier preserves source-sensitive fixtures without excluding new sibling
   }
 });
 
-test("migrated Tracker, CSA and lint files stay covered by Prettier", async () => {
+test("migrated Tracker, Workshop, CSA, Testimonials and lint files stay covered by Prettier", async () => {
   for (const file of [
-    "src/screens/tracker/TrackerDialogs.tsx",
-    "src/screens/tracker/TrackerParts.tsx",
+    "src/screens/tracker/FarmDialogs.tsx",
+    "src/screens/tracker/tracker-copy.ts",
+    "src/screens/workshops/WorkshopsPage.tsx",
+    "src/screens/workshops/useWorkshops.ts",
+    "src/data/workshop-copy.ts",
     "src/screens/csa/useCsaPackages.ts",
-    "tests/tracker-header-refinement.test.mjs",
-    "tests/tracker-style-consistency.test.mjs",
+    "app/api/testimonials/featured/route.ts",
+    "app/api/testimonials/route.ts",
+    "app/api/testimonials/validation.ts",
+    "src/data/testimonials-copy.ts",
+    "src/lib/testimonials-service.ts",
+    "src/lib/testimonials.ts",
+    "src/screens/testimonials/TestimonialsPage.tsx",
+    "tests/testimonials-port.test.mjs",
+    "tests/tracker-page.test.mjs",
+    "tests/ui-5a-tracker.test.mjs",
+    "tests/workshops-page.test.mjs",
+    "tests/ui-5b-workshops.test.mjs",
     "tests/lint-ci.test.mjs",
   ]) {
     const info = await getFileInfo(file, { ignorePath: ".prettierignore" });

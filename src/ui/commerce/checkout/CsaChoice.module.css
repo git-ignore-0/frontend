@@ -1,0 +1,8 @@
+/* A locked choice keeps the theme's muted text. */
+.label.label:not([data-disabled]) {
+  color: var(--nfv-primary);
+}
+
+.hidden {
+  visibility: hidden;
+}

@@ -5,7 +5,7 @@ const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'
 
 test('header uses the exact full v2 logo-horizontal.png at original 151x40 dimensions', () => {
   const logo = read('src/components/brand/BrandLogo.tsx');
-  const header = read('src/components/navigation/SiteHeader.tsx');
+  const header = read('src/shell/SiteHeader.tsx');
   assert.match(logo, /variant === "header"\s*\?\s*\{width: 151, height: 40\}/);
   assert.match(logo, /BRAND_IMAGES\[variant\]/);
   assert.match(logo, /aria-label=\{label\}/);

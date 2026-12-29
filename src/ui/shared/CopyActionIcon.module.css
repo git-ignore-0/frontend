@@ -1,0 +1,12 @@
+.root {
+  color: var(--nfv-primary);
+}
+
+.root:hover {
+  background: var(--nfv-soft);
+}
+
+/* The legacy stylesheet fades `button:disabled`. */
+.root:disabled {
+  opacity: 1;
+}

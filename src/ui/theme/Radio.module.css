@@ -1,0 +1,18 @@
+.radio:not(:checked, [data-error]) {
+  border-color: var(--nfv-muted);
+}
+
+.radio:disabled {
+  border-color: var(--nfv-border);
+  background: var(--nfv-disabled);
+}
+
+.label {
+  color: var(--nfv-ink);
+  font: var(--nfv-font-body);
+  letter-spacing: normal;
+}
+
+.label[data-disabled] {
+  color: var(--nfv-muted);
+}

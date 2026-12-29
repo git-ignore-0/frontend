@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { readJson } from "@/lib/read-json";
 import type { Locale } from "@/types";
-import { trackerRetrySuffix } from "./tracker-api";
 import { parseTrackerFarms, type TrackerFarm } from "./tracker-model";
 
 type TrackerState = {
@@ -24,26 +24,13 @@ export function useTrackerFarms(locale: Locale) {
   if (request.locale !== locale) setRequest({ ...request, locale });
 
   useEffect(() => {
-    const controller = new AbortController();
     const { locale, retryNumber } = request;
-
-    fetch(`/api/tracker-farms?locale=${locale}${trackerRetrySuffix(retryNumber)}`, {
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Tracker HTTP ${response.status}`);
-        return parseTrackerFarms(await response.json());
-      })
-      .then((farms) => {
-        if (!controller.signal.aborted) setResult({ request, value: { state: "ready", farms } });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setResult({ request, value: { state: "error", farms: [] } });
-      });
-
-    return () => controller.abort();
+    return readJson<unknown>(
+      `/api/tracker-farms?locale=${locale}`,
+      retryNumber,
+      (body) => setResult({ request, value: { state: "ready", farms: parseTrackerFarms(body) } }),
+      () => setResult({ request, value: { state: "error", farms: [] } }),
+    );
   }, [request]);
 
   const current: TrackerState =

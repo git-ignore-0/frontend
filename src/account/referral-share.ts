@@ -26,6 +26,7 @@ export function buildReferralShareTargets({origin,code,locale,message,emailSubje
   facebook.searchParams.set("u",referralUrl);
   const whatsapp=new URL("https://wa.me/");
   whatsapp.searchParams.set("text",shareMessage);
-  const email=`mailto:?${new URLSearchParams({subject:emailSubject,body:shareMessage}).toString()}`;
+  // A mail app shows the `+` that URLSearchParams writes for a space.
+  const email=`mailto:?${new URLSearchParams({subject:emailSubject,body:shareMessage}).toString().replaceAll("+","%20")}`;
   return {facebook:facebook.toString(),whatsapp:whatsapp.toString(),email};
 }

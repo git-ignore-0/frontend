@@ -16,9 +16,9 @@ test("CI rejects every occurrence of the former hook errors", () => {
   const files = [
     "src/components/overlays/useOverlayDialog.ts",
     "src/screens/csa/useCsaPackages.ts",
-    "src/screens/tracker/TrackerDialogs.tsx",
+    "src/screens/tracker/FarmDialogs.tsx",
     "src/screens/tracker/TrackerPage.tsx",
-    "src/screens/tracker/TrackerParts.tsx",
+    "src/screens/tracker/useFarmDetails.ts",
     "src/screens/tracker/useTrackerFarms.ts",
   ];
   for (const file of files) {

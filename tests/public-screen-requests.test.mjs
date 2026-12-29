@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { act, createElement as h, useLayoutEffect } from "react";
-import { dialogs, load, model, parts, screen, trackerText, ui } from "./helpers/public-screens.mjs";
+import { load, model, screen, ui } from "./helpers/public-screens.mjs";
 
 const trackerApi = load("screens/tracker/tracker-api.ts", {
   "@/lib/public-request": load("lib/public-request.ts"),
@@ -170,67 +170,4 @@ test("CSA pagination hides the previous page and retries the requested page afte
   );
   await requests[2].reply(packages("Second"));
   assert.equal(find("article h3").textContent, "Second");
-});
-
-function setupTrackerPage(t) {
-  const { render, requests, tracker, click, find } = setup(t);
-  const context = { ui: { locale: "vi" } };
-  const { TrackerPage } = load("screens/tracker/TrackerPage.tsx", {
-    "@/state/NFVContext": { useNFV: () => context },
-    "./tracker-copy": trackerText,
-    "./tracker-model": model,
-    "./useTrackerFarms": tracker,
-    "./TrackerParts": parts,
-    "./TrackerDialogs": dialogs,
-  });
-  const frames = [];
-  const view = (locale) => {
-    context.ui = { locale };
-    return render(h(TrackerPage), () =>
-      frames.push([
-        find(".tracker-stats").getAttribute("aria-busy"),
-        find(".tracker-farm-grid h3")?.textContent,
-        find(".farmer-dialog__name")?.textContent,
-        find(".image-lightbox img")?.alt,
-      ]),
-    );
-  };
-  return { view, requests, click, find, frames };
-}
-
-test("TrackerPage opens both native dialogs outside the shell containing the header", async (t) => {
-  const { view, requests, click, find } = setupTrackerPage(t);
-  await view("vi");
-  await requests[0].reply(farms("VI"));
-  await click(find(".tracker-detail-button"));
-  await click(find(".farmer-gallery__thumb"));
-  const page = find("main.nfv-tracker");
-  assert.ok(page.querySelector(":scope > .tracker-shell > header.tracker-header"));
-  assert.ok(page.querySelector(":scope > dialog.farmer-dialog[open]"));
-  assert.ok(page.querySelector(":scope > dialog.image-lightbox[open]"));
-  assert.equal(page.querySelector("header dialog"), null);
-});
-
-test("Tracker changes language with no stale stats, farm or lightbox and preserves retry cache bypass", async (t) => {
-  const { view, requests, click, find, frames } = setupTrackerPage(t);
-  await view("vi");
-  await requests[0].reply(null, false);
-  await click(find('[role="alert"] button.nfv-button'));
-  await requests[1].reply(farms("VI"));
-  await click(find(".tracker-detail-button.nfv-button"));
-  await click(find(".farmer-gallery__thumb"));
-  assert.deepEqual(frames.at(-1), ["false", "VI", "VI", "VI"]);
-  assert.equal(requests.length, 2);
-  frames.length = 0;
-  await view("en");
-  await view("vi");
-  const empty = ["true", undefined, undefined, undefined];
-  assert.deepEqual(frames, [empty, empty]);
-  assert.deepEqual(
-    requests.map((q) => q.url),
-    ["vi", "vi&retry=1", "en&retry=1", "vi&retry=1"].map((q) => "/api/tracker-farms?locale=" + q),
-  );
-  await requests[3].reply(farms("Back"));
-  assert.deepEqual(frames.at(-1), ["false", "Back", undefined, undefined]);
-  assert.equal(find("dialog[open]"), null);
 });

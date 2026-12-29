@@ -9,7 +9,7 @@ export type TitledCardProps = {
   titleRef?: BlockHeadingProps["titleRef"];
   /** At the right of the title. */
   aside?: ReactNode;
-  className: string;
+  className?: string;
   /** For the rules of `className`. */
   "data-tone"?: string;
   children: ReactNode;
@@ -21,7 +21,7 @@ export function TitledCard({
   level,
   titleRef,
   aside,
-  className,
+  className = "",
   children,
   "data-tone": tone,
 }: TitledCardProps) {

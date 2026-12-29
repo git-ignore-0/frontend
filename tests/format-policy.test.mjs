@@ -19,11 +19,11 @@ test("Prettier preserves source-sensitive fixtures without excluding new sibling
 
 test("migrated Tracker, CSA and lint files stay covered by Prettier", async () => {
   for (const file of [
-    "src/screens/tracker/TrackerDialogs.tsx",
-    "src/screens/tracker/TrackerParts.tsx",
+    "src/screens/tracker/FarmDialogs.tsx",
+    "src/screens/tracker/tracker-copy.ts",
     "src/screens/csa/useCsaPackages.ts",
-    "tests/tracker-header-refinement.test.mjs",
-    "tests/tracker-style-consistency.test.mjs",
+    "tests/tracker-page.test.mjs",
+    "tests/ui-5a-tracker.test.mjs",
     "tests/lint-ci.test.mjs",
   ]) {
     const info = await getFileInfo(file, { ignorePath: ".prettierignore" });

@@ -10,7 +10,6 @@ export const LEGACY_TYPE_SCREENS: ReadonlySet<Screen> = new Set<Screen>([
   "workshops",
   "plants",
   "animals",
-  "tracker",
   "testimonials",
   "csa",
   "csa-round-selection",

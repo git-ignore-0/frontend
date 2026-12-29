@@ -66,12 +66,20 @@ test("toLinkItem labels only links to other sites as opening a new tab", () => {
   });
 });
 
-test("every screen but the rebuilt Store pages and Account is still on the legacy list", () => {
+test("every screen but the rebuilt Store pages, Account and Tracker is still on the legacy list", () => {
   const { legacyShellProps, LEGACY_TYPE_SCREENS } = loadAppModule("src/shell/legacy-screens.ts");
   assert.ok(SCREENS.length >= 17);
   const legacy = SCREENS.filter(
     (screen) =>
-      !["store", "product", "checkout", "account", "order-detail", "order-share"].includes(screen),
+      ![
+        "store",
+        "product",
+        "checkout",
+        "account",
+        "order-detail",
+        "order-share",
+        "tracker",
+      ].includes(screen),
   );
   assert.deepEqual([...LEGACY_TYPE_SCREENS].sort(), legacy.sort());
   for (const screen of legacy)

@@ -1,0 +1,86 @@
+/* Dark, so that the photo is the only bright thing on the screen. */
+.content {
+  background: color-mix(in srgb, var(--nfv-ink) 40%, black);
+}
+
+/* Two classes, to win over the theme's own dialog title and header whatever the order of the files. */
+.content .header {
+  padding-block: var(--mantine-spacing-md);
+  background: transparent;
+}
+
+.content .title {
+  color: var(--mantine-color-white);
+  font: var(--nfv-font-compact-heading);
+}
+
+.close,
+.arrow {
+  color: var(--mantine-color-white);
+}
+
+.close:hover {
+  background: color-mix(in srgb, var(--mantine-color-white) 16%, transparent);
+}
+
+.close:focus-visible,
+.arrow:focus-visible {
+  outline-color: var(--mantine-color-white);
+}
+
+/* Always the same size, whatever the photo: the arrows stay in place from one photo to the next. */
+.stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  padding: 0 4.5rem var(--mantine-spacing-xl);
+}
+
+/* The whole photo, never larger than it is. */
+.picture {
+  width: auto;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--mantine-radius-md);
+}
+
+/* Beside the photo; over it on a phone, hence the ink behind the white icon. */
+.arrow {
+  position: absolute;
+  inset-block: 0;
+  margin-block: auto;
+  background: color-mix(in srgb, var(--nfv-ink) 72%, transparent);
+}
+
+.arrow:hover {
+  background: var(--nfv-hover);
+}
+
+.arrow[data-direction="left"] {
+  left: var(--mantine-spacing-lg);
+}
+
+.arrow[data-direction="right"] {
+  right: var(--mantine-spacing-lg);
+}
+
+/* A dialog is outside every query container. */
+@media (max-width: 767px) {
+  .stage {
+    padding-inline: 0;
+  }
+
+  .picture {
+    border-radius: 0;
+  }
+
+  .arrow[data-direction="left"] {
+    left: var(--mantine-spacing-sm);
+  }
+
+  .arrow[data-direction="right"] {
+    right: var(--mantine-spacing-sm);
+  }
+}

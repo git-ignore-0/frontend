@@ -39,6 +39,7 @@ import "@mantine/core/styles/Modal.layer.css";
 import "@mantine/core/styles/Image.layer.css";
 import "@mantine/core/styles/ThemeIcon.layer.css";
 import "@mantine/core/styles/Skeleton.layer.css";
+import "@mantine/core/styles/Progress.layer.css";
 import "@mantine/core/styles/Tooltip.layer.css";
 import "@mantine/core/styles/Notification.layer.css";
 import "@mantine/core/styles/VisuallyHidden.layer.css";

@@ -35,29 +35,12 @@ export function load(file, imports = {}, globals = {}) {
 
 export const ui = load("components/UI.tsx");
 export const model = load("screens/tracker/tracker-model.ts");
-export const trackerText = load("screens/tracker/tracker-copy.ts");
-export const parts = load("screens/tracker/TrackerParts.tsx", {
-  "./tracker-model": model,
-  "@/components/UI": ui,
-});
-export const dialogs = load("screens/tracker/TrackerDialogs.tsx", {
-  "./tracker-model": model,
-  "./TrackerParts": parts,
-});
 
 export function screen(t, strict = false) {
-  const dom = new JSDOM("<button>Open farm</button><main></main>");
+  const dom = new JSDOM("<main></main>");
   globalThis.window = dom.window;
   globalThis.document = window.document;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  // jsdom does not implement native modal methods. Leave focus to the app.
-  const dialog = window.HTMLDialogElement.prototype;
-  dialog.showModal = function () {
-    this.open = true;
-  };
-  dialog.close = function () {
-    this.open = false;
-  };
   const host = document.querySelector("main");
   const root = createRoot(host);
   t.after(async () => {

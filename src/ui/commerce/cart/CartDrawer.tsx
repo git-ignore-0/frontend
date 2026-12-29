@@ -56,7 +56,6 @@ export function CartDrawer({
       closeButtonProps={drawerCloseButton(labels.close)}
       classNames={{
         root: classes.root,
-        content: classes.content,
         header: `${drawer.header} ${classes.header}`,
         title: drawer.title,
         body: classes.body,

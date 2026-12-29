@@ -15,6 +15,7 @@ export type FallbackImageProps = {
   draggable?: boolean;
   referrerPolicy?: "no-referrer";
   fallback?: ReactNode;
+  onFail?: () => void;
   /** Drawn with the picture, not with the fallback. */
   overlay?: ReactNode;
 };
@@ -24,13 +25,22 @@ export function FallbackImage({
   alt,
   fallback = null,
   overlay,
+  onFail,
   ...image
 }: FallbackImageProps) {
   const [failedSrc, setFailedSrc] = useState<string>();
   if (!src || failedSrc === src) return fallback;
   return (
     <>
-      <Image {...image} src={src} alt={alt} onError={() => setFailedSrc(src)} />
+      <Image
+        {...image}
+        src={src}
+        alt={alt}
+        onError={() => {
+          setFailedSrc(src);
+          onFail?.();
+        }}
+      />
       {overlay}
     </>
   );

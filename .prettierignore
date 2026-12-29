@@ -57,7 +57,6 @@
 /app/styles/09-workshops.css
 /app/styles/10-account-and-responsive.css
 /app/styles/10-knowledge.css
-/app/styles/11-tracker.css
 /app/styles/12-testimonials.css
 /app/styles/13-csa.css
 /app/styles/15-csa-public-flow.css
@@ -232,7 +231,6 @@
 /src/screens/store/SharedStoreOrderEntry.tsx
 /src/screens/store/StoreOrderDetail.tsx
 /src/screens/testimonials/TestimonialsPage.tsx
-/src/screens/tracker/tracker-copy.ts
 /src/screens/tracker/tracker-model.ts
 /src/screens/workshops/WorkshopDetail.tsx
 /src/screens/workshops/WorkshopsPage.tsx

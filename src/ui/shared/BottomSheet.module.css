@@ -24,6 +24,7 @@
   container: nfv / inline-size;
 }
 
-.footer {
+/* They scroll when the sheet is too low for them, and never shrink. */
+.body > * {
   flex: none;
 }

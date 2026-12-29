@@ -1,78 +1,78 @@
 "use client";
 
-import { useState } from "react";
+import { Stack } from "@mantine/core";
 import { useNFV } from "@/state/NFVContext";
+import { DataState } from "@/ui/shared/DataState";
+import { PageContainer } from "@/ui/shared/PageContainer";
+import { FarmCard, FarmGrid } from "@/ui/tracker/FarmCard";
+import { FarmField } from "@/ui/tracker/FarmField";
+import { MilestoneLegend } from "@/ui/tracker/MilestoneLegend";
+import { TrackerIntro, TrackerNote } from "@/ui/tracker/TrackerIntro";
+import { TrackerStats } from "@/ui/tracker/TrackerStats";
+import { FarmDialogs } from "./FarmDialogs";
 import { trackerCopy, type TrackerCopy } from "./tracker-copy";
-import { farmView, trackerStats, type TrackerFarmView } from "./tracker-model";
+import { farmView, trackerStats } from "./tracker-model";
+import { farmCard, fieldItem, milestoneItems, statItems } from "./tracker-view";
+import { useFarmDetails } from "./useFarmDetails";
 import { useTrackerFarms } from "./useTrackerFarms";
-import {
-  MilestoneLegend,
-  TrackerFarmCard,
-  TrackerField,
-  TrackerHeader,
-  TrackerState,
-  TrackerStats,
-} from "./TrackerParts";
-import { TrackerDialogs } from "./TrackerDialogs";
 
-/** One page for /tracker/vi and /tracker/en, inside the existing site shell. */
+/** One page for /tracker/vi and /tracker/en, inside the site shell. */
 export function TrackerPage() {
   const { ui } = useNFV();
   const result = useTrackerFarms(ui.locale);
+  // Another language is another page: nothing stays open over it.
   return <TrackerContent key={ui.locale} copy={trackerCopy(ui.locale)} {...result} />;
 }
 
 type ContentProps = ReturnType<typeof useTrackerFarms> & { copy: TrackerCopy };
 
 function TrackerContent({ copy, state, farms, retry }: ContentProps) {
-  const [selection, setSelection] = useState<{ id: string; opener: HTMLElement } | null>(null);
-  const models = farms.map(farmView);
-  const selected = models.find((farm) => farm.id === selection?.id) ?? null;
-  const openFarm = (farm: TrackerFarmView, opener: HTMLElement) => {
-    setSelection({ id: farm.id, opener });
-  };
+  const views = farms.map(farmView);
+  const details = useFarmDetails(views);
 
   return (
-    <main className="nfv-tracker tracker-standalone tracker-page">
-      <div className="tracker-shell">
-        <TrackerHeader copy={copy} />
-        <MilestoneLegend copy={copy} />
-        <aside className="tracker-demo-note">
-          <strong>{copy.liveNoteTitle}</strong> {copy.liveNoteBody}
-        </aside>
-        <TrackerStats copy={copy} stats={state === "ready" ? trackerStats(farms) : null} />
-
+    <PageContainer spacing="page">
+      <Stack gap="lg">
+        <TrackerIntro title={copy.title} description={copy.intro} />
+        <MilestoneLegend label={copy.legendLabel} items={milestoneItems(copy)} />
+        <TrackerNote title={copy.liveNoteTitle} description={copy.liveNoteBody} />
+        <TrackerStats
+          items={statItems(copy, state === "ready" ? trackerStats(farms) : null)}
+          loadingLabel={copy.loading}
+        />
         {state === "loading" ? (
-          <TrackerState copy={copy} state="loading" />
+          <DataState state="loadingGrid" title={copy.loading} />
         ) : state === "error" ? (
-          <TrackerState copy={copy} state="error" onRetry={retry} />
-        ) : models.length === 0 ? (
-          <TrackerState copy={copy} state="empty" />
+          <DataState
+            state="error"
+            title={copy.errorTitle}
+            description={copy.errorBody}
+            actionLabel={copy.retry}
+            onAction={retry}
+          />
+        ) : views.length === 0 ? (
+          <DataState state="empty" title={copy.emptyTitle} description={copy.emptyBody} />
         ) : (
           <>
-            <TrackerField copy={copy} farms={models} />
-            <section aria-labelledby="tracker-grid-title">
-              <h2 className="tracker-sr-only" id="tracker-grid-title">
-                {copy.farmGridTitle}
-              </h2>
-              <ul className="tracker-farm-grid">
-                {models.map((farm) => (
-                  <li key={farm.id}>
-                    <TrackerFarmCard copy={copy} farm={farm} onActivate={openFarm} />
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <FarmField
+              title={copy.fieldTitle}
+              description={copy.fieldSubtitle}
+              label={copy.fieldLabel}
+              farms={views.map((farm) => fieldItem(copy, farm))}
+            />
+            <FarmGrid title={copy.farmGridTitle}>
+              {views.map((farm) => (
+                <FarmCard
+                  key={farm.id}
+                  {...farmCard(copy, farm)}
+                  onOpen={(opener) => details.open(farm.id, opener)}
+                />
+              ))}
+            </FarmGrid>
           </>
         )}
-      </div>
-
-      <TrackerDialogs
-        copy={copy}
-        farm={selected}
-        opener={selection?.opener ?? null}
-        onClose={() => setSelection(null)}
-      />
-    </main>
+      </Stack>
+      <FarmDialogs copy={copy} details={details} />
+    </PageContainer>
   );
 }

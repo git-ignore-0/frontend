@@ -1,0 +1,33 @@
+.root {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--mantine-spacing-lg);
+  margin: 0;
+}
+
+/* The figure stands above its label. Two classes, to win over the card's own rules whatever the order
+   of the files. */
+.root .item {
+  position: relative;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mantine-spacing-xs);
+  padding-block: var(--mantine-spacing-lg);
+  text-align: center;
+}
+
+.value {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+  margin: 0;
+  color: var(--nfv-primary);
+}
+
+@container nfv (max-width: 767px) {
+  .root {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mantine-spacing-sm);
+  }
+}

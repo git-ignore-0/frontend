@@ -1,0 +1,45 @@
+.scroller {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+}
+
+.scroller:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--mantine-spacing-md);
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  border-bottom: 2px dashed var(--nfv-border);
+  list-style: none;
+}
+
+.farm {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  width: 4.5rem;
+}
+
+/* As high as the largest tree. */
+.stage {
+  display: flex;
+  align-items: flex-end;
+  height: 4rem;
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

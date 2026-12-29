@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { withApp } from "./helpers/app-shell.mjs";
 import { cssRules, declares } from "./helpers/css-rules.mjs";
@@ -104,7 +105,6 @@ test("BottomSheet renders title, close, body and footer and reports close", asyn
       assert.equal(title.textContent, "Danh mục");
       const body = dialog.querySelector("#content").closest(".body");
       const footer = dialog.querySelector("#apply").parentElement;
-      assert.equal(footer.className, "footer");
       assert.equal(body.lastElementChild, footer);
       // Mantine puts the theme's z-index on the root, so the sheet stays under the toast.
       const root = [...document.querySelectorAll("[style]")].find((node) =>
@@ -121,6 +121,34 @@ test("BottomSheet renders title, close, body and footer and reports close", asyn
   declares(cssRules("src/ui/shared/BottomSheet.module.css"), ".body", {
     container: "nfv / inline-size",
   });
+});
+
+// A scroll bar is not cut by the round corners of the box it belongs to, only by those of a parent.
+test("every dialog and drawer scrolls inside its round corners, below a header that stays", async () => {
+  const sheet = cssRules("src/ui/theme/Overlay.module.css");
+  declares(sheet, ".content", { display: "flex", "flex-direction": "column", overflow: "hidden" });
+  declares(sheet, ".content > *", { flex: "none" });
+  declares(sheet, ".content > .body", {
+    flex: "1 1 auto",
+    "min-height": "0",
+    "overflow-y": "auto",
+  });
+  const { nfvTheme } = loadUiModule("src/ui/theme/theme.ts");
+  for (const component of ["Drawer", "Modal"]) {
+    const { content, body } = nfvTheme.components[component].classNames;
+    assert.deepEqual({ content, body }, { content: "content", body: "body" }, component);
+  }
+  // None of them scrolls in a way of its own.
+  for (const path of [
+    "src/ui/theme/Modal.module.css",
+    "src/ui/shared/BottomSheet.module.css",
+    "src/ui/commerce/cart/CartDrawer.module.css",
+    "src/ui/tracker/PhotoViewer.module.css",
+  ]) {
+    const css = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+    for (const [rule] of css.matchAll(/^\.(?:content|body) \{[^}]*\}/gm))
+      assert.doesNotMatch(rule, /overflow|min-height/, path);
+  }
 });
 
 test("toast stays above overlays", () => {

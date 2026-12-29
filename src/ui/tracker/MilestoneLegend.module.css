@@ -1,0 +1,36 @@
+.root {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The hidden text of an item is positioned: it stays inside its card. Two classes, to win over the
+   card's own padding whatever the order of the files. */
+.root .item {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+}
+
+.minimum {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: var(--nfv-primary);
+  color: var(--mantine-color-white);
+}
+
+@container nfv (max-width: 767px) {
+  .root {
+    flex-direction: column;
+  }
+}

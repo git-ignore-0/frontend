@@ -7,6 +7,8 @@ import { useState, type ReactNode } from "react";
 import { BottomSheet } from "./BottomSheet";
 import { drawerCloseButton } from "./drawer-close";
 
+const WIDTHS = { default: 520, wide: 980 };
+
 export type AdaptiveDialogProps = {
   opened: boolean;
   title: string;
@@ -14,6 +16,10 @@ export type AdaptiveDialogProps = {
   onClose: () => void;
   /** Called once the closed dialog is gone. */
   onClosed?: () => void;
+  /** Of the dialog: `wide` puts a picture beside the text. */
+  size?: keyof typeof WIDTHS;
+  /** `false` while another dialog lies on top: Escape reaches every open one. */
+  closeOnEscape?: boolean;
   /** `sheet` is true in the bottom sheet. */
   children: (sheet: boolean) => ReactNode;
 };
@@ -25,6 +31,8 @@ export function AdaptiveDialog({
   closeLabel,
   onClose,
   onClosed,
+  size = "default",
+  closeOnEscape = true,
   children,
 }: AdaptiveDialogProps) {
   const narrow = Boolean(useMediaQuery("(max-width: 767px)"));
@@ -46,6 +54,7 @@ export function AdaptiveDialog({
       closeLabel={closeLabel}
       onClose={onClose}
       onClosed={closed}
+      closeOnEscape={closeOnEscape}
     >
       {children(true)}
     </BottomSheet>
@@ -55,7 +64,8 @@ export function AdaptiveDialog({
       onClose={onClose}
       onExitTransitionEnd={closed}
       title={title}
-      size={520}
+      size={WIDTHS[size]}
+      closeOnEscape={closeOnEscape}
       closeButtonProps={drawerCloseButton(closeLabel)}
     >
       {children(false)}

@@ -10,13 +10,6 @@
   }
 }
 
-/* The lines scroll on their own, so the header and the footer stay. */
-.content {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
 .header {
   padding-block: 0;
   border-bottom: 1px solid var(--nfv-border);
@@ -24,13 +17,12 @@
 
 .body {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  min-height: 0;
   padding: 0;
 }
 
-/* A query container of its own, so `src/ui` content switches to the drawer's width. */
+/* The lines scroll on their own, so the footer stays too. A query container of its own, so `src/ui`
+   content switches to the drawer's width. */
 .scroll {
   display: flex;
   flex: 1;

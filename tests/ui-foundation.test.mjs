@@ -28,7 +28,6 @@ const LEGACY_STYLES = [
   "09-editorial",
   "09-workshops",
   "10-knowledge",
-  "11-tracker",
   "03-overlays",
   "12-testimonials",
   "13-csa",

@@ -21,6 +21,7 @@ import badge from "./Badge.module.css";
 import button from "./Button.module.css";
 import checkbox from "./Checkbox.module.css";
 import modal from "./Modal.module.css";
+import overlay from "./Overlay.module.css";
 import radio from "./Radio.module.css";
 import select from "./Select.module.css";
 import skeleton from "./Skeleton.module.css";
@@ -82,6 +83,7 @@ export const nfvComponents = {
   // Mantine's own 200 would tie with the toast.
   Drawer: Drawer.extend({
     defaultProps: { zIndex: nfv("z-overlay"), overlayProps },
+    classNames: overlay,
   }),
   Modal: Modal.extend({
     defaultProps: {
@@ -91,7 +93,7 @@ export const nfvComponents = {
       padding: "lg",
       radius: "md",
     },
-    classNames: modal,
+    classNames: { ...overlay, ...modal },
   }),
   Button: Button.extend({
     defaultProps: {

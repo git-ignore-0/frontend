@@ -5,7 +5,6 @@ import type {Locale} from "@/types";
 
 const paths: Record<string,ReactNode> = {
  home:<><path d="m3 10 9-7 9 7v11H3V10Z"/><path d="M9 21v-7h6v7"/></>,
- external:<><path d="M13 4h7v7M20 4l-10 10"/><path d="M20 14v6H4V4h6"/></>,
  gift:<><rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M2 9h20V6H2v3Zm10-3c-2-7-9-5-5-1 1 1 5 1 5 1Zm0 0c2-7 9-5 5-1 1 1-5 1-5 1Z"/></>,
  share:<><circle cx="18" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="m8 11 8-5m-8 8 8 4"/></>,
  leaf:<><path d="M20 4c-7 .5-13 2-15 9-1.2 4 1.2 7 5 7 7 0 10-8 10-16Z"/><path d="M4 21c3-7 7-10 13-13"/></>,
@@ -22,13 +21,9 @@ const paths: Record<string,ReactNode> = {
  clock:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></>,
  calendar:<><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></>,
  refresh:<><path d="M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16"/></>,
- truck:<><path d="M3 7h11v11H3V7Zm11 4h4l3 3v4h-7v-7Z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></>,
- box:<><path d="M3 7l9-4 9 4v10l-9 4-9-4V7Z"/><path d="M3 7l9 5 9-5M12 12v9"/></>,
  file:<><path d="M6 2h8l4 4v16H6V2Z"/><path d="M14 2v4h4M9 11h6M9 15h6"/></>,
  star:<path d="m12 2 3.3 6.7 7.4 1.1-5.4 5.3 1.3 7.4-6.6-3.5-6.6 3.5 1.3-7.4-5.4-5.3 7.4-1.1L12 2Z"/>,
- "log-out":<><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M15 16l4-4-4-4m4 4H9"/></>,
  menu:<path d="M4 6h16M4 12h16M4 18h16"/>,chev:<path d="m9 18 6-6-6-6"/>,
- heart:<path d="M20.5 8.5c0 5-8.5 11.5-8.5 11.5S3.5 13.5 3.5 8.5a4.5 4.5 0 0 1 8.5-2 4.5 4.5 0 0 1 8.5 2Z"/>,
  info:<><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></>,
  alert:<><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 4v.5"/></>,
  copy:<><rect x="8" y="8" width="10" height="10" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></>

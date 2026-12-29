@@ -18,7 +18,6 @@ const LEGACY_STYLES = [
   "17-bank-transfer",
   "81-store-commerce",
   "90-coupon",
-  "95-category-hierarchy",
   "96-account-benefits",
   "99-local-fonts",
   "05-main-navigation",

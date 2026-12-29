@@ -1,12 +1,11 @@
 "use client";
 import {useEffect,useEffectEvent,type RefObject} from "react";
 
-let previousOverflow = "";
 let backgroundInert: Array<{element:HTMLElement;wasInert:boolean}> = [];
 const activePanels: HTMLElement[] = [];
 const focusableSelector = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-/** Shared dialog keyboard, focus restoration and reference-counted scroll lock. */
+/** Shared dialog keyboard, focus restoration and inert background. */
 export function useOverlayDialog({panelRef,returnRef,onClose}:{
   panelRef:RefObject<HTMLElement|null>;
   returnRef?:RefObject<HTMLElement|null>;
@@ -20,8 +19,6 @@ export function useOverlayDialog({panelRef,returnRef,onClose}:{
     const previousFocus = document.activeElement as HTMLElement|null;
     const target = returnRef?.current ?? previousFocus;
     if (!activePanels.length) {
-      previousOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
       // Two levels: the app's children and, inside the shell that holds the panel, its other
       // children, so the header and footer go inert with the page.
       const app=panel.closest(".nfv-app");
@@ -54,7 +51,6 @@ export function useOverlayDialog({panelRef,returnRef,onClose}:{
       const idx=activePanels.indexOf(panel);
       if(idx!==-1)activePanels.splice(idx,1);
       if(!activePanels.length){
-        document.body.style.overflow=previousOverflow;
         backgroundInert.forEach(({element,wasInert})=>{element.inert=wasInert;});
         backgroundInert=[];
       }

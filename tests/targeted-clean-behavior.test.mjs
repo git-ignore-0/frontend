@@ -6,10 +6,9 @@ import {fileURLToPath} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=p=>readFileSync(join(root,p),'utf8');
 test('Overlays have a single scroll-lock owner',()=>{
- const context=read('src/state/NFVContext.tsx');
- const hook=read('src/components/overlays/useOverlayDialog.ts');
- assert.doesNotMatch(context,/classList\.toggle\("noscroll"/);
- assert.match(hook,/activePanels\.push/);
+ assert.doesNotMatch(read('src/state/NFVContext.tsx'),/classList\.toggle\("noscroll"/);
+ assert.doesNotMatch(read('src/components/overlays/useOverlayDialog.ts'),/style\.overflow/);
+ assert.match(read('src/components/overlays/OverlayPrimitives.tsx'),/<RemoveScroll forwardProps>/);
 });
 test('Business pagination is not duplicated inside UI primitives',()=>{
  assert.doesNotMatch(read('src/components/UI.tsx'),/export function PagedList/);

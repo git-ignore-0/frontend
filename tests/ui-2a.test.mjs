@@ -47,18 +47,38 @@ test("base body follows the Figma body style", () => {
   });
 });
 
-// The page keeps a stable scrollbar gutter, so a Mantine Drawer or Modal must not add the
-// scrollbar's width again as body margin: that shifted the page each time a sheet opened.
-test("a Mantine scroll lock adds no second scrollbar gap", () => {
-  const html = rules(css("app/styles/00-foundation-and-store.css")).filter((rule) =>
-    rule.selectors.includes("html"),
-  );
-  assert.ok(html.some((rule) => rule.declarations["scrollbar-gutter"] === "stable"));
-  const locked = rules(css("app/styles/base.css")).find((rule) =>
-    rule.selectors.includes("body[data-scroll-locked]"),
-  );
-  // In layer(base): a layered `!important` beats the library's unlayered one.
-  assert.deepEqual(locked?.declarations, { "margin-right": "0 !important" });
+// A fixed backdrop cannot cover a gutter: it stayed as a light strip beside every open dialog. And a
+// gutter dropped only while the page is locked would resize every `vw` (Chrome 145).
+test("nothing stands in the way of the scroll lock's own margin", () => {
+  for (const name of sheets) {
+    assert.doesNotMatch(css(`app/styles/${name}`), /scrollbar-gutter|data-scroll-locked/, name);
+  }
+});
+
+test("what is fixed to the right edge stays in place while the page is locked", () => {
+  const gap = /^calc\(.+ \+ var\(--removed-body-scroll-bar-size, 0px\)\s*\)$/s;
+  for (const [path, selector, count] of [
+    ["src/ui/shared/FloatingButton.module.css", '.root[data-side="right"]', 1],
+    ["src/ui/shared/ToastRegion.module.css", ".region", 2],
+    ["app/styles/13-csa.css", ".nfv-csa .csa-v2-floating", 2],
+  ]) {
+    const rights = rules(css(path))
+      .filter((rule) => rule.selectors.includes(selector) && rule.declarations.right)
+      .map((rule) => rule.declarations.right);
+    assert.equal(rights.length, count, path);
+    for (const right of rights) assert.match(right, gap, path);
+  }
+});
+
+test("every dialog and drawer scrolls with the same thin scrollbar", () => {
+  for (const [path, selector] of [
+    ["src/ui/theme/Overlay.module.css", ".content > .body"],
+    ["src/ui/shared/SidePanel.module.css", ".scroll"],
+    ["app/styles/03-overlays.css", ".nfv-responsive-dialog .filter-sheet-inner"],
+  ]) {
+    const found = rules(css(path)).find((rule) => rule.selectors.includes(selector));
+    assert.equal(found?.declarations["scrollbar-width"], "thin", path);
+  }
 });
 
 test("old colour variables point to the Figma tokens", () => {

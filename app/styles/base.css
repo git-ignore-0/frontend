@@ -6,10 +6,3 @@ body {
   font: var(--nfv-font-body);
   letter-spacing: normal;
 }
-
-/* The legacy `html { scrollbar-gutter: stable }` keeps the scrollbar's room while the page is
-   locked, so the margin a Mantine Drawer or Modal adds for the scrollbar would shift the page a
-   second time. A layered `!important` beats the scroll lock's unlayered one. */
-body[data-scroll-locked] {
-  margin-right: 0 !important;
-}

@@ -31,6 +31,7 @@
   padding: var(--mantine-spacing-sm) var(--nfv-drawer-gutter);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
   container: nfv / inline-size;
 }
 

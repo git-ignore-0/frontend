@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=(file)=>readFileSync(new URL(`../${file}`,import.meta.url),"utf8");
 
-test("Every legacy dialog shares focus trap, Escape, scroll lock and inert background",()=>{
+test("Every legacy dialog shares focus trap, Escape and inert background",()=>{
   const hook=read("src/components/overlays/useOverlayDialog.ts");
-  for(const token of ["activePanels","backgroundInert","element.inert=true","event.key===\"Escape\"","event.key===\"Tab\"","document.body.style.overflow"])
+  for(const token of ["activePanels","backgroundInert","element.inert=true","event.key===\"Escape\"","event.key===\"Tab\""])
     assert.ok(hook.includes(token),token);
   assert.match(hook,/target\.focus\(\)/);
   assert.match(read("src/components/overlays/OverlayPrimitives.tsx"),/useOverlayDialog\(\{panelRef,returnRef,onClose\}\)/);

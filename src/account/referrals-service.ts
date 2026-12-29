@@ -1,5 +1,6 @@
 import type { Invitee, Paged, Referrals } from "@/types";
 import { accountApi, AccountApiError } from "./account-api.ts";
+import { readPages } from "./read-pages.ts";
 import { isReferralCode, normalizeReferralCode } from "./referral-presentation.ts";
 
 type JsonRecord = Record<string, unknown>;
@@ -76,10 +77,11 @@ export async function getReferralsPage({
   };
 }
 
-export async function getReferrals(): Promise<Referrals> {
+/** The first page of the people invited, or as many pages as `shown` already has. */
+export async function getReferrals(shown?: Referrals | null): Promise<Referrals> {
   const [summaryPayload, invited] = await Promise.all([
     accountApi("account"),
-    getReferralsPage({ cursor: "1" }),
+    readPages((cursor) => getReferralsPage({ cursor }), shown?.invitees?.length),
   ]);
   const summary = mapSummary(summaryPayload);
   return {

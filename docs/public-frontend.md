@@ -41,6 +41,7 @@ Signed-in visitors can open the referrals tab from the banner to review the invi
 - Account and Store bind requests to the session or guest context.
   The client discards responses for a session that has changed. The website reads profiles from `/api/v1/me`, and users edit them in Core.
   Returning to the browser tab checks the session behind the page. Private pages hide only when the cookies show another session or the browser restores an old page.
+  An unchanged session keeps the page. The points, gifts, referrals and address on screen are then read again without a loading state, and data of other tabs is read again when they next open.
   See the [session context](../src/auth/public-session-context.ts) and [Account profile](../src/screens/account/ProfileTab.tsx).
 
 ## Content, caching, and static assets

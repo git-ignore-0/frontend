@@ -11,7 +11,7 @@ import * as rewardsService from "@/account/rewards-service";
 import * as referralsService from "@/account/referrals-service";
 import * as csaService from "@/account/csa-service";
 import * as shippingService from "@/account/shipping-service";
-import {initialData,initialUI,recipientEmpty,shownBenefit,type Benefit,type UIState} from "./initial-state";
+import {initialData,initialUI,recipientEmpty,refreshedOnReturn,shownBenefit,type Benefit,type UIState} from "./initial-state";
 import {loadBlockedStoreProducts,loadCart,loadCartProducts,saveBlockedStoreProducts,saveCart,saveCartProducts} from "./cart-persistence";
 import {parseStoredStoreProduct,type StoreProductCard} from "@/store/store-model";
 import {copyWithFeedback,type ToastTone} from "@/lib/copy-feedback";
@@ -92,6 +92,11 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   const giftIntentOwner=useRef<string|null>(null);
   const resourceSequences=useRef(new Map<Resource,number>());
   const resourceRetirements=useRef(new Map<Resource,number>());
+  /** How often the customer came back to this browser tab, and the count when each resource was last read. */
+  const [returns,setReturns]=useState(0);
+  const returnCount=useRef(0),readAtReturn=useRef(new Map<Resource,number>());
+  const latestData=useRef(data);
+  useLayoutEffect(()=>{latestData.current=data},[data]);
   const beginResourceRequest=useCallback((resource:Resource)=>{
     const sequence=(resourceSequences.current.get(resource)??0)+1,epoch=authEpoch.current;
     resourceSequences.current.set(resource,sequence);
@@ -189,11 +194,11 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     const epoch=authEpoch.current;
     const resource=privateResource[method],sequence=resource&&resourceSequences.current.get(resource);
     try {
-      if(method==="getRewards")return await rewardsService.getRewards(ui.locale) as T;
+      if(method==="getRewards")return await rewardsService.getRewards(ui.locale,arg as CatalogData["rewards"]) as T;
       if(method==="getRewardGiftsPage")return await rewardsService.getRewardGiftsPage({...(arg as {cursor?:string|null}),locale:ui.locale}) as T;
       if(method==="getRewardHistoryPage")return await rewardsService.getRewardHistoryPage({...(arg as {type:"points"|"redemptions";cursor?:string|null}),locale:ui.locale}) as T;
       if(method==="redeemGift")return await rewardsService.redeemGift({...(arg as {giftId:string;idempotencyKey:string}),locale:ui.locale}) as T;
-      if(method==="getReferrals")return await referralsService.getReferrals() as T;
+      if(method==="getReferrals")return await referralsService.getReferrals(arg as CatalogData["referrals"]) as T;
       if(method==="getReferralsPage")return await referralsService.getReferralsPage(arg as {cursor?:string|null}) as T;
       if(method==="applyReferralCode")return await referralsService.applyReferralCode(arg as {code:string}) as T;
       if(method==="getCSA")return await csaService.getCSA(ui.locale) as T;
@@ -215,12 +220,14 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       throw error;
     }
   },[expire,retireResource,ui.locale]);
-  const fetchAddress=useCallback(async()=>{
+  /** `quiet` reads behind what is shown: no loading state, and a failure changes nothing. */
+  const fetchAddress=useCallback(async(quiet=false)=>{
     const session=currentAuth.current;
     const owner=session?.status==="authenticated"?session.session?.subject:null;
     if(!owner||addressWrite.current?.owner===owner)return;
     const current=beginResourceRequest("address");
-    setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"loading"}}));
+    readAtReturn.current.set("address",returnCount.current);
+    if(!quiet)setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"loading"}}));
     try{
       const value=await call<Address|null>("getShippingAddress");
       if(!current()||currentAuth.current?.status!=="authenticated"||currentAuth.current.session?.subject!==owner)return;
@@ -228,7 +235,9 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       setData(s=>({...s,shippingAddress:value}));
       setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"ready"}}));
     }catch{
-      if(current())setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"error"}}));
+      if(!current())return;
+      if(quiet)readAtReturn.current.delete("address");
+      else setUI(s=>({...s,accountFetchState:{...s.accountFetchState,address:"error"}}));
     }
   },[beginResourceRequest,call]);
   // A save may settle after its closure's locale/session has been replaced.
@@ -513,17 +522,26 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     wardRequests.current.set(province,request);
     return request;
   },[]);
-  const fetchBenefit=useCallback(async(resource:Benefit)=>{
+  /** `quiet` as for the address. It also keeps the pages already loaded. */
+  const fetchBenefit=useCallback(async(resource:Benefit,quiet=false)=>{
     const current=beginResourceRequest(resource);
     const name=({csa:"getCSA",rewards:"getRewards",referrals:"getReferrals"} as const)[resource];
-    setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"loading"}}));
+    readAtReturn.current.set(resource,returnCount.current);
+    if(!quiet)setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"loading"}}));
     try {
-      const value=await call(name);
-      if(!current())return;
-      setData(s=>({...s,[resource]:value}));
+      let shown:CatalogData[Benefit],value:unknown;
+      do{
+        shown=latestData.current[resource];
+        value=await call(name,quiet?shown:undefined);
+        if(!current())return;
+        // An action or a next page has changed the data since, and this answer may not have it.
+      }while(quiet&&latestData.current[resource]!==shown);
+      setData(s=>quiet&&s[resource]!==shown?s:{...s,[resource]:value});
       setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"ready"}}));
     } catch {
-      if(current())setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"error"}}));
+      if(!current())return;
+      if(quiet)readAtReturn.current.delete(resource);
+      else setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"error"}}));
     }
   },[beginResourceRequest,call]);
   const refreshResource=useCallback(async(resource:Resource)=>{
@@ -595,6 +613,19 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   useEffect(()=>{
     if(auth.status==="authenticated"&&benefit&&!benefitState)void fetchBenefit(benefit);
   },[auth.status,auth.session,benefit,benefitState,fetchBenefit]);
+  useEffect(()=>{
+    const onVisible=()=>{if(document.visibilityState==="visible")setReturns(returnCount.current+=1);};
+    document.addEventListener("visibilitychange",onVisible);
+    return ()=>document.removeEventListener("visibilitychange",onVisible);
+  },[]);
+  // What was read before the customer last came back is read again behind the page, at once or when
+  // it is next on screen.
+  const refreshed=refreshedOnReturn(ui),refreshedState=refreshed&&ui.accountFetchState[refreshed];
+  useEffect(()=>{
+    if(auth.status!=="authenticated"||addressSession!==auth.session||!refreshed)return;
+    if(refreshedState!=="ready"&&refreshedState!=="error"||readAtReturn.current.get(refreshed)===returns)return;
+    void (refreshed==="address"?fetchAddress(true):fetchBenefit(refreshed,true));
+  },[auth.status,auth.session,addressSession,refreshed,refreshedState,returns,fetchAddress,fetchBenefit]);
   // The old address can still be in React state before the new session effect runs.
   const visibleUI=useMemo(()=>{
     const cartProductNotice={...ui.cartProductNotice},cartProductState={...ui.cartProductState};

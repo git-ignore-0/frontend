@@ -1,5 +1,6 @@
 import type { Gift, Locale, Paged, RewardEntry, Rewards } from "@/types";
 import { accountApi, AccountApiError } from "./account-api.ts";
+import { readPages } from "./read-pages.ts";
 
 export { AccountApiError } from "./account-api.ts";
 
@@ -124,12 +125,19 @@ export async function getRewardHistoryPage({
   return pageItems(payload, type === "points" ? mapPoint : (item) => mapRedemption(item, locale));
 }
 
-export async function getRewards(locale: Locale): Promise<Rewards> {
+/** The first page of each list, or as many pages as `shown` already has. */
+export async function getRewards(locale: Locale, shown?: Rewards | null): Promise<Rewards> {
   const [summaryPayload, gifts, points, redemptions] = await Promise.all([
     accountApi("account"),
-    getRewardGiftsPage({ locale, cursor: "1" }),
-    getRewardHistoryPage({ locale, type: "points", cursor: "1" }),
-    getRewardHistoryPage({ locale, type: "redemptions", cursor: "1" }),
+    readPages((cursor) => getRewardGiftsPage({ locale, cursor }), shown?.gifts?.length),
+    readPages(
+      (cursor) => getRewardHistoryPage({ locale, type: "points", cursor }),
+      shown?.history?.length,
+    ),
+    readPages(
+      (cursor) => getRewardHistoryPage({ locale, type: "redemptions", cursor }),
+      shown?.redemptions?.length,
+    ),
   ]);
   const summary = record(summaryPayload.data);
   return {

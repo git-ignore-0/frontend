@@ -247,7 +247,7 @@ async function signedInTab(options){
  return tab;
 }
 
-test('returning to the tab checks the session behind the page and reloads nothing',async()=>{
+test('returning to the tab checks the session behind the page and keeps an unchanged one',async()=>{
  let reads=0;
  const tab=await signedInTab({getShippingAddress:async()=>{reads++;return {name:'Saved'}}});
  const before=tab.render();

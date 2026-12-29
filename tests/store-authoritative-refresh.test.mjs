@@ -22,7 +22,7 @@ function providerHarness({authenticated=false,initialPage="home",storage,shippin
  const snapshots=load("src/store/store-product-snapshots.ts",name=>loadStoreDependency(name)??{});
  const coordinator=load("src/store/cart-product-refresh.ts",name=>loadStoreDependency(name)??{parseStoreProductDetail:value=>value});
  const persistence=storage?load("src/state/cart-persistence.ts",name=>loadStoreDependency(name)??{}):null;
- const initial={initialData:{authenticated,storeProducts:{p:original}},initialUI:{locale:"vi",cart:{p:unitCartLine(1)},cartProductState:{p:"ready"},cartProductNotice:{},accountFetchState:{},toastSequence:0,busyKeys:[],error:""},shownBenefit:load("src/state/initial-state.ts",()=>({})).shownBenefit};
+ const initial={initialData:{authenticated,storeProducts:{p:original}},initialUI:{locale:"vi",cart:{p:unitCartLine(1)},cartProductState:{p:"ready"},cartProductNotice:{},accountFetchState:{},toastSequence:0,busyKeys:[],error:""},...(({shownBenefit,refreshedOnReturn})=>({shownBenefit,refreshedOnReturn}))(load("src/state/initial-state.ts",()=>({})))};
  const provider=load("src/state/NFVContext.tsx",name=>{
   const dependency=loadStoreDependency(name);if(dependency)return dependency;
   if(name==="@/data/store-copy")return load("src/data/store-copy.ts",()=>({}));
@@ -50,7 +50,7 @@ function providerHarness({authenticated=false,initialPage="home",storage,shippin
   context.setData(state=>({...state,storeProducts:{...state.storeProducts,[id]:product}}));
   if(context.ui.cart[id])context.patch({cartProductState:{...context.ui.cartProductState,[id]:"ready"}});
  };
- return {auth,render,responses,original,resourceRequests,seedVerified,hydrateCart:()=>effects[0](),persistCart:()=>effects[1](),validateCart:()=>effects[3](),persistAvailability:()=>effects[5](),listen:()=>{effects[7]();effects[8]()},showPage:persisted=>listeners.get("pageshow")?.({persisted}),readBenefit:()=>effects.at(-1)(),startAccountLoad:()=>{for(const effect of effects.slice(-2))effect()}};
+ return {auth,render,responses,original,resourceRequests,seedVerified,hydrateCart:()=>effects[0](),persistCart:()=>effects[1](),validateCart:()=>effects[3](),persistAvailability:()=>effects[5](),listen:()=>{effects[7]();effects[8]()},showPage:persisted=>listeners.get("pageshow")?.({persisted}),readBenefit:()=>effects.at(-3)(),startAccountLoad:()=>{for(const effect of effects.slice(-4,-2))effect()}};
 }
 
 test("the shared clipboard delegates feedback to the caller's guard without reading a Share URL",async()=>{

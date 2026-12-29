@@ -11,6 +11,16 @@ export function shownBenefit({page,accountTab,accountSubView}:Pick<UIState,"page
   if(page!=="account"||accountSubView?.kind==="order")return null;
   return TAB_BENEFIT[accountTab]??null;
 }
+/**
+ * The data on screen to read again after the customer comes back to the browser tab. The CSA tab
+ * does its own refresh, and Checkout keeps its address while an order is being sent.
+ */
+export function refreshedOnReturn(ui:Pick<UIState,"page"|"accountTab"|"accountSubView"|"checkoutLocked">):Exclude<Resource,"csa">|null {
+  if(ui.page==="checkout")return ui.checkoutLocked?null:"address";
+  if(ui.page==="account"&&ui.accountTab==="address")return "address";
+  const benefit=shownBenefit(ui);
+  return benefit==="csa"?null:benefit;
+}
 
 export interface UIState {
   page: Screen; productId: string; accountTab: AccountTab; accountHubOpen: boolean; accountSubView: AccountSubView | null; locale: Locale;

@@ -38,11 +38,9 @@ test('Common Store/Account buttons and inputs derive updated font sizes from sha
 
 test('The previously ported pages receive their balanced increments without changing animation syntax',()=>{
   const editorial=get('app/styles/09-editorial.css');
-  const workshops=get('app/styles/09-workshops.css');
   const knowledge=get('app/styles/10-knowledge.css');
   const stories=get('app/styles/12-testimonials.css');
   assert.match(editorial,/editorial-page-hero h1\s*\{[^}]*font-size:\s*clamp\(31px,3\.8vw,48px\)/s);
-  assert.match(workshops,/wk-hero h1\s*\{[^}]*font-size:\s*clamp\(1\.625rem, 3\.2vw, 2\.1875rem\)/s);
   assert.match(knowledge,/knowledge-section h2\s*\{[^}]*font-size:\s*clamp\(26px,2\.9vw,36px\)/s);
   assert.match(stories,/testimonials-page-intro h1\s*\{[^}]*font-size:\s*clamp\(24px,2\.55vw,30px\)/s);
   assert.match(stories,/--story-author-size:\s*13px/);

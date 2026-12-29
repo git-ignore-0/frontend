@@ -4,13 +4,14 @@ import { Button } from "@mantine/core";
 import { useState } from "react";
 import { AdaptiveDialog } from "../../shared/AdaptiveDialog";
 import { DataState } from "../../shared/DataState";
+import { PageIntro } from "../../shared/PageIntro";
 import { FarmCard, FarmGrid, type FarmCardProps } from "../../tracker/FarmCard";
 import { FarmDetails } from "../../tracker/FarmDetails";
 import { FarmField } from "../../tracker/FarmField";
 import type { MilestoneIconName } from "../../tracker/MilestoneIcon";
 import { MilestoneLegend } from "../../tracker/MilestoneLegend";
 import { PhotoViewer } from "../../tracker/PhotoViewer";
-import { TrackerIntro, TrackerNote } from "../../tracker/TrackerIntro";
+import { TrackerNote } from "../../tracker/TrackerNote";
 import { TrackerStats } from "../../tracker/TrackerStats";
 import { noop } from "../fixtures";
 import { PreviewFrame } from "../PreviewFrame";
@@ -74,7 +75,8 @@ const FARMS = [
 function Page({ loading }: { loading?: boolean }) {
   return (
     <div className={classes.stack}>
-      <TrackerIntro
+      <PageIntro
+        icon="🌱"
         titleAs="h2"
         title="Từ hạt giống đến mùa thu hoạch — Hành trình phát triển CSA"
         description="Mỗi lượt đăng ký CSA 6 tháng giúp câu chuyện của người nông dân tiến về phía trước."

@@ -31,6 +31,11 @@ export function parsePublicWorkshop(value:unknown):PublicWorkshop|null{
     ...(body===undefined?{}:{body})};
 }
 
+/** The page to register on while a workshop is open for it: upcoming, with a registration link. */
+export function workshopRegistrationUrl({status,registration_url}:PublicWorkshop):string|null{
+  return status==="upcoming"&&registration_url?registration_url:null;
+}
+
 function workshopRows(value:unknown,requestedLocale:"vi"|"en"):PublicWorkshop[]{
   if(!Array.isArray(value))throw Error("Invalid public workshop list");
   const ids=new Set<string>(),slugs=new Set<string>();

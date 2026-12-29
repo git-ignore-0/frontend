@@ -20,6 +20,15 @@ export type FallbackImageProps = {
   overlay?: ReactNode;
 };
 
+/**
+ * A picture of the server's page may fail before React listens to it. Set again, it loads again and
+ * its event is heard.
+ */
+function replayFailure(image: HTMLImageElement | null) {
+  const src = image?.getAttribute("src");
+  if (src && image?.complete && image.naturalWidth === 0) image.setAttribute("src", src);
+}
+
 export function FallbackImage({
   src,
   alt,
@@ -34,6 +43,7 @@ export function FallbackImage({
     <>
       <Image
         {...image}
+        ref={replayFailure}
         src={src}
         alt={alt}
         onError={() => {

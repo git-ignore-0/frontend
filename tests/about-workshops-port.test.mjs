@@ -33,29 +33,19 @@ test("About content follows source section hierarchy, images and bilingual data"
   assert.match(about,/showSocials=\{false\}/);
 });
 
-test("Workshop Home and list reuse the same card and translated copy",()=>{
-  const home=source("src/screens/home/HomeWorkshops.tsx"),list=source("src/screens/workshops/WorkshopsPage.tsx");
-  assert.match(home,/import \{WorkshopCard\}/);
-  assert.match(list,/import \{WorkshopCard\}/);
-  assert.match(home,/WORKSHOP_COPY/);assert.match(list,/WORKSHOP_COPY/);
+test("the Home preview uses the Workshop copy and disappears without workshops",()=>{
+  const home=source("src/screens/home/HomeWorkshops.tsx");
+  assert.match(home,/WORKSHOP_COPY/);
   assert.match(home,/if\(!workshops.length\)return null/);
-  assert.match(list,/empty|<WorkshopSection/);
-  assert.match(source("src/components/workshops/WorkshopCard.tsx"),/workshopDetailHref\(locale,item\.slug\)/);
-  assert.ok(existsSync(new URL("../src/lib/workshop-date.ts",import.meta.url)));
-  assert.ok(existsSync(new URL("../app/workshops/[segment]/[locale]/page.tsx",import.meta.url)));
-  assert.ok(existsSync(new URL("../src/screens/workshops/WorkshopDetail.tsx",import.meta.url)));
 });
 
-test("About and Workshop styles stay fully scoped; app shared shell styles are unchanged",()=>{
+test("About styles stay fully scoped; app shared shell styles are unchanged",()=>{
   const styles=source("app/styles/legacy.css");
-  for(const style of ["08-home.css","09-editorial.css","09-workshops.css"])assert.equal(styles.split(style).length-1,1);
-  const about=source("app/styles/09-editorial.css"),wk=source("app/styles/09-workshops.css");
+  for(const style of ["08-home.css","09-editorial.css"])assert.equal(styles.split(style).length-1,1);
+  const about=source("app/styles/09-editorial.css");
   assert.match(about,/\.nfv-editorial \.editorial-page-hero/);
-  assert.match(wk,/\.nfv-workshops \.wk-calendar-card/);
-  for(const css of [about,wk]){
-    assert.doesNotMatch(css,/(^|\n)\s*(body|html|\.site-header|\.nfv-site-footer|\.main-nav|\.account-nav-shell|\.btn)(?=\s*[{,:])/m);
-    assert.match(css,/prefers-reduced-motion/);
-  }
+  assert.doesNotMatch(about,/(^|\n)\s*(body|html|\.site-header|\.nfv-site-footer|\.main-nav|\.account-nav-shell|\.btn)(?=\s*[{,:])/m);
+  assert.match(about,/prefers-reduced-motion/);
 });
 
 test("only public CMS routes are used; app does not add auth endpoints",()=>{
@@ -125,20 +115,20 @@ test("Workshop date formatter is safe for invalid timezone and date",async()=>{
   const js=stripTypeScriptTypes(source("src/lib/workshop-date.ts")).replace('from "./date-format"',`from ${JSON.stringify(dateFormatUrl)}`);
   const formatter=await import(`data:text/javascript,${encodeURIComponent(js)}`);
   const invalid={start_at:"garbage",end_at:"garbage",event_timezone:"not real"};
-  assert.equal(formatter.formatWorkshopDate(invalid,"vi").day,"--");
+  assert.equal(formatter.formatWorkshopDate(invalid).day,"--");
   const valid={start_at:"2026-11-12T10:00:00+07:00",end_at:"2026-11-12T11:00:00+07:00",event_timezone:"bad/zone"};
-  const result=formatter.formatWorkshopDate(valid,"vi");
+  const result=formatter.formatWorkshopDate(valid);
   assert.equal(result.day,"12");assert.equal(result.label,"12/11/2026 · 10:00–11:00");
 });
 
 test("Workshop rich-text sanitizer preserves valid internal and remote images",async()=>{
   let sanitizer;
   try{
-    const js=stripTypeScriptTypes(source("src/lib/workshop-rich-text.ts"));
+    const js=stripTypeScriptTypes(source("src/lib/rich-text.ts"));
     sanitizer=await import(`data:text/javascript,${encodeURIComponent(js)}`);
   }catch(error){assert.fail(`Workshop rich-text sanitizer is unavailable: ${error instanceof Error?error.message:String(error)}`);}
-  assert.equal(sanitizer.safeWorkshopImage("/media/workshops/soil.webp"),"/media/workshops/soil.webp");
-  assert.equal(sanitizer.safeWorkshopImage("https://cdn.example.org/soil.webp"),"https://cdn.example.org/soil.webp");
-  assert.equal(sanitizer.safeWorkshopImage("//evil.example/soil.webp"),null);
-  assert.equal(sanitizer.safeWorkshopImage("javascript:alert(1)"),null);
+  assert.equal(sanitizer.safeRichImage("/media/workshops/soil.webp"),"/media/workshops/soil.webp");
+  assert.equal(sanitizer.safeRichImage("https://cdn.example.org/soil.webp"),"https://cdn.example.org/soil.webp");
+  assert.equal(sanitizer.safeRichImage("//evil.example/soil.webp"),null);
+  assert.equal(sanitizer.safeRichImage("javascript:alert(1)"),null);
 });

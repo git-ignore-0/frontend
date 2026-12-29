@@ -15,7 +15,8 @@
 .root h4,
 .root p,
 .root ul,
-.root ol {
+.root ol,
+.root blockquote {
   margin: 0;
 }
 
@@ -50,8 +51,24 @@
 }
 
 .root li + li,
-.root li > * + * {
+.root :is(li, blockquote) > * + * {
   margin-top: var(--mantine-spacing-xs);
+}
+
+.root blockquote {
+  padding-inline-start: var(--mantine-spacing-md);
+  border-inline-start: var(--nfv-space-3) solid var(--nfv-primary);
+  color: var(--nfv-primary);
+}
+
+/* As large as it is, at most as wide as the text. */
+.picture {
+  flex: none;
+  align-self: flex-start;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--mantine-radius-md);
 }
 
 .root a {

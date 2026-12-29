@@ -1,7 +1,6 @@
 import { Button, Progress, VisuallyHidden } from "@mantine/core";
 import { useId, type ReactNode } from "react";
 import card from "../shared/Card.module.css";
-import { ChevronIcon } from "../shared/icons";
 import { StatusBadge } from "../shared/StatusBadge";
 import text from "../shared/Text.module.css";
 import { Thumbnail } from "../shared/Thumbnail";
@@ -115,7 +114,6 @@ export function FarmCard({
       <Button
         className={classes.open}
         size="compact"
-        rightSection={<ChevronIcon direction="right" size={16} />}
         aria-label={openAriaLabel}
         onClick={(event) => onOpen(event.currentTarget)}
       >

@@ -353,8 +353,10 @@ test("RichText prose comes from the tokens", () => {
   // The editor's spaces and line breaks stay in headings and paragraphs.
   for (const tag of ["h2", "h3", "h4", "p"])
     declares(sheet, `.root ${tag}`, { "white-space": "pre-wrap" });
-  // Blocks inside a list item sit as close as the items.
-  declares(sheet, ".root li > * + *", { "margin-top": "var(--mantine-spacing-xs)" });
+  // Blocks inside a list item or a quote sit as close as the items.
+  declares(sheet, ".root :is(li, blockquote) > * + *", {
+    "margin-top": "var(--mantine-spacing-xs)",
+  });
   declares(sheet, ".root a", { color: "var(--nfv-primary)" });
   assert.ok(!sheet.some(({ at }) => at.some((atRule) => atRule.startsWith("@media"))));
 });

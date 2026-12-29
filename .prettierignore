@@ -54,7 +54,6 @@
 /app/styles/07-brand-and-footer.css
 /app/styles/08-home.css
 /app/styles/09-editorial.css
-/app/styles/09-workshops.css
 /app/styles/10-account-and-responsive.css
 /app/styles/10-knowledge.css
 /app/styles/12-testimonials.css
@@ -67,12 +66,10 @@
 /app/styles/60-data-states.css
 /app/styles/81-store-commerce.css
 /app/styles/90-coupon.css
-/app/styles/95-category-hierarchy.css
 /app/styles/96-account-benefits.css
 /app/testimonials/\[locale\]/page.tsx
 /app/tracker/\[locale\]/page.tsx
 /app/vi/page.tsx
-/app/workshops/\[segment\]/\[locale\]/page.tsx
 /app/workshops/\[segment\]/page.tsx
 /eslint.config.mjs
 /next.config.ts
@@ -125,15 +122,10 @@
 /src/components/knowledge/KnowledgeLayout.tsx
 /src/components/overlays/OverlayPrimitives.tsx
 /src/components/overlays/useOverlayDialog.ts
-/src/components/store/StoreOrderStatusCard.tsx
-/src/components/store/StorePhotoPicker.tsx
 /src/components/store/StorePrimitives.tsx
-/src/components/store/StoreReturnRequest.tsx
 /src/components/testimonials/StoriesWidget.tsx
 /src/components/testimonials/StoryDetail.tsx
 /src/components/testimonials/StoryPresentation.tsx
-/src/components/workshops/WorkshopCard.tsx
-/src/components/workshops/WorkshopRichText.tsx
 /src/config/site-brand.ts
 /src/context/SiteSettingsContext.tsx
 /src/data/about-content.ts
@@ -148,7 +140,6 @@
 /src/data/purchase-prerequisite-copy.ts
 /src/data/store-copy.ts
 /src/data/testimonials-copy.ts
-/src/data/workshop-copy.ts
 /src/hooks/useSiteSettings.ts
 /src/hooks/useSupportedShippingAreas.ts
 /src/hooks/useWardOptions.ts
@@ -178,9 +169,6 @@
 /src/lib/testimonials-service.ts
 /src/lib/testimonials.ts
 /src/lib/voucher-copy.ts
-/src/lib/workshop-date.ts
-/src/lib/workshop-rich-text.ts
-/src/lib/workshop-server.ts
 /src/screens/AccountBenefits.tsx
 /src/screens/CSAProgram.tsx
 /src/screens/about/AboutPage.tsx
@@ -232,8 +220,6 @@
 /src/screens/store/StoreOrderDetail.tsx
 /src/screens/testimonials/TestimonialsPage.tsx
 /src/screens/tracker/tracker-model.ts
-/src/screens/workshops/WorkshopDetail.tsx
-/src/screens/workshops/WorkshopsPage.tsx
 /src/screens/workshops/useWorkshops.ts
 /src/state/NFVContext.tsx
 /src/state/cart-persistence.ts
@@ -296,7 +282,6 @@
 /tests/account-guest-access.test.mjs
 /tests/account-guest-footer.test.mjs
 /tests/account-orders-view-state.test.mjs
-/tests/account-overlay-lifecycle.test.mjs
 /tests/account-pagination-race.test.mjs
 /tests/account-referral-share.test.mjs
 /tests/account-referrals-service.test.mjs
@@ -376,18 +361,15 @@
 /tests/store-order-domain.test.mjs
 /tests/store-order-flow.test.mjs
 /tests/store-order-presentation-behavior.test.mjs
-/tests/store-order-responsive.test.mjs
 /tests/store-order-service.test.mjs
 /tests/store-order-share-api.test.mjs
 /tests/store-order-share-entry.test.mjs
 /tests/store-order-share-token.test.mjs
 /tests/store-orders-view-behavior.test.mjs
-/tests/store-photo-picker.test.mjs
 /tests/store-product-description.test.mjs
 /tests/store-product-subtitle.test.mjs
 /tests/store-proxy-identity.test.mjs
 /tests/store-recovery-behavior.test.mjs
-/tests/store-return-request.test.mjs
 /tests/store-weight.test.mjs
 /tests/surface-radius-consistency.test.mjs
 /tests/targeted-clean-behavior.test.mjs
@@ -398,5 +380,4 @@
 /tests/ui-only-auth.test.mjs
 /tests/unified-panels-loading.test.mjs
 /tests/workshop-resilience.test.mjs
-/tests/workshops-ui-consistency.test.mjs
 /tsconfig.json

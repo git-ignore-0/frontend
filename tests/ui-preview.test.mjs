@@ -52,7 +52,7 @@ test("UiPreview lists the 1a foundation section", () => {
   const { UiPreview, previewSections } = loadUiModule("src/ui/preview/UiPreview.tsx");
   assert.deepEqual(
     Array.from(previewSections, (section) => section.id),
-    ["1a", "1b", "1c", "1d", "1e", "1f", "1g", "2", "5a"],
+    ["1a", "1b", "1c", "1d", "1e", "1f", "1g", "2", "5a", "5b"],
   );
   const html = renderUi(React.createElement(UiPreview));
   assert.match(html, /<a href="#1a">1a · Foundation<\/a>/);
@@ -174,7 +174,7 @@ test("eslint blocks legacy imports in src/ui and app/ui-preview", async () => {
 });
 
 // A screen moved onto src/ui, and its route error page, keep no legacy component.
-test("eslint blocks legacy components in the refactored Store screens", async () => {
+test("eslint blocks legacy components in the refactored screens", async () => {
   const eslint = new ESLint({ cwd: fileURLToPath(root) });
   const restricted = async (filePath, source) => {
     const [result] = await eslint.lintText(`import { Button } from "${source}";\nButton;\n`, {
@@ -186,11 +186,13 @@ test("eslint blocks legacy components in the refactored Store screens", async ()
     "src/screens/Store.tsx",
     "src/screens/store/ProductDetail.tsx",
     "app/store/[segment]/[locale]/error.tsx",
+    "src/screens/workshops/WorkshopsPage.tsx",
+    "src/screens/workshops/WorkshopDetail.tsx",
+    "app/workshops/[segment]/[locale]/error.tsx",
   ]) {
     for (const source of [
       "@/components/UI",
       "@/components/store/StorePrimitives",
-      "@/components/workshops/WorkshopRichText",
       "../components/UI",
       "../../components/store/StorePrimitives",
     ]) {

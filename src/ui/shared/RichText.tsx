@@ -1,7 +1,9 @@
 // Stored rich text (the CMS editor's JSON document) as plain HTML elements, or a plain text field
-// with its line breaks. Only text, paragraphs, headings, lists and line breaks are shown.
+// with its line breaks. Only text, paragraphs, headings, lists and line breaks are shown, and quotes
+// and pictures where `media` allows them.
 import type { ReactNode } from "react";
-import { safeWorkshopLink } from "@/lib/workshop-rich-text";
+import { safeRichImage, safeRichLink } from "@/lib/rich-text";
+import { FallbackImage } from "./FallbackImage";
 import classes from "./RichText.module.css";
 
 export type RichNode = {
@@ -12,30 +14,14 @@ export type RichNode = {
   content?: RichNode[];
 };
 
-export type RichTextRules = {
-  /** The href a link mark gets, or null to show its text without a link. */
-  link: (href: unknown) => string | null;
-  /** Nodes beyond the basic set; without it, or when it returns undefined, they are left out. */
-  other?: (node: RichNode, key: string, children: ReactNode) => ReactNode;
-};
-
-const LOCAL_HTTP = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/;
-
-// Links leave only for https, mailto or a local development server.
-const SAFE_RULES: RichTextRules = {
-  link: (value) => {
-    const href = safeWorkshopLink(value);
-    return href && (/^(https:|mailto:)/.test(href) || LOCAL_HTTP.test(href)) ? href : null;
-  },
-};
-
-function marked(node: RichNode, key: string, rules: RichTextRules): ReactNode {
+function marked(node: RichNode, key: string): ReactNode {
   let value: ReactNode = node.text || "";
   for (const mark of node.marks || []) {
     if (mark.type === "bold") value = <strong key={`${key}-bold`}>{value}</strong>;
     if (mark.type === "italic") value = <em key={`${key}-italic`}>{value}</em>;
     if (mark.type === "link") {
-      const href = rules.link(mark.attrs?.href);
+      const href = safeRichLink(mark.attrs?.href);
+      // Any other link shows its text.
       if (!href) continue;
       const external = /^https?:/.test(href);
       value = (
@@ -58,16 +44,27 @@ function listStart(node: RichNode): number | undefined {
   return Number.isSafeInteger(start) && Number(start) >= 0 ? Number(start) : undefined;
 }
 
-/** One node and its children, as React elements; `rules` decide links and other nodes. */
-export function renderRichNode(node: RichNode, key: string, rules: RichTextRules): ReactNode {
+function Picture({ src, alt }: { src: unknown; alt: unknown }) {
+  return (
+    <FallbackImage
+      className={classes.picture}
+      src={safeRichImage(src) ?? undefined}
+      alt={typeof alt === "string" ? alt : ""}
+      loading="lazy"
+    />
+  );
+}
+
+/** One node and its children, as React elements; quotes and pictures only with `media`. */
+function renderRichNode(node: RichNode, key: string, media: boolean): ReactNode {
   const children = node.content?.map((child, index) =>
-    renderRichNode(child, `${key}-${index}`, rules),
+    renderRichNode(child, `${key}-${index}`, media),
   );
   switch (node.type) {
     case "doc":
       return <>{children}</>;
     case "text":
-      return marked(node, key, rules);
+      return marked(node, key);
     case "paragraph":
       return <p key={key}>{children}</p>;
     case "heading": {
@@ -88,21 +85,24 @@ export function renderRichNode(node: RichNode, key: string, rules: RichTextRules
       return <li key={key}>{children}</li>;
     case "hardBreak":
       return <br key={key} />;
+    case "blockquote":
+      return media ? <blockquote key={key}>{children}</blockquote> : null;
+    case "image":
+      return media ? <Picture key={key} src={node.attrs?.src} alt={node.attrs?.alt} /> : null;
     default:
-      return rules.other?.(node, key, children) ?? null;
+      return null;
   }
 }
 
-export type RichTextProps = { document: RichNode } | { text: string };
+export type RichTextProps = ({ document: RichNode } | { text: string }) & {
+  /** Also shows the document's quotes and pictures. */
+  media?: boolean;
+};
 
-export function RichText(props: RichTextProps) {
+export function RichText({ media = false, ...props }: RichTextProps) {
   return (
     <div className={classes.root}>
-      {"document" in props ? (
-        renderRichNode(props.document, "root", SAFE_RULES)
-      ) : (
-        <p>{props.text}</p>
-      )}
+      {"document" in props ? renderRichNode(props.document, "root", media) : <p>{props.text}</p>}
     </div>
   );
 }

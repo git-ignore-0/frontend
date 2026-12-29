@@ -7,7 +7,6 @@ import type { AccountTab, Screen } from "@/types";
 export const LEGACY_TYPE_SCREENS: ReadonlySet<Screen> = new Set<Screen>([
   "home",
   "about",
-  "workshops",
   "plants",
   "animals",
   "testimonials",

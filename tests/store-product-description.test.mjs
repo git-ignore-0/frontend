@@ -1,6 +1,6 @@
 import {loadStoreDependency} from "./helpers/load-store-module.mjs";
 import {detailProduct,renderProductDetail} from "./helpers/product-screen.mjs";
-import {loadAppModule} from "./helpers/load-ui-module.mjs";
+import {loadUiModule,React,renderUi} from "./helpers/load-ui-module.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -20,7 +20,7 @@ function load(path){
   throw Error(id);
  }});return exports;
 }
-const React=require("react"),{renderToStaticMarkup}=require("react-dom/server");
+const {RichText}=loadUiModule("src/ui/shared/RichText.tsx");
 // The description section of the product page, or "" when the page shows none.
 const render=({description,document})=>{
  const html=renderProductDetail(detailProduct({description,description_document:document??null}));
@@ -61,12 +61,11 @@ test("empty documents do not revive old text or an empty heading",()=>{
 });
 
 test("product renderer rejects unsafe links and unsupported media while Workshop stays compatible",()=>{
- const rich=loadAppModule("src/components/workshops/WorkshopRichText.tsx",{stubs:{"next/image":{__esModule:true,default:props=>React.createElement("img",{src:props.src,alt:props.alt,className:props.className})}}});
  const unsafe=doc([{type:"paragraph",content:[{...text("Bad"),marks:[{type:"link",attrs:{href:"javascript:alert(1)"}}]},{...text("Safe"),marks:[{type:"link",attrs:{href:"https://example.com/path"}}]}]},{type:"image",attrs:{src:"https://example.com/image.webp"}},{type:"blockquote",content:[p("Quote")]}]);
  const html=render({description:"",document:unsafe});
  assert.doesNotMatch(html,/javascript:|<img|<blockquote|Quote/);assert.match(html,/href="https:\/\/example.com\/path"/);
- const workshop=renderToStaticMarkup(React.createElement(rich.WorkshopRichText,{document:unsafe}));
- assert.match(workshop,/class="wk-prose"/);assert.match(workshop,/<blockquote>/);assert.match(workshop,/<img/);
+ const workshop=renderUi(React.createElement(RichText,{document:unsafe,media:true}));
+ assert.doesNotMatch(workshop,/javascript:/);assert.match(workshop,/<blockquote>/);assert.match(workshop,/<img/);
 });
 
 

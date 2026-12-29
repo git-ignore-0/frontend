@@ -26,7 +26,6 @@ const LEGACY_STYLES = [
   "07-brand-and-footer",
   "08-home",
   "09-editorial",
-  "09-workshops",
   "10-knowledge",
   "03-overlays",
   "12-testimonials",

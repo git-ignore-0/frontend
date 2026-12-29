@@ -15,7 +15,7 @@ test("the store list and the product page use the base shell", () => {
   assert.deepEqual(props("store", false), {});
   assert.deepEqual(props("store", true, "product"), {});
   // A route child that names no screen keeps the old shell.
-  assert.deepEqual(props("workshops", true), LEGACY);
+  assert.deepEqual(props("plants", true), LEGACY);
   // Once the child is gone, the page decides.
   assert.deepEqual(props("store", false, "product"), {});
   assert.deepEqual(props("about", false, "product"), LEGACY);

@@ -10,6 +10,7 @@ import { SharedPreview } from "./sections/SharedPreview";
 import { ShellPreview } from "./sections/ShellPreview";
 import { StorePreview } from "./sections/StorePreview";
 import { TrackerPreview } from "./sections/TrackerPreview";
+import { WorkshopPreview } from "./sections/WorkshopPreview";
 import classes from "./UiPreview.module.css";
 
 export type PreviewSection = { id: string; title: string; render: () => ReactNode };
@@ -25,6 +26,7 @@ export const previewSections: PreviewSection[] = [
   { id: "1g", title: "1g · CSA", render: () => <CsaPreview /> },
   { id: "2", title: "2 · App shell", render: () => <ShellPreview /> },
   { id: "5a", title: "5a · Theo dõi nông trại", render: () => <TrackerPreview /> },
+  { id: "5b", title: "5b · Workshop", render: () => <WorkshopPreview /> },
 ];
 
 export function UiPreview() {

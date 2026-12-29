@@ -186,7 +186,7 @@ async function withErrorPage(path, search, run) {
       },
     },
   });
-  await mountUi(h(StoreDetailError), (env) => run({ ...env, replaced }));
+  await mountUi(h(StoreDetailError, { reset() {} }), (env) => run({ ...env, replaced }));
 }
 
 // The error page replaces the route's page, app shell included, so it brings its own main.

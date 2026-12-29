@@ -163,6 +163,8 @@ test("FarmCard draws the milestone when the photo fails and gives its button to 
     assert.equal(document.querySelector("img"), null);
     assert.equal(plants(), 2);
     const button = document.querySelector('button[aria-label="Thông tin của Đồi Xanh"]');
+    assert.equal(button.textContent, "Xem chi tiết");
+    assert.ok(!button.querySelector("svg"), "the button is its text alone");
     await act(async () => button.click());
     assert.deepEqual(openers, [button]);
   });

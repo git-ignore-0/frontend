@@ -4,10 +4,11 @@ import { Stack } from "@mantine/core";
 import { useNFV } from "@/state/NFVContext";
 import { DataState } from "@/ui/shared/DataState";
 import { PageContainer } from "@/ui/shared/PageContainer";
+import { PageIntro } from "@/ui/shared/PageIntro";
 import { FarmCard, FarmGrid } from "@/ui/tracker/FarmCard";
 import { FarmField } from "@/ui/tracker/FarmField";
 import { MilestoneLegend } from "@/ui/tracker/MilestoneLegend";
-import { TrackerIntro, TrackerNote } from "@/ui/tracker/TrackerIntro";
+import { TrackerNote } from "@/ui/tracker/TrackerNote";
 import { TrackerStats } from "@/ui/tracker/TrackerStats";
 import { FarmDialogs } from "./FarmDialogs";
 import { trackerCopy, type TrackerCopy } from "./tracker-copy";
@@ -33,7 +34,7 @@ function TrackerContent({ copy, state, farms, retry }: ContentProps) {
   return (
     <PageContainer spacing="page">
       <Stack gap="lg">
-        <TrackerIntro title={copy.title} description={copy.intro} />
+        <PageIntro icon="🌱" title={copy.title} description={copy.intro} />
         <MilestoneLegend label={copy.legendLabel} items={milestoneItems(copy)} />
         <TrackerNote title={copy.liveNoteTitle} description={copy.liveNoteBody} />
         <TrackerStats

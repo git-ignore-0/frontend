@@ -1,0 +1,109 @@
+/* The date, the text, the button. The doubled selector beats the card's own display and padding
+   whatever the rule order. */
+.root.root {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.root.root:hover {
+  box-shadow: var(--nfv-shadow-card-hover);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 4.25rem;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--nfv-soft);
+}
+
+.day {
+  color: var(--nfv-primary);
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.title {
+  margin: 0;
+  letter-spacing: normal;
+  text-wrap: balance;
+}
+
+.link {
+  color: var(--nfv-ink);
+  text-decoration: none;
+}
+
+.link:hover {
+  color: var(--nfv-primary);
+}
+
+.link:focus-visible {
+  outline: var(--nfv-focus-ring);
+  outline-offset: 2px;
+}
+
+.text {
+  margin: 0;
+}
+
+.open {
+  align-self: end;
+}
+
+/* One column; the date is a bar with the status at its end. */
+@container nfv (max-width: 767px) {
+  .root.root {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--mantine-spacing-sm);
+    padding: var(--nfv-card-padding);
+  }
+
+  .copy,
+  .meta {
+    display: contents;
+  }
+
+  .root.root > *,
+  .copy > *,
+  .meta > * {
+    grid-column: 1 / -1;
+  }
+
+  .tile {
+    grid-row: 1;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: var(--mantine-spacing-sm);
+    min-height: 2.875rem;
+    padding-inline: var(--mantine-spacing-md);
+  }
+
+  .meta > .status {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: center;
+    margin-inline-end: var(--mantine-spacing-md);
+    /* The "success" badge has the bar's own colour. */
+    background: var(--nfv-surface);
+  }
+
+  .open {
+    justify-self: stretch;
+  }
+}

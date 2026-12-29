@@ -57,6 +57,7 @@ function loadWorkshopServer(fetchPublicWorkshopJson,getPublicContentOrigin=()=>"
     exports,
     require:id=>{
       if(id==="server-only")return {};
+      if(id==="react")return {cache:read=>read};
       if(id==="@/lib/public-workshop")return {
         fetchPublicWorkshopJson,
         getPublicContentOrigin,
@@ -176,29 +177,6 @@ test("workshop detail rejects a malformed successful upstream payload",async()=>
 test("workshop detail rejects a different slug",async()=>{
   const {server}=loadWorkshopServer(async()=>({data:{...workshopFixture,slug:"another-workshop"}}));
   await assert.rejects(()=>server.getPublicWorkshop("living-soil","vi"),/Invalid public workshop payload/);
-});
-
-test("Workshop error state exposes a retry action",()=>{
-  let retries=0;
-  const DataState=()=>null;
-  const exports={};
-  vm.runInNewContext(transpile("src/screens/workshops/WorkshopsPage.tsx",{jsx:true}),{
-    exports,
-    require:id=>{
-      if(id==="react/jsx-runtime")return require("react/jsx-runtime");
-      if(id==="@/state/NFVContext")return {useNFV:()=>({ui:{locale:"vi"}})};
-      if(id==="@/data/workshop-copy")return {WORKSHOP_COPY:{vi:{title:"Workshop",intro:"Intro",unavailable:"Error",retry:"Try again"}}};
-      if(id==="@/components/UI")return {DataState};
-      if(id==="./useWorkshops")return {useWorkshops:()=>({upcoming:[],past:[],state:"error",retry:()=>{retries+=1}})};
-      if(id==="@/components/workshops/WorkshopCard")return {WorkshopCard:()=>null};
-      throw new Error(`Unexpected import ${id}`);
-    },
-  });
-  const tree=exports.WorkshopsPage();
-  const state=findElement(tree,node=>node.type===DataState);
-  assert.equal(state.props.action.label,"Try again");
-  state.props.action.onClick();
-  assert.equal(retries,1);
 });
 
 test("Plants About CTA leaves navigation semantics to its native anchor",()=>{

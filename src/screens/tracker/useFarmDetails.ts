@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { forgetLinkedTrackerFarm, linkedTrackerFarm } from "@/lib/tracker-link";
 import type { TrackerFarmView } from "./tracker-model";
 
 /** The farm in the dialog. It stays while a dialog fades out; `opened` tells whether it is open. */
 type Details = {
   farmId: string;
-  opener: HTMLElement;
+  /** None for the farm a link opened. */
+  opener?: HTMLElement;
   opened: boolean;
   /** Photos that did not load. */
   failed: string[];
@@ -14,9 +16,15 @@ type Details = {
   photo: { id: string; opener: HTMLElement; opened: boolean } | null;
 };
 
+/** The farm the address asks for. It shows once the farms are here, if the Tracker lists it. */
+function linkedDetails(): Details | null {
+  const farmId = typeof window === "undefined" ? null : linkedTrackerFarm(window.location.search);
+  return farmId ? { farmId, opened: true, failed: [], photo: null } : null;
+}
+
 /** What is open over the tracker: a farm, and one of its photos above it. */
 export function useFarmDetails(farms: TrackerFarmView[]) {
-  const [details, setDetails] = useState<Details | null>(null);
+  const [details, setDetails] = useState(linkedDetails);
   const change = (next: (current: Details) => Details | null) =>
     setDetails((current) => current && next(current));
 
@@ -34,7 +42,10 @@ export function useFarmDetails(farms: TrackerFarmView[]) {
     /** Everything starts afresh: a photo that failed before is tried again. */
     open: (id: string, opener: HTMLElement) =>
       setDetails({ farmId: id, opener, opened: true, failed: [], photo: null }),
-    close: () => change((current) => ({ ...current, opened: false })),
+    close: () => {
+      forgetLinkedTrackerFarm(window);
+      change((current) => ({ ...current, opened: false }));
+    },
     /** The dialog is gone. It may have been opened again meanwhile. */
     clear: () => change((current) => (current.opened ? current : null)),
     photo: {

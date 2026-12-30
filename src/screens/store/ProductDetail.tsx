@@ -3,7 +3,11 @@
 import { STORE_COPY } from "@/data/store-copy";
 import { useNFV } from "@/state/NFVContext";
 import type { StoreLocale, StoreProductDetail } from "@/store/store-model";
-import { hasStoreProductDescription, storeProductDetailView } from "@/store/store-product-detail";
+import {
+  hasStoreProductDescription,
+  storeProductDetailView,
+  storeProductSuppliers,
+} from "@/store/store-product-detail";
 import { storeWeightSeparator } from "@/store/store-quantity";
 import { QuantitySelector } from "@/ui/commerce/cart/QuantitySelector";
 import { WeightInput } from "@/ui/commerce/cart/WeightInput";
@@ -112,7 +116,7 @@ export function ProductDetail({
             boundTone={view.boundTone}
             boundId={boundId}
             lineAmountText={view.lineAmountText}
-            suppliers={product.suppliers}
+            suppliers={storeProductSuppliers(product, locale)}
             labels={{
               control: view.saleMode === "weight" ? copy.weight : copy.quantity,
               add: copy.addToCartFull,

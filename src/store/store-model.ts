@@ -16,9 +16,10 @@ type StoreSaleDetails = {
 export type StoreLocale="vi"|"en";
 export type StoreImage={id:string;url:string;width:number;height:number;variants:Array<{url:string;width:number;height:number}>};
 export type StoreCategory={id:string;parent_id:string|null;slug:string;sort_order:number;name:string;requested_locale:StoreLocale;content_locale:StoreLocale;is_fallback:boolean};
-export type StoreSupplier={id:string;name:string;location?:string};
+/** `tracker_farm_id`: the farm's Farm Tracker profile; none on list cards or when the Tracker does not list it. */
+export type StoreSupplier={id:string;name:string;location?:string;tracker_farm_id?:string};
 export type StoreCsaQuotaGroup={id:string;name:string;cost:number};
-export type StoreProductCard=StoreSaleDetails&{id:string;slug:string;sku:string;name:string;alternate_name:string|null;subtitle:string;short_description:string;retail_price_vnd:number;available_quantity:number;unit_size:string;unit_label:string;sale_configuration_fingerprint?:string;category:{id:string;slug:string;name:string};primary_image:StoreImage|null;csa_quota_group:StoreCsaQuotaGroup|null;suppliers:StoreSupplier[];requested_locale:StoreLocale;content_locale:StoreLocale;available_locales:StoreLocale[];is_fallback:boolean};
+export type StoreProductCard=StoreSaleDetails&{id:string;slug:string;sku:string;name:string;alternate_name:string|null;subtitle:string;short_description:string;retail_price_vnd:number;available_quantity:number;unit_size:string;unit_label:string;sale_configuration_fingerprint?:string;category:{id:string;slug:string;name:string;root_slug?:string};primary_image:StoreImage|null;csa_quota_group:StoreCsaQuotaGroup|null;suppliers:StoreSupplier[];requested_locale:StoreLocale;content_locale:StoreLocale;available_locales:StoreLocale[];is_fallback:boolean};
 export type StoreProductDetail=StoreProductCard&{description:string;description_document?:Record<string,unknown>|null;suppliers:Array<StoreSupplier&{location:string}>};
 export type StorePage={data:StoreProductCard[];meta:{page:number;page_size:number;total:number}};
 
@@ -53,7 +54,9 @@ function parseCategory(value:unknown):StoreCategory|null{
 }
 function parseSupplier(value:unknown,detail:boolean):StoreSupplier|null{
  if(!record(value)||!uuid(value.id)||!nonEmpty(value.name,240)||detail&&!nonEmpty(value.location,240))return null;
- return {id:value.id,name:value.name,...(detail?{location:value.location as string}:{})};
+ // Absent from products cached before the field existed.
+ const tracker=value.tracker_farm_id??null;if(tracker!==null&&!uuid(tracker))return null;
+ return {id:value.id,name:value.name,...(detail?{location:value.location as string}:{}),...(detail&&tracker!==null?{tracker_farm_id:tracker}:{})};
 }
 function validQuotaCost(value:unknown){try{return csaHundredths(value)>0}catch{return false}}
 function parseCsaQuotaGroup(value:unknown):StoreCsaQuotaGroup|null{
@@ -107,11 +110,11 @@ function parseProduct(value:unknown,detail:boolean,version:StoreCommerceVersion,
  const sale=parseSaleDetails(value,version);if(!sale)return null;
  const fingerprint=value.sale_configuration_fingerprint;
  if(fingerprint===undefined?version===2&&!allowLegacySnapshot:version!==2||!isStoreSaleConfigurationFingerprint(fingerprint))return null;
- const localized=localeFields(value);if(!localized||!record(value.category)||!uuid(value.category.id)||!slug(value.category.slug)||!nonEmpty(value.category.name,200))return null;
+ const localized=localeFields(value);if(!localized||!record(value.category)||!uuid(value.category.id)||!slug(value.category.slug)||!nonEmpty(value.category.name,200)||!(value.category.root_slug===undefined||slug(value.category.root_slug)))return null;
  const primary=image(value.primary_image);if(value.primary_image!==null&&!primary)return null;
  const csaQuotaGroup=value.csa_quota_group===null?null:parseCsaQuotaGroup(value.csa_quota_group);if(value.csa_quota_group!==null&&!csaQuotaGroup)return null;
  const suppliers=value.suppliers.map(item=>parseSupplier(item,detail));if(suppliers.some(item=>item===null))return null;
- const base:StoreProductCard={...sale,...(typeof fingerprint==="string"?{sale_configuration_fingerprint:fingerprint}:{}),id:value.id,slug:value.slug,sku:value.sku,name:value.name,alternate_name:value.alternate_name as string|null,subtitle,short_description:value.short_description,retail_price_vnd:Number(value.retail_price_vnd),available_quantity:Number(value.available_quantity),unit_size:value.unit_size,unit_label:value.unit_label,category:{id:value.category.id,slug:value.category.slug,name:value.category.name},primary_image:primary,csa_quota_group:csaQuotaGroup,suppliers:suppliers as StoreSupplier[],available_locales:[...new Set(value.available_locales as StoreLocale[])],...localized};
+ const base:StoreProductCard={...sale,...(typeof fingerprint==="string"?{sale_configuration_fingerprint:fingerprint}:{}),id:value.id,slug:value.slug,sku:value.sku,name:value.name,alternate_name:value.alternate_name as string|null,subtitle,short_description:value.short_description,retail_price_vnd:Number(value.retail_price_vnd),available_quantity:Number(value.available_quantity),unit_size:value.unit_size,unit_label:value.unit_label,category:{id:value.category.id,slug:value.category.slug,name:value.category.name,...(value.category.root_slug===undefined?{}:{root_slug:value.category.root_slug})},primary_image:primary,csa_quota_group:csaQuotaGroup,suppliers:suppliers as StoreSupplier[],available_locales:[...new Set(value.available_locales as StoreLocale[])],...localized};
  return detail?{...base,description:value.description as string,description_document:productDescriptionDocument(value.description_document),suppliers:suppliers as Array<StoreSupplier&{location:string}>}:base;
 }
 

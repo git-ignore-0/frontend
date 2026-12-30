@@ -5,7 +5,15 @@ import type { ReactNode } from "react";
 import { softDisabled } from "../../shared/soft-disabled";
 import classes from "./ProductPurchase.module.css";
 
-export type ProductSupplier = { id: string; name: string; location?: string };
+export type ProductSupplier = {
+  id: string;
+  /** Before the name, e.g. "Trồng bởi". */
+  prefix: string;
+  name: string;
+  location?: string;
+  /** The farm's own page; the name is plain text without one. */
+  href?: string;
+};
 
 export type ProductPurchaseProps = {
   title: string;
@@ -28,7 +36,13 @@ export type ProductPurchaseProps = {
   boundId: string;
   lineAmountText: string;
   suppliers: ProductSupplier[];
-  labels: { control: string; add: string; lineAmount: string; suppliers: string };
+  labels: {
+    control: string;
+    add: string;
+    lineAmount: string;
+    /** Names the list for screen readers. */
+    suppliers: string;
+  };
 };
 
 export function ProductPurchase({
@@ -86,19 +100,21 @@ export function ProductPurchase({
       {suppliers.length ? (
         <>
           <Divider className={classes.divider} />
-          <section className={classes.suppliers}>
-            <h2 className={classes.label}>{labels.suppliers}</h2>
-            <ul className={classes.supplierList}>
-              {suppliers.map((supplier) => (
-                <li key={supplier.id}>
-                  <span className={classes.supplierName}>{supplier.name}</span>
-                  {supplier.location ? (
-                    <span className={classes.location}>{supplier.location}</span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </section>
+          <ul className={classes.supplierList} aria-label={labels.suppliers}>
+            {suppliers.map(({ id, prefix, name, location, href }) => (
+              <li key={id}>
+                {prefix}{" "}
+                {href ? (
+                  <a className={classes.supplierName} href={href}>
+                    {name}
+                  </a>
+                ) : (
+                  <span className={classes.supplierName}>{name}</span>
+                )}
+                {location ? `, ${location}` : null}
+              </li>
+            ))}
+          </ul>
         </>
       ) : null}
     </div>

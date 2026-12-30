@@ -106,21 +106,32 @@ test("a double press adds once and keeps focus", async () => {
   });
 });
 
-test("suppliers list name and location, hidden when empty", () => {
+test("suppliers read as a sentence, link to their farm, hidden when empty", () => {
   const body = render(
     purchase({
       suppliers: [
-        { id: "a", name: "Nông trại A", location: "Hà Nội" },
-        { id: "b", name: "Nông trại B" },
+        {
+          id: "a",
+          prefix: "Trồng bởi",
+          name: "Nông trại A",
+          location: "Hà Nội",
+          href: "/farm-a",
+        },
+        { id: "b", prefix: "Từ", name: "Nông trại B" },
       ],
     }),
   );
-  const section = body.querySelector("section");
-  assert.equal(section.querySelector("h2").textContent, "Nông trại cung cấp");
+  const list = body.querySelector("ul");
+  assert.equal(list.getAttribute("aria-label"), "Nông trại cung cấp");
   assert.deepEqual(
-    [...section.querySelectorAll("li")].map((node) => node.textContent),
-    ["Nông trại AHà Nội", "Nông trại B"],
+    [...list.querySelectorAll("li")].map((node) => node.textContent),
+    ["Trồng bởi Nông trại A, Hà Nội", "Từ Nông trại B"],
   );
+  assert.deepEqual(
+    [...list.querySelectorAll("a")].map((node) => [node.textContent, node.getAttribute("href")]),
+    [["Nông trại A", "/farm-a"]],
+  );
+  assert.equal(render(purchase()).querySelector("ul"), null);
 });
 
 const layout = (props) =>
@@ -210,9 +221,8 @@ test("detail spacing follows the Figma frames", () => {
   declares(purchase, ".purchase", { gap: "var(--mantine-spacing-sm)" });
   declares(purchase, ".buy", { gap: "var(--mantine-spacing-sm)" });
   declares(purchase, ".amount", { gap: "var(--mantine-spacing-sm)" });
-  // Suppliers: title then rows 8 apart; name and place 2 apart.
+  // Suppliers: rows 8 apart.
   declares(purchase, ".supplierList", { gap: "var(--mantine-spacing-sm)" });
-  declares(purchase, ".supplierList li", { gap: "var(--nfv-space-2)" });
   declares(purchase, ".badge", {
     padding: "var(--mantine-spacing-xs) var(--nfv-space-6)",
   });
@@ -246,8 +256,8 @@ test("detail type and alignment follow the Figma frames", () => {
     color: "var(--nfv-ink)",
     font: "var(--nfv-font-subheading)",
   });
-  declares(column, ".supplierName", { color: "var(--nfv-ink)", font: "var(--nfv-font-body)" });
-  declares(column, ".location", { font: "var(--nfv-font-caption)" });
+  declares(column, ".supplierList li", { font: "var(--nfv-font-body)" });
+  declares(column, ".supplierName", { color: "var(--nfv-ink)", font: "var(--nfv-font-label)" });
   const body = render(purchase({ suppliers: [{ id: "a", name: "Nông trại A" }] }));
   assert.equal(body.querySelector("li > span").className, "supplierName");
 });

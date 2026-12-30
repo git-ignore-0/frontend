@@ -83,8 +83,6 @@ test("the page shows the product with links back to the store and its category",
   assert.equal(body.querySelector("h1").textContent, "Cải xanh");
   assert.equal(body.querySelector("p.price").textContent, "20.000đ/ 500 g");
   assert.equal(body.querySelector("span.badge").textContent, "CSA – Rau củ – 1 điểm");
-  assert.equal(body.querySelector("section h2").textContent, "Nông trại cung cấp");
-  assert.equal(body.querySelector("section li").textContent, "Nông trại AHà Nội");
   // One main, from the shell; the page brings none of its own.
   assert.equal(body.querySelector("main"), null);
 });
@@ -93,6 +91,40 @@ test("the locale fallback notice shows only for fallback content", () => {
   const notice = "Nội dung đang hiển thị bằng ngôn ngữ có sẵn.";
   assert.ok(page(detailProduct({ is_fallback: true })).textContent.includes(notice));
   assert.ok(!page(detailProduct()).textContent.includes(notice));
+});
+
+test("a plant is grown by its farms, anything else comes from them", () => {
+  const farm = (id, name, location, extra) => ({ id, name, location, ...extra });
+  const lines = (root_slug) => {
+    const body = page(
+      detailProduct({
+        category: { id: "c1", slug: "la", name: "Lá", root_slug },
+        suppliers: [
+          farm("s1", "Êtiên's Farm", "Gia Lai", { tracker_farm_id: "t1" }),
+          farm("s2", "Bến Tre", "Bến Tre"),
+          farm("s3", "Nông trại Ba Vì", "Hà Nội"),
+        ],
+      }),
+    );
+    const list = body.querySelector('ul[aria-label="Nông trại cung cấp"]');
+    assert.deepEqual(
+      [...list.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+      ["/tracker/vi?farm=t1"],
+    );
+    return [...list.querySelectorAll("li")].map((item) => item.textContent);
+  };
+  assert.deepEqual(lines("vegetables"), [
+    "Trồng bởi Êtiên's Farm, Gia Lai",
+    "Trồng bởi Bến Tre",
+    "Trồng bởi Nông trại Ba Vì, Hà Nội",
+  ]);
+  // Meat, and a product cached before the API told its top-level category.
+  for (const root of ["meats", undefined])
+    assert.deepEqual(lines(root), [
+      "Từ nông trại Êtiên's Farm, Gia Lai",
+      "Từ nông trại Bến Tre",
+      "Từ Nông trại Ba Vì, Hà Nội",
+    ]);
 });
 
 test("a unit product adds the chosen quantity and stops at its bound", async () => {

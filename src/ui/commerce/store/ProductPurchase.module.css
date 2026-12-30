@@ -33,16 +33,11 @@
   overflow-wrap: anywhere;
 }
 
-.subtitle,
-.location {
+.subtitle {
   margin: 0;
   color: var(--nfv-muted);
   font: var(--nfv-font-body);
   overflow-wrap: anywhere;
-}
-
-.location {
-  font: var(--nfv-font-caption);
 }
 
 .price,
@@ -80,8 +75,7 @@
   align-self: stretch;
 }
 
-.purchase,
-.suppliers {
+.purchase {
   display: flex;
   flex-direction: column;
   gap: var(--mantine-spacing-sm);
@@ -96,8 +90,12 @@
 
 .supplierName {
   color: var(--nfv-ink);
-  font: var(--nfv-font-body);
-  overflow-wrap: anywhere;
+  font: var(--nfv-font-label);
+}
+
+a.supplierName {
+  color: var(--nfv-primary);
+  text-decoration: underline;
 }
 
 /* The button goes under the field when the column is too narrow for both. */
@@ -147,9 +145,9 @@
 }
 
 .supplierList li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nfv-space-2);
+  color: var(--nfv-muted);
+  font: var(--nfv-font-body);
+  overflow-wrap: anywhere;
 }
 
 @container nfv (max-width: 767px) {

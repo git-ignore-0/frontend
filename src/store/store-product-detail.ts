@@ -2,6 +2,7 @@
 // reader's quantity or weight draft. Same rules as the Store list card and the cart.
 import { STORE_COPY } from "@/data/store-copy";
 import { money } from "@/lib/format";
+import { trackerFarmHref } from "@/lib/tracker-link";
 import type { Locale } from "@/types";
 import { cartRequiresProductReselection, type StoreCartLine } from "./cart-checkout";
 import {
@@ -129,6 +130,28 @@ export function storeProductDetailView({
     canAdd: !blocked && !checkingSale && (!byWeight || cartHydrated),
     addQuantity: added,
   };
+}
+
+/** Top-level categories of plants. Meat and farm-made goods are not "grown by" a farm. */
+const PLANT_ROOTS = new Set(["vegetables", "produce", "live-plants"]);
+
+/** The farms of the product, each with its page on the Farm Tracker when it has one. */
+export function storeProductSuppliers(product: StoreProductDetail, locale: Locale) {
+  const copy = STORE_COPY[locale];
+  const plant = PLANT_ROOTS.has(product.category.root_slug ?? "");
+  return product.suppliers.map(({ id, name, location, tracker_farm_id }) => ({
+    id,
+    name,
+    // A name may already say "Nông trại".
+    prefix: plant
+      ? copy.grownBy
+      : name.normalize().toLowerCase().startsWith("nông trại")
+        ? copy.from
+        : copy.fromFarm,
+    // Some farms are named after their province.
+    location: location === name ? undefined : location,
+    href: tracker_farm_id ? trackerFarmHref(locale, tracker_farm_id) : undefined,
+  }));
 }
 
 type DescriptionNode = { type?: string; text?: string; content?: DescriptionNode[] };

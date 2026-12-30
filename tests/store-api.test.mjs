@@ -110,6 +110,14 @@ test("Store runtime parsers accept the exact public contract and normalize safe 
  const detail=model.parseStoreProductDetail({data:{...product,description:"Harvested today",suppliers:[{...product.suppliers[0],location:"Da Lat"}]}});
  assert.equal(detail.description,"Harvested today");
  assert.equal(detail.suppliers[0].location,"Da Lat");
+ // The tracker link and the top-level category are absent from an older response.
+ assert.equal("tracker_farm_id" in detail.suppliers[0],false);
+ const linked=(tracker_farm_id,root_slug="vegetables")=>model.parseStoreProductDetail({data:{...product,category:{...product.category,root_slug},description:"",suppliers:[{...product.suppliers[0],location:"Da Lat",tracker_farm_id}]}});
+ assert.equal(linked(category.id).suppliers[0].tracker_farm_id,category.id);
+ assert.equal(linked(category.id).category.root_slug,"vegetables");
+ assert.equal("tracker_farm_id" in linked(null).suppliers[0],false);
+ assert.throws(()=>linked("javascript:1"));
+ assert.throws(()=>linked(null,"a b"));
 });
 
 test("Store unit quantities omit insignificant decimal zeroes",()=>{

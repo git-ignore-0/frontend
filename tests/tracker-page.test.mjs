@@ -31,7 +31,7 @@ const farm = (name, { count = 12, photos = ["one", "two", "three"], ...rest } = 
 });
 
 /** Mounts the page. `run` also gets the requests, to answer, and what each render showed. */
-async function page(t, run, { narrow = false } = {}) {
+async function page(t, run, { narrow = false, search = "" } = {}) {
   const requests = [];
   const { fetch } = globalThis;
   t.after(() => (globalThis.fetch = fetch));
@@ -127,7 +127,7 @@ async function page(t, run, { narrow = false } = {}) {
       await wait();
       await run(tools);
     },
-    { prepare, url: "https://nfv.test/tracker/vi" },
+    { prepare, url: `https://nfv.test/tracker/vi${search}` },
   );
 }
 
@@ -387,5 +387,39 @@ test("turning the phone keeps the farm on screen, and the next one opens in the 
       assert.equal(stacked(), false);
     },
     { narrow: true },
+  );
+});
+
+test("a link opens its farm once, and closing it cleans the address", async (t) => {
+  await page(
+    t,
+    async ({ document, reply, wait, key, locale, dialogs }) => {
+      assert.equal(dialogs().length, 0);
+      await reply(0, [farm("A"), farm("B")]);
+      await wait();
+      assert.match(dialogs()[0].textContent, /Thông tin nông trại.*B/s);
+      await key("Escape");
+      assert.equal(dialogs().length, 0);
+      assert.equal(document.defaultView.location.search, "?from=store");
+      await locale("en");
+      await reply(1, [farm("A"), farm("B")]);
+      await wait();
+      assert.equal(dialogs().length, 0);
+    },
+    { search: "?from=store&farm=B" },
+  );
+});
+
+test("a link to a farm the Tracker no longer lists just shows the page", async (t) => {
+  await page(
+    t,
+    async ({ reply, wait, click, openButton, dialogs }) => {
+      await reply(0, [farm("A")]);
+      await wait();
+      assert.equal(dialogs().length, 0);
+      await click(openButton("A"));
+      assert.equal(dialogs().length, 1);
+    },
+    { search: "?farm=gone" },
   );
 });

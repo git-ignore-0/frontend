@@ -224,7 +224,17 @@ function PurchaseSample({ weight }: { weight?: boolean }) {
     onAdd: () => {},
     boundId: id,
     lineAmountText: weight ? "—" : money(quantity * 20_000),
-    suppliers: weight ? [] : [{ id: "a", name: "Nông trại Ba Vì", location: "Hà Nội" }],
+    suppliers: weight
+      ? []
+      : [
+          {
+            id: "a",
+            prefix: "Trồng bởi",
+            name: "Nông trại Ba Vì",
+            location: "Hà Nội",
+            href: "#store",
+          },
+        ],
     labels: weight ? { ...PURCHASE_LABELS, control: "Khối lượng" } : PURCHASE_LABELS,
   };
   return weight ? (

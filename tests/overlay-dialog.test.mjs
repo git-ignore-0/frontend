@@ -162,7 +162,7 @@ test("a dialog in the shell content makes the header, footer and overlays inert,
   assert.deepEqual(Object.values(inert()), [false, false, false, false, false]);
 });
 
-test("the page is locked under a legacy dialog, a Mantine one, and both", async (t) => {
+test("the page keeps its place under a legacy dialog, a Mantine one, and both", async (t) => {
   const { render, useOverlayDialog } = setup(t);
   const { ResponsiveDialog } = load("components/overlays/OverlayPrimitives.tsx", {
     "@/components/UI": { Icon: () => null },
@@ -170,11 +170,11 @@ test("the page is locked under a legacy dialog, a Mantine one, and both", async 
   });
   // What Mantine's Modal and Drawer lock the page with.
   const { RemoveScroll } = require("react-remove-scroll");
-  // `base.css` dims the scrollbar's room by the attribute, so the two must come and go together.
-  const lock = () => [
-    window.getComputedStyle(document.body).overflow === "hidden",
-    document.body.hasAttribute("data-scroll-locked"),
-  ];
+  const { body, documentElement } = document;
+  const locked = () => window.getComputedStyle(body).overflow === "hidden";
+  // jsdom has no layout: a 15px scrollbar, gone while the page is locked.
+  Object.defineProperty(window, "innerWidth", { value: 1015 });
+  Object.defineProperty(documentElement, "clientWidth", { get: () => (locked() ? 1015 : 1000) });
   const view = (legacy, mantine) =>
     h(
       StrictMode,
@@ -191,9 +191,13 @@ test("the page is locked under a legacy dialog, a Mantine one, and both", async 
   for (const steps of [[legacy], [mantine], [legacy, both, mantine], [mantine, both, legacy]]) {
     for (const step of steps) {
       await render(view(...step));
-      assert.deepEqual(lock(), [true, true]);
+      const style = window.getComputedStyle(body);
+      assert.ok(locked());
+      assert.equal(style.marginRight, "15px");
+      assert.equal(style.getPropertyValue("--removed-body-scroll-bar-size").trim(), "15px");
     }
     await render(view(...none));
-    assert.deepEqual(lock(), [false, false]);
+    assert.equal(locked(), false);
+    assert.equal(body.hasAttribute("data-scroll-locked"), false);
   }
 });

@@ -106,7 +106,7 @@ test("placement: top right under the header on Wide, bottom centre on Narrow", (
   declares(sheet, ".region", {
     position: "fixed",
     top: "calc(var(--nfv-header-height) + var(--mantine-spacing-lg))",
-    right: "var(--mantine-spacing-lg)",
+    right: "calc(var(--mantine-spacing-lg) + var(--removed-body-scroll-bar-size, 0px))",
     "z-index": "var(--nfv-z-toast)",
     "pointer-events": "none",
   });
@@ -116,7 +116,7 @@ test("placement: top right under the header on Wide, bottom centre on Narrow", (
     {
       top: "auto",
       bottom: "calc(var(--mantine-spacing-lg) + env(safe-area-inset-bottom))",
-      right: "var(--nfv-gutter-narrow)",
+      right: "calc(var(--nfv-gutter-narrow) + var(--removed-body-scroll-bar-size, 0px))",
       left: "var(--nfv-gutter-narrow)",
       "margin-inline": "auto",
       width: "min(var(--nfv-toast-width), calc(100vw - 2 * var(--nfv-gutter-narrow)))",

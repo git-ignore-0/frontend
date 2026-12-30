@@ -1,38 +1,17 @@
-/* Figma page colours and body text, for everything that does not set its own. */
+/* Figma page colours and body text, for everything that does not set its own. Every page shows the
+   scrollbar, even with nothing to scroll, so nothing moves between a short page and a long one. Set on
+   `body`, not on `html`: the scroll lock hides the overflow of `body`, and `vw` does not depend on it. */
 body {
   margin: 0;
+  overflow-y: scroll;
   background: var(--nfv-page);
   color: var(--nfv-ink);
   font: var(--nfv-font-body);
   letter-spacing: normal;
 }
 
-/* Every page keeps the scrollbar's room, so nothing moves between a short page and a long one, or when
-   a dialog hides the scrollbar. */
+/* The page takes these from `html` only. The colour is inherited, so dialogs scroll with the same bar. */
 html {
-  background: var(--nfv-page);
-  scrollbar-gutter: stable;
-}
-
-/* A backdrop cannot cover that room, which shows the background of `html`: dimmed with the page here,
-   it does not stay behind as a light strip. */
-html:has(body[data-scroll-locked]) {
-  background: color-mix(
-    in srgb,
-    var(--nfv-ink) calc(var(--nfv-opacity-overlay) * 100%),
-    var(--nfv-page)
-  );
-  transition: background-color 200ms;
-}
-
-html:has([data-full-screen] [role="dialog"]) {
-  background: var(--nfv-viewer-background);
-}
-
-/* The scroll lock adds the scrollbar's width as a margin, but its room is still there. Older browsers
-   keep no room and need that margin. A layered `!important` beats the lock's unlayered one. */
-@supports (scrollbar-gutter: stable) {
-  body[data-scroll-locked] {
-    margin-right: 0 !important;
-  }
+  scrollbar-color: color-mix(in srgb, var(--nfv-muted) 70%, transparent) transparent;
+  scrollbar-width: thin;
 }

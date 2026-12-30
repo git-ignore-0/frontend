@@ -1,5 +1,6 @@
+/* Dark, so that the photo is the only bright thing on the screen. */
 .content {
-  background: var(--nfv-viewer-background);
+  background: color-mix(in srgb, var(--nfv-ink) 40%, black);
 }
 
 /* Two classes, to win over the theme's own dialog title and header whatever the order of the files. */

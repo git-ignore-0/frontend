@@ -175,6 +175,14 @@ test("the page keeps its place under a legacy dialog, a Mantine one, and both", 
   // jsdom has no layout: a 15px scrollbar, gone while the page is locked.
   Object.defineProperty(window, "innerWidth", { value: 1015 });
   Object.defineProperty(documentElement, "clientWidth", { get: () => (locked() ? 1015 : 1000) });
+  const base = readFileSync(new URL("../app/styles/base.css", import.meta.url), "utf8");
+  const [lockedBody = ""] = base.match(/^body\[data-scroll-locked\] \{[^}]*\}/m) ?? [];
+  const [margin, padding] = ["body { margin: 0 }", lockedBody].map((text) => {
+    const style = document.createElement("style");
+    style.textContent = text;
+    return style;
+  });
+  document.head.append(margin);
   const view = (legacy, mantine) =>
     h(
       StrictMode,
@@ -188,12 +196,21 @@ test("the page keeps its place under a legacy dialog, a Mantine one, and both", 
     [true, true],
     [false, false],
   ];
-  for (const steps of [[legacy], [mantine], [legacy, both, mantine], [mantine, both, legacy]]) {
+  for (const steps of [
+    [legacy, both, mantine],
+    [mantine, both, legacy],
+    // One replaces the other at once.
+    [legacy, mantine],
+    [mantine, legacy],
+  ]) {
     for (const step of steps) {
       await render(view(...step));
+      // jsdom applies no `!important`: the last rule wins.
+      document.head.append(padding);
       const style = window.getComputedStyle(body);
       assert.ok(locked());
       assert.equal(style.marginRight, "15px");
+      assert.equal(style.paddingRight, "0px");
       assert.equal(style.getPropertyValue("--removed-body-scroll-bar-size").trim(), "15px");
     }
     await render(view(...none));

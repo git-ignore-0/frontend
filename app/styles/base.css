@@ -10,6 +10,11 @@ body {
   letter-spacing: normal;
 }
 
+/* When one dialog replaces another, the lock also adds its own margin as padding. */
+body[data-scroll-locked] {
+  padding-right: 0 !important;
+}
+
 /* The page takes these from `html` only. The colour is inherited, so dialogs scroll with the same bar. */
 html {
   scrollbar-color: color-mix(in srgb, var(--nfv-muted) 70%, transparent) transparent;

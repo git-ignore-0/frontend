@@ -52,7 +52,7 @@ test("base body follows the Figma body style", () => {
 // every open dialog, and in Chrome 145 resize every `vw`; a gutter is room that no backdrop can cover.
 test("every page shows the scrollbar, and a dialog hides all of it", () => {
   for (const name of sheets) {
-    assert.doesNotMatch(css(`app/styles/${name}`), /scrollbar-gutter|data-scroll-locked/, name);
+    assert.doesNotMatch(css(`app/styles/${name}`), /scrollbar-gutter/, name);
     for (const { selectors, declarations } of rules(css(`app/styles/${name}`))) {
       if (!selectors.some((selector) => /(^|\s)html$/.test(selector))) continue;
       assert.deepEqual(
@@ -67,6 +67,23 @@ test("every page shows the scrollbar, and a dialog hides all of it", () => {
     "scrollbar-color": "color-mix(in srgb, var(--nfv-muted) 70%, transparent) transparent",
     "scrollbar-width": "thin",
   });
+});
+
+test("the scroll lock adds the scrollbar's width once, also when one dialog replaces another", () => {
+  const locked = sheets.flatMap((name) =>
+    rules(css(`app/styles/${name}`))
+      .filter(({ selectors }) =>
+        selectors.some((selector) => selector.includes("data-scroll-locked")),
+      )
+      .map(({ selectors, declarations }) => ({ name, selectors, declarations })),
+  );
+  assert.deepEqual(locked, [
+    {
+      name: "base.css",
+      selectors: ["body[data-scroll-locked]"],
+      declarations: { "padding-right": "0 !important" },
+    },
+  ]);
 });
 
 test("the backdrop of the legacy dialogs is the one of the theme", () => {

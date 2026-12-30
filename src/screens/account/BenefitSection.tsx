@@ -7,7 +7,9 @@ import type { CatalogData } from "@/types";
 import { DataState } from "@/ui/shared/DataState";
 import { SectionHeading } from "@/ui/shared/SectionHeading";
 
-type BenefitSectionProps<Resource extends "rewards" | "referrals"> = {
+type BenefitResource = "coins" | "rewards" | "referrals";
+
+type BenefitSectionProps<Resource extends BenefitResource> = {
   resource: Resource;
   title: string;
   titleRef?: RefObject<HTMLHeadingElement | null>;
@@ -17,7 +19,7 @@ type BenefitSectionProps<Resource extends "rewards" | "referrals"> = {
 };
 
 /** A titled view of a benefit resource: loading and failure in place of its content. */
-export function BenefitSection<Resource extends "rewards" | "referrals">({
+export function BenefitSection<Resource extends BenefitResource>({
   resource,
   title,
   titleRef,

@@ -98,6 +98,9 @@ export function accountUpstreamTarget(
       query: "none",
     };
   }
+  if (path[0] === "coins" && method === "GET") {
+    return { path: "/api/v1/coins", session: "required", query: "page" };
+  }
   if (path[0] === "points" && method === "GET") {
     return {
       path: "/api/v1/referrals/points",

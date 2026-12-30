@@ -7,6 +7,7 @@ import {isPublicAccessDenied} from "@/account/account-api";
 import {localeFromPath,localScreenFromPath,navigationHrefForPage} from "@/data/main-navigation";
 import {accountRouteState} from "@/lib/account-navigation";
 import {syncBrowserRoute} from "@/lib/browser-navigation";
+import * as coinsService from "@/account/coins-service";
 import * as rewardsService from "@/account/rewards-service";
 import * as referralsService from "@/account/referrals-service";
 import * as csaService from "@/account/csa-service";
@@ -39,12 +40,13 @@ type Ctx = {
 };
 const privateResource:Partial<Record<keyof Backend,Resource>>={
   getShippingAddress:"address",saveShippingAddress:"address",getCSA:"csa",getCsaUsagePage:"csa",
+  getCoins:"coins",getCoinsPage:"coins",
   getRewards:"rewards",getRewardHistoryPage:"rewards",redeemGift:"rewards",
   getReferrals:"referrals",getReferralsPage:"referrals",applyReferralCode:"referrals",
 };
 const actionResource:Readonly<Record<string,Resource>>={
   "save:address":"address","gift:redeem":"rewards","referral:apply":"referrals",
-  "page:csa":"csa","page:referrals":"referrals","page:rewards":"rewards","page:redemptions":"rewards","page:gifts":"rewards","points:latest":"rewards",
+  "page:csa":"csa","page:coins":"coins","page:referrals":"referrals","page:rewards":"rewards","page:redemptions":"rewards","page:gifts":"rewards","points:latest":"rewards",
 };
 const Context=createContext<Ctx|null>(null);
 const CATALOG_RECHECK_INTERVAL_MS=30_000;
@@ -194,6 +196,8 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     const epoch=authEpoch.current;
     const resource=privateResource[method],sequence=resource&&resourceSequences.current.get(resource);
     try {
+      if(method==="getCoins")return await coinsService.getCoins(arg as CatalogData["coins"]) as T;
+      if(method==="getCoinsPage")return await coinsService.getCoinsPage(arg as {cursor?:string|null}) as T;
       if(method==="getRewards")return await rewardsService.getRewards(ui.locale,arg as CatalogData["rewards"]) as T;
       if(method==="getRewardGiftsPage")return await rewardsService.getRewardGiftsPage({...(arg as {cursor?:string|null}),locale:ui.locale}) as T;
       if(method==="getRewardHistoryPage")return await rewardsService.getRewardHistoryPage({...(arg as {type:"points"|"redemptions";cursor?:string|null}),locale:ui.locale}) as T;
@@ -525,7 +529,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   /** `quiet` as for the address. It also keeps the pages already loaded. */
   const fetchBenefit=useCallback(async(resource:Benefit,quiet=false)=>{
     const current=beginResourceRequest(resource);
-    const name=({csa:"getCSA",rewards:"getRewards",referrals:"getReferrals"} as const)[resource];
+    const name=({csa:"getCSA",coins:"getCoins",rewards:"getRewards",referrals:"getReferrals"} as const)[resource];
     readAtReturn.current.set(resource,returnCount.current);
     if(!quiet)setUI(s=>({...s,accountFetchState:{...s.accountFetchState,[resource]:"loading"}}));
     try {
@@ -583,7 +587,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
       if(auth.status!=="checking"){
         setAccountSessionKey(auth.status);
         setData(s=>({...s,authenticated:false,hasCSA:false,profile:{name:"",phone:"",email:"",dateOfBirth:null},
-          addresses:[],shippingAddress:null,csa:null,rewards:null,referrals:null}));
+          addresses:[],shippingAddress:null,csa:null,coins:null,rewards:null,referrals:null}));
         setUI(s=>({...s,recipient:{...recipientEmpty},accountFetchState:{},applyCSA:{},
           couponCode:"",couponAmount:0,couponDraft:"",addressEditing:false,
           giftIntent:null,referrerDraft:"",referrerError:"",visible:{}}));
@@ -594,7 +598,7 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
     setAddressSession(auth.session);
     setData(s=>({...s,authenticated:true,hasCSA:!!auth.session?.hasCSA,
       profile:{name:"",phone:"",email:"",dateOfBirth:null,...auth.session?.profile},
-      addresses:[],shippingAddress:verifiedAddress.current&&verifiedAddress.current.owner===auth.session?.subject?verifiedAddress.current.value:null,csa:null,rewards:null,referrals:null}));
+      addresses:[],shippingAddress:verifiedAddress.current&&verifiedAddress.current.owner===auth.session?.subject?verifiedAddress.current.value:null,csa:null,coins:null,rewards:null,referrals:null}));
     setUI(s=>({...s,accountFetchState:{address:"loading"}}));
     const backend=window.NFV_BACKEND;
     const safe=async<T,>(method:keyof Backend,apply:(value:T)=>void)=>{
@@ -622,6 +626,8 @@ export function NFVProvider({children,initialPage="home",initialLocale="vi",init
   // it is next on screen.
   const refreshed=refreshedOnReturn(ui),refreshedState=refreshed&&ui.accountFetchState[refreshed];
   useEffect(()=>{
+    // Orders add and spend xu, so the balance is read again each time its tab opens.
+    if(refreshed!=="coins")readAtReturn.current.delete("coins");
     if(auth.status!=="authenticated"||addressSession!==auth.session||!refreshed)return;
     if(refreshedState!=="ready"&&refreshedState!=="error"||readAtReturn.current.get(refreshed)===returns)return;
     void (refreshed==="address"?fetchAddress(true):fetchBenefit(refreshed,true));

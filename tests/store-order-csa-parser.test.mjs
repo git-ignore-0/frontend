@@ -57,3 +57,18 @@ test("the return time is read, and absent from an older Core",()=>{
  assert.equal(parseStoreOrder({...raw,status:'returned',returned_at:time}).returnedAt,time);
  assert.throws(()=>parseStoreOrder({...raw,returned_at:'yesterday'}));
 });
+test('a return carries its products and xu, and an older Core without them still reads',()=>{
+ const request={status:'approved',reason:'Dập',created_at:time,rejection_reason:null,decided_at:time,refund_vnd:'115000',images:[]};
+ const old=parseStoreOrder({...raw,return_request:request});
+ assert.deepEqual([old.returnRequest.refundCoins,old.returnRequest.lines.length,old.partiallyReturned],[0,0,false]);
+ const row={line_id:other,requested_quantity:2,approved_quantity:1,refund_vnd:'115000'};
+ const now=parseStoreOrder({...raw,partially_returned:true,return_request:{...request,refund_coins:'115000',lines:[row]}});
+ assert.equal(now.partiallyReturned,true);
+ assert.equal(now.returnRequest.refundCoins,115000);
+ assert.deepEqual({...now.returnRequest.lines[0]},{lineId:other,requestedQuantity:2,approvedQuantity:1,refundVnd:115000});
+ const pending=parseStoreOrder({...raw,return_request:{...request,status:'pending',refund_coins:'0',lines:[{...row,approved_quantity:null,refund_vnd:null}]}});
+ assert.deepEqual({...pending.returnRequest.lines[0]},{lineId:other,requestedQuantity:2,approvedQuantity:null,refundVnd:null});
+ assert.deepEqual([now.returnRequest.reason,now.returnRequest.createdAt],['Dập',time]);
+ for(const bad of [{created_at:null},{lines:[{...row,requested_quantity:null}]},{refund_coins:'-1'},{lines:[{...row,approved_quantity:-1}]},{lines:[{...row,refund_vnd:'-5'}]},{lines:{}}])
+  assert.throws(()=>parseStoreOrder({...raw,return_request:{...request,...bad}}));
+});

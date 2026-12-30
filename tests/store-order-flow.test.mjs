@@ -96,8 +96,10 @@ test("order detail takes its contact line from the site settings",()=>{
   const detail=read("src/screens/store/OrderDetailView.tsx");
   assert.match(detail,/storeOrderStatusView/);
   assert.doesNotMatch(detail,/refundAmountVnd/);
-  assert.match(detail,/useSiteSettings/);
-  assert.match(detail,/contactPresentation/);
+  assert.match(detail,/<ContactLine/);
+  const contact=read("src/screens/store/ContactLine.tsx");
+  assert.match(contact,/useSiteSettings/);
+  assert.match(contact,/contactPresentation/);
 });
 
 test("Store API errors retain backend business context for specific re-quote messages",async()=>{

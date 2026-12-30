@@ -90,6 +90,9 @@ export const CHECKOUT_COPY = {
     withCsaRound: "Giao kèm đợt CSA",
     total: "Tổng đơn hàng",
     payOnDelivery: "Thanh toán khi nhận hàng (tiền mặt hoặc chuyển khoản).",
+    /** `{xu}` is replaced. */
+    useCoins: "Dùng {xu}",
+    coinsUsed: "Trừ xu",
     confirm: "Đặt hàng",
     acceptQuote: "Xác nhận thông tin mới",
 
@@ -101,6 +104,7 @@ export const CHECKOUT_COPY = {
     quotaRequote: "Quota khả dụng vừa thay đổi. Hãy kiểm tra và xác nhận phân bổ mới.",
     addressRequote: "Địa chỉ giao hàng vừa thay đổi. Hãy kiểm tra và xác nhận địa chỉ mới.",
     totalRequote: "Phí giao hoặc tổng tiền vừa thay đổi. Hãy kiểm tra và xác nhận tổng mới.",
+    coinsRequote: "Số xu của bạn vừa thay đổi. Hãy xem lại số tiền cần trả.",
   },
   en: {
     title: "Order farm products",
@@ -190,6 +194,8 @@ export const CHECKOUT_COPY = {
     withCsaRound: "Delivered with your CSA round",
     total: "Order total",
     payOnDelivery: "Pay on delivery (cash or bank transfer).",
+    useCoins: "Use {xu}",
+    coinsUsed: "Xu applied",
     confirm: "Place order",
     acceptQuote: "Confirm updated details",
 
@@ -201,5 +207,6 @@ export const CHECKOUT_COPY = {
     quotaRequote: "Available quota changed. Review and confirm the updated allocation.",
     addressRequote: "The delivery address changed. Review and confirm the updated address.",
     totalRequote: "The delivery fee or total changed. Review and confirm the updated total.",
+    coinsRequote: "Your xu balance just changed. Review the amount to pay.",
   },
 } satisfies Record<Locale, unknown>;

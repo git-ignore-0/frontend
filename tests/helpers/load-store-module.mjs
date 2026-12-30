@@ -29,6 +29,7 @@ export function loadStoreDependency(name){
  if(name==="@/lib/price-range")return loadStoreModule(new URL("lib/price-range.ts",src));
  if(name==="@/lib/weight-draft")return loadStoreModule(new URL("lib/weight-draft.ts",src));
  if(name==="../lib/format")return loadStoreModule(new URL("lib/format.ts",src));
+ if(name==="../lib/date-format")return loadStoreModule(new URL("lib/date-format.ts",src));
  return undefined;
 }
 

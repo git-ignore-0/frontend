@@ -15,13 +15,17 @@ export function accountHistoryView(tab: AccountTab | undefined, view: unknown): 
   return view === 'history' && (tab === 'redeem' || tab === 'referrals') ? {kind: 'history'} : null;
 }
 
-/** An order opens below the orders, or below My CSA when it was opened from there. */
+/** The tabs besides Orders that open an order. The address of the order names them in `from`. */
+const ORDER_OPENERS: ReadonlyArray<unknown> = ['csa', 'coins'] satisfies AccountTab[];
+const opensOrders = (tab: unknown): tab is AccountTab => ORDER_OPENERS.includes(tab);
+
+/** An order opens below the orders, or below the tab it was opened from. */
 export function accountOrderRoute(orderId: string, from: unknown): AccountRoute {
-  return {accountTab: from === 'csa' ? 'csa' : 'orders', accountHubOpen: false, accountSubView: {kind: 'order', orderId}};
+  return {accountTab: opensOrders(from) ? from : 'orders', accountHubOpen: false, accountSubView: {kind: 'order', orderId}};
 }
 
 export function accountOrderHref(locale: Locale, orderId: string, tab?: AccountTab): string {
-  return `/store/orders/${orderId}/${locale}${tab === 'csa' ? '?from=csa' : ''}`;
+  return `/store/orders/${orderId}/${locale}${opensOrders(tab) ? `?from=${tab}` : ''}`;
 }
 
 /** Tabs and the views below them are views of one Account document; public page navigation remains unchanged. */

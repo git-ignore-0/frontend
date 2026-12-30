@@ -99,7 +99,6 @@ test("only the top panel handles keys and the last close restores focus and back
   opener.inert = false;
   aside.inert = true;
   opener.focus();
-  document.body.style.overflow = "auto";
   const calls = [];
   const view = (nested) =>
     h(
@@ -128,13 +127,11 @@ test("only the top panel handles keys and the last close restores focus and back
   assert.deepEqual(calls, ["inner"]);
   await render(view(false));
   assert.equal(document.activeElement, last);
-  assert.equal(document.body.style.overflow, "hidden");
   assert.equal(opener.inert, true);
   assert.ok(press("Escape"));
   assert.deepEqual(calls, ["inner", "outer"]);
   await render(null);
   assert.equal(document.activeElement, opener);
-  assert.equal(document.body.style.overflow, "auto");
   assert.equal(opener.inert, false);
   assert.equal(aside.inert, true);
   assert.equal(press("Escape"), false);
@@ -163,4 +160,44 @@ test("a dialog in the shell content makes the header, footer and overlays inert,
   });
   await render(null);
   assert.deepEqual(Object.values(inert()), [false, false, false, false, false]);
+});
+
+test("the page keeps its place under a legacy dialog, a Mantine one, and both", async (t) => {
+  const { render, useOverlayDialog } = setup(t);
+  const { ResponsiveDialog } = load("components/overlays/OverlayPrimitives.tsx", {
+    "@/components/UI": { Icon: () => null },
+    "./useOverlayDialog": { useOverlayDialog },
+  });
+  // What Mantine's Modal and Drawer lock the page with.
+  const { RemoveScroll } = require("react-remove-scroll");
+  const { body, documentElement } = document;
+  const locked = () => window.getComputedStyle(body).overflow === "hidden";
+  // jsdom has no layout: a 15px scrollbar, gone while the page is locked.
+  Object.defineProperty(window, "innerWidth", { value: 1015 });
+  Object.defineProperty(documentElement, "clientWidth", { get: () => (locked() ? 1015 : 1000) });
+  const view = (legacy, mantine) =>
+    h(
+      StrictMode,
+      null,
+      legacy && h(ResponsiveDialog, { key: "legacy", title: "Legacy", closeLabel: "Close" }),
+      mantine && h(RemoveScroll, { key: "mantine" }, "Mantine"),
+    );
+  const [legacy, mantine, both, none] = [
+    [true, false],
+    [false, true],
+    [true, true],
+    [false, false],
+  ];
+  for (const steps of [[legacy], [mantine], [legacy, both, mantine], [mantine, both, legacy]]) {
+    for (const step of steps) {
+      await render(view(...step));
+      const style = window.getComputedStyle(body);
+      assert.ok(locked());
+      assert.equal(style.marginRight, "15px");
+      assert.equal(style.getPropertyValue("--removed-body-scroll-bar-size").trim(), "15px");
+    }
+    await render(view(...none));
+    assert.equal(locked(), false);
+    assert.equal(body.hasAttribute("data-scroll-locked"), false);
+  }
 });

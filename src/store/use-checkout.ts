@@ -24,6 +24,7 @@ import { forgetGuestDraft, useCheckoutGuest } from "@/store/use-checkout-guest";
 import { matchesShippingAddress, pricedStoreQuote } from "@/store/checkout-quote";
 import { accountTabHref } from "@/lib/account-navigation";
 import { forgetShippingAreas, readShippingAreas } from "@/hooks/useSupportedShippingAreas";
+import { getCoinBalance } from "@/account/coins-service";
 import type { SupportedShippingProvince } from "@/account/shipping-address-model";
 import { buildStoreQuote, checkoutPayload, matchesCheckoutEstimate } from "@/store/store-quote";
 import { createStoreCheckout, getStoreQuota, storeOrderHref } from "@/store/store-order-service";
@@ -81,6 +82,15 @@ type CheckoutScreen =
         | "ready";
     }
   | { kind: "signIn"; reason: "submittedOrder" | "expired" };
+
+type SentPayment = { totalVnd: number; coins: number };
+
+/** What the buyer agreed to in a request whose answer never came. */
+const sentPayment = (attempt: StoreCheckoutIntent | null): SentPayment | null =>
+  attempt && {
+    totalVnd: attempt.payload.expected_total_vnd,
+    coins: attempt.payload.expected_coins_used ?? 0,
+  };
 
 export function useCheckout() {
   const storeRequest = useStoreSession(),
@@ -187,8 +197,11 @@ export function useCheckout() {
     return () => patch({ checkoutLocked: false });
   }, [busy, recovering, intentError, patch]);
   const [recoveryDate, setRecoveryDate] = useState<string | null>(null);
-  const [recoveryTotal, setRecoveryTotal] = useState<number | null>(null),
+  const [recoveryPayment, setRecoveryPayment] = useState<SentPayment | null>(null),
     [reauthOwner, setReauthOwner] = useState<string | null>(null);
+  // Both belong to one account, so another one starts from its own balance, used by default.
+  const [coins, setCoins] = useState({ owner: "", balance: 0 }),
+    [coinsDeclinedBy, setCoinsDeclinedBy] = useState("");
   const source = useBuyAgainSource({
     owner,
     authenticated,
@@ -247,6 +260,16 @@ export function useCheckout() {
     }
   }, []);
 
+  /** What the signed-in buyer may pay with besides money. */
+  const readBalances = useCallback(
+    () =>
+      storeRequest(
+        () => Promise.all([getStoreQuota(ui.locale), getCoinBalance()]),
+        () => rememberSignIn(intent.current),
+      ),
+    [storeRequest, rememberSignIn, ui.locale],
+  );
+
   useEffect(() => {
     if (authPending) return;
     const session = auth.session;
@@ -260,11 +283,11 @@ export function useCheckout() {
     // A member's address already names its area, and a guest has no quota.
     const read = async () => {
       if (authenticated) {
-        const nextQuota = await storeRequest(
-          () => getStoreQuota(ui.locale),
-          () => rememberSignIn(intent.current),
-        );
-        if (live) setQuota(nextQuota);
+        const [nextQuota, balance] = await readBalances();
+        if (live) {
+          setQuota(nextQuota);
+          setCoins({ owner, balance });
+        }
       } else {
         const nextAreas = await readShippingAreas(ui.locale);
         if (live) {
@@ -286,7 +309,7 @@ export function useCheckout() {
     return () => {
       live = false;
     };
-  }, [authPending, authenticated, auth.session, ui.locale, loadKey, storeRequest, rememberSignIn]);
+  }, [authPending, authenticated, auth.session, owner, ui.locale, loadKey, readBalances]);
 
   // Session/locale changes invalidate pending work but never reopen a completed checkout.
   useLayoutEffect(
@@ -307,7 +330,7 @@ export function useCheckout() {
     setError("");
     setRecovering(!!intent.current);
     setRecoveryDate(intent.current?.payload.delivery_date ?? null);
-    setRecoveryTotal(intent.current?.payload.expected_total_vnd ?? null);
+    setRecoveryPayment(sentPayment(intent.current));
   }, [owner, authPending, auth.status, auth.session, ui.locale, patch, buyAgainMode]);
   // Replaying the exact saved request also works when prices, address or cart changed after reload.
   useEffect(() => {
@@ -316,7 +339,7 @@ export function useCheckout() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRecovering(false);
     setRecoveryDate(null);
-    setRecoveryTotal(null);
+    setRecoveryPayment(null);
     setIntentError(false);
     setPendingOwner(null);
     setReauthOwner(null);
@@ -330,7 +353,7 @@ export function useCheckout() {
           : readCheckoutIntent(window.sessionStorage, owner);
       setRecovering(!!intent.current);
       setRecoveryDate(intent.current?.payload.delivery_date ?? null);
-      setRecoveryTotal(intent.current?.payload.expected_total_vnd ?? null);
+      setRecoveryPayment(sentPayment(intent.current));
     } catch {
       setIntentError(true);
     }
@@ -632,6 +655,11 @@ export function useCheckout() {
     ? (serverQuote?.totalVnd ??
       (!appliedCode && Number.isSafeInteger(estimatedTotal) ? estimatedTotal : null))
     : null;
+  const coinsBalance = authenticated && coins.owner === owner ? coins.balance : 0,
+    useCoins = coinsDeclinedBy !== owner,
+    /** What xu can pay of this order; without a total yet, the whole balance. */
+    coinsUsable = displayTotal === null ? coinsBalance : Math.min(coinsBalance, displayTotal),
+    coinsUsed = useCoins ? coinsUsable : 0;
   const amountOutOfRange =
     subtotalOutOfRange || (estimatedTotal !== null && !Number.isSafeInteger(estimatedTotal));
   const freeCompanion = serverQuote
@@ -675,13 +703,13 @@ export function useCheckout() {
         reason === "shipping_area_unsupported" || reason === "shipping_address_changed";
       // The address form, which may open next, must not offer a refused area.
       if (refreshAreas) forgetShippingAreas();
-      const [nextQuota, showSource, nextAreas] = await Promise.all([
+      const [[nextQuota, balance], showSource, nextAreas] = await Promise.all([
         authenticated
-          ? storeRequest(
-              () => getStoreQuota(ui.locale),
-              () => rememberSignIn(intent.current),
-            )
-          : Promise.resolve({ active: false, products: [] }),
+          ? readBalances()
+          : Promise.resolve<Awaited<ReturnType<typeof readBalances>>>([
+              { active: false, products: [] },
+              0,
+            ]),
         buyAgainMode
           ? source.refreshSource()
           : refreshCheckoutProducts(Object.keys(ui.cart), current).then(() => null),
@@ -690,6 +718,7 @@ export function useCheckout() {
       ]);
       if (!current()) return;
       setQuota(nextQuota);
+      setCoins({ owner, balance });
       if (nextAreas) setAreas(nextAreas);
       if (showSource && !showSource()) return;
       if (refreshAreas && !authenticated) markGuestSubmitted();
@@ -715,7 +744,9 @@ export function useCheckout() {
                   ? copy.addressRequote
                   : reason === "total_changed"
                     ? copy.totalRequote
-                    : copy.changed;
+                    : reason === "coins_changed"
+                      ? copy.coinsRequote
+                      : copy.changed;
   const handledQuoteError = useRef<unknown>(null);
   useEffect(() => {
     let active = true;
@@ -832,6 +863,7 @@ export function useCheckout() {
           guest: authenticated ? undefined : guestAddress,
           idempotencyKey: crypto.randomUUID(),
           customerNote: orderNote,
+          coinsUsed,
         });
         attempt = {
           owner,
@@ -958,7 +990,7 @@ export function useCheckout() {
           );
       } else {
         setRecoveryDate(attempt.payload.delivery_date ?? null);
-        setRecoveryTotal(attempt.payload.expected_total_vnd);
+        setRecoveryPayment(sentPayment(attempt));
         setRecovering(true);
         setError("");
       }
@@ -1136,7 +1168,7 @@ export function useCheckout() {
     intentPending: intentOwner !== owner,
     retryIntent: () => setIntentVersion((value) => value + 1),
     recoveryDate,
-    recoveryTotal,
+    recoveryPayment,
     restart,
     back,
     storeHref,
@@ -1201,6 +1233,9 @@ export function useCheckout() {
     displayShipping,
     displayDiscount,
     displayTotal,
+    coinsUsable,
+    useCoins,
+    setUseCoins: (use: boolean) => setCoinsDeclinedBy(use ? "" : owner),
     freeCompanion,
     code,
     applying: !!appliedCode && delivery.quoteLoading,

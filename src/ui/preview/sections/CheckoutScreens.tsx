@@ -7,7 +7,7 @@ import {
   CheckoutLayout,
   CheckoutRecipient,
 } from "../../commerce/checkout/CheckoutLayout";
-import { CsaChoice } from "../../commerce/checkout/CsaChoice";
+import { PaymentOption } from "../../commerce/checkout/PaymentOption";
 import { DeliveryDateSelector } from "../../commerce/checkout/DeliveryDateSelector";
 import { GuestBuyerForm, type GuestBuyerValue } from "../../commerce/checkout/GuestBuyerForm";
 import { OrderNoteField } from "../../commerce/checkout/OrderNoteField";
@@ -186,7 +186,7 @@ export function CheckoutScreen({ kind }: { kind: CheckoutCase }) {
                   amountText="120.000đ"
                 />
                 {(kind === "csa" || kind === "companion") && (
-                  <CsaChoice
+                  <PaymentOption
                     label={csa ? "Dùng 2 điểm CSA · còn trả 40.000đ" : "Dùng quyền lợi CSA"}
                     checked={csa}
                     onChange={setCsa}

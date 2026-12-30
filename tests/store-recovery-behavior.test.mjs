@@ -15,7 +15,7 @@ const SLOTS=["notice","delivery","main","status","side","action","actions"];
 // These Foundation primitives are string stubs in this harness; include the
 // visible props that their real renderers display alongside children.
 const text=t=>nodes(t).flatMap(n=>[
- ...(n.type==="DataState"?[n.props.title,n.props.description]:n.type==="CheckoutIssue"?[n.props.message]:n.type==="CsaChoice"?[n.props.label]:n.type==="DeliveryDateSelector"?[n.props.error]:n.type==="CheckoutRecipient"?[n.props.contact,n.props.address]:n.type==="CheckoutPage"||n.type==="CheckoutLayout"||n.type==="CheckoutCard"?[n.props.title]:n.type==="ProductRow"?[n.props.name,n.props.quantityText]:n.type==="OrderHeading"||n.type==="OrderSection"?[n.props.title,n.props.badge?.label]:n.type==="OrderRows"?n.props.rows.flatMap(row=>[row.label,row.value]):[]),
+ ...(n.type==="DataState"?[n.props.title,n.props.description]:n.type==="CheckoutIssue"?[n.props.message]:n.type==="PaymentOption"?[n.props.label]:n.type==="DeliveryDateSelector"?[n.props.error]:n.type==="CheckoutRecipient"?[n.props.contact,n.props.address]:n.type==="CheckoutPage"||n.type==="CheckoutLayout"||n.type==="CheckoutCard"?[n.props.title]:n.type==="ProductRow"?[n.props.name,n.props.quantityText]:n.type==="OrderHeading"||n.type==="OrderSection"?[n.props.title,n.props.badge?.label]:n.type==="OrderRows"?n.props.rows.flatMap(row=>[row.label,row.value]):[]),
  ...[n.props?.children].flat(Infinity),
 ]).filter(v=>typeof v==="string").join(" ");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -109,6 +109,7 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/state/NFVContext")return {useNFV:()=>context};
   if(name==="next/navigation")return {useRouter:()=>({push:onNavigate,replace:onReplace}),useSearchParams:()=>new URLSearchParams(searchState.value)};
   if(name==="@/screens/store/OrderDetailView")return load("src/screens/store/OrderDetailView.tsx");
+  if(name==="@/screens/store/ContactLine"||name==="@/screens/store/ReturnStatus")return load(`src/${name.slice(2)}.tsx`);
   if(name==="@/screens/store/CancelOrderDialog")return {CancelOrderDialog:"CancelOrderDialog"};
   if(name==="@/screens/store/ReturnRequest")return {ReturnRequest:"ReturnRequest"};
   if(name==="@/data/phone-copy")return load("src/data/phone-copy.ts");
@@ -143,7 +144,8 @@ function runtime(path,{services={},context={},auth={status:"guest",session:null}
   if(name==="@/account/account-api")return {AccountApiError:ApiError,isPublicAccessDenied:error=>error instanceof ApiError&&error.status===403&&error.code!=="invalid_origin"};
   if(name==="@/hooks/useSiteSettings")return {useSiteSettings:()=>null};
   if(name==="@/lib/contact-settings")return {contactPresentation:()=>({})};
-  if(name==="@/lib/format")return {money:String,dateLabel:String};
+  if(name==="@/lib/format")return {money:String,dateLabel:String,formatXu:value=>`${value} xu`};
+  if(name==="@/account/coins-service")return {getCoinBalance:services.getCoinBalance??(async()=>0)};
   return loadStoreDependency(name)??{};
  }});if(file==="src/auth/public-session-context.ts")pageSessionModule=exports;return exports};
  const exports=load(path,path.endsWith("OrderLookup.tsx")?{"@/ui/commerce/order/OrderLookupForm":orderLookupStub(jsx),"@/screens/store/StoreOrderDetail":{StoreOrderDetail:"Detail"}}:{});
@@ -334,7 +336,7 @@ const fillGuest=(r,{phone,phoneEntry="ready",...change})=>guestForm(r).onChange(
 /** What the guest form holds, in the shape of the saved draft. */
 const guestValue=r=>{const {phone,...value}=guestForm(r).value;return {...value,phone:phone.value,phoneEntry:phone.entry}};
 const checkoutRow=(r,label)=>nodes(r.tree).filter(n=>n.type==="OrderRows").flatMap(n=>n.props.rows).find(row=>row.label===label);
-const csaChoice=r=>nodes(r.tree).find(n=>n.type==="CsaChoice")?.props;
+const csaChoice=r=>nodes(r.tree).find(n=>n.type==="PaymentOption")?.props;
 const issues=(r,message=/./)=>nodes(r.tree).filter(n=>n.type==="CheckoutIssue"&&message.test(n.props.message));
 /** The button, or the button-like link, of the first issue with this message. */
 const issueAction=(r,message,label="Thử lại")=>nodes(issues(r,message)[0]).find(n=>n.type==="Button"&&text(n).trim()===label)?.props;
@@ -2041,7 +2043,7 @@ test("timeline follows actual timestamps, payment included",async()=>{
  try{
   r.render("StoreOrderDetail",{access:{mode:"owner",orderId:"A"},locale:"vi",initialOrder:item});await r.settle();
   const {events}=nodes(r.tree).find(n=>n.type==="OrderTimeline").props;
-  assert.equal(events.map(event=>event.timeText).join(),"2026-11-01T00:03:00Z · 07:03,2026-11-01T00:02:00Z · 07:02,2026-11-01T00:01:00Z · 07:01,"+item.createdAt+" · 07:00");
+  assert.equal(events.map(event=>event.timeText).join(),"01/11/2026 · 07:03,01/11/2026 · 07:02,01/11/2026 · 07:01,01/11/2026 · 07:00");
  }finally{r.dispose()}
 });
 
@@ -3235,4 +3237,66 @@ test("each buyer reads only its own data: the areas for a guest, the quota for a
    getStoreQuota:async()=>{read.push("quota");return {active:false,products:[]}}}});
   try{r.render("Checkout");await r.settle();assert.deepEqual(read,expected);assert.equal(confirm(r).props.disabled,false)}finally{r.dispose()}
  }
+});
+
+// One product and its delivery: 40.000 + 30.000.
+const coinsText=r=>nodes(r.tree).filter(n=>n.type==="OrderRows").flatMap(n=>n.props.rows).map(row=>`${row.label} ${row.value}`).join(" | ");
+const coinsChanged=()=>new ApiError(409,{reason:"coins_changed"});
+
+test("the xu shown are the ones sent, and a changed balance has to be accepted first",async()=>{
+ const payloads=[];let balance=50000;
+ const r=memberCheckout({fetcher:async()=>detailResponse(),services:{getCoinBalance:async()=>balance,storeOrderHref:()=>"/done",createStoreCheckout:async payload=>{
+  payloads.push(payload);
+  if(payloads.length===1){balance=20000;throw coinsChanged()}
+  return order();
+ }}});
+ try{
+  r.render("Checkout");await r.settle();
+  assert.match(coinsText(r),/Trừ xu −50000 xu \| Cần trả khi nhận hàng 20000/);
+  await confirm(r).props.onClick();await r.settle();
+  assert.equal(payloads[0].expected_coins_used,50000);
+  assert.match(text(r.tree),/Số xu của bạn vừa thay đổi/);
+  assert.match(coinsText(r),/Trừ xu −20000 xu \| Cần trả khi nhận hàng 50000/);
+  assert.equal(confirm(r).props.disabled,true);
+  await confirm(r).props.onClick();assert.equal(payloads.length,1);
+  nodes(r.tree).find(n=>n.type==="Button"&&text(n).includes("Xác nhận thông tin mới")).props.onClick();await r.settle();
+  await confirm(r).props.onClick();
+  assert.equal(payloads[1].expected_coins_used,20000);
+  assert.notEqual(payloads[1].idempotency_key,payloads[0].idempotency_key);
+ }finally{r.dispose()}
+});
+
+test("xu the buyer keeps are not sent, and the saved request is replayed as it was",async()=>{
+ const payloads=[],storage=new Map();
+ const services={getCoinBalance:async()=>50000,storeOrderHref:()=>"/done",createStoreCheckout:async payload=>{payloads.push(payload);throw Error("offline")}};
+ const kept=memberCheckout({storage:new Map(),services});
+ kept.render("Checkout");await kept.settle();
+ csaChoice(kept).onChange(false);kept.render();
+ assert.doesNotMatch(coinsText(kept),/Trừ xu/);
+ await confirm(kept).props.onClick();kept.dispose();
+ assert.equal("expected_coins_used" in payloads[0],false);
+
+ const first=memberCheckout({storage,services});
+ first.render("Checkout");await first.settle();await confirm(first).props.onClick();first.dispose();
+ // The lost answer had spent them.
+ const next=memberCheckout({storage,services:{...services,getCoinBalance:async()=>0}});
+ next.render("Checkout");await next.settle();
+ // Sending it again is what spends them when the first one never arrived.
+ assert.match(coinsText(next),/70000 \| Trừ xu −50000 xu \| Cần trả khi nhận hàng 20000/);
+ await confirm(next).props.onClick();next.dispose();
+ assert.equal(payloads[2].expected_coins_used,50000);
+ assert.equal(JSON.stringify(payloads[2]),JSON.stringify(payloads[1]));
+});
+
+test("a balance that cannot be read stops the order and can be asked for again",async()=>{
+ let reads=0;
+ const r=memberCheckout({services:{getCoinBalance:async()=>{if(++reads===1)throw Error("offline");return 50000}}});
+ try{
+  r.render("Checkout");await r.settle();
+  assert.equal(confirm(r).props.disabled,true);
+  assert.doesNotMatch(coinsText(r),/Trừ xu/);
+  issueAction(r,/Chưa thể tải dữ liệu/).onClick();await r.settle();
+  assert.match(coinsText(r),/Trừ xu −50000 xu/);
+  assert.equal(confirm(r).props.disabled,false);
+ }finally{r.dispose()}
 });

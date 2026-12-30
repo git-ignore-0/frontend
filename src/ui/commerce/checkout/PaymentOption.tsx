@@ -1,8 +1,8 @@
-// Paying a product with CSA points, below its row: Figma Checkout 289:17305.
+// Paying part of an order with CSA points (Figma Checkout 289:17305) or with xu.
 import { Checkbox } from "@mantine/core";
-import classes from "./CsaChoice.module.css";
+import classes from "./PaymentOption.module.css";
 
-export type CsaChoiceProps = {
+export type PaymentOptionProps = {
   label: string;
   checked: boolean;
   disabled?: boolean;
@@ -11,7 +11,7 @@ export type CsaChoiceProps = {
   onChange: (checked: boolean) => void;
 };
 
-export function CsaChoice({ label, checked, disabled, hidden, onChange }: CsaChoiceProps) {
+export function PaymentOption({ label, checked, disabled, hidden, onChange }: PaymentOptionProps) {
   return (
     <Checkbox
       className={hidden ? classes.hidden : undefined}

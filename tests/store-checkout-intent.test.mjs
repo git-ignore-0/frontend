@@ -108,3 +108,16 @@ test("a stored request with an invalid order note is not replayed",()=>{
  assert.equal(intent.isCheckoutPayload({...base,customer_note:"😀".repeat(120)},false),true);
  for(const bad of ["😀".repeat(121),""," padded ","a\r\nb",5,null,["x"]])assert.equal(intent.isCheckoutPayload({...base,customer_note:bad},false),false);
 });
+
+test("xu to use is sent and replayed only when there is some, and never by a guest",()=>{
+ const quote={...live(),shippingAddressVersion:addressVersion};
+ for(const coinsUsed of [undefined,0])assert.equal("expected_coins_used" in checkoutPayload({quote,locale:"vi",idempotencyKey,coinsUsed}),false);
+ const payload=checkoutPayload({quote,locale:"vi",idempotencyKey,coinsUsed:115000});
+ assert.equal(payload.expected_coins_used,115000);
+ const store=storage();intent.saveCheckoutIntent(store,{owner:"A",payload});
+ assert.deepEqual(plain(intent.readCheckoutIntent(store,"A").payload),plain(payload));
+ assert.equal(intent.isCheckoutPayload({...payload,expected_coins_used:165000},false),true);
+ for(const coins of [0,-1,1.5,"115000",null,165001])assert.equal(intent.isCheckoutPayload({...payload,expected_coins_used:coins},false),false);
+ const guestPayload=checkoutPayload({quote:{...live(),shippingAddressUpdatedAt:null},locale:"vi",idempotencyKey,guest});
+ assert.equal(intent.isCheckoutPayload({...guestPayload,expected_coins_used:115000},true),false);
+});

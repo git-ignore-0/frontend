@@ -519,7 +519,7 @@ test("Store order list retains session retirement on authenticated 401",async()=
 });
 
 test("a return request passes through as multipart with the buyer's token",async()=>{
- const form=new FormData();form.set("reason","Dập");
+ const form=new FormData();form.set("reason","Dập");form.set("lines",'[{"line_id":"l1","quantity":300}]');
  const harness=routeHarness({storedSession:{sessionId:"s",accessToken:"token"}});
  const path=["user-orders",UUID,"return-request"];
  const request={method:"POST",version:"2",headers:{"content-length":"1000"},formData:async()=>form};
@@ -529,6 +529,7 @@ test("a return request passes through as multipart with the buyer's token",async
  const [{url,init}]=harness.calls;
  assert.equal(url,`https://auth.test/api/v1/store-orders/${UUID}/return-request`);
  assert.equal(init.body,form);
+ assert.equal(init.body.get("lines"),'[{"line_id":"l1","quantity":300}]');
  assert.equal(init.headers.Authorization,"Bearer token");
  assert.equal(init.headers["Content-Type"],undefined);
  assert.equal((await routeHarness().call(path,request)).status,401);

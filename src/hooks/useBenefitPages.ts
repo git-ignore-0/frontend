@@ -1,10 +1,19 @@
 import { useCallback, useState } from "react";
 import { useNFV } from "@/state/NFVContext";
-import type { Backend, CatalogData, Gift, Invitee, Paged, PageMeta, RewardEntry } from "@/types";
+import type {
+  Backend,
+  CatalogData,
+  CoinEntry,
+  Gift,
+  Invitee,
+  Paged,
+  PageMeta,
+  RewardEntry,
+} from "@/types";
 
-export type BenefitPageKind = "rewards" | "redemptions" | "gifts" | "referrals";
+export type BenefitPageKind = "coins" | "rewards" | "redemptions" | "gifts" | "referrals";
 
-type Row = Gift | RewardEntry | Invitee;
+type Row = CoinEntry | Gift | RewardEntry | Invitee;
 /** Where a benefit list lives in the app data, and the request for its next page. */
 type Source = {
   method: keyof Backend;
@@ -42,6 +51,22 @@ const SOURCES: Record<BenefitPageKind, Source> = {
     ...rewardsSource("redemptions", "redemptions"),
   },
   gifts: { method: "getRewardGiftsPage", ...rewardsSource("gifts", "gifts") },
+  coins: {
+    method: "getCoinsPage",
+    rows: ({ coins }) => coins?.history,
+    meta: ({ coins }) => coins?.pagination.history,
+    write: (data, rows, meta) =>
+      data.coins
+        ? {
+            ...data,
+            coins: {
+              ...data.coins,
+              history: rows as CoinEntry[],
+              pagination: { history: meta },
+            },
+          }
+        : data,
+  },
   referrals: {
     method: "getReferralsPage",
     rows: ({ referrals }) => referrals?.invitees,

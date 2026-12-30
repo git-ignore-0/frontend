@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { signedIn, withAccount } from "./helpers/account-page.mjs";
 import { cssRules, declares, rule } from "./helpers/css-rules.mjs";
 
-const TABS = ["orders", "profile", "address", "csa", "rewards", "redeem", "referrals"];
+const TABS = ["orders", "coins", "profile", "address", "csa", "rewards", "redeem", "referrals"];
 const ORDER_LINK = 'a[href="/store/orders/order-1/vi"]';
 const checking = { status: "checking", session: null, error: "", lastConfirmedSubject: null };
 const texts = (document, selector) =>

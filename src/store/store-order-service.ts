@@ -50,6 +50,8 @@ export async function createStoreCheckout(body:StoreCheckoutPayload,version:Stor
  const order=await orderResponse("checkout",post(body),undefined,version,saleConfigurationVersion);
  const lines=new Map(body.lines.map(line=>[line.product_id.toLowerCase(),line]));
  if(order.locale!==body.locale||order.shippingFeeVnd!==body.expected_shipping_fee_vnd||order.orderedTotalVnd!==body.expected_total_vnd||order.couponCode!==(body.coupon_code??null)||
+    // The store may have given some back since, never taken more.
+    order.coinsUsed>(body.expected_coins_used??0)||
     order.lines.length!==lines.size||
     order.lines.some(line=>{
       const expected=lines.get(line.productId);
@@ -62,9 +64,12 @@ export function getStoreOrder(id:string,signal?:AbortSignal,isCurrent?:()=>boole
 export function cancelStoreOrder(id:string,idempotencyKey:string,isCurrent?:()=>boolean){
  return orderResponse(`${orderPath(id)}/cancel`,post({idempotency_key:idempotencyKey},isCurrent),id);
 }
-export function requestStoreReturn(id:string,input:{idempotencyKey:string;reason:string;images:Blob[]},isCurrent?:()=>boolean){
+/** `quantity` in units, or grams for a weighed product. */
+type StoreReturnLine={lineId:string;quantity:number};
+export function requestStoreReturn(id:string,input:{idempotencyKey:string;lines:StoreReturnLine[];reason:string;images:Blob[]},isCurrent?:()=>boolean){
  const body=new FormData();
  body.set("idempotency_key",input.idempotencyKey);
+ body.set("lines",JSON.stringify(input.lines.map(({lineId,quantity})=>({line_id:lineId,quantity}))));
  body.set("reason",input.reason);
  for(const image of input.images)body.append("images",image);
  return orderResponse(`user-orders/${encodeURIComponent(id.toLowerCase())}/return-request`,{method:"POST",body,isCurrent},id);

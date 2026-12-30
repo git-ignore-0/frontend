@@ -1,10 +1,14 @@
 import { Button } from "@mantine/core";
 import { CHECKOUT_COPY } from "@/data/checkout-copy";
-import { money } from "@/lib/format";
+import { ORDER_DETAIL_COPY } from "@/data/order-copy";
+import { formatXu, money } from "@/lib/format";
 import { couponErrorMessage, VOUCHER_COPY } from "@/lib/voucher-copy";
+import { PAID_WITH_COINS } from "@/store/store-order-presentation";
 import type { Checkout } from "@/store/use-checkout";
+import type { Locale } from "@/types";
 import { CheckoutIssue, IssueButton } from "@/ui/commerce/checkout/CheckoutIssue";
 import { CheckoutCard } from "@/ui/commerce/checkout/CheckoutLayout";
+import { PaymentOption } from "@/ui/commerce/checkout/PaymentOption";
 import { VoucherField } from "@/ui/commerce/checkout/VoucherField";
 import { OrderRows, type OrderRow } from "@/ui/commerce/order/OrderDetail";
 import { ErrorText } from "@/ui/shared/ErrorText";
@@ -43,6 +47,45 @@ function summaryRows(checkout: Checkout): OrderRow[] {
     },
   );
   return rows;
+}
+
+/** The xu taken off the total and what is then left to pay, if anything. */
+export function coinRows(totalVnd: number | null, coins: number, locale: Locale): OrderRow[] {
+  const copy = CHECKOUT_COPY[locale];
+  if (coins === 0) return [];
+  const rows: OrderRow[] = [
+    { label: copy.coinsUsed, value: totalVnd === null ? "—" : `−${formatXu(coins, locale)}` },
+  ];
+  if (coins !== totalVnd)
+    rows.push({
+      label: ORDER_DETAIL_COPY[locale].amountDue,
+      value: totalVnd === null ? "—" : money(totalVnd - coins),
+      kind: "total",
+    });
+  return rows;
+}
+
+/** Paying with xu, offered to who has some. */
+function CoinPayment({ checkout }: { checkout: Checkout }) {
+  const { locale, displayTotal, coinsUsable, useCoins } = checkout;
+  const copy = CHECKOUT_COPY[locale];
+  const covered = useCoins && coinsUsable > 0 && coinsUsable === displayTotal;
+  return (
+    <>
+      {coinsUsable > 0 && (
+        <PaymentOption
+          label={copy.useCoins.replace("{xu}", formatXu(coinsUsable, locale))}
+          checked={useCoins}
+          disabled={checkout.busy || checkout.requoteState === "loading"}
+          onChange={checkout.setUseCoins}
+        />
+      )}
+      {coinsUsable > 0 && useCoins && (
+        <OrderRows rows={coinRows(displayTotal, coinsUsable, locale)} />
+      )}
+      <p className={text.muted}>{covered ? PAID_WITH_COINS[locale] : copy.payOnDelivery}</p>
+    </>
+  );
 }
 
 /** What failed while the order was priced, right above the button it blocks. */
@@ -122,7 +165,7 @@ export function CheckoutSummary({ checkout }: { checkout: Checkout }) {
         onApply={() => code.apply(checkout.retryQuote)}
       />
       <OrderRows rows={summaryRows(checkout)} />
-      <p className={text.muted}>{copy.payOnDelivery}</p>
+      <CoinPayment checkout={checkout} />
       <QuoteIssues checkout={checkout} />
       {checkout.requote && (
         <Button

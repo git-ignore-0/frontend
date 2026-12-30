@@ -4,7 +4,7 @@ import type {RedemptionIntent} from "@/account/redemption-intent";
 import type {CartProductNotice,StoreCart,StoreCartWeightDrafts} from "@/store/cart-checkout";
 
 export type Benefit=Exclude<Resource,"address">;
-const TAB_BENEFIT:Partial<Record<AccountTab,Benefit>>={csa:"csa",rewards:"rewards",redeem:"rewards",referrals:"referrals"};
+const TAB_BENEFIT:Partial<Record<AccountTab,Benefit>>={csa:"csa",coins:"coins",rewards:"rewards",redeem:"rewards",referrals:"referrals"};
 /** The account data on screen. The rest is read when its tab opens; an open order covers its tab. */
 export function shownBenefit({page,accountTab,accountSubView}:Pick<UIState,"page"|"accountTab"|"accountSubView">):Benefit|null {
   if(page==="csa-round-selection")return "csa";
@@ -37,7 +37,7 @@ export interface UIState {
 export const recipientEmpty: Recipient = {name:"",phone:"",city:"",ward:"",detail:"",address:"",note:""};
 export const initialData: CatalogData = {
   storeProducts:{},provinces:[],wards:{},addresses:[],shippingAddress:null,
-  profile:{name:"",phone:"",email:"",dateOfBirth:null},authenticated:false,hasCSA:false,csa:null,rewards:null,referrals:null
+  profile:{name:"",phone:"",email:"",dateOfBirth:null},authenticated:false,hasCSA:false,csa:null,coins:null,rewards:null,referrals:null
 };
 function defaultDate(days:number) {
   const d=new Date(); d.setDate(d.getDate()-days);

@@ -13,6 +13,7 @@ import { PageUpgrade } from "@/screens/store/PageUpgrade";
 import { useNFV } from "@/state/NFVContext";
 import { STORE_ORDER_STATUSES, type StoreOrder } from "@/store/store-order-model";
 import {
+  storeCoinsCoverNote,
   storeOrderBadgeTone,
   storeOrderTotalLabel,
   storeOrderLineLabel,
@@ -43,7 +44,7 @@ function orderCardProps(order: StoreOrder, locale: Locale): Omit<OrderCardProps,
     statusLabel: storeOrderStatusLabel(order.status, locale),
     placedText: order.source === "admin" ? `${placed} · ${copy.adminCreated}` : placed,
     deliveryText: copy.delivery.replace("{date}", dateLabel(order.deliveryDate)),
-    note: storeReturnNote(order, locale, false) ?? undefined,
+    note: storeReturnNote(order, locale) ?? storeCoinsCoverNote(order, locale),
     items: lines.slice(0, PREVIEW_LIMIT).map((line) => ({
       name: line.name,
       imageSrc: line.imageUrl ?? undefined,

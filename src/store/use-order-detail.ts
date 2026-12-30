@@ -52,7 +52,8 @@ export function useOrderDetail(
  },[retired,onRetired]);
 
  const active=!!order;
- const polling=active&&(order.status!=="completed"&&order.status!=="cancelled"&&order.status!=="returned");
+ // A finished order changes no more, unless a return waits for the shop.
+ const polling=active&&(order.returnRequest?.status==="pending"||(order.status!=="completed"&&order.status!=="cancelled"&&order.status!=="returned"));
  useEffect(()=>{
   if(!active)return;
   const refresh=()=>{

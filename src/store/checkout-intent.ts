@@ -28,13 +28,14 @@ function normalizeCheckoutIntent({owner,payload,contractVersion,saleConfiguratio
 /** Validate the full strict Backend request contract before replaying any stored request. */
 export function isCheckoutPayload(value:unknown,guest:boolean,version:StoreCommerceVersion=1,saleConfigurationVersion?:StoreSaleConfigurationVersion):value is StoreCheckoutPayload{
  if(saleConfigurationVersion!==undefined&&(version!==2||saleConfigurationVersion!==STORE_SALE_CONFIGURATION_VERSION))return false;
- if(!record(value)||!exactKeys(value,["delivery_date","idempotency_key","locale","lines","guest","expected_shipping_fee_vnd","expected_total_vnd","shipping_address_updated_at","shipping_address_version","coupon_code","customer_note"]))return false;
+ if(!record(value)||!exactKeys(value,["delivery_date","idempotency_key","locale","lines","guest","expected_shipping_fee_vnd","expected_total_vnd","shipping_address_updated_at","shipping_address_version","coupon_code","customer_note","expected_coins_used"]))return false;
  if(Object.hasOwn(value,"customer_note")&&!validOrderNote(value.customer_note))return false;
  if(Object.hasOwn(value,"coupon_code")&&(guest||!text(value.coupon_code,64)))return false;
  if(Object.hasOwn(value,"shipping_address_version")&&(guest||typeof value.shipping_address_version!=="string"||!/^[a-f0-9]{64}$/.test(value.shipping_address_version)))return false;
  // Core only accepts a date-less request when its key identifies a historical order.
  if((version!==1||Object.hasOwn(value,"delivery_date"))&&!isStoreDeliveryDate(value.delivery_date))return false;
  if(!uuid(value.idempotency_key)||(value.locale!=="vi"&&value.locale!=="en")||!integer(value.expected_shipping_fee_vnd)||!integer(value.expected_total_vnd))return false;
+ if(Object.hasOwn(value,"expected_coins_used")&&(guest||!integer(value.expected_coins_used,1,value.expected_total_vnd)))return false;
  if(!Array.isArray(value.lines)||!value.lines.length||value.lines.length>STORE_MAX_ORDER_LINES)return false;
  const products=new Set<string>();
  for(const line of value.lines){

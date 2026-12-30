@@ -92,7 +92,7 @@ export function Account() {
     return (
       <AccountGuest
         locale={ui.locale}
-        csa={ui.accountTab === "csa"}
+        tab={ui.accountTab}
         orderId={orderId}
         expired={auth.status === "expired"}
       />

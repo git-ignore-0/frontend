@@ -134,6 +134,8 @@ export const nfvCssVariablesResolver: CSSVariablesResolver = () => ({
     ...cssVariables("opacity-", opacity, String),
     // The primary deepened for the public footer.
     "--nfv-footer-background": "color-mix(in srgb, var(--nfv-primary) 86%, black)",
+    // Behind a photo that fills the screen: dark, so that the photo is the only bright thing.
+    "--nfv-viewer-background": "color-mix(in srgb, var(--nfv-ink) 40%, black)",
     // The keyboard focus ring of every element that is not a Mantine control.
     "--nfv-focus-ring": "2px solid var(--nfv-primary)",
     ...cssVariables("shadow-", shadow, asIs),

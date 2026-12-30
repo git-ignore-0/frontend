@@ -8,7 +8,7 @@ const read=p=>readFileSync(join(root,p),'utf8');
 test('Overlays have a single scroll-lock owner',()=>{
  assert.doesNotMatch(read('src/state/NFVContext.tsx'),/classList\.toggle\("noscroll"/);
  assert.doesNotMatch(read('src/components/overlays/useOverlayDialog.ts'),/style\.overflow/);
- assert.match(read('src/components/overlays/OverlayPrimitives.tsx'),/<RemoveScroll forwardProps>/);
+ assert.match(read('src/components/overlays/OverlayPrimitives.tsx'),/<RemoveScroll forwardProps allowPinchZoom>/);
 });
 test('Business pagination is not duplicated inside UI primitives',()=>{
  assert.doesNotMatch(read('src/components/UI.tsx'),/export function PagedList/);

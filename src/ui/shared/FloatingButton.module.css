@@ -13,11 +13,8 @@
   left: max(var(--edge), env(safe-area-inset-left));
 }
 
-/* Plus the scrollbar's width while a dialog locks the page, so the button stays in place. */
 .root[data-side="right"] {
-  right: calc(
-    max(var(--edge), env(safe-area-inset-right)) + var(--removed-body-scroll-bar-size, 0px)
-  );
+  right: max(var(--edge), env(safe-area-inset-right));
 }
 
 /* Above the purchase button of the CSA page, which ends 70px from the bottom. */

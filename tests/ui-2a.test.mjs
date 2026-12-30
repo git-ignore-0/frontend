@@ -47,26 +47,28 @@ test("base body follows the Figma body style", () => {
   });
 });
 
-// A fixed backdrop cannot cover a gutter: it stayed as a light strip beside every open dialog. And a
-// gutter dropped only while the page is locked would resize every `vw` (Chrome 145).
-test("nothing stands in the way of the scroll lock's own margin", () => {
-  for (const name of sheets) {
-    assert.doesNotMatch(css(`app/styles/${name}`), /scrollbar-gutter|data-scroll-locked/, name);
-  }
-});
+// The room stays while the page is locked: without it the page, and in Chrome 145 every `vw`, changes size.
+test("the page always keeps the scrollbar's room, dimmed behind a dialog", () => {
+  const base = rules(css("app/styles/base.css"));
+  const declarations = (selector) =>
+    base.find((rule) => rule.selectors.includes(selector))?.declarations;
+  assert.deepEqual(declarations("html"), {
+    background: "var(--nfv-page)",
+    "scrollbar-gutter": "stable",
+  });
+  const dimmed = declarations("html:has(body[data-scroll-locked])");
+  const wash = "color-mix(insrgb,var(--nfv-ink)calc(var(--nfv-opacity-overlay)*100%),";
+  assert.equal(squash(dimmed.background), `${wash}var(--nfv-page))`);
+  assert.equal(dimmed["scrollbar-gutter"], undefined);
+  // Only where the room is kept: Safari before 18.2 still needs the lock's margin.
+  const locked = base.find((rule) => rule.selectors.includes("body[data-scroll-locked]"));
+  assert.deepEqual(locked.at, ["@supports (scrollbar-gutter: stable)"]);
+  assert.deepEqual(locked.declarations, { "margin-right": "0 !important" });
 
-test("what is fixed to the right edge stays in place while the page is locked", () => {
-  const gap = /^calc\(.+ \+ var\(--removed-body-scroll-bar-size, 0px\)\s*\)$/s;
-  for (const [path, selector, count] of [
-    ["src/ui/shared/FloatingButton.module.css", '.root[data-side="right"]', 1],
-    ["src/ui/shared/ToastRegion.module.css", ".region", 2],
-    ["app/styles/13-csa.css", ".nfv-csa .csa-v2-floating", 2],
-  ]) {
-    const rights = rules(css(path))
-      .filter((rule) => rule.selectors.includes(selector) && rule.declarations.right)
-      .map((rule) => rule.declarations.right);
-    assert.equal(rights.length, count, path);
-    for (const right of rights) assert.match(right, gap, path);
+  // The legacy backdrop is the same wash, and no other stylesheet touches the gutter.
+  assert.ok(squash(css("app/styles/20-history-and-catalog.css")).includes(`${wash}transparent)`));
+  for (const name of sheets.filter((name) => name !== "base.css")) {
+    assert.doesNotMatch(css(`app/styles/${name}`), /scrollbar-gutter/, name);
   }
 });
 

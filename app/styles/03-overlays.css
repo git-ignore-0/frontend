@@ -1,5 +1,4 @@
 /* The dialog of ResponsiveDialog; its size comes from `.filter-sheet`. */
 .nfv-responsive-dialog .nfv-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
 .nfv-responsive-dialog .nfv-dialog-head h2{min-width:0;margin:0;font-size:16px;font-weight:700;color:var(--ink)}
-.nfv-responsive-dialog .nfv-dialog-body{min-width:0}
 .nfv-responsive-dialog .filter-sheet-inner{scrollbar-width:thin;overscroll-behavior:contain}

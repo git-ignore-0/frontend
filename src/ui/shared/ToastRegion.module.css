@@ -5,8 +5,7 @@
 .region {
   position: fixed;
   top: calc(var(--nfv-header-height) + var(--mantine-spacing-lg));
-  /* Plus the scrollbar's width while a dialog locks the page, so the toast stays in place. */
-  right: calc(var(--mantine-spacing-lg) + var(--removed-body-scroll-bar-size, 0px));
+  right: var(--mantine-spacing-lg);
   z-index: var(--nfv-z-toast);
   width: min(var(--nfv-toast-width), calc(100vw - 2 * var(--mantine-spacing-lg)));
   /* Only the card takes clicks; the empty region must not cover the page. */
@@ -20,7 +19,7 @@
 @media (max-width: 767px) {
   .region {
     top: auto;
-    right: calc(var(--nfv-gutter-narrow) + var(--removed-body-scroll-bar-size, 0px));
+    right: var(--nfv-gutter-narrow);
     bottom: calc(var(--mantine-spacing-lg) + env(safe-area-inset-bottom));
     left: var(--nfv-gutter-narrow);
     width: min(var(--nfv-toast-width), calc(100vw - 2 * var(--nfv-gutter-narrow)));

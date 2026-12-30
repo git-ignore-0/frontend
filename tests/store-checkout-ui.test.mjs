@@ -20,7 +20,7 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
  const buyer=authenticated?"test-user":"guest";
  // By the order of the states in each file.
  const seeds={
-  "src/store/use-checkout.ts":{0:seedState.areas??[],1:{active,products:[{productId:"g",availableUnits:2}]},2:pending==="quote",7:{key:`${buyer}:vi:0`,session},12:buyer},
+  "src/store/use-checkout.ts":{0:seedState.areas??[],1:{active,products:[{productId:"g",availableUnits:2}]},2:pending==="quote",7:{key:`${buyer}:vi:0`,session},12:buyer,20:{owner:"test-user",balance:seedState.coins??0},21:seedState.coinsDeclined?buyer:""},
   "src/store/use-checkout-guest.ts":{0:{name:"Khách thử",phone:"0901234567",provinceCode:"66",wardCode:"1",address:"12 Đường thử",...seedState.guest},2:30000,3:seedState.supported??true,5:pending==="shipping"?"":`${buyer}:66:1:0`},
   "src/store/use-buy-again-source.ts":{1:true},
  };
@@ -64,6 +64,7 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="@/data/account-copy")return load("src/data/account-copy.ts");
    if(name==="@/data/store-copy")return load("src/data/store-copy.ts");
    if(name==="@/data/order-copy")return load("src/data/order-copy.ts");
+   if(name==="@/store/store-order-presentation")return load("src/store/store-order-presentation.ts");
    if(name==="@/store/store-limits"||name==="../store/store-limits.ts")return load("src/store/store-limits.ts");
    if(name==="@/store/use-store-voucher")return load("src/store/use-store-voucher.ts");
    if(name==="@/lib/voucher-copy")return load("src/lib/voucher-copy.ts");
@@ -74,7 +75,7 @@ export function renderStoreFixture({authenticated=false,active=false,useQuota=fa
    if(name==="../data/account-navigation.ts")return load("src/data/account-navigation.ts");
    if(name==="@/store/cart-checkout")return load("src/store/cart-checkout.ts");
    if(name==="@/auth/site-auth")return load("src/auth/site-auth.ts");
-   if(name==="@/lib/format")return {money:value=>`${Number(value).toLocaleString("vi-VN")}đ`};
+   if(name==="@/lib/format")return {money:value=>`${Number(value).toLocaleString("vi-VN")}đ`,formatXu:value=>`${Number(value).toLocaleString("vi-VN")} xu`};
    if(name==="@/account/shipping-address-model")return load("src/account/shipping-address-model.ts");
    return loadStoreDependency(name)??{};
   }});return exports;
@@ -290,4 +291,47 @@ test("a press with missing guest details focuses the first of them, each time",a
   assert.equal(document.querySelector("input[name=phone]").getAttribute("aria-invalid"),"true");
   assert.equal(document.querySelector("input[name=address]").getAttribute("aria-invalid"),null);
  },{prepare:window=>{window.cancelAnimationFrame=clearTimeout;window.requestAnimationFrame=callback=>setTimeout(callback,0)}});
+});
+
+const coinBox=body=>cardOf(body,"Đơn hàng của bạn").querySelector("input[type=checkbox]");
+// 3 × 40.000đ and 30.000đ of delivery, with everything verified so that there is a total.
+const VERIFIED={product:{sale_configuration_fingerprint:"a".repeat(64)},ui:{cart:{p:{...unitCartLine(3),saleConfigurationFingerprint:"a".repeat(64)}}}};
+const payingWith=(coins,{delivery={calendar:PAID_DELIVERY},...seeds}={})=>renderStoreFixture({authenticated:true,...VERIFIED,delivery,seeds:{coins,...seeds}});
+const PAID_DELIVERY={...CALENDAR,dates:CALENDAR.dates.map(day=>({...day,freeShipping:false}))};
+
+test("a member's xu pay for part of the order unless they choose otherwise",()=>{
+ const body=payingWith(115000);
+ assert.equal(coinBox(body).checked,true);
+ assert.equal(coinBox(body).labels[0].textContent,"Dùng 115.000 xu");
+ assert.deepEqual(rowsOf(body)["Tổng đơn hàng"],["150.000đ"]);
+ assert.deepEqual(rowsOf(body)["Trừ xu"],["−115.000 xu"]);
+ assert.deepEqual(rowsOf(body)["Cần trả khi nhận hàng"],["35.000đ"]);
+ assert.match(body.textContent,/Thanh toán khi nhận hàng/);
+ const declined=payingWith(115000,{coinsDeclined:true});
+ assert.equal(coinBox(declined).checked,false);
+ assert.equal(rowsOf(declined)["Trừ xu"],undefined);
+ assert.equal(rowsOf(declined)["Cần trả khi nhận hàng"],undefined);
+});
+
+test("xu that cover the order leave nothing to pay on delivery",()=>{
+ const body=payingWith(200000);
+ assert.equal(coinBox(body).labels[0].textContent,"Dùng 150.000 xu");
+ assert.deepEqual(rowsOf(body)["Trừ xu"],["−150.000 xu"]);
+ assert.equal(rowsOf(body)["Cần trả khi nhận hàng"],undefined);
+ assert.match(body.textContent,/Đã trả đủ bằng xu/);
+ assert.doesNotMatch(body.textContent,/Thanh toán khi nhận hàng/);
+});
+
+test("without a total the xu are offered but not counted",()=>{
+ const body=payingWith(115000,{delivery:{calendar:CALENDAR,invalidDate:true}});
+ assert.equal(coinBox(body).checked,true);
+ assert.deepEqual(rowsOf(body)["Trừ xu"],["—"]);
+ assert.deepEqual(rowsOf(body)["Cần trả khi nhận hàng"],["—"]);
+});
+
+test("a guest, or a member without xu, reads nothing about them",()=>{
+ for(const body of [payingWith(0),renderStoreFixture({delivery:{calendar:PAID_DELIVERY},seeds:{areas:AREAS,coins:115000}})]){
+  assert.equal(coinBox(body),null);
+  assert.doesNotMatch(body.textContent,/\bxu\b/i);
+ }
 });

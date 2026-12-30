@@ -8,11 +8,12 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
   type Ref,
 } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { ORDER_COPY, ORDER_DETAIL_COPY } from "@/data/order-copy";
+import { ORDER_COPY, ORDER_DETAIL_COPY, RETURN_REQUEST_COPY } from "@/data/order-copy";
 import type { SeenOrder } from "@/hooks/useOrdersList";
 import { CancelOrderDialog } from "@/screens/store/CancelOrderDialog";
 import { OrderDetailView } from "@/screens/store/OrderDetailView";
@@ -73,6 +74,8 @@ type StoreOrderDetailProps = {
   onSeen?: (seen: SeenOrder) => void;
   /** An action on the order was answered, well or not, also after this is gone. */
   onActed?: () => void;
+  /** Opens the customer's xu in place; without it their link loads the page. */
+  onOpenCoins?: (event: MouseEvent) => void;
   initialOrder?: StoreOrder;
   onInitialOrderConsumed?: () => void;
   onRetired?: (ownedFocus: boolean) => void;
@@ -87,13 +90,15 @@ export function StoreOrderDetail({
   memory,
   onSeen,
   onActed,
+  onOpenCoins,
   initialOrder,
   onInitialOrderConsumed,
   onRetired,
   headingRef,
 }: StoreOrderDetailProps) {
   const context = useOrderAccess(access);
-  const owner = useAuth().session?.subject ?? "guest";
+  const subject = useAuth().session?.subject;
+  const owner = subject ?? "guest";
   /** The customer comes from the checkout, which already has this order. */
   const [placed] = useState(() =>
     access.mode === "owner" ? placedOrder(access.orderId, owner) : null,
@@ -279,10 +284,12 @@ export function StoreOrderDetail({
         <ReturnRequest
           locale={locale}
           orderId={order.id}
+          lines={order.lines}
           isCurrent={detail.isViewCurrent}
           onAnswered={onActed}
           onChanged={(refused) => {
             acted.current = true;
+            if (!refused) toast(RETURN_REQUEST_COPY[locale].sent);
             void (refused ? detail.reconcile() : detail.retry());
           }}
         />
@@ -296,7 +303,10 @@ export function StoreOrderDetail({
       locale={locale}
       addressNames={addressNames}
       shared={share}
+      // A guest reads the order they placed the same way, but has no xu and asks for no return.
+      owned={access.mode === "owner" && !!subject}
       canReselect={detail.canReselect}
+      onOpenCoins={onOpenCoins}
       onCopyError={copyFailed}
       actions={
         <>

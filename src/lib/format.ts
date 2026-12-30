@@ -12,3 +12,5 @@ export function dateLabel(date?: string | number | null): string {
 /** A number of points, with the typographic minus. */
 export const formatPoints = (value: number, locale: "vi" | "en") =>
   `${value < 0 ? "−" : ""}${Math.abs(value).toLocaleString(locale === "en" ? "en-US" : "vi-VN")}`;
+/** Coins, worth one đồng each. */
+export const formatXu = (value: number, locale: "vi" | "en") => `${formatPoints(value, locale)} xu`;

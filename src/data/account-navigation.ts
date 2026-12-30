@@ -4,6 +4,7 @@ import type { AccountNavIcon } from "@/ui/commerce/account/AccountNavigation";
 /** The account pages in menu order, for the sidebar and the hub. */
 export const ACCOUNT_NAV: ReadonlyArray<Readonly<{ id: AccountTab; icon: AccountNavIcon }>> = [
   { id: "orders", icon: "orders" },
+  { id: "coins", icon: "coins" },
   { id: "profile", icon: "profile" },
   { id: "address", icon: "address" },
   { id: "csa", icon: "csa" },

@@ -33,6 +33,7 @@
 }
 
 .row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-md);
@@ -44,6 +45,20 @@
   margin-top: var(--mantine-spacing-sm);
   padding-top: calc(var(--mantine-spacing-sm) + var(--nfv-space-6));
   border-top: 1px solid var(--nfv-border);
+}
+
+/* A row without a page keeps its amount in line with the others: the 20 px chevron and its gap. */
+.list:has(.open) > .row:not(:has(.open)) {
+  padding-right: calc(1.25rem + var(--mantine-spacing-md));
+}
+
+.open {
+  color: inherit;
+  text-align: left;
+}
+
+.open:hover {
+  text-decoration: underline;
 }
 
 .main,

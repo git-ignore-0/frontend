@@ -107,6 +107,9 @@ export async function withAccount(
             return { items: [], total: 0, pageSize: 20 };
           },
         },
+        "@/account/coins-service": {
+          getCoins: async () => ({ balance: 0, history: [], pagination: { history: {} } }),
+        },
         "@/account/rewards-service": {
           getRewards: async () => ({ balance: 10, gifts: [], history: [], redemptions: [] }),
         },

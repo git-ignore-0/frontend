@@ -20,6 +20,7 @@ import type { SeenOrder } from "@/hooks/useOrdersList";
 import { BenefitsView } from "@/screens/AccountBenefits";
 import { AccountLevels } from "@/screens/account/AccountLevels";
 import { AddressTab } from "@/screens/account/AddressTab";
+import { CoinsTab } from "@/screens/account/CoinsTab";
 import { OrdersTab } from "@/screens/account/OrdersTab";
 import { ProfileTab } from "@/screens/account/ProfileTab";
 import { RedeemTab, RedemptionHistory } from "@/screens/account/RedeemTab";
@@ -140,11 +141,19 @@ export function AccountSignedIn({
     patch({ accountTab: "orders", accountHubOpen: true, accountSubView: null });
   }
 
+  /** The link goes away with the order, so the focus moves to the pane. */
+  function openCoins(event: MouseEvent) {
+    event.preventDefault();
+    selectTab("coins");
+    contentRef.current?.focus({ preventScroll: true });
+  }
+
   function openSubView(next: AccountSubView) {
     syncAccountRoute(window, locale, activeTab, next);
     patch({ accountSubView: next, error: "" });
   }
   const openHistory = () => openSubView({ kind: "history" });
+  const openOrder = (orderId: string) => openSubView({ kind: "order", orderId });
 
   function renderSubView(view: AccountSubView) {
     if (view.kind === "order")
@@ -156,6 +165,7 @@ export function AccountSignedIn({
           memory={orderMemory}
           onSeen={setSeenOrder}
           onActed={() => setActedAt(Date.now())}
+          onOpenCoins={openCoins}
         />
       );
     return activeTab === "redeem" ? (
@@ -168,18 +178,14 @@ export function AccountSignedIn({
   function renderTab(tab: AccountTab, active: boolean) {
     if (tab === "orders")
       return (
-        <OrdersTab
-          active={active}
-          seen={seenOrder}
-          actedAt={actedAt}
-          onOpenOrder={(orderId) => openSubView({ kind: "order", orderId })}
-        />
+        <OrdersTab active={active} seen={seenOrder} actedAt={actedAt} onOpenOrder={openOrder} />
       );
     if (tab === "profile") return <ProfileTab />;
     if (tab === "address")
       return (
         <AddressTab active={active} draft={addressDraft} onDraftChange={onAddressDraftChange} />
       );
+    if (tab === "coins") return <CoinsTab active={active} onOpenOrder={openOrder} />;
     if (tab === "rewards") return <RewardsTab active={active} />;
     if (tab === "redeem") return <RedeemTab active={active} onOpenHistory={openHistory} />;
     if (tab === "referrals") return <ReferralsTab active={active} onOpenHistory={openHistory} />;

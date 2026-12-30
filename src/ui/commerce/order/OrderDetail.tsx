@@ -1,8 +1,9 @@
 // The page of one order, Figma Orders · Detail 162:5519, Share 230:8501 and Lookup 230:8502.
 import { VisuallyHidden } from "@mantine/core";
-import type { ReactNode, Ref } from "react";
+import type { MouseEvent, ReactNode, Ref } from "react";
 import { BackLink, type BackLinkProps } from "../../shared/BackLink";
 import card from "../../shared/Card.module.css";
+import { isPlainPrimaryClick } from "../../shared/link-click";
 import { PageContainer } from "../../shared/PageContainer";
 import text from "../../shared/Text.module.css";
 import { TitledCard } from "../../shared/TitledCard";
@@ -56,12 +57,20 @@ export type OrderDetailLayoutProps = {
   /** The products and what follows them. */
   main: ReactNode;
   status: ReactNode;
+  /** Where a return stands, right after the status. */
+  returned?: ReactNode;
   /** The summary and the actions. */
   side: ReactNode;
 };
 
 /** Two columns; one below 768 px, with the status right after the delivery. */
-export function OrderDetailLayout({ delivery, main, status, side }: OrderDetailLayoutProps) {
+export function OrderDetailLayout({
+  delivery,
+  main,
+  status,
+  returned,
+  side,
+}: OrderDetailLayoutProps) {
   return (
     <div className={classes.layout}>
       <div className={classes.column}>
@@ -70,6 +79,7 @@ export function OrderDetailLayout({ delivery, main, status, side }: OrderDetailL
       </div>
       <div className={classes.column}>
         <div data-slot="status">{status}</div>
+        {returned && <div data-slot="status">{returned}</div>}
         {side}
       </div>
     </div>
@@ -81,7 +91,7 @@ export type OrderSectionProps = {
   /** Colours the title: `status` as a state reached, `cancelled` as an error. */
   tone?: "status" | "cancelled";
   /** At the right of the title. */
-  badge?: { label: string; tone: "neutral" | "warning" | "success" };
+  badge?: { label: string; tone: "neutral" | "warning" | "success" | "error" };
   children: ReactNode;
 };
 
@@ -114,13 +124,21 @@ export type OrderRow = {
   kind?: "total" | "plain";
   /** A line above it. */
   divided?: boolean;
+  /** The value is what someone wrote and may take several lines. */
+  written?: boolean;
 };
 
 export function OrderRows({ rows }: { rows: OrderRow[] }) {
   return (
     <dl className={classes.rows}>
-      {rows.map(({ label, value, caption, kind, divided }) => (
-        <div key={label} className={classes.row} data-divided={divided || undefined}>
+      {rows.map(({ label, value, caption, kind, divided, written }, index) => (
+        <div
+          // Two products can share a name, so a label is no key. The rows keep no state.
+          key={index}
+          className={classes.row}
+          data-divided={divided || undefined}
+          data-written={written || undefined}
+        >
           <dt className={kind === "total" ? text.label : kind ? undefined : text.muted}>{label}</dt>
           <dd className={kind === "total" ? text.subheading : text.label}>{value}</dd>
           {caption && <dd className={`${classes.caption} ${text.caption}`}>{caption}</dd>}
@@ -162,9 +180,22 @@ export function OrderPoints({ children }: { children: ReactNode }) {
   return <span className={`${classes.points} ${text.caption}`}>{children}</span>;
 }
 
-export function OrderLink({ href, children }: { href: string; children: ReactNode }) {
+export type OrderLinkProps = {
+  href: string;
+  /** Unmodified primary clicks only: call `preventDefault()` to open the page in the app. */
+  onOpen?: (event: MouseEvent) => void;
+  children: ReactNode;
+};
+
+export function OrderLink({ href, onOpen, children }: OrderLinkProps) {
   return (
-    <a className={`${classes.link} ${text.label}`} href={href}>
+    <a
+      className={`${classes.link} ${text.label}`}
+      href={href}
+      onClick={(event) => {
+        if (isPlainPrimaryClick(event)) onOpen?.(event);
+      }}
+    >
       {children}
     </a>
   );

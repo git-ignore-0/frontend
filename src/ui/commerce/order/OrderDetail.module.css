@@ -75,6 +75,10 @@
   color: var(--nfv-primary);
 }
 
+.status[data-tone="error"] {
+  color: var(--nfv-error);
+}
+
 .rows {
   display: flex;
   flex-direction: column;
@@ -99,6 +103,12 @@
   max-width: 60%;
   margin: 0;
   text-align: right;
+}
+
+/* The label stays beside the first line. */
+.row[data-written] {
+  align-items: baseline;
+  overflow-wrap: anywhere;
 }
 
 /* Figma Checkout 289:17305: a line of its own, at the left. */

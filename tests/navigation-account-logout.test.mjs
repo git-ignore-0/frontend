@@ -26,7 +26,7 @@ test("both logout forms post the session to the local BFF route on the same orig
 
 test("private state is invalidated on session loss, with stale responses blocked",()=>{
   assert.match(context,/if\(auth.status!=="authenticated"\)/);
-  assert.match(context,/shippingAddress:null,csa:null,rewards:null,referrals:null/);
+  assert.match(context,/shippingAddress:null,csa:null,coins:null,rewards:null,referrals:null/);
   assert.match(context,/recipient:\{\.\.\.recipientEmpty\}/);
   assert.match(context,/epoch===authEpoch\.current/);
   assert.match(context,/if\(!current\(\)\)return;/);

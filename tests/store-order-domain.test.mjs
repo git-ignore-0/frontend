@@ -59,6 +59,14 @@ test("the payment status stands beside the summary, except on a cancelled order 
  assert.equal(label("cancelled","unconfirmed"),undefined);
  assert.equal(label("cancelled","not_required"),undefined);
 });
+test("a refund given only in xu is not called money",()=>{
+ const label=(order,locale="vi")=>p.storePaymentStatusView({status:"returned",paymentStatus:"refunded",paymentMethod:"cash",returnRequest:null,...order},locale).label;
+ assert.equal(label({returnRequest:{refundCoins:90_000}}),"Đã hoàn xu");
+ assert.equal(label({returnRequest:{refundCoins:90_000}},"en"),"Refunded in xu");
+ assert.equal(label({returnRequest:{refundCoins:0}}),"Đã hoàn tiền");
+ assert.equal(label({status:"cancelled",paymentMethod:"coins"}),"Đã hoàn xu");
+ assert.equal(label({status:"cancelled",coinsUsed:50_000}),"Đã hoàn tiền");
+});
 test('the total is named by whether the order is cancelled, estimated or finalized',()=>{
  const base={status:'preparing',preparedAt:null},final={status:'completed',preparedAt:'2026-11-02T02:00:00Z'};
  for(const [order,vi,en] of [[base,'Tạm tính tổng','Estimated total'],[final,'Tổng đơn hàng','Order total'],[{...final,status:'returned'},'Tổng đơn hàng','Order total'],[{...base,status:'cancelled'},'Giá trị đơn đã hủy','Cancelled order value'],[{...final,status:'cancelled'},'Giá trị đơn đã hủy','Cancelled order value']]){
@@ -71,11 +79,24 @@ test('a returned order has its own wording, filter and refund note',()=>{
  assert.equal(b.storeOrderQueryAllowed(new URL('https://site.test?status=returned'),'orders'),true);
  assert.equal(p.storeReturnNote({returnRequest:null},'vi'),null);
  assert.equal(p.storeReturnNote({returnRequest:{status:'pending'}},'vi'),'Chờ xác nhận trả hàng');
- assert.equal(p.storeReturnNote({returnRequest:{status:'rejected',rejectionReason:'Quá hạn'}},'vi'),'Từ chối trả hàng: Quá hạn');
  // A card in the list leaves the reason, up to 1000 characters, to the order's own page.
- assert.equal(p.storeReturnNote({returnRequest:{status:'rejected',rejectionReason:'Quá hạn'}},'vi',false),'Từ chối trả hàng');
+ assert.equal(p.storeReturnNote({returnRequest:{status:'rejected',rejectionReason:'Quá hạn'}},'vi'),'Shop từ chối trả hàng');
  assert.match(p.storeReturnNote({returnRequest:{status:'approved',refundVnd:200000}},'vi'),/^Đã hoàn 200\.000/);
  assert.equal(p.storeReturnNote({returnRequest:{status:'approved',refundVnd:0}},'vi'),null);
+ const coins={status:'approved',refundVnd:115000,refundCoins:115000};
+ assert.equal(p.storeReturnNote({partiallyReturned:true,returnRequest:coins},'vi'),'Đã trả một phần · Đã hoàn 115.000 xu');
+ assert.equal(p.storeReturnNote({partiallyReturned:true,returnRequest:coins},'en'),'Partly returned · Refunded 115,000 xu');
+ assert.equal(p.storeReturnNote({partiallyReturned:false,returnRequest:coins},'vi'),'Đã hoàn 115.000 xu');
+ assert.equal(p.storeReturnNote({partiallyReturned:true,returnRequest:{status:'approved',refundVnd:0,refundCoins:0}},'vi'),'Đã trả một phần');
+});
+test('the timeline holds the request of a buyer and its refusal, but no request for a return the shop records',()=>{
+ const createdAt='2026-12-19T10:00:00+07:00',decidedAt='2026-12-19T11:00:00+07:00';
+ const labels=(returnRequest,locale='vi')=>Array.from(p.storeOrderTimeline({placedAt:'2026-12-17T08:00:00+07:00',returnRequest:{createdAt,decidedAt:null,lines:[],...returnRequest}},locale),item=>[item.label,item.cancelled]);
+ const sent=['Đã gửi yêu cầu trả hàng',false],placed=['Đã đặt',false];
+ assert.deepEqual(labels({status:'pending'}),[sent,placed]);
+ assert.deepEqual(labels({status:'rejected',decidedAt}),[['Shop từ chối trả hàng',true],sent,placed]);
+ assert.deepEqual(labels({status:'approved',decidedAt,lines:[{requestedQuantity:1}]}),[sent,placed]);
+ assert.deepEqual(labels({status:'approved',decidedAt,lines:[{requestedQuantity:0}]}),[placed]);
 });
 test('the BFF forwards a return request only for a signed-in buyer',()=>{
  const id='11111111-1111-4111-8111-111111111111';
@@ -87,14 +108,18 @@ test('a return request is sent as multipart with its pictures',async()=>{
  const id='11111111-1111-4111-8111-111111111111',calls=[];
  const service=loadStoreService(async(path,init)=>{calls.push({path,...init});return Response.json({data:{id}})},{'./store-order-model':{parseStoreOrder:value=>value}},{FormData});
  const image=new Blob(['x'],{type:'image/png'});
- await service.requestStoreReturn(id,{idempotencyKey:'key',reason:'Dập',images:[image]});
+ await service.requestStoreReturn(id,{idempotencyKey:'key',lines:[{lineId:'l1',quantity:300}],reason:'Dập',images:[image]});
  const sent=calls.at(-1);
  assert.equal(sent.path,`/api/store-orders/user-orders/${id}/return-request`);
  assert.equal(sent.headers.get('Content-Type'),null);
+ assert.deepEqual(JSON.parse(sent.body.get('lines')),[{line_id:'l1',quantity:300}]);
  assert.deepEqual([sent.body.get('idempotency_key'),sent.body.get('reason'),sent.body.getAll('images').length],['key','Dập',1]);
 });
 test('the timeline shows a return to viewers who never receive the request',()=>{
  const order={status:'returned',returnRequest:null,returnedAt:'2026-12-19T08:00:00+07:00',placedAt:'2026-12-17T08:00:00+07:00'};
  const entry=p.storeOrderTimeline(order,'vi').find(item=>item.key==='returned');
  assert.equal(entry.time,order.returnedAt);
+ assert.equal(entry.label,'Trả hàng');
+ const partly=p.storeOrderTimeline({...order,status:'completed',partiallyReturned:true},'vi').find(item=>item.key==='returned');
+ assert.equal(partly.label,'Đã trả một phần');
 });

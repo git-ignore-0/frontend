@@ -98,6 +98,25 @@ type OrderDetailCopy = {
   chooseAgainBy: string;
   summary: string;
   paymentMethod: string;
+  /** The card of a return request. */
+  returned: string;
+  returnReason: string;
+  returnSent: string;
+  returnDeclined: string;
+  returnContact: string;
+  returnRefused: string;
+  /** `{accepted}` and `{requested}` are replaced. */
+  returnPart: string;
+  moneyRefunded: string;
+  xuReceived: string;
+  xuUsed: string;
+  xuGivenBack: string;
+  amountDue: string;
+  /** The same once the goods are delivered. */
+  amountLeft: string;
+  seeXu: string;
+  /** On a delivered order that is not paid yet. */
+  returnLater: string;
   transfer: BankTransferPanelProps["labels"];
   cancel: string;
   cancelTitle: string;
@@ -145,6 +164,21 @@ export const ORDER_DETAIL_COPY: Record<Locale, OrderDetailCopy> = {
     chooseAgainBy: "Hạn chọn lại",
     summary: "Tổng kết đơn hàng",
     paymentMethod: "Hình thức thanh toán",
+    returned: "Trả hàng",
+    returnReason: "Lý do",
+    returnSent: "Gửi lúc",
+    returnDeclined: "Lý do từ shop",
+    returnContact: "Cần trao đổi thêm, hãy liên hệ shop",
+    returnRefused: "Không nhận trả",
+    returnPart: "{accepted} trong {requested}",
+    moneyRefunded: "Tiền đã hoàn",
+    xuReceived: "Xu đã nhận",
+    xuUsed: "Đã dùng xu",
+    xuGivenBack: "Xu đã trả lại",
+    amountDue: "Cần trả khi nhận hàng",
+    amountLeft: "Còn phải trả",
+    seeXu: "Xem Xu của tôi",
+    returnLater: "Bạn có thể báo món bị lỗi sau khi shop xác nhận đã nhận tiền.",
     transfer: {
       title: "Thông tin chuyển khoản",
       unavailable: "QR chưa khả dụng",
@@ -202,6 +236,21 @@ export const ORDER_DETAIL_COPY: Record<Locale, OrderDetailCopy> = {
     chooseAgainBy: "Choose again by",
     summary: "Order summary",
     paymentMethod: "Payment method",
+    returned: "Return",
+    returnReason: "Reason",
+    returnSent: "Sent",
+    returnDeclined: "Reason from the shop",
+    returnContact: "To talk about it, contact the shop",
+    returnRefused: "Not accepted",
+    returnPart: "{accepted} of {requested}",
+    moneyRefunded: "Money refunded",
+    xuReceived: "Xu received",
+    xuUsed: "Xu used",
+    xuGivenBack: "Xu given back",
+    amountDue: "To pay on delivery",
+    amountLeft: "Left to pay",
+    seeXu: "See My xu",
+    returnLater: "You can report a faulty product once the shop has confirmed your payment.",
     transfer: {
       title: "Transfer details",
       unavailable: "QR unavailable",
@@ -236,13 +285,16 @@ export const RETURN_REQUEST_MAX_PHOTOS = 3;
 
 type ReturnRequestCopy = {
   open: string;
+  products: string;
   reason: string;
   images: string;
   addPhoto: string;
   removePhoto: string;
   submit: string;
+  sent: string;
   close: string;
   missing: string;
+  quantity: string;
   failed: string;
   image: string;
   closed: string;
@@ -252,30 +304,36 @@ type ReturnRequestCopy = {
 export const RETURN_REQUEST_COPY: Record<Locale, ReturnRequestCopy> = {
   vi: {
     open: "Yêu cầu trả hàng",
+    products: "Món nào có vấn đề?",
     reason: "Lý do trả hàng",
     images: `Ảnh sản phẩm (1–${RETURN_REQUEST_MAX_PHOTOS} ảnh)`,
     addPhoto: "Thêm ảnh",
     removePhoto: "Bỏ ảnh",
     submit: "Gửi yêu cầu",
+    sent: "Đã gửi yêu cầu trả hàng",
     close: "Đóng",
-    missing: `Nhập lý do và chọn từ 1 đến ${RETURN_REQUEST_MAX_PHOTOS} ảnh.`,
+    missing: `Chọn món, nhập lý do và chọn từ 1 đến ${RETURN_REQUEST_MAX_PHOTOS} ảnh.`,
+    quantity: "Kiểm tra lại số lượng trả.",
     failed: "Chưa gửi được yêu cầu. Vui lòng thử lại.",
     image: "Ảnh không dùng được. Chọn ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 8 MB.",
-    closed: "Đã quá 48 giờ kể từ khi giao hàng.",
+    closed: "Đã quá 48 giờ kể từ khi đơn hoàn thành.",
     changed: "Đơn hàng đã thay đổi.",
   },
   en: {
     open: "Request a return",
+    products: "Which products have a problem?",
     reason: "Reason for the return",
     images: `Product photos (1–${RETURN_REQUEST_MAX_PHOTOS})`,
     addPhoto: "Add photo",
     removePhoto: "Remove photo",
     submit: "Send request",
+    sent: "Return request sent",
     close: "Close",
-    missing: `Enter a reason and choose 1 to ${RETURN_REQUEST_MAX_PHOTOS} photos.`,
+    missing: `Choose a product, enter a reason and choose 1 to ${RETURN_REQUEST_MAX_PHOTOS} photos.`,
+    quantity: "Check the quantity to return.",
     failed: "The request was not sent. Please try again.",
     image: "A photo cannot be used. Choose JPEG, PNG or WebP files of up to 8 MB each.",
-    closed: "More than 48 hours have passed since delivery.",
+    closed: "More than 48 hours have passed since the order was completed.",
     changed: "The order has changed.",
   },
 };

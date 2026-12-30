@@ -262,6 +262,7 @@ function PointsHistory() {
               meta="12/12/2026"
               amount="+120 điểm"
               amountTone="gain"
+              link={{ href: "#", onOpen: (event) => event.preventDefault() }}
             />
             <BenefitRow title="Đổi quà: Trà thảo mộc" meta="01/12/2026" amount="−100 điểm" />
             <BenefitRow

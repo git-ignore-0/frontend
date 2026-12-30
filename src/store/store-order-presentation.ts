@@ -1,7 +1,8 @@
 import {formatStoreWeightKg,formatUnitSize} from "./store-format";
-import {money} from "../lib/format";
+import {dateLabel,formatXu,money} from "../lib/format";
+import {formatTime} from "../lib/date-format";
 import type {AddressNames} from "../account/administrative-units-service";
-import type {StoreOrder,StoreOrderLine,StoreOrderStatus,StorePaymentMethod,StorePaymentStatus} from "./store-order-model";
+import type {StoreOrder,StoreOrderLine,StoreOrderStatus,StorePaymentMethod,StorePaymentStatus,StoreReturnRequest} from "./store-order-model";
 import type {StoreLocale} from "./store-model";
 
 export function storeOrderTotals(order:StoreOrder){
@@ -59,6 +60,10 @@ export function storeOrderBadgeTone(status:StoreOrderStatus){
  if(status==="pending_review"||status==="delivered")return "warning" as const;
  return status==="cancelled"||status==="returned"?"neutral" as const:"success" as const;
 }
+/** So many units, or a weight. */
+export function storeOrderQuantityLabel(quantity:number,line:Pick<StoreOrderLine,"saleMode">,locale:StoreLocale){
+ return line.saleMode==="weight"?formatStoreWeightKg(quantity,locale):String(quantity);
+}
 /** `ordered` shows what the customer asked for instead of the finalized quantity. */
 export function storeOrderLineLabel(line:StoreOrderLine,locale:"vi"|"en",ordered=false){
  const quantity=ordered?line.orderedQuantity:line.quantity;
@@ -93,6 +98,9 @@ const TIMELINE_LABELS={
   paymentReceived:{vi:"Đã nhận tiền",en:"Payment received"},
   cancelled:{vi:"Đã hủy",en:"Cancelled"},
   returned:{vi:"Trả hàng",en:"Returned"},
+  partlyReturned:{vi:"Đã trả một phần",en:"Partly returned"},
+  returnRequested:{vi:"Đã gửi yêu cầu trả hàng",en:"Return requested"},
+  returnDeclined:{vi:"Shop từ chối trả hàng",en:"Return declined by the shop"},
 } as const;
 const ESTIMATE={vi:"Số lượng và tổng tiền tạm tính.",en:"Quantities and the total are estimates."};
 const HEADLINES:Record<StoreOrderStatus,Record<StoreLocale,string>>={
@@ -117,11 +125,15 @@ export function storeOrderStatusView(order:Pick<StoreOrder,"status"|"cancellatio
   };
 }
 
+export const storeOrderMoment=(time:string)=>`${dateLabel(time)} · ${formatTime(time)}`;
 export type StoreOrderTimelineEntry={key:string;label:string;time:string;cancelled:boolean};
 
 /** Every moment that happened, newest first. Payment may come before delivery. */
 export function storeOrderTimeline(order:StoreOrder,locale:StoreLocale):StoreOrderTimelineEntry[]{
   const label=(key:keyof typeof TIMELINE_LABELS)=>TIMELINE_LABELS[key][locale];
+  const request=order.returnRequest;
+  // The shop can also record a return itself: then nothing was requested.
+  const requested=!!request&&(request.status!=="approved"||request.lines.some(line=>line.requestedQuantity>0));
   const moments:[string,string,string|null,boolean][]=[
     ["placed",label(order.source==="admin"?"adminPlaced":"placed"),order.placedAt,false],
     ["confirmed",label("confirmed"),order.confirmedAt,false],
@@ -130,7 +142,9 @@ export function storeOrderTimeline(order:StoreOrder,locale:StoreLocale):StoreOrd
     ["delivered",label("delivered"),order.deliveredAt,false],
     ["paymentReceived",label("paymentReceived"),order.paymentReceivedAt,false],
     ["cancelled",label("cancelled"),order.cancelledAt,true],
-    ["returned",label("returned"),order.returnedAt,false],
+    ["returned",label(order.partiallyReturned?"partlyReturned":"returned"),order.returnedAt,false],
+    ["returnRequested",label("returnRequested"),requested?request.createdAt:null,false],
+    ["returnDeclined",label("returnDeclined"),request?.status==="rejected"?request.decidedAt:null,true],
   ];
   return moments.flatMap(([key,text,time,cancelled])=>time?[{key,label:text,time,cancelled}]:[])
     .sort((left,right)=>Date.parse(left.time)-Date.parse(right.time)).reverse();
@@ -164,7 +178,7 @@ export function storeOrderSummaryLines(order:StoreOrder,locale:StoreLocale):{lab
   return lines;
 }
 
-const PAYMENT_METHOD:Record<StorePaymentMethod,Record<StoreLocale,string>>={bank_transfer:{vi:"Chuyển khoản",en:"Bank transfer"},cash:{vi:"Tiền mặt",en:"Cash"}};
+const PAYMENT_METHOD:Record<StorePaymentMethod,Record<StoreLocale,string>>={bank_transfer:{vi:"Chuyển khoản",en:"Bank transfer"},cash:{vi:"Tiền mặt",en:"Cash"},coins:{vi:"Xu",en:"Xu"}};
 export const storePaymentMethodLabel=(method:StorePaymentMethod,locale:StoreLocale)=>PAYMENT_METHOD[method][locale];
 
 const PAYMENT_STATUS={
@@ -173,11 +187,21 @@ const PAYMENT_STATUS={
   refunded:{vi:"Đã hoàn tiền",en:"Refunded",tone:"neutral"},
   received:{vi:"Đã thanh toán",en:"Paid",tone:"success"},
 } as const satisfies Record<StorePaymentStatus,unknown>;
+const REFUNDED_IN_COINS={vi:"Đã hoàn xu",en:"Refunded in xu"} as const;
+export const PAID_WITH_COINS={vi:"Đã trả đủ bằng xu",en:"Fully paid with xu"} as const;
+/** Core leaves the order unconfirmed until its quantities are set, as the total may still change. */
+export function storeCoinsCoverNote(order:Pick<StoreOrder,"status"|"paymentStatus"|"coinsUsed"|"amountDueVnd">,locale:StoreLocale){
+  const covered=order.status!=="cancelled"&&order.paymentStatus==="unconfirmed"&&order.coinsUsed>0&&order.amountDueVnd===0;
+  return covered?PAID_WITH_COINS[locale]:undefined;
+}
 /** Nothing for a cancelled order that was never paid. */
-export function storePaymentStatusView(order:Pick<StoreOrder,"status"|"paymentStatus">,locale:StoreLocale){
+export function storePaymentStatusView(order:Pick<StoreOrder,"status"|"paymentStatus"|"paymentMethod"|"returnRequest"|"coinsUsed"|"amountDueVnd">,locale:StoreLocale){
   const {status,paymentStatus}=order,entry=PAYMENT_STATUS[paymentStatus];
   if(status==="cancelled"&&(paymentStatus==="unconfirmed"||paymentStatus==="not_required"))return undefined;
-  return {label:entry[locale],tone:entry.tone};
+  const covered=storeCoinsCoverNote(order,locale);
+  if(covered)return {label:covered,tone:"success"} as const;
+  const inCoins=paymentStatus==="refunded"&&(order.paymentMethod==="coins"||(order.returnRequest?.refundCoins??0)>0);
+  return {label:(inCoins?REFUNDED_IN_COINS:entry)[locale],tone:entry.tone};
 }
 
 /** The status and the payment are told beside it. */
@@ -188,14 +212,23 @@ export function storeOrderTotalLabel(order:Pick<StoreOrder,"status"|"preparedAt"
   return vi?"Tổng đơn hàng":"Order total";
 }
 
-/** Where the buyer's return request stands, or what was paid back. */
-export function storeReturnNote(order:Pick<StoreOrder,"returnRequest">,locale:StoreLocale,withReason=true){
+const RETURN_STATUS={
+  pending:{vi:"Chờ xác nhận",en:"Awaiting confirmation",tone:"warning"},
+  approved:{vi:"Đã duyệt",en:"Accepted",tone:"success"},
+  rejected:{vi:"Bị từ chối",en:"Declined",tone:"error"},
+} as const satisfies Record<StoreReturnRequest["status"],unknown>;
+export function storeReturnStatusView(status:StoreReturnRequest["status"],locale:StoreLocale){
+  const entry=RETURN_STATUS[status];
+  return {label:entry[locale],tone:entry.tone};
+}
+
+/** Where the buyer's return request stands, or what was paid back, in one line for a list. */
+export function storeReturnNote(order:Pick<StoreOrder,"returnRequest"|"partiallyReturned">,locale:StoreLocale){
   const request=order.returnRequest,vi=locale==="vi";
   if(!request)return null;
   if(request.status==="pending")return vi?"Chờ xác nhận trả hàng":"Return awaiting confirmation";
-  if(request.status==="rejected"){
-    const declined=vi?"Từ chối trả hàng":"Return declined";
-    return withReason?`${declined}: ${request.rejectionReason}`:declined;
-  }
-  return request.refundVnd>0?`${vi?"Đã hoàn":"Refunded"} ${money(request.refundVnd)}`:null;
+  if(request.status==="rejected")return TIMELINE_LABELS.returnDeclined[locale];
+  const parts:string[]=order.partiallyReturned?[TIMELINE_LABELS.partlyReturned[locale]]:[];
+  if(request.refundVnd>0)parts.push(`${vi?"Đã hoàn":"Refunded"} ${request.refundCoins>0?formatXu(request.refundCoins,locale):money(request.refundVnd)}`);
+  return parts.join(" · ")||null;
 }

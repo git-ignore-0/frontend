@@ -35,7 +35,7 @@ function renderAccount(auth,{locale="vi",accountTab="csa",accountHubOpen=true,ac
 
 test("signed-in Account navigation includes My CSA and the other member tabs",()=>{
   const {ACCOUNT_NAV}=loadModule("src/data/account-navigation.ts");
-  assert.deepEqual(Array.from(ACCOUNT_NAV,item=>item.id),["orders","profile","address","csa","rewards","redeem","referrals"]);
+  assert.deepEqual(Array.from(ACCOUNT_NAV,item=>item.id),["orders","coins","profile","address","csa","rewards","redeem","referrals"]);
 });
 
 test("Account keeps every visited session pane mounted after the user visits another tab",()=>{
@@ -99,6 +99,13 @@ test("expired sessions still allow guest lookup",()=>{
   assert.equal(body.querySelector('[role="status"]').textContent,"Phiên đăng nhập đã hết hạn.");
   assert.ok(link(body,"Đăng nhập"));
   assert.ok(body.querySelector("#guestOrderReference"));
+});
+
+test("signing in again returns to the order, below the tab it was opened from",()=>{
+  for(const [accountTab,address] of [["orders","/store/orders/order-1/vi"],["csa","/store/orders/order-1/vi?from=csa"],["coins","/store/orders/order-1/vi?from=coins"]]){
+    const body=parseHtml(renderAccount({status:"expired",session:null},{accountTab,accountSubView:{kind:"order",orderId:"order-1"}}));
+    assert.equal(returnTo(link(body,"Đăng nhập")),address);
+  }
 });
 
 test("guest Account explains the CSA sign-in requirement and keeps order lookup available",()=>{

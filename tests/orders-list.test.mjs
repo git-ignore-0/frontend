@@ -33,6 +33,8 @@ const order = (id, status = "pending_review", overrides) => ({
   preparedAt: null,
   returnRequest: null,
   totalVnd: 95_000,
+  coinsUsed: 0,
+  amountDueVnd: 95_000,
   lines: [line("a")],
   ...overrides,
 });
@@ -163,23 +165,35 @@ test("a card shows the order in both languages", async (t) => {
         ],
       }),
       order("3", "cancelled", { lines: ["a", "b", "c", "d"].map((id) => line(id)) }),
+      order("4", "completed", {
+        partiallyReturned: true,
+        returnRequest: { status: "approved", refundVnd: 25_000, refundCoins: 25_000, lines: [] },
+      }),
     ]);
   const expected = {
     vi: [
       ["Chờ xác nhận", "Đặt ngày 10/12/2026 · Admin tạo", "Ngày giao hàng: 12/12/2026"],
-      ["Hoàn thành", "Từ chối trả hàng", "+1 sản phẩm khác", "Tổng đơn hàng", "1 kg × 35.000đ/kg"],
+      [
+        "Hoàn thành",
+        "Shop từ chối trả hàng",
+        "+1 sản phẩm khác",
+        "Tổng đơn hàng",
+        "1 kg × 35.000đ/kg",
+      ],
       ["Đã hủy", "+2 sản phẩm khác", "Giá trị đơn đã hủy", "2 × 0.5 kg"],
+      ["Hoàn thành", "Đã trả một phần · Đã hoàn 25.000 xu"],
     ],
     en: [
       ["Awaiting confirmation", "Placed on 10/12/2026 · Created by admin", "Estimated total"],
-      ["Completed", "Return declined", "+1 more product", "Order total"],
+      ["Completed", "Return declined by the shop", "+1 more product", "Order total"],
       ["Cancelled", "+2 more products", "Cancelled order value"],
+      ["Completed", "Partly returned · Refunded 25,000 xu"],
     ],
   };
   for (const locale of ["vi", "en"]) {
     await withOrders(t, { reply, locale }, async (page) => {
       const cards = page.cards();
-      assert.equal(cards.length, 3);
+      assert.equal(cards.length, 4);
       expected[locale].forEach((texts, index) => {
         for (const text of texts)
           assert.ok(
@@ -192,7 +206,7 @@ test("a card shows the order in both languages", async (t) => {
       assert.equal(cards[1].querySelectorAll("img").length, 2);
       assert.deepEqual(
         page.links().map((link) => link.getAttribute("href")),
-        ["1", "2", "3"].map((id) => `/store/orders/${id}/${locale}`),
+        ["1", "2", "3", "4"].map((id) => `/store/orders/${id}/${locale}`),
       );
       assert.equal(page.title().textContent, locale === "vi" ? "Đơn hàng" : "Orders");
     });
@@ -672,5 +686,28 @@ test("another account never sees the orders of the one before", async (t) => {
     fresh.resolve(answer([order("theirs")]));
     await page.settle();
     assert.deepEqual(page.codes(), ["NFV-theirs"]);
+  });
+});
+
+test("a card tells when xu already pay for the whole order", async (t) => {
+  const reply = () =>
+    answer([
+      order("1", "pending_review", {
+        coinsUsed: 95_000,
+        amountDueVnd: 0,
+        paymentStatus: "unconfirmed",
+      }),
+      order("2", "pending_review", {
+        coinsUsed: 5_000,
+        amountDueVnd: 90_000,
+        paymentStatus: "unconfirmed",
+      }),
+      order("3", "cancelled", { coinsUsed: 95_000, amountDueVnd: 0, paymentStatus: "unconfirmed" }),
+    ]);
+  await withOrders(t, { reply }, async (page) => {
+    assert.deepEqual(
+      page.cards().map((card) => card.textContent.includes("Đã trả đủ bằng xu")),
+      [true, false, false],
+    );
   });
 });

@@ -105,7 +105,7 @@ test("service-backed Account resources are loaded without requiring the legacy b
   import assert from 'node:assert/strict';
   const state=await import(${JSON.stringify(new URL("../src/state/initial-state.ts",import.meta.url).href)});
   const shown=(page,accountTab="orders",accountSubView=null)=>state.shownBenefit({page,accountTab,accountSubView});
-  assert.deepEqual(["orders","profile","address","csa","rewards","redeem","referrals"].map(tab=>shown("account",tab)),[null,null,null,"csa","rewards","rewards","referrals"]);
+  assert.deepEqual(["orders","coins","profile","address","csa","rewards","redeem","referrals"].map(tab=>shown("account",tab)),[null,"coins",null,null,"csa","rewards","rewards","referrals"]);
   assert.equal(shown("account","csa",{kind:"order",orderId:"a1"}),null);assert.equal(shown("account","redeem",{kind:"history"}),"rewards");
   assert.equal(shown("csa-round-selection"),"csa");assert.equal(shown("checkout","csa"),null);
 `));

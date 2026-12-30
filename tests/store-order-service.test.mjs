@@ -287,3 +287,26 @@ test('a checkout answer must carry the code that was sent, on the first try and 
  data=discountedOrder();
  await assert.rejects(service.createStoreCheckout({...body,coupon_code:undefined}),/invalid_response/);
 });
+
+test("xu may pay for part of an order; amounts that do not add up are rejected",()=>{
+ const {parseStoreOrder}=load('src/store/store-order-model.ts');
+ const base=order(),paid={...base,coins_used:'100000',amount_due_vnd:'20000'};
+ const amounts=value=>{const parsed=parseStoreOrder(value);return `${parsed.totalVnd},${parsed.coinsUsed},${parsed.amountDueVnd}`};
+ assert.equal(amounts(base),'120000,0,120000');
+ assert.equal(amounts(paid),'120000,100000,20000');
+ assert.equal(parseStoreOrder({...paid,payment_method:'coins'}).paymentMethod,'coins');
+ for(const bad of [{amount_due_vnd:'20001'},{coins_used:'-1'},{coins_used:undefined},{amount_due_vnd:undefined},{coins_used:null}])
+  assert.throws(()=>parseStoreOrder({...paid,...bad}),/invalid_response/);
+ const qr=amount=>({bank_bin:'970436',bank_name:'VCB',account_number:'1',account_name:'NFV',amount_vnd:amount,transfer_content:'A',qr_payload:{acqId:'970436',accountNo:'1',accountName:'NFV',amount,addInfo:'A'}});
+ const due=amount=>parseStoreOrder({...paid,payment_status:'unconfirmed',payment_qr:qr(amount)}).paymentQr.amountVnd;
+ assert.equal(due(20000),20000);assert.throws(()=>due(120000),/invalid_response/);
+});
+
+test("a checkout answer never spends more xu than were sent, but may have given some back",async()=>{
+ const body={delivery_date:'2026-11-14',idempotency_key:orderId,locale:'vi',expected_shipping_fee_vnd:30000,expected_total_vnd:120000,expected_coins_used:100000,
+  lines:[{...line,quantity:2}]};
+ const answer=(coins,sent=body)=>loadStoreService(async()=>Response.json({data:{...order(),coins_used:String(coins),amount_due_vnd:String(120000-coins)}})).createStoreCheckout(sent);
+ for(const coins of [100000,40000,0])assert.equal((await answer(coins)).coinsUsed,coins);
+ await assert.rejects(answer(100001),/invalid_response/);
+ await assert.rejects(answer(1,{...body,expected_coins_used:undefined}),/invalid_response/);
+});

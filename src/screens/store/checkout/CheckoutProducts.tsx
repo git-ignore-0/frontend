@@ -14,7 +14,7 @@ import type { Checkout } from "@/store/use-checkout";
 import type { Locale } from "@/types";
 import { CheckoutCard } from "@/ui/commerce/checkout/CheckoutLayout";
 import { CheckoutIssue, IssueButton } from "@/ui/commerce/checkout/CheckoutIssue";
-import { CsaChoice } from "@/ui/commerce/checkout/CsaChoice";
+import { PaymentOption } from "@/ui/commerce/checkout/PaymentOption";
 import { ProductRow } from "@/ui/commerce/checkout/ProductRow";
 import { OrderProducts } from "@/ui/commerce/order/OrderDetail";
 
@@ -133,7 +133,7 @@ function CheckoutProduct({ checkout, line }: { checkout: Checkout; line: Line })
         amountText={pendingEdit ? "—" : money(amount)}
       />
       {checkout.authenticated && checkout.quota.active && !byWeight && product.csa_quota_group && (
-        <CsaChoice
+        <PaymentOption
           label={csaLabel(line, locale)}
           checked={!!checkout.useQuota[product.id]}
           disabled={checkout.busy || requoteState === "loading"}

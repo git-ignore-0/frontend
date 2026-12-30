@@ -4,6 +4,7 @@ import { siteLogoutHref } from "@/auth/site-auth";
 import { CHECKOUT_CONTINUATION_COPY } from "@/data/checkout-continuation-copy";
 import { CHECKOUT_COPY } from "@/data/checkout-copy";
 import { money } from "@/lib/format";
+import { coinRows } from "@/screens/store/checkout/CheckoutSummary";
 import { deliveryDateLabel } from "@/store/store-delivery";
 import type { Checkout } from "@/store/use-checkout";
 import { CheckoutIssue, IssueButton } from "@/ui/commerce/checkout/CheckoutIssue";
@@ -27,7 +28,7 @@ export function AttemptLost({ checkout, raised }: { checkout: Checkout; raised?:
 
 /** Everything the checkout shows in place of the order form. */
 export function CheckoutMessage({ checkout }: { checkout: Checkout }) {
-  const { locale, screen, busy } = checkout;
+  const { locale, screen, busy, recoveryPayment: sent } = checkout;
   const copy = CHECKOUT_COPY[locale];
   const resume = CHECKOUT_CONTINUATION_COPY[locale];
 
@@ -110,10 +111,11 @@ export function CheckoutMessage({ checkout }: { checkout: Checkout }) {
                 { label: copy.deliveryDate, value: deliveryDateLabel(checkout.recoveryDate) },
                 {
                   label: copy.total,
-                  value: checkout.recoveryTotal === null ? "—" : money(checkout.recoveryTotal),
+                  value: sent ? money(sent.totalVnd) : "—",
                   kind: "total",
                   divided: true,
                 },
+                ...coinRows(sent?.totalVnd ?? null, sent?.coins ?? 0, locale),
               ]}
             />
             <Button

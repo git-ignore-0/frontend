@@ -316,10 +316,10 @@ test("VoucherField disabled locks all its controls, and shows the sign-in link a
   assert.equal(body.querySelector("input").getAttribute("aria-invalid"), "true");
 });
 
-test("CsaChoice is one named checkbox that reports its new state", async () => {
+test("PaymentOption is one named checkbox that reports its new state", async () => {
   const calls = [];
   await mountUi(
-    h(checkout("CsaChoice"), {
+    h(checkout("PaymentOption"), {
       label: "Dùng 2 điểm CSA",
       checked: true,
       onChange: (checked) => calls.push(checked),
@@ -442,16 +442,16 @@ test("IssueButton is one look for a button and for a link", () => {
   }
 });
 
-test("a CsaChoice whose label is not known yet keeps only its room", () => {
+test("a PaymentOption whose label is not known yet keeps only its room", () => {
   const choice = (hidden) =>
     parseHtml(
       renderUi(
-        h(checkout("CsaChoice"), { label: "Dùng CSA", checked: true, hidden, onChange() {} }),
+        h(checkout("PaymentOption"), { label: "Dùng CSA", checked: true, hidden, onChange() {} }),
       ),
     );
   assert.ok(choice(true).querySelector(".hidden"));
   assert.equal(choice(false).querySelector(".hidden"), null);
-  const css = cssRules("src/ui/commerce/checkout/CsaChoice.module.css");
+  const css = cssRules("src/ui/commerce/checkout/PaymentOption.module.css");
   declares(css, ".hidden", { visibility: "hidden" });
 });
 

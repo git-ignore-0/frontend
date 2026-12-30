@@ -55,6 +55,8 @@ const order = (id = "a1", overrides) => ({
   couponCode: null,
   totalVnd: 150_000,
   orderedTotalVnd: 150_000,
+  coinsUsed: 0,
+  amountDueVnd: 150_000,
   deliveryDate: "2026-12-31",
   placedAt: "2026-12-24T18:30:00Z",
   createdAt: "2026-12-24T18:30:00Z",
@@ -178,6 +180,10 @@ async function withDetail(t, { server = {}, settings = null, stubs, ...options }
           inDialog: (name) =>
             [...dialog().querySelectorAll("button")].find((item) => item.textContent === name),
           closed: () => page.act(async () => new Promise((resolve) => setTimeout(resolve, 300))),
+          product: (name) =>
+            [...dialog().querySelectorAll('input[type="checkbox"]')].find(
+              (box) => box.labels[0].textContent === name,
+            ),
           /** Types the reason, unless `null`, and adds the photos. */
           async fillReturn(reason, names) {
             const { window, act } = page;
@@ -608,7 +614,8 @@ test("a return is asked for in a dialog that keeps what was filled in", async (t
     const alert = () => page.dialog().querySelector('[role="alert"]')?.textContent;
     await page.press(page.button("Yêu cầu trả hàng"));
     await page.sendReturn();
-    assert.match(alert(), /Nhập lý do/);
+    assert.match(alert(), /nhập lý do/);
+    assert.equal(page.product("Rau a").checked, true, "the only product is already chosen");
 
     await page.fillReturn("Rau dập", ["1.png", "2.png"]);
     await page.fillReturn(null, ["3.png"]);
@@ -624,7 +631,7 @@ test("a return is asked for in a dialog that keeps what was filled in", async (t
     assert.equal(page.dialog().querySelector("textarea:not([aria-hidden])").value, "Rau dập");
 
     server.requestReturn = () => {
-      current = { ...current, allowedActions: [], returnRequest: { status: "pending" } };
+      current = { ...current, allowedActions: [], returnRequest: request() };
     };
     await page.sendReturn();
     await page.closed();
@@ -632,9 +639,337 @@ test("a return is asked for in a dialog that keeps what was filled in", async (t
     assert.equal(first.idempotencyKey, second.idempotencyKey);
     assert.deepEqual(second.images, ["small 2.png", "small 3.png"]);
     assert.equal(page.dialog(), null);
-    assert.match(page.pane().textContent, /Chờ xác nhận trả hàng/);
+    assert.match(page.card("Trả hàng").textContent, /Chờ xác nhận/);
+    assert.match(page.document.body.textContent, /Đã gửi yêu cầu trả hàng/);
     assert.equal(page.button("Yêu cầu trả hàng"), undefined);
   });
+});
+
+/** What the buyer sent; Core answers with it until the shop decides. */
+const request = (fields) => ({
+  status: "pending",
+  reason: "Rau dập",
+  createdAt: "2026-12-26T01:00:00Z",
+  rejectionReason: null,
+  decidedAt: null,
+  refundVnd: 0,
+  refundCoins: 0,
+  lines: [
+    { lineId: "a", requestedQuantity: 2, approvedQuantity: null, refundVnd: null },
+    { lineId: "w", requestedQuantity: 300, approvedQuantity: null, refundVnd: null },
+  ],
+  ...fields,
+});
+const returnable = (lines) =>
+  order("a1", { status: "completed", allowedActions: ["request_return"], lines });
+const typeWeight = async (page, value) => {
+  const field = page.dialog().querySelector('input[inputmode="decimal"]');
+  const { set } = Object.getOwnPropertyDescriptor(page.window.HTMLInputElement.prototype, "value");
+  await page.act(async () => {
+    set.call(field, value);
+    field.dispatchEvent(new page.window.Event("input", { bubbles: true }));
+  });
+};
+
+test("the buyer chooses which products come back and how many", async (t) => {
+  const lines = [
+    line("a"),
+    line("b", { quantity: 1 }),
+    line("gone", { quantity: 0 }),
+    line("w", { saleMode: "weight", quantity: 1500, unitPriceVnd: 35_000 }),
+  ];
+  const server = {
+    read: () => returnable(lines),
+    requestReturn() {
+      throw new AccountApiError("network_error", 0);
+    },
+  };
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    page.window.URL.createObjectURL = globalThis.URL.createObjectURL;
+    const alert = () => page.dialog().querySelector('[role="alert"]')?.textContent;
+    const more = () => page.dialog().querySelector('button[aria-label="Tăng số lượng Rau a"]');
+    await page.press(page.button("Yêu cầu trả hàng"));
+    assert.equal(page.product("Rau gone"), undefined);
+    for (const name of ["Rau a", "Rau b", "Rau w"])
+      assert.equal(page.product(name).checked, false, name);
+    await page.fillReturn("Rau dập", ["1.png"]);
+    await page.sendReturn();
+    assert.match(alert(), /^Chọn món/);
+    assert.equal(page.calls.returned.length, 0);
+
+    await page.press(page.product("Rau a"));
+    for (let times = 0; times < 4; times += 1) await page.press(more());
+    assert.equal(page.dialog().querySelector("output").textContent, "3", "never above bought");
+    await page.press(page.dialog().querySelector('button[aria-label="Giảm số lượng Rau a"]'));
+    await page.press(page.product("Rau b"));
+    assert.equal(page.dialog().querySelectorAll("output").length, 1, "nothing to choose for one");
+    await page.press(page.product("Rau w"));
+    await typeWeight(page, "1,6");
+    await page.sendReturn();
+    assert.equal(alert(), "Kiểm tra lại số lượng trả.");
+    assert.equal(page.calls.returned.length, 0);
+
+    await typeWeight(page, "0,3");
+    await page.sendReturn();
+    await page.sendReturn();
+    await page.press(page.product("Rau b"));
+    await page.press(page.dialog().querySelector('button[aria-label="Đóng"]'));
+    await page.closed();
+    await page.press(page.button("Yêu cầu trả hàng"));
+    assert.equal(page.product("Rau a").checked, true);
+    assert.equal(page.product("Rau b").checked, false);
+    assert.equal(page.dialog().querySelector("output").textContent, "2");
+    await page.sendReturn();
+    const [first, again, changed] = page.calls.returned;
+    const chosen = (sent) => sent.lines.map(({ lineId, quantity }) => [lineId, quantity]);
+    assert.deepEqual(chosen(first), [
+      ["a", 2],
+      ["b", 1],
+      ["w", 300],
+    ]);
+    assert.equal(again.idempotencyKey, first.idempotencyKey);
+    assert.deepEqual(chosen(changed), [
+      ["a", 2],
+      ["w", 300],
+    ]);
+    assert.notEqual(changed.idempotencyKey, first.idempotencyKey);
+  });
+});
+
+test("the only product left after the shop removed the others is already chosen", async (t) => {
+  const server = { read: () => returnable([line("a"), line("gone", { quantity: 0 })]) };
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    await page.press(page.button("Yêu cầu trả hàng"));
+    assert.equal(page.product("Rau a").checked, true);
+    assert.equal(page.dialog().querySelector("output").textContent, "1");
+  });
+});
+
+const partly = {
+  status: "completed",
+  paymentStatus: "received",
+  allowedActions: [],
+  partiallyReturned: true,
+  returnedAt: "2026-12-26T03:00:00Z",
+  lines: [
+    line("a"),
+    line("b"),
+    line("w", { saleMode: "weight", quantity: 1500, unitPriceVnd: 35_000 }),
+  ],
+};
+
+const approved = (fields) =>
+  request({ status: "approved", decidedAt: "2026-12-26T03:00:00Z", ...fields });
+
+test("an accepted return lists what each product gave, also those taken in part or not at all", async (t) => {
+  const returnRequest = approved({
+    refundVnd: 50_500,
+    refundCoins: 50_500,
+    lines: [
+      { lineId: "a", requestedQuantity: 2, approvedQuantity: 1, refundVnd: 40_000 },
+      { lineId: "b", requestedQuantity: 1, approvedQuantity: 0, refundVnd: 0 },
+      { lineId: "w", requestedQuantity: 300, approvedQuantity: 300, refundVnd: 10_500 },
+    ],
+  });
+  const server = { read: () => order("a1", { ...partly, returnRequest }) };
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    assert.deepEqual(page.rows("Trả hàng"), {
+      "Rau a · 1 trong 2": "40.000 xu",
+      "Rau b · 1": "Không nhận trả",
+      "Rau w · 0,3 kg": "10.500 xu",
+      "Xu đã nhận": "50.500 xu",
+    });
+    const card = page.card("Trả hàng");
+    assert.match(card.textContent, /Đã duyệt/);
+    const link = card.querySelector("a");
+    assert.equal(link.textContent, "Xem Xu của tôi");
+    assert.equal(new URL(link.href).searchParams.get("tab"), "coins");
+    const timeline = page.card("Hoàn thành").textContent;
+    assert.match(timeline, /Đã trả một phần.*Đã gửi yêu cầu trả hàng/);
+  });
+});
+
+test("a return paid back in money shows no xu", async (t) => {
+  // From before products could be chosen: only the whole refund is known.
+  const lines = [{ lineId: "a", requestedQuantity: 3, approvedQuantity: 3, refundVnd: null }];
+  const returnRequest = approved({ refundVnd: 40_000, lines });
+  const server = { read: () => order("a1", { ...partly, returnRequest }) };
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    assert.deepEqual(page.rows("Trả hàng"), { "Rau a": "3", "Tiền đã hoàn": "40.000đ" });
+    assert.doesNotMatch(page.pane().textContent, / xu\b/);
+  });
+});
+
+test("a waiting return says what was sent, and follows the shop's answer", async (t) => {
+  let returnRequest = request();
+  const server = { read: () => order("a1", { ...partly, returnRequest }) };
+  const intervals = [];
+  const prepare = (window) => {
+    window.setInterval = (callback, delay) => intervals.push({ callback, delay });
+    window.clearInterval = (id) => delete intervals[id - 1];
+  };
+  await withDetail(t, { url: DETAIL, server, prepare }, async (page) => {
+    const card = () => page.card("Trả hàng").textContent;
+    assert.match(card(), /Chờ xác nhận/);
+    // When and why come first, the products below them.
+    assert.deepEqual(Object.entries(page.rows("Trả hàng")), [
+      ["Gửi lúc", "26/12/2026 · 08:00"],
+      ["Lý do", "Rau dập"],
+      ["Rau a", "2"],
+      ["Rau w", "0,3 kg"],
+    ]);
+    // The status and the return come together, above the summary.
+    const order = page.cards();
+    assert.equal(order.indexOf("Trả hàng"), order.indexOf("Hoàn thành") + 1);
+
+    returnRequest = approved({ refundVnd: 40_000, refundCoins: 40_000, lines: request().lines });
+    const [timer] = intervals.filter((item) => item?.delay === 30_000);
+    await page.act(async () => timer.callback());
+    await page.settle();
+    assert.match(card(), /Đã duyệt/);
+    assert.deepEqual(
+      intervals.filter((item) => item?.delay === 30_000),
+      [],
+      "nothing more to wait for",
+    );
+  });
+});
+
+test("two products of one name keep a row each once the shop has answered", async (t) => {
+  const lines = [line("a", { name: "Cải ngọt" }), line("b", { name: "Cải ngọt" })];
+  const answer = (approvedQuantity, refundVnd) =>
+    lines.map(({ id }) => ({ lineId: id, requestedQuantity: 1, approvedQuantity, refundVnd }));
+  let returnRequest = request({ lines: answer(null, null) });
+  const server = { read: () => order("a1", { ...partly, lines, returnRequest }) };
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    const labels = () =>
+      [...page.card("Trả hàng").querySelectorAll("dt")].map((label) => label.textContent);
+    assert.deepEqual(labels(), ["Gửi lúc", "Lý do", "Cải ngọt", "Cải ngọt"]);
+
+    returnRequest = approved({ refundVnd: 80_000, refundCoins: 80_000, lines: answer(1, 40_000) });
+    await refocus(page);
+    assert.deepEqual(labels(), ["Cải ngọt · 1", "Cải ngọt · 1", "Xu đã nhận"]);
+  });
+});
+
+test("the xu of an accepted return show at once, in the page that is open", async (t) => {
+  let returnRequest = request();
+  const accepted = approved({ refundVnd: 40_000, refundCoins: 40_000, lines: request().lines });
+  const read = () => order("a1", { ...partly, returnRequest });
+  const server = { read, list: () => [read()] };
+  const stubs = {
+    "@/account/coins-service": {
+      getCoins: async () => ({
+        balance: returnRequest === accepted ? 40_000 : 0,
+        history: [],
+        pagination: { history: { nextCursor: null } },
+      }),
+    },
+  };
+  await withDetail(t, { url: "/account/vi?tab=coins", server, stubs }, async (page) => {
+    const { document, window } = page;
+    const open = async (link) => {
+      await page.press(link);
+      await page.settle();
+    };
+    const orderLink = () =>
+      [...document.querySelectorAll("a")].find((a) => a.textContent === "NFV-a1");
+    assert.doesNotMatch(page.pane().textContent, /40\.000/);
+    await open(page.row("orders"));
+    await open(orderLink());
+    assert.match(page.card("Trả hàng").textContent, /Chờ xác nhận/);
+
+    // The shop answers while the customer is back at the list.
+    await open(page.row("orders"));
+    returnRequest = accepted;
+    await open(orderLink());
+    const link = page.card("Trả hàng").querySelector("a");
+    let loaded;
+    document.addEventListener("click", (event) => (loaded = !event.defaultPrevented), {
+      once: true,
+    });
+    await open(link);
+    assert.equal(loaded, false);
+    assert.equal(window.location.search, "?tab=coins");
+    assert.match(page.pane().textContent, /Xu của tôi.*40\.000/);
+    assert.notEqual(document.activeElement, document.body);
+    await page.browserBack();
+    await page.settle();
+    assert.match(page.card("Trả hàng").textContent, /Đã duyệt/);
+  });
+});
+
+test("a declined return gives the shop's reason and how to reach it", async (t) => {
+  const returnRequest = request({
+    status: "rejected",
+    decidedAt: "2026-12-26T03:00:00Z",
+    rejectionReason: "Ảnh không rõ",
+  });
+  const server = {
+    read: () =>
+      order("a1", { ...partly, partiallyReturned: false, returnedAt: null, returnRequest }),
+  };
+  const settings = {
+    is_phone_enabled: true,
+    phone_display: "(+84) 901 234 567",
+    is_email_enabled: false,
+    email: "",
+    links: [],
+  };
+  await withDetail(t, { url: DETAIL, server, settings }, async (page) => {
+    const card = page.card("Trả hàng");
+    assert.match(card.textContent, /Bị từ chối/);
+    assert.deepEqual(Object.entries(page.rows("Trả hàng"))[0], ["Lý do từ shop", "Ảnh không rõ"]);
+    assert.match(card.textContent, /hãy liên hệ shop: 0901234567/);
+    assert.equal(card.querySelector("a").protocol, "tel:");
+    assert.match(
+      page.card("Hoàn thành").textContent,
+      /Shop từ chối trả hàng.*Đã gửi yêu cầu trả hàng/,
+    );
+  });
+});
+
+const REPORT_LATER = /Bạn có thể báo món bị lỗi sau khi shop xác nhận đã nhận tiền\./;
+
+test("the owner of an unpaid delivered order reads when a return can be asked for", async (t) => {
+  const server = { read: () => order("a1", { status: "delivered", allowedActions: [] }) };
+  await withDetail(t, { url: DETAIL, server }, async (page) => {
+    assert.match(page.card("Đã giao hàng").textContent, REPORT_LATER);
+    assert.equal(page.button("Yêu cầu trả hàng"), undefined);
+  });
+});
+
+test("a guest reads nothing about xu or returns to ask for", async (t) => {
+  const auth = { status: "guest", error: "", lastConfirmedSubject: null, session: null };
+  // Core never sends a guest the request; the page would not show its card either.
+  const leaked = {
+    status: "approved",
+    createdAt: "2026-12-26T01:00:00Z",
+    refundVnd: 40_000,
+    refundCoins: 40_000,
+    lines: [{ lineId: "a", requestedQuantity: 1, approvedQuantity: 1, refundVnd: 40_000 }],
+  };
+  for (const overrides of [
+    { status: "delivered", allowedActions: [] },
+    partly,
+    { ...partly, returnRequest: leaked },
+  ]) {
+    const server = { lookup: order("a1", overrides) };
+    await withDetail(t, { url: "/account/vi", auth, server }, async (page) => {
+      const main = page.document.querySelector("main").textContent;
+      assert.match(main, /Đơn NFV-a1/);
+      assert.doesNotMatch(main, REPORT_LATER);
+      assert.equal(page.card("Trả hàng"), undefined);
+      if (!overrides.returnRequest) assert.doesNotMatch(main, / xu\b/);
+    });
+    // The browser that placed the order reads it at its own address.
+    const placed = { read: () => order("a1", overrides) };
+    await withDetail(t, { url: DETAIL, auth, server: placed }, async (page) => {
+      assert.match(page.title(), /NFV-a1/);
+      assert.doesNotMatch(page.document.querySelector("main").textContent, REPORT_LATER);
+      assert.equal(page.card("Trả hàng"), undefined);
+    });
+  }
 });
 
 test("a return refused because of its date stays explained", async (t) => {
@@ -996,4 +1331,80 @@ test("a placed order is not shown to someone else, for another order or much lat
   assert.equal(forgetPlacedOrder(kept), true);
   assert.equal(forgetPlacedOrder(kept), false);
   assert.equal(placedOrder("a1", "member-a"), null);
+});
+
+/** An order of 150.000đ of which xu paid a part. */
+const coinOrder = (coinsUsed, overrides) =>
+  order("a1", { coinsUsed, amountDueVnd: 150_000 - coinsUsed, ...overrides });
+const SUMMARY = "Tổng kết đơn hàng";
+
+test("the summary says how much xu paid and what is left", async (t) => {
+  const rowsOf = async (value, check) =>
+    withDetail(t, { url: DETAIL, server: { read: () => value } }, async (page) =>
+      check(page.rows(SUMMARY), page.card(SUMMARY).textContent),
+    );
+  await rowsOf(coinOrder(115_000), (rows, summary) => {
+    assert.equal(rows["Tạm tính tổng"], "150.000đ");
+    assert.equal(rows["Đã dùng xu"], "−115.000 xu");
+    assert.equal(rows["Cần trả khi nhận hàng"], "35.000đ");
+    assert.match(summary, /Chưa thanh toán/);
+  });
+  // The goods are already there, so nothing waits for their delivery.
+  await rowsOf(coinOrder(115_000, { status: "delivered" }), (rows) => {
+    assert.equal(rows["Còn phải trả"], "35.000đ");
+    assert.equal(rows["Cần trả khi nhận hàng"], undefined);
+  });
+  await rowsOf(coinOrder(115_000, { paymentStatus: "received", paymentMethod: "cash" }), (rows) => {
+    assert.equal(rows["Đã dùng xu"], "−115.000 xu");
+    assert.equal(rows["Cần trả khi nhận hàng"], undefined);
+  });
+  await rowsOf(coinOrder(150_000), (rows, summary) => {
+    assert.equal(rows["Cần trả khi nhận hàng"], undefined);
+    assert.match(summary, /Đã trả đủ bằng xu/);
+    assert.doesNotMatch(summary, /Chưa thanh toán/);
+  });
+  await rowsOf(coinOrder(115_000, { status: "cancelled", allowedActions: [] }), (rows) => {
+    assert.equal(rows["Xu đã trả lại"], "115.000 xu");
+    assert.equal(rows["Đã dùng xu"], undefined);
+    assert.equal(rows["Cần trả khi nhận hàng"], undefined);
+  });
+  await rowsOf(order("a1"), (_rows, summary) => assert.doesNotMatch(summary, /\bxu\b/i));
+});
+
+test("the xu a cancelled order gives back show when their tab opens again", async (t) => {
+  let reads = 0;
+  let cancelled = false;
+  const answer = () =>
+    coinOrder(115_000, cancelled ? { status: "cancelled", allowedActions: [] } : {});
+  const server = {
+    read: answer,
+    cancel() {
+      cancelled = true;
+      return answer();
+    },
+  };
+  const stubs = {
+    "@/account/coins-service": {
+      getCoins: async () => {
+        reads += 1;
+        const balance = cancelled ? 115_000 : 0;
+        return { balance, history: [], pagination: { history: { nextCursor: null } } };
+      },
+    },
+  };
+  await withDetail(t, { url: "/account/vi?tab=coins", server, stubs }, async (page) => {
+    await page.press(page.row("orders"));
+    await page.settle();
+    await page.open();
+    await page.press(page.button("Hủy đơn"));
+    await page.press(page.inDialog("Hủy đơn"));
+    await page.closed();
+    assert.ok(page.card("Đã hủy"));
+    // Nothing is read while the balance is off screen, and once when it is back.
+    assert.equal(reads, 1);
+    await page.press(page.row("coins"));
+    await page.settle();
+    assert.match(page.pane().textContent, /115\.000/);
+    assert.equal(reads, 2);
+  });
 });
